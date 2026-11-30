@@ -1,5 +1,6 @@
 using Foundry.Modules.Credentials.Features.Usage;
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Outcome;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -49,7 +50,7 @@ public sealed class ParseRunResultSummary
     }
 
     [Fact]
-    public void WhenResultLineExceeds16KB_ReturnsNull()
+    public void WhenResultLineExceeds16KB_ReturnsSummary()
     {
         // Arrange
         string oversizedValue = new string('x', 16_400);
@@ -59,7 +60,40 @@ public sealed class ParseRunResultSummary
         RunResultSummary? result = _sut.ParseRunResultSummary(log);
 
         // Assert
-        result.ShouldBeNull();
+        result.ShouldNotBeNull().Subtype.ShouldBe("success");
+    }
+
+    [Fact]
+    public void WhenNormalResultLineIs20KB_ReturnsSummary()
+    {
+        // Arrange
+        string summaryText = new string('s', 20_000);
+        string log = $$$"""{"type":"result","subtype":"success","is_error":false,"duration_ms":1234,"num_turns":5,"result":"{{{summaryText}}}"}""";
+
+        // Act
+        RunResultSummary? result = _sut.ParseRunResultSummary(log);
+
+        // Assert
+        RunResultSummary summary = result.ShouldNotBeNull();
+        summary.ShouldSatisfyAllConditions(
+            () => summary.IsError.ShouldBeFalse(),
+            () => summary.NumTurns.ShouldBe(5),
+            () => summary.DurationMs.ShouldBe(1234));
+    }
+
+    [Fact]
+    public void WhenErrorResultLineIs20KB_RunDoesNotSucceed()
+    {
+        // Arrange
+        string padding = new string('e', 20_000);
+        string log = $$$"""{"type":"result","subtype":"error","is_error":true,"duration_ms":300,"num_turns":1,"result":"Failed: {{{padding}}}"}""";
+        WorkerStatus exitedCleanly = new(IsRunning: false, ExitCode: 0, FinishedAt: DateTimeOffset.UnixEpoch);
+
+        // Act
+        RunResultSummary? summary = _sut.ParseRunResultSummary(log);
+
+        // Assert
+        RunFailureClassifier.Succeeded(exitedCleanly, summary).ShouldBeFalse();
     }
 
     [Fact]

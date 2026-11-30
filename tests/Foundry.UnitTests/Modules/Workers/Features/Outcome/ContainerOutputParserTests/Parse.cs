@@ -145,9 +145,9 @@ public sealed class Parse
     }
 
     [Fact]
-    public void WhenResultLineExceeds16KB_ReturnsParseFailure()
+    public void WhenResultLineExceeds16KB_ClassifiesItsTerminalReason()
     {
-        // Arrange
+        // Arrange — a usage limit with no parseable reset time
         string oversizedValue = new string('x', 16_400);
         string jsonLine = $$$"""{"type":"result","terminal_reason":"blocking_limit","result":"{{{oversizedValue}}}"}""";
 
@@ -155,7 +155,22 @@ public sealed class Parse
         ContainerOutputParseResult result = _sut.Parse(jsonLine);
 
         // Assert
-        result.ShouldBeOfType<ContainerOutputParseResult.ParseFailure>();
+        result.ShouldBeOfType<ContainerOutputParseResult.CreditsExhausted>();
+    }
+
+    [Fact]
+    public void WhenUsageLimitResultLineIs20KB_ReturnsUsageLimited()
+    {
+        // Arrange
+        string padding = new string('x', 20_000);
+        string jsonLine = $$$"""{"type":"result","subtype":"error","is_error":true,"result":"Usage limit reached. Resets at 2026-06-18T15:00:00Z. {{{padding}}}","terminal_reason":"blocking_limit"}""";
+
+        // Act
+        ContainerOutputParseResult result = _sut.Parse(jsonLine);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2026, 6, 18, 15, 0, 0, TimeSpan.Zero));
     }
 
     [Fact]

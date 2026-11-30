@@ -18,9 +18,6 @@ internal sealed partial class ContainerOutputParser(
     IPlanUsageWindowReader planUsageWindowReader) : IContainerOutputParser
 {
     private const int MaxLogLength = 65_536;    // 64 KB
-    // stream-json's result event carries today's json keys plus model_usage_since_last_result,
-    // so a real result line with a multi-paragraph summary routinely exceeds the former 4 KB cap.
-    private const int MaxJsonLineLength = 16_384; // 16 KB
     private const string MaxTurnsSubtype = "error_max_turns";
 
     private static readonly FrozenSet<string> UsageLimitReasons = new HashSet<string>(StringComparer.Ordinal)
@@ -51,11 +48,6 @@ internal sealed partial class ContainerOutputParser(
             return ContainsAgentEvent(log)
                 ? new ContainerOutputParseResult.AgentStartedNoResultLine()
                 : BootstrapSentinelOrNoResultLine(log);
-        }
-
-        if (resultLine.Value.Line.Length > MaxJsonLineLength)
-        {
-            return new ContainerOutputParseResult.ParseFailure(log);
         }
 
         JsonObject node = resultLine.Value.Node;
@@ -117,7 +109,7 @@ internal sealed partial class ContainerOutputParser(
 
         (string Line, JsonObject Node)? resultLine = ExtractLastResultLine(log);
 
-        if (resultLine is null || resultLine.Value.Line.Length > MaxJsonLineLength)
+        if (resultLine is null)
         {
             return null;
         }
@@ -151,9 +143,7 @@ internal sealed partial class ContainerOutputParser(
 
         log = Tail(log);
 
-        // No MaxJsonLineLength cap here: a verdict with several questions makes the result line long,
-        // and the line is bounded by the MaxLogLength tail anyway. Only the last result event is read,
-        // so a transient-retry resume's verdict wins over the first run's.
+        // Only the last result event is read, so a transient-retry resume's verdict wins over the first run's.
         (string Line, JsonObject Node)? resultLine = ExtractLastResultLine(log);
 
         return resultLine?.Node["structured_output"] as JsonObject;

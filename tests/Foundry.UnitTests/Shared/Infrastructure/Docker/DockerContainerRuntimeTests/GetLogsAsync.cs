@@ -81,6 +81,21 @@ public sealed class GetLogsAsync
         result.ShouldNotContain("***");
     }
 
+    [Fact]
+    public async Task WhenDockerSplitALineIntoPartialLogMessages_ReturnsEachLineWhole()
+    {
+        // Arrange
+        DockerContainerRuntime sut = BuildSut(new SplitLogLineStub());
+
+        // Act
+        string? result = await sut.GetLogsAsync("container-4", 500, CancellationToken.None);
+
+        // Assert
+        result.ShouldBe(
+            SplitLogLineStub.StderrTimestamp + SplitLogLineStub.StderrLine + "\n"
+            + SplitLogLineStub.StdoutTimestamp + SplitLogLineStub.StdoutLine + "\n");
+    }
+
     // ── Stubs ────────────────────────────────────────────────────────────────
 
     private sealed class FixedLogsStub(string logContent) : StubContainerOpsBase

@@ -84,6 +84,28 @@ public sealed class StreamLogsAsync
         lines[0].ShouldBe(line);
     }
 
+    [Fact]
+    public async Task WhenDockerSplitALineIntoPartialLogMessages_YieldsEachLineWholeInCompletionOrder()
+    {
+        // Arrange
+        DockerContainerRuntime sut = BuildSut(new SplitLogLineStub());
+
+        // Act
+        List<string> lines = [];
+        await foreach (string emitted in sut.StreamLogsAsync("container-4", TestContext.Current.CancellationToken)
+            .WithCancellation(TestContext.Current.CancellationToken))
+        {
+            lines.Add(emitted);
+        }
+
+        // Assert
+        lines.ShouldBe(
+        [
+            SplitLogLineStub.StderrTimestamp + SplitLogLineStub.StderrLine,
+            SplitLogLineStub.StdoutTimestamp + SplitLogLineStub.StdoutLine,
+        ]);
+    }
+
     // ── EOF / exception-normalization tests ─────────────────────────────────
 
     [Fact]
