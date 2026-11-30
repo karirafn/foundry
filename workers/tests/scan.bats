@@ -3,10 +3,12 @@
 #
 # Each test builds a real repository and base bundle (HEAD, main and refs/foundry/review,
 # as the Publisher writes for a review) and runs the real scan.sh against them, with a
-# fake `dotnet` on PATH: `restore` fails when the checked-out tree holds a restore-fails
-# file, and `list ... package --vulnerable` prints the fixture named by the tree's
-# scan-fixture file, with __REPO_ROOT__ replaced by the working directory dotnet runs in
-# (the clone root), so the scan's relative project paths are exercised.
+# fake `dotnet` and a fake `npm` on PATH.  The fake dotnet's `restore` fails when the
+# checked-out tree holds a restore-fails file, and `list ... package --vulnerable` prints
+# the fixture named by the tree's scan-fixture file, with __REPO_ROOT__ replaced by the
+# working directory dotnet runs in (the clone root), so the scan's relative project paths
+# are exercised.  The fake npm prints the audit fixture named by the npm-fixture file
+# beside the package-lock.json it runs for, exiting as real npm does.
 #
 # The fixtures in fixtures/scan/ are real `dotnet list <solution> package --vulnerable
 # --include-transitive --format json` output, captured 2026-11-30 inside the worker image
@@ -19,6 +21,18 @@
 #                          transitively; the capture directory was replaced by __REPO_ROOT__.
 #   restore-problem.json — the clean solution with a project entry whose .csproj is missing;
 #                          dotnet exited 1 and printed only a top-level "problems" array.
+#
+# The npm-* fixtures are real `npm audit --package-lock-only --json` output, captured
+# 2026-11-30 inside the worker image (npm 12.0.2 through its Corepack shim) against
+# registry.npmjs.org, each beside the lockfile-v3 package-lock.json it audited, written by
+# `npm install --package-lock-only --ignore-scripts`:
+#   npm-clean.json                — dependencies {"is-number": "7.0.0"}; npm exited 0.
+#   npm-vulnerable.json           — dependencies {"minimist": "1.2.0", "mkdirp": "0.5.1"}; mkdirp
+#                                   nests minimist 0.0.8, so minimist has two nodes and mkdirp
+#                                   is vulnerable only through it; npm exited 1.
+#   npm-registry-unreachable.json — the vulnerable project audited with
+#                                   --registry=http://127.0.0.1:1/; npm exited 1.
+#   npm-<name>.package-lock.json  — the lockfile each audit read.
 
 bats_require_minimum_version 1.5.0
 
@@ -27,6 +41,8 @@ SCAN="$WORKERS_DIR/scan/scan.sh"
 
 readonly NEWTONSOFT_ADVISORY="https://github.com/advisories/GHSA-5crp-9r3c-p9vr"
 readonly ENCODINGS_ADVISORY="https://github.com/advisories/GHSA-ghhp-997w-qr28"
+readonly MINIMIST_CRITICAL_ADVISORY="https://github.com/advisories/GHSA-xvch-5gv4-984h"
+readonly MINIMIST_MODERATE_ADVISORY="https://github.com/advisories/GHSA-vh95-rmgr-6w4m"
 
 setup() {
     export FAKE_BIN_DIR="$BATS_TEST_TMPDIR/bin"
@@ -42,8 +58,10 @@ setup() {
     export SCAN_FIXTURES="$WORKERS_DIR/tests/fixtures/scan"
     mkdir -p "$FOUNDRY_HANDOFF_DIR/in"
     unset FOUNDRY_NUGET_CONFIG FOUNDRY_PACKAGE_PROXY_URL REVIEW_COMMIT BASE_DEFAULT_SHA RestoreConfigFile
+    unset SCAN_AUDIT_TIMEOUT_SECONDS COREPACK_ENABLE_STRICT
 
     make_fake_dotnet
+    make_fake_npm
 }
 
 make_fake_dotnet() {
@@ -64,6 +82,7 @@ case "$1" in
         fixture="$(cat "$root/scan-fixture")"
         case "$fixture" in
             malformed) echo "Unable to read a package reference" ;;
+            empty) ;;
             restore-problem) cat "$SCAN_FIXTURES/restore-problem.json"; exit 1 ;;
             *) sed "s#__REPO_ROOT__#$root#g" "$SCAN_FIXTURES/$fixture.json" ;;
         esac
@@ -74,14 +93,33 @@ EOF
     chmod +x "$FAKE_BIN_DIR/dotnet"
 }
 
+make_fake_npm() {
+    cat > "$FAKE_BIN_DIR/npm" <<'EOF2'
+#!/bin/bash
+printf '%s %s\n' "$(pwd -P)" "$*" >> "$BATS_TEST_TMPDIR/npm_calls"
+env > "$BATS_TEST_TMPDIR/npm_env"
+fixture="$(cat npm-fixture)"
+case "$fixture" in
+    malformed) echo "npm error could not read the lockfile"; exit 1 ;;
+    hangs) sleep 30 ;;
+    clean) cat "$SCAN_FIXTURES/npm-clean.json" ;;
+    *) cat "$SCAN_FIXTURES/npm-$fixture.json"; exit 1 ;;
+esac
+EOF2
+    chmod +x "$FAKE_BIN_DIR/npm"
+}
+
 seed_git() {
     command git -C "$BATS_TEST_TMPDIR/seed" -c user.name=t -c user.email=t@t "$@"
 }
 
-# write_tree <fixture|none> [restore-fails] — replaces the seed's tree with a solution whose
-# fake `dotnet list` prints <fixture>, or with no .NET project at all for "none".
+# write_tree <fixture|none> [restore-fails] [npm:<npm fixture>[@<dir>]]... — replaces the seed's
+# tree with a solution whose fake `dotnet list` prints <fixture>, or with no .NET project at all
+# for "none".  Each npm: argument adds a package-lock.json (in <dir>, else at the root) whose
+# fake `npm audit` prints fixtures/scan/npm-<npm fixture>.json.
 write_tree() {
     local fixture="$1"
+    shift
     local seed="$BATS_TEST_TMPDIR/seed"
     find "$seed" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
     echo "# fixture repository" > "$seed/README.md"
@@ -91,11 +129,28 @@ write_tree() {
         echo '<Project Sdk="Microsoft.NET.Sdk" />' > "$seed/src/App/App.csproj"
         printf '%s\n' "$fixture" > "$seed/scan-fixture"
     fi
-    if [[ "${2:-}" == restore-fails ]]; then
-        : > "$seed/restore-fails"
-    fi
-    seed_git add -A
-    seed_git commit --quiet --allow-empty -m "tree $fixture ${2:-} on $(seed_git branch --show-current)"
+    local arg npm_fixture dir lockfile
+    for arg in "$@"; do
+        case "$arg" in
+            restore-fails) : > "$seed/restore-fails" ;;
+            npm:*)
+                npm_fixture="${arg#npm:}"
+                dir=.
+                if [[ "$npm_fixture" == *@* ]]; then
+                    dir="${npm_fixture#*@}"
+                    npm_fixture="${npm_fixture%%@*}"
+                fi
+                mkdir -p "$seed/$dir"
+                lockfile="$SCAN_FIXTURES/npm-$npm_fixture.package-lock.json"
+                [[ -e "$lockfile" ]] || lockfile="$SCAN_FIXTURES/npm-clean.package-lock.json"
+                cp "$lockfile" "$seed/$dir/package-lock.json"
+                printf '%s\n' "$npm_fixture" > "$seed/$dir/npm-fixture"
+                ;;
+            *) return 1 ;;
+        esac
+    done
+    seed_git add -A -f
+    seed_git commit --quiet --allow-empty -m "tree $fixture $* on $(seed_git branch --show-current)"
 }
 
 # make_scan_bundle <base tree...> -- <head tree...> — commits the base tree on main, the
@@ -130,6 +185,20 @@ finding() {
     printf 'FOUNDRY_SCAN_FINDING dotnet %s\t%s\t%s\t%s\t%s\t%s' "$@"
 }
 
+npm_finding() {
+    printf 'FOUNDRY_SCAN_FINDING npm %s\t%s\t%s\t%s\t%s\t%s' "$@"
+}
+
+# The vulnerable npm fixture's findings in one lockfile: one line per (advisory, installed version).
+npm_vulnerable_findings() {
+    local commit="$1" lockfile="$2"
+    printf '%s\n%s\n%s\n%s' \
+        "$(npm_finding "$commit" minimist 0.0.8 critical "$MINIMIST_CRITICAL_ADVISORY" "$lockfile")" \
+        "$(npm_finding "$commit" minimist 0.0.8 moderate "$MINIMIST_MODERATE_ADVISORY" "$lockfile")" \
+        "$(npm_finding "$commit" minimist 1.2.0 critical "$MINIMIST_CRITICAL_ADVISORY" "$lockfile")" \
+        "$(npm_finding "$commit" minimist 1.2.0 moderate "$MINIMIST_MODERATE_ADVISORY" "$lockfile")"
+}
+
 @test "scan: a clean change reports both commits scanned and no findings" {
     make_scan_bundle clean -- clean
 
@@ -137,7 +206,9 @@ finding() {
 
     [ "$status" -eq 0 ]
     [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base scanned
-FOUNDRY_SCAN_STATUS dotnet head scanned" ]
+FOUNDRY_SCAN_STATUS npm base not_applicable
+FOUNDRY_SCAN_STATUS dotnet head scanned
+FOUNDRY_SCAN_STATUS npm head not_applicable" ]
 }
 
 @test "scan: a vulnerable package at head only is reported at head, deduplicated, with relative project paths" {
@@ -148,10 +219,12 @@ FOUNDRY_SCAN_STATUS dotnet head scanned" ]
     [ "$status" -eq 0 ]
     local expected
     expected="FOUNDRY_SCAN_STATUS dotnet base scanned
+FOUNDRY_SCAN_STATUS npm base not_applicable
 $(finding head Newtonsoft.Json 12.0.1 High "$NEWTONSOFT_ADVISORY" src/App/App.csproj)
 $(finding head Newtonsoft.Json 12.0.1 High "$NEWTONSOFT_ADVISORY" src/Lib/Lib.csproj)
 $(finding head System.Text.Encodings.Web 4.5.0 Critical "$ENCODINGS_ADVISORY" src/Lib/Lib.csproj)
-FOUNDRY_SCAN_STATUS dotnet head scanned"
+FOUNDRY_SCAN_STATUS dotnet head scanned
+FOUNDRY_SCAN_STATUS npm head not_applicable"
     [ "$output" = "$expected" ]
 }
 
@@ -172,7 +245,9 @@ FOUNDRY_SCAN_STATUS dotnet head scanned"
 
     [ "$status" -eq 0 ]
     [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed restore
-FOUNDRY_SCAN_STATUS dotnet head scanned" ]
+FOUNDRY_SCAN_STATUS npm base not_applicable
+FOUNDRY_SCAN_STATUS dotnet head scanned
+FOUNDRY_SCAN_STATUS npm head not_applicable" ]
     [[ "$stderr" == *"error NU1101"* ]]
 }
 
@@ -183,8 +258,11 @@ FOUNDRY_SCAN_STATUS dotnet head scanned" ]
 
     [ "$status" -eq 0 ]
     [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base not_applicable
-FOUNDRY_SCAN_STATUS dotnet head not_applicable" ]
+FOUNDRY_SCAN_STATUS npm base not_applicable
+FOUNDRY_SCAN_STATUS dotnet head not_applicable
+FOUNDRY_SCAN_STATUS npm head not_applicable" ]
     [ ! -e "$BATS_TEST_TMPDIR/dotnet_calls" ]
+    [ ! -e "$BATS_TEST_TMPDIR/npm_calls" ]
 }
 
 @test "scan: output that is not the expected JSON fails the commit as malformed_output" {
@@ -194,7 +272,9 @@ FOUNDRY_SCAN_STATUS dotnet head not_applicable" ]
 
     [ "$status" -eq 0 ]
     [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base scanned
-FOUNDRY_SCAN_STATUS dotnet head failed malformed_output" ]
+FOUNDRY_SCAN_STATUS npm base not_applicable
+FOUNDRY_SCAN_STATUS dotnet head failed malformed_output
+FOUNDRY_SCAN_STATUS npm head not_applicable" ]
 }
 
 @test "scan: dotnet list package exiting non-zero fails the commit as tool_error" {
@@ -204,7 +284,9 @@ FOUNDRY_SCAN_STATUS dotnet head failed malformed_output" ]
 
     [ "$status" -eq 0 ]
     [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed tool_error
-FOUNDRY_SCAN_STATUS dotnet head scanned" ]
+FOUNDRY_SCAN_STATUS npm base not_applicable
+FOUNDRY_SCAN_STATUS dotnet head scanned
+FOUNDRY_SCAN_STATUS npm head not_applicable" ]
 }
 
 @test "scan: each commit restores and lists every solution from the clone root" {
@@ -221,6 +303,138 @@ restore $root/Fixture.slnx
 list $root/Fixture.slnx package --vulnerable --include-transitive --format json" ]
 }
 
+@test "scan: npm audit of a clean lockfile reports both commits scanned and no findings" {
+    make_scan_bundle none npm:clean -- none npm:clean
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base scanned
+FOUNDRY_SCAN_STATUS dotnet head not_applicable
+FOUNDRY_SCAN_STATUS npm head scanned" ]
+}
+
+@test "scan: npm audit reads a vulnerable package at head only from its JSON despite the non-zero exit" {
+    make_scan_bundle none npm:clean -- none npm:vulnerable
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    local expected
+    expected="FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base scanned
+FOUNDRY_SCAN_STATUS dotnet head not_applicable
+$(npm_vulnerable_findings head package-lock.json)
+FOUNDRY_SCAN_STATUS npm head scanned"
+    [ "$output" = "$expected" ]
+}
+
+@test "scan: npm audit runs in the directory of every tracked lockfile outside node_modules" {
+    make_scan_bundle none -- none npm:vulnerable@web npm:vulnerable@api npm:vulnerable@web/node_modules/dep
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    local expected
+    expected="FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base not_applicable
+FOUNDRY_SCAN_STATUS dotnet head not_applicable
+$(npm_finding head minimist 0.0.8 critical "$MINIMIST_CRITICAL_ADVISORY" api/package-lock.json)
+$(npm_finding head minimist 0.0.8 critical "$MINIMIST_CRITICAL_ADVISORY" web/package-lock.json)
+$(npm_finding head minimist 0.0.8 moderate "$MINIMIST_MODERATE_ADVISORY" api/package-lock.json)
+$(npm_finding head minimist 0.0.8 moderate "$MINIMIST_MODERATE_ADVISORY" web/package-lock.json)
+$(npm_finding head minimist 1.2.0 critical "$MINIMIST_CRITICAL_ADVISORY" api/package-lock.json)
+$(npm_finding head minimist 1.2.0 critical "$MINIMIST_CRITICAL_ADVISORY" web/package-lock.json)
+$(npm_finding head minimist 1.2.0 moderate "$MINIMIST_MODERATE_ADVISORY" api/package-lock.json)
+$(npm_finding head minimist 1.2.0 moderate "$MINIMIST_MODERATE_ADVISORY" web/package-lock.json)
+FOUNDRY_SCAN_STATUS npm head scanned"
+    [ "$output" = "$expected" ]
+    local root
+    root="$(cd "$FOUNDRY_SCAN_DIR" && pwd -P)"
+    [ "$(cat "$BATS_TEST_TMPDIR/npm_calls")" = "$root/api audit --package-lock-only --json
+$root/web audit --package-lock-only --json" ]
+}
+
+@test "scan: a commit without package-lock.json is not applicable to npm, even with pnpm or yarn lockfiles" {
+    make_scan_bundle none -- none
+    # Rebuild the head with only pnpm and yarn lockfiles.
+    local seed="$BATS_TEST_TMPDIR/seed"
+    seed_git switch --quiet feat/3-reviewed
+    echo "lockfileVersion: '9.0'" > "$seed/pnpm-lock.yaml"
+    echo "# yarn lockfile v1" > "$seed/yarn.lock"
+    seed_git add -A
+    seed_git commit --quiet -m "pnpm and yarn lockfiles"
+    seed_git update-ref refs/foundry/review feat/3-reviewed
+    command git -C "$seed" bundle create "$FOUNDRY_HANDOFF_DIR/in/base.bundle" HEAD refs/heads/main refs/foundry/review > /dev/null 2>&1
+    REVIEW_COMMIT="$(command git -C "$seed" rev-parse feat/3-reviewed)"
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base not_applicable
+FOUNDRY_SCAN_STATUS dotnet head not_applicable
+FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+    [ ! -e "$BATS_TEST_TMPDIR/npm_calls" ]
+}
+
+@test "scan: npm output that is not audit JSON fails the commit as malformed_output" {
+    make_scan_bundle none npm:clean -- none npm:malformed
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base scanned
+FOUNDRY_SCAN_STATUS dotnet head not_applicable
+FOUNDRY_SCAN_STATUS npm head failed malformed_output" ]
+}
+
+@test "scan: one failing lockfile fails the commit's npm audit" {
+    make_scan_bundle none -- none npm:clean@api npm:malformed@web
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"FOUNDRY_SCAN_STATUS npm head failed malformed_output" ]]
+    [[ "$output" != *"FOUNDRY_SCAN_FINDING npm"* ]]
+}
+
+@test "scan: an npm audit error report fails the commit as tool_error" {
+    make_scan_bundle none npm:registry-unreachable -- none npm:clean
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base failed tool_error
+FOUNDRY_SCAN_STATUS dotnet head not_applicable
+FOUNDRY_SCAN_STATUS npm head scanned" ]
+    [[ "$stderr" == *"ECONNREFUSED"* ]]
+}
+
+@test "scan: an npm audit that outlives its timeout fails the commit as tool_error" {
+    make_scan_bundle none -- none npm:hangs
+    export SCAN_AUDIT_TIMEOUT_SECONDS=1
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"FOUNDRY_SCAN_STATUS npm head failed tool_error" ]]
+}
+
+@test "scan: npm runs with Corepack strict mode off and without credentials" {
+    make_scan_bundle none -- none npm:clean
+    export GIT_PAT=pat GH_TOKEN=gh GITLAB_TOKEN=gl ANTHROPIC_API_KEY=key ANTHROPIC_BASE_URL=http://x
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    grep -qx 'COREPACK_ENABLE_STRICT=0' "$BATS_TEST_TMPDIR/npm_env"
+    ! grep -Eq '^(GIT_PAT|GH_TOKEN|GITLAB_TOKEN|ANTHROPIC_[A-Z_]*)=' "$BATS_TEST_TMPDIR/npm_env"
+}
+
 @test "scan: an invalid REVIEW_COMMIT fails both commits without cloning" {
     make_scan_bundle clean -- clean
     export REVIEW_COMMIT="main"
@@ -229,7 +443,9 @@ list $root/Fixture.slnx package --vulnerable --include-transitive --format json"
 
     [ "$status" -eq 0 ]
     [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed tool_error
-FOUNDRY_SCAN_STATUS dotnet head failed tool_error" ]
+FOUNDRY_SCAN_STATUS npm base failed tool_error
+FOUNDRY_SCAN_STATUS dotnet head failed tool_error
+FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
     [ ! -e "$FOUNDRY_SCAN_DIR" ]
 }
 
@@ -241,7 +457,9 @@ FOUNDRY_SCAN_STATUS dotnet head failed tool_error" ]
 
     [ "$status" -eq 0 ]
     [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed tool_error
-FOUNDRY_SCAN_STATUS dotnet head failed tool_error" ]
+FOUNDRY_SCAN_STATUS npm base failed tool_error
+FOUNDRY_SCAN_STATUS dotnet head failed tool_error
+FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
 }
 
 @test "scan: a reviewed commit missing from the bundle fails both commits" {
@@ -252,18 +470,22 @@ FOUNDRY_SCAN_STATUS dotnet head failed tool_error" ]
 
     [ "$status" -eq 0 ]
     [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed tool_error
-FOUNDRY_SCAN_STATUS dotnet head failed tool_error" ]
+FOUNDRY_SCAN_STATUS npm base failed tool_error
+FOUNDRY_SCAN_STATUS dotnet head failed tool_error
+FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
 }
 
-@test "scan: an unreachable package proxy fails both commits at restore without running dotnet" {
-    make_scan_bundle clean -- clean
+@test "scan: an unreachable package proxy fails dotnet at restore without running it, and npm still audits" {
+    make_scan_bundle clean npm:clean -- clean npm:clean
     export FOUNDRY_PACKAGE_PROXY_URL="http://127.0.0.1:1/package-sources/"
 
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
     [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed restore
-FOUNDRY_SCAN_STATUS dotnet head failed restore" ]
+FOUNDRY_SCAN_STATUS npm base scanned
+FOUNDRY_SCAN_STATUS dotnet head failed restore
+FOUNDRY_SCAN_STATUS npm head scanned" ]
     [[ "$stderr" == *"FOUNDRY_BOOTSTRAP_FAILED stage=package-sources"* ]]
     [ ! -e "$BATS_TEST_TMPDIR/dotnet_calls" ]
 }
@@ -289,4 +511,13 @@ FOUNDRY_SCAN_STATUS dotnet head failed restore" ]
 
     [ "$status" -eq 0 ]
     ! grep -Eq '^(GIT_PAT|GH_TOKEN|GITLAB_TOKEN|ANTHROPIC_[A-Z_]*)=' "$BATS_TEST_TMPDIR/dotnet_env"
+}
+
+@test "scan: dotnet list package printing nothing fails the commit as malformed_output" {
+    make_scan_bundle clean -- empty
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"FOUNDRY_SCAN_STATUS dotnet head failed malformed_output"* ]]
 }

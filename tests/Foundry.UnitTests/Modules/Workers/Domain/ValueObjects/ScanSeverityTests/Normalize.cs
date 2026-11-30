@@ -20,6 +20,27 @@ public sealed class Normalize
         ScanSeverityNormalization.Normalize(raw).ShouldBe(expected);
     }
 
+    // The levels `npm audit --json` prints as a via advisory's `severity`.
+    [Theory]
+    [InlineData("low", ScanSeverity.Low)]
+    [InlineData("moderate", ScanSeverity.Moderate)]
+    [InlineData("high", ScanSeverity.High)]
+    [InlineData("critical", ScanSeverity.Critical)]
+    public void WhenTheSeverityIsAnNpmLevel_ReturnsThatLevel(string raw, ScanSeverity expected)
+    {
+        // Act / Assert
+        ScanSeverityNormalization.Normalize(raw).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("info")]
+    [InlineData("INFO")]
+    public void WhenTheSeverityIsInfo_ReturnsLow(string raw)
+    {
+        // Act / Assert
+        ScanSeverityNormalization.Normalize(raw).ShouldBe(ScanSeverity.Low);
+    }
+
     [Theory]
     [InlineData("low", ScanSeverity.Low)]
     [InlineData("CRITICAL", ScanSeverity.Critical)]
@@ -33,7 +54,7 @@ public sealed class Normalize
     [Theory]
     [InlineData("")]
     [InlineData("severe")]
-    [InlineData("info")]
+    [InlineData("none")]
     [InlineData(null)]
     public void WhenTheSeverityIsUnrecognised_ReturnsUnknown(string? raw)
     {

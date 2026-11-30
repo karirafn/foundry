@@ -297,4 +297,28 @@ public sealed class ReviewFactsRendering
         // Assert
         prompt.ShouldNotContain("### Dependency scan");
     }
+
+    [Fact]
+    public void WhenNpmScanned_RendersItsStatusBesideDotnetAndItsFindingWithTheLockfile()
+    {
+        // Arrange
+        DependencyScanFacts scan = DependencyScanFacts.Derive(
+        [
+            ToolScanReport.FromCommits(DependencyScanTool.Dotnet, ScanStatus.NotApplicable, [], ScanStatus.NotApplicable, []),
+            ToolScanReport.FromCommits(
+                DependencyScanTool.Npm,
+                ScanStatus.NotApplicable,
+                [],
+                ScanStatus.Scanned,
+                [new ScanFinding(DependencyScanTool.Npm, "minimist", "1.2.0", ScanSeverity.Critical, "https://a/npm", "web/package-lock.json")]),
+        ]);
+
+        // Act
+        string prompt = BuildPrompt(ScanFacts(scan));
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("- dotnet: not applicable (no project at either commit)\n- npm: scanned\n"),
+            () => prompt.ShouldContain("SF1: Critical minimist 1.2.0 https://a/npm in web/package-lock.json\n"));
+    }
 }

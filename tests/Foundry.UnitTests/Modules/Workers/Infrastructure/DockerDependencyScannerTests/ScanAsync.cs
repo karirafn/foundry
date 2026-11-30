@@ -39,7 +39,7 @@ public sealed class ScanAsync
             NuGetConfig: null);
 
     private static ScanStatus DotnetStatus(DependencyScanFacts scan) =>
-        scan.Tools.ShouldHaveSingleItem().Status;
+        scan.Tools.Single(status => status.Tool == DependencyScanTool.Dotnet).Status;
 
     [Fact]
     public async Task WhenTheScanExits_ParsesItsTimestampedLogs()

@@ -166,6 +166,7 @@ internal static partial class SystemPromptBuilder
     private static string ScanToolToken(DependencyScanTool tool) => tool switch
     {
         DependencyScanTool.Dotnet => "dotnet",
+        DependencyScanTool.Npm => "npm",
         _ => throw new ArgumentOutOfRangeException(nameof(tool), tool, "Unknown scan tool."),
     };
 

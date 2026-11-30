@@ -16,6 +16,8 @@ public static class ScanSeverityNormalization
     public static ScanSeverity Normalize(string? raw) => raw?.Trim().ToUpperInvariant() switch
     {
         "LOW" => ScanSeverity.Low,
+        // npm audit's info level sits below low, and no lower level exists to keep it apart.
+        "INFO" => ScanSeverity.Low,
         "MODERATE" => ScanSeverity.Moderate,
         "HIGH" => ScanSeverity.High,
         "CRITICAL" => ScanSeverity.Critical,

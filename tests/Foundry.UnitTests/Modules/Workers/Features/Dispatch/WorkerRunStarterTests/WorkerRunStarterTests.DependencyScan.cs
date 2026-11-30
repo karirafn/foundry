@@ -128,6 +128,10 @@ public sealed partial class HandleAsync
 
         // Assert
         DependencyScanFacts scan = (await ReadActiveRunAsync()).SuppliedReviewFacts.ShouldNotBeNull().DependencyScan.ShouldNotBeNull();
-        scan.Tools.ShouldBe([new ToolScanStatus(DependencyScanTool.Dotnet, ScanStatus.Failed(ScanFailureReason.ToolError))]);
+        scan.Tools.ShouldBe(
+        [
+            new ToolScanStatus(DependencyScanTool.Dotnet, ScanStatus.Failed(ScanFailureReason.ToolError)),
+            new ToolScanStatus(DependencyScanTool.Npm, ScanStatus.Failed(ScanFailureReason.ToolError)),
+        ]);
     }
 }

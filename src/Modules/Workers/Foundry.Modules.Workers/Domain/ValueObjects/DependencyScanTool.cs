@@ -4,4 +4,5 @@ namespace Foundry.Modules.Workers.Domain.ValueObjects;
 public enum DependencyScanTool
 {
     Dotnet,
+    Npm,
 }
