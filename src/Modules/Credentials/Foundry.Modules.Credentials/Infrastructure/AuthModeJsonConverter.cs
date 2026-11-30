@@ -25,7 +25,7 @@ internal sealed class AuthModeJsonConverter : JsonConverter<AuthMode>
 
         return type switch
         {
-            ApiKeyType => ReadApiKey(root),
+            ApiKeyType => ReadApiKey(),
             OAuthType => ReadOAuth(root),
             _ => throw new JsonException($"Unknown auth mode type: '{type}'."),
         };
@@ -56,12 +56,11 @@ internal sealed class AuthModeJsonConverter : JsonConverter<AuthMode>
         writer.WriteEndObject();
     }
 
-    private static AuthMode.ApiKey ReadApiKey(JsonElement root)
+    private static AuthMode.ApiKey ReadApiKey()
     {
         // The credential is stored in the separate api_key column and assembled by the entity.
         // Legacy blobs may contain an encrypted_key property — ignore it here; the entity
         // will read NotConfigured from the null api_key column for those rows.
-        _ = root;
         return new AuthMode.ApiKey(new ApiKeyCredential.NotConfigured());
     }
 

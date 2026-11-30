@@ -184,7 +184,7 @@ public sealed class ProbeAsync : IAsyncDisposable
     public async Task WhenRanking_TheMostRecentlyPreparedRepositoryIsProbedFirstAndNeverPreparedOnesLast()
     {
         // Arrange — dispatch order a, b, c, d; b was prepared long ago, d most recently, a and c never.
-        MonitoredRepositoryId a = AddRepository("owner/a");
+        AddRepository("owner/a");
         MonitoredRepositoryId b = AddRepository("owner/b");
         AddRepository("owner/c");
         MonitoredRepositoryId d = AddRepository("owner/d");
@@ -201,7 +201,6 @@ public sealed class ProbeAsync : IAsyncDisposable
 
         // Assert
         _publisher.ProbeRequests.Select(r => r.CloneUrl.AbsolutePath).ShouldBe(["/owner/d.git", "/owner/b.git", "/owner/a.git"]);
-        _ = a;
     }
 
     [Fact]
