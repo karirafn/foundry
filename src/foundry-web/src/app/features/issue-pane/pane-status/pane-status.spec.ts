@@ -1,5 +1,6 @@
 import { WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AgentActivity, AgentTaskItem } from '../../../core/models/agent-activity.model';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
@@ -168,6 +169,7 @@ function setup(
   TestBed.configureTestingModule({
     imports: [PaneStatusComponent],
     providers: [
+      provideRouter([]),
       { provide: IssueService, useValue: service },
       {
         provide: WorkerSignalRService,
@@ -408,6 +410,23 @@ describe('PaneStatusComponent', () => {
     expect(link?.getAttribute('target')).toBe('_blank');
     expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(link?.getAttribute('aria-label')).toBe('View pull request for issue #42');
+  });
+
+  it('links a held publish to the settings page that clears its cause, in the same tab', () => {
+    // Act
+    const { callout } = setup(issue('in_progress'), {
+      run: run({
+        state: 'publish_failed',
+        publishRetry: { attemptNumber: 1, maxAttempts: 5, nextAttemptAt: null, reason: 'held', heldBy: 'write_access_denied' },
+      }),
+      summary: summary({ publishPhase: 'held' }),
+    });
+
+    // Assert
+    const link = callout().querySelector('.pane-callout__links a');
+    expect(text(link)).toBe('Open repository');
+    expect(link?.getAttribute('href')).toBe('/settings/repositories/repo-1');
+    expect(link?.getAttribute('target')).toBeNull();
   });
 
   it('turns a completed issue into the Completed callout with no actions, keeping the pane content', async () => {

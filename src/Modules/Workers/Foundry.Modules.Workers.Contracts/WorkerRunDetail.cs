@@ -95,10 +95,12 @@ public sealed record WorkerRunPublishDetail(
 
 /// <summary>
 /// A run whose publish failed: the attempt it is on (or ended on, once exhausted), when it retries next
-/// (<see langword="null"/> once exhausted), and the redacted reason.
+/// (<see langword="null"/> once exhausted), the redacted reason, and what holds it (a Publish Hold): <c>host_paused</c>,
+/// <c>token_unusable</c>, <c>write_access_refused</c>, <c>write_access_denied</c>, or <see langword="null"/> when nothing does.
 /// </summary>
 public sealed record WorkerRunPublishRetryDetail(
     int AttemptNumber,
     int MaxAttempts,
     DateTimeOffset? NextAttemptAt,
-    string Reason);
+    string Reason,
+    string? HeldBy = null);

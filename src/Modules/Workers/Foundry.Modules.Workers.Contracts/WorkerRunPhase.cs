@@ -11,4 +11,7 @@ public enum WorkerRunPhase
 
     /// <summary>A publish attempt failed transiently; Foundry retries it with backoff.</summary>
     Retrying,
+
+    /// <summary>A publish waits, spending no attempt, while its repository cannot publish (a Publish Hold).</summary>
+    Held,
 }

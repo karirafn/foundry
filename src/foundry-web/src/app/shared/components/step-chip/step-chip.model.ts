@@ -14,10 +14,16 @@ const RUNNING_LABELS: Readonly<Record<string, string>> = {
   merge: 'Merging…',
 };
 
+// A merge waits in the catch-up queue (ADR 0111); a publish waits on a Publish Hold.
+const WAITING_LABELS: Readonly<Record<string, string>> = {
+  publish: 'Waiting to publish',
+  merge: 'Waiting to catch up',
+};
+
 /**
  * The chip for the issue's current lifecycle step: a run starting, or a step Foundry's own code
- * runs. A merge that waits is the catch-up queue's turn (ADR 0111). Claude and person steps,
- * queue waits and failures show no chip; the state badge and callout carry those.
+ * runs or waits on. Claude and person steps, queue waits and failures show no chip; the state
+ * badge and callout carry those.
  */
 export function stepChipFor(current: LifecycleStep | null): StepChipView | null {
   if (current === null) {
@@ -35,7 +41,7 @@ export function stepChipFor(current: LifecycleStep | null): StepChipView | null 
     case 'retrying':
       return { label: `Retrying ${current.step.replaceAll('_', ' ')}…`, tone: 'warning' };
     case 'waiting':
-      return current.step === 'merge' ? { label: 'Waiting to catch up', tone: 'waiting' } : null;
+      return Object.hasOwn(WAITING_LABELS, current.step) ? { label: WAITING_LABELS[current.step], tone: 'waiting' } : null;
     default:
       return null;
   }

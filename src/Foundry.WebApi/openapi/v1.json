@@ -8042,6 +8042,12 @@
           },
           "reason": {
             "type": "string"
+          },
+          "heldBy": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

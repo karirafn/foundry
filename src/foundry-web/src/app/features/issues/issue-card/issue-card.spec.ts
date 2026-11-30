@@ -2834,7 +2834,7 @@ describe('IssueCardComponent', () => {
   describe('publish phase (#787)', () => {
     const sevenMinutesAgo = (): string => new Date(Date.now() - 7 * 60 * 1000).toISOString();
 
-    function createPublishing(publishPhase: 'publishing' | 'retrying', state: IssueState = 'in_progress') {
+    function createPublishing(publishPhase: 'publishing' | 'retrying' | 'held', state: IssueState = 'in_progress') {
       const issue: IssueSummary = { ...mockIssue, state, publishPhase };
       return createWithAgentActivity(buildAgentActivity({ lastEventAt: sevenMinutesAgo() }), sevenMinutesAgo(), issue);
     }
@@ -2900,6 +2900,28 @@ describe('IssueCardComponent', () => {
 
       // Assert
       expect(label).toContain(' Publish failed, retrying automatically.');
+      expect(label).not.toContain('Active');
+    });
+
+    it('should show "Waiting to publish" in the footer while held', () => {
+      // Arrange / Act
+      const fixture = createPublishing('held');
+      const el = fixture.nativeElement as HTMLElement;
+
+      // Assert
+      expect(el.querySelector('.issue-card__checks-status')?.textContent?.trim()).toBe('Waiting to publish');
+      expect(el.querySelector('.issue-card__activity')).toBeNull();
+      expect(el.querySelector('fd-state-badge span')?.textContent?.trim()).toBe('PUBLISH WAITING');
+    });
+
+    it('should carry "Waiting to publish." in the aria-label while held', () => {
+      // Arrange / Act
+      const fixture = createPublishing('held');
+      const label =
+        (fixture.nativeElement as HTMLElement).querySelector('.issue-card__toggle')?.getAttribute('aria-label') ?? '';
+
+      // Assert
+      expect(label).toContain(' Waiting to publish.');
       expect(label).not.toContain('Active');
     });
 

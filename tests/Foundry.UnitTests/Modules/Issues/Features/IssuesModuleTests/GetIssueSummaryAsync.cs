@@ -123,6 +123,7 @@ public sealed class GetIssueSummaryAsync : IAsyncDisposable
     [Theory]
     [InlineData(WorkerRunPhase.Publishing, "publishing")]
     [InlineData(WorkerRunPhase.Retrying, "retrying")]
+    [InlineData(WorkerRunPhase.Held, "held")]
     public async Task WhenInProgressRunIsPublishing_SummaryCarriesThePublishPhase(
         WorkerRunPhase phase,
         string expected)
@@ -396,6 +397,7 @@ public sealed class GetIssueSummaryAsync : IAsyncDisposable
     [Theory]
     [InlineData(WorkerRunPhase.Publishing, "running")]
     [InlineData(WorkerRunPhase.Retrying, "retrying")]
+    [InlineData(WorkerRunPhase.Held, "waiting")]
     public async Task WhenRunIsPublishing_SummaryCurrentStepIsPublish(
         WorkerRunPhase phase,
         string expectedPhase)

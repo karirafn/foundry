@@ -17,7 +17,7 @@ export interface RunStats {
 }
 
 /** Publish phase of a working issue's run; null while the agent runs or once publishing finished. */
-export type PublishPhase = 'publishing' | 'retrying';
+export type PublishPhase = 'publishing' | 'retrying' | 'held';
 
 /**
  * The part of the lifecycle that owns the issue, as the server declares it. `done` is a known value

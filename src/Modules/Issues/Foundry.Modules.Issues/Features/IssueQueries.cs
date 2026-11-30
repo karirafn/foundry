@@ -449,6 +449,7 @@ internal sealed class IssueQueries(
         {
             WorkerRunPhase.Publishing => IssueSummary.PublishingPhase,
             WorkerRunPhase.Retrying => IssueSummary.RetryingPhase,
+            WorkerRunPhase.Held => IssueSummary.HeldPhase,
             _ => null,
         };
     }

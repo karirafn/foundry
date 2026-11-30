@@ -523,7 +523,7 @@ describe('StateBadgeComponent', () => {
   }
 
   // Publish phase override (#787)
-  function createWithPublishPhase(state: IssueState, publishPhase: 'publishing' | 'retrying' | null) {
+  function createWithPublishPhase(state: IssueState, publishPhase: 'publishing' | 'retrying' | 'held' | null) {
     TestBed.configureTestingModule({ imports: [StateBadgeComponent] });
     const fixture = TestBed.createComponent(StateBadgeComponent);
     fixture.componentRef.setInput('state', state);
@@ -561,6 +561,16 @@ describe('StateBadgeComponent', () => {
     expect(span?.textContent?.trim()).toBe('PUBLISH RETRY');
     expect(span?.getAttribute('aria-label')).toBe('State: publish retrying');
     expect(span?.classList.contains('badge--retrying')).toBe(true);
+  });
+
+  it('should display "PUBLISH WAITING" with badge--catch-up-waiting while held', () => {
+    // Arrange / Act
+    const span = createWithPublishPhase('in_progress', 'held');
+
+    // Assert
+    expect(span?.textContent?.trim()).toBe('PUBLISH WAITING');
+    expect(span?.getAttribute('aria-label')).toBe('State: waiting to publish');
+    expect(span?.classList.contains('badge--catch-up-waiting')).toBe(true);
   });
 
   for (const state of ['review', 'failed', 'queued', 'publish_failed'] as const) {

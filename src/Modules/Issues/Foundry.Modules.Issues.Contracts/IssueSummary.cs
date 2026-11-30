@@ -1,7 +1,7 @@
 namespace Foundry.Modules.Issues.Contracts;
 
 /// <summary>
-/// <paramref name="PublishPhase"/> is <c>publishing</c> or <c>retrying</c> while the issue's run publishes its commits
+/// <paramref name="PublishPhase"/> is <c>publishing</c>, <c>retrying</c> or <c>held</c> while the issue's run publishes its commits
 /// (ADR 0100), and <see langword="null"/> otherwise; it is set only for <c>in_progress</c> and
 /// <c>revision_in_progress</c>.
 /// <para>
@@ -82,6 +82,7 @@ public sealed record IssueSummary(
 
     public const string PublishingPhase = "publishing";
     public const string RetryingPhase = "retrying";
+    public const string HeldPhase = "held";
 
     public const string TriageStage = "triage";
     public const string ImplementStage = "implement";

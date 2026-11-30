@@ -115,7 +115,13 @@
     @if (c.links.length > 0) {
       <div class="pane-callout__links">
         @for (link of c.links; track link.label) {
-          @if (link.href | safeHref; as href) {
+          @if (link.route) {
+            <a
+              class="pane-callout__link"
+              [routerLink]="link.route"
+              [attr.aria-label]="link.ariaLabel"
+            >{{ link.label }}</a>
+          } @else if (link.href | safeHref; as href) {
             <a
               class="pane-callout__link"
               [href]="href"

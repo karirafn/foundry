@@ -13,12 +13,17 @@ export interface PublishFacts {
 }
 
 /** The automatic publish retry of a run waiting to publish. */
+/** Why a publish waits without spending an attempt (a Publish Hold). */
+export type PublishHeldBy = 'host_paused' | 'token_unusable' | 'write_access_refused' | 'write_access_denied';
+
 export interface PublishRetry {
   readonly attemptNumber: number;
   readonly maxAttempts: number;
   readonly nextAttemptAt: string | null;
   /** Operator text produced and redacted by the API; it never contains the token. */
   readonly reason: string;
+  /** Set while the publish waits on a Publish Hold rather than on its backoff. */
+  readonly heldBy: PublishHeldBy | null;
 }
 
 /**
