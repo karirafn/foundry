@@ -1,9 +1,11 @@
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Shared.Infrastructure.Docker;
 
 namespace Foundry.Modules.Workers.Features.DependencyScan;
 
 /// <summary>
-/// Reads <c>scan.sh</c>'s stdout into the scan's facts. Each tool prints one status line per commit,
+/// Reads <c>scan.sh</c>'s stdout into the scan's facts. Each line may carry the timestamp prefix Docker adds to
+/// logs read with timestamps. Each tool prints one status line per commit,
 /// <c>FOUNDRY_SCAN_STATUS &lt;tool&gt; &lt;base|head&gt; &lt;scanned|not_applicable|failed&gt; [&lt;reason&gt;]</c>, and one
 /// line per vulnerability, <c>FOUNDRY_SCAN_FINDING &lt;tool&gt; &lt;base|head&gt;</c> followed by the tab-separated package
 /// id, resolved version, severity, advisory URL and project. A line that does not parse, a finding of a commit that
@@ -23,7 +25,7 @@ internal static class DependencyScanOutputParser
 
         foreach (string rawLine in (log ?? string.Empty).Split('\n'))
         {
-            string line = rawLine.TrimEnd('\r');
+            string line = DockerLogLine.StripTimestamp(rawLine.TrimEnd('\r'));
 
             if (!line.StartsWith(LinePrefix, StringComparison.Ordinal))
             {

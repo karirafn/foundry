@@ -9,7 +9,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Foundry.Modules.Workers.Infrastructure;
 
-internal sealed class DockerDependencyScanner(IDockerContainerRuntime runtime, ILogger<DockerDependencyScanner> logger)
+internal sealed class DockerDependencyScanner(
+    IDockerContainerRuntime runtime,
+    TimeProvider timeProvider,
+    ILogger<DockerDependencyScanner> logger)
     : IDependencyScanner
 {
     /// <summary>Bounds a scan whose restore hangs, so the review starts with the scan failed rather than waiting forever.</summary>
@@ -55,15 +58,15 @@ internal sealed class DockerDependencyScanner(IDockerContainerRuntime runtime, I
 
     private async Task<bool> ExitedWithinTimeoutAsync(string containerId, CancellationToken cancellationToken)
     {
-        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ScanTimeout);
+        using CancellationTokenSource timeout = new(ScanTimeout, timeProvider);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
 
         try
         {
-            await runtime.WaitAsync(containerId, timeout.Token);
+            await runtime.WaitAsync(containerId, linked.Token);
             return true;
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             return false;
         }

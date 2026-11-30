@@ -32,6 +32,7 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
     private string[] _streamLogLines = [];
     private readonly List<string> _allRemovedVolumeNames = [];
     private long _waitExitCode;
+    private bool _waitBlocksUntilCancelled;
 
     // Captured call arguments
     public CreateContainerParameters? LastCreateAndStartParameters { get; private set; }
@@ -111,6 +112,12 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
     public FakeDockerContainerRuntime WithWaitExitCode(long exitCode)
     {
         _waitExitCode = exitCode;
+        return this;
+    }
+
+    public FakeDockerContainerRuntime WithWaitBlockingUntilCancelled()
+    {
+        _waitBlocksUntilCancelled = true;
         return this;
     }
 
@@ -233,6 +240,16 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
     {
         LastWaitContainerId = containerId;
         _callLog.Add($"wait:{containerId}");
+
+        if (_waitBlocksUntilCancelled)
+        {
+            return Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ContinueWith(
+                _ => _waitExitCode,
+                cancellationToken,
+                TaskContinuationOptions.OnlyOnRanToCompletion,
+                TaskScheduler.Default);
+        }
+
         return Task.FromResult(_waitExitCode);
     }
 

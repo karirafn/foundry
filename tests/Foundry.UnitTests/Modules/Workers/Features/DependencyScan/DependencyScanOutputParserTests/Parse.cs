@@ -52,6 +52,21 @@ public sealed class Parse
     }
 
     [Fact]
+    public void WhenDockerPrefixesEachLineWithATimestamp_TheLinesStillParse()
+    {
+        // Act
+        DependencyScanFacts scan = DependencyScanOutputParser.Parse(string.Join('\n',
+            "2026-11-30T12:00:00.123456789Z restoring...",
+            "2026-11-30T12:00:01.123456789Z FOUNDRY_SCAN_STATUS dotnet base scanned",
+            "2026-11-30T12:00:02.123456789Z " + Finding("head"),
+            "2026-11-30T12:00:03Z FOUNDRY_SCAN_STATUS dotnet head scanned"));
+
+        // Assert
+        DotnetStatus(scan).ShouldBe(ScanStatus.Scanned);
+        scan.Introduced.ShouldHaveSingleItem().PackageId.ShouldBe("Newtonsoft.Json");
+    }
+
+    [Fact]
     public void WhenAFindingIsAtBothCommits_ItIsPreExisting()
     {
         // Act
