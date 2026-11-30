@@ -56,6 +56,8 @@ export interface PaneReview {
   readonly carriedFrom: ReviewCommit | null;
   readonly summary: string;
   readonly summaryLong: boolean;
+  /** The fallbacks code applied to a verdict that broke a consistency rule, in check order; empty when none. */
+  readonly adjustments: readonly string[];
   /** Null when the review found nothing. */
   readonly findings: { readonly title: string; readonly open: boolean; readonly items: readonly ReviewFindingRow[] } | null;
   /** Empty items when the issue had no acceptance criteria. */
@@ -190,6 +192,7 @@ export function buildReview(run: WorkerRunDetail): PaneReview | null {
     carriedFrom: verdict.carriedFrom ? commit(verdict.carriedFrom.reviewedCommit) : null,
     summary: verdict.summary,
     summaryLong: isLong(verdict.summary),
+    adjustments: (verdict.adjustments ?? []).map((a) => a.description),
     findings: findingsOf(verdict),
     criteria: criteriaOf(verdict, run),
     tests: {

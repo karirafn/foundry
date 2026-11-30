@@ -26,6 +26,7 @@ export function verdict(overrides: Partial<RecordedReviewVerdict> = {}): Recorde
     reviewedCommit: REVIEWED_SHA,
     patchId: 'abc',
     carriedFrom: null,
+    adjustments: [],
     ...overrides,
   };
 }

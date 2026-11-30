@@ -9,6 +9,7 @@ using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Modules.Workers.Features.Roles;
+using Foundry.Modules.Workers.Features.Verdicts;
 using Foundry.UnitTests.Fakes.Workers;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -147,19 +148,19 @@ public sealed class Resolve
     }
 
     [Fact]
-    public void WhenTheVerdictFailsACheckAgainstTheFacts_FailsAsVerdictInvalidAndVoidsTheVerdict()
+    public void WhenTheVerdictBreaksAConsistencyRule_CompletesTheReviewWithTheAdjustment()
     {
         // Act
         WorkerOutcome outcome = CreateSut().Resolve(
             CreateReviewRun(),
             Exited(0),
-            ResultLine(Verdict(criteria: [Criterion("AC2", "met")])));
+            ResultLine(Verdict(criteria: [Criterion("AC1", "met"), Criterion("AC2", "met")])));
 
         // Assert
-        WorkerOutcome.Failure failure = outcome.ShouldBeOfType<WorkerOutcome.Failure>();
-        failure.ShouldSatisfyAllConditions(
-            () => failure.FailureReason.ShouldBeOfType<FailureReason.VerdictInvalid>().Detail.ShouldContain("AC2"),
-            () => failure.Verdict.ShouldBe(RunVerdict.Invalid()));
+        ReviewVerdict.Valid valid = outcome.ShouldBeOfType<WorkerOutcome.ReviewCompleted>().Verdict;
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldHaveSingleItem().Description.ShouldContain("AC2"),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 
     [Fact]
@@ -173,26 +174,30 @@ public sealed class Resolve
     }
 
     [Fact]
-    public void WhenAFindingCitesAPrincipleOutsideTheRolesCatalog_FailsAsVerdictInvalid()
+    public void WhenAFindingCitesAPrincipleOutsideTheRolesCatalog_DropsItAndDemotesTheFinding()
     {
         // Act
         WorkerOutcome outcome = CreateSut().Resolve(CreateReviewRun(), Exited(0), ResultLine(DesignFindingCiting("design.3")));
 
         // Assert
-        outcome.ShouldBeOfType<WorkerOutcome.Failure>()
-            .FailureReason.ShouldBeOfType<FailureReason.VerdictInvalid>()
-            .Detail.ShouldContain("'design.3'");
+        ReviewVerdict.Valid valid = outcome.ShouldBeOfType<WorkerOutcome.ReviewCompleted>().Verdict;
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments[0].Description.ShouldContain("'design.3'"),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 
     [Fact]
-    public void WhenNoCatalogIsLoadedAndAFindingCitesAPrinciple_FailsAsVerdictInvalid()
+    public void WhenNoCatalogIsLoadedAndAFindingCitesAPrinciple_DropsItAndApprovesOnlyForAPerson()
     {
         // Act
         WorkerOutcome outcome = CreateSut(StubWorkerRoleCatalogStore.Empty())
             .Resolve(CreateReviewRun(), Exited(0), ResultLine(DesignFindingCiting("design.1")));
 
         // Assert
-        outcome.ShouldBeOfType<WorkerOutcome.Failure>().FailureReason.ShouldBeOfType<FailureReason.VerdictInvalid>();
+        ReviewVerdict.Valid valid = outcome.ShouldBeOfType<WorkerOutcome.ReviewCompleted>().Verdict;
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments[0].Description.ShouldContain("'design.1'"),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 
     [Fact]

@@ -15,10 +15,45 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Verdicts.ReviewVerdictTests
 public sealed class DeriveOutcome
 {
     private static ReviewVerdict.Valid Accept(JsonObject output, SuppliedReviewFacts facts) =>
-        ReviewVerdict.TryParse(output).ShouldNotBeNull()
-            .CheckAgainst(facts, PrincipleIds)
-            .ShouldBeOfType<ReviewVerdictCheck.Accepted>()
-            .Verdict;
+        ReviewVerdict.TryParse(output).ShouldNotBeNull().CheckAgainst(facts, PrincipleIds);
+
+    [Fact]
+    public void WhenAnAdjustedVerdictWouldApprove_ApprovesForAPerson()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Accept(Verdict(dimensionStatuses: new() { ["security"] = "findings" }), Facts());
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldNotBeEmpty(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
+    }
+
+    [Fact]
+    public void WhenAnAdjustedVerdictRequestsChanges_StillRequestsChanges()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Accept(
+            Verdict(findings: [Finding("correctness")], dimensionStatuses: new() { ["security"] = "findings" }),
+            Facts());
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.Count.ShouldBe(2),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
+    }
+
+    [Fact]
+    public void WhenTheVerdictHasNoAdjustment_Approves()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Accept(Verdict(), Facts());
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.Approved));
+    }
 
     [Fact]
     public void WhenAFindingIsBlocking_RequestsChanges()
@@ -125,6 +160,19 @@ public sealed class DeriveOutcome
             new ReviewCriterionAnswer("AC1", ReviewCriterionStatus.Met, "See tests."),
             new ReviewCriterionAnswer("AC2", ReviewCriterionStatus.NotVerifiable, ReviewVerdict.CoveredByChecksUnavailableEvidence),
         ]);
+    }
+
+    [Fact]
+    public void WhenChecksDidNotPassAndACriterionIsCoveredByChecks_RecordsOneAdjustmentNamingIt()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Accept(
+            Verdict(criteria: [Criterion("AC1", "covered_by_checks"), Criterion("AC2", "covered_by_checks")]),
+            Facts(criteriaCount: 2, checksPassed: false));
+
+        // Assert
+        valid.Adjustments.ShouldHaveSingleItem().Description.ShouldBe(
+            "Review verdict answers criteria AC1, AC2 covered_by_checks, but checks did not pass on the reviewed commit; they are recorded not_verifiable");
     }
 
     [Fact]
