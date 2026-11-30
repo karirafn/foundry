@@ -80,6 +80,12 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("author");
 
+                    b.Property<bool>("BaseMovedFixBudgetGranted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("base_moved_fix_budget_granted");
+
                     b.Property<int>("BeforeReadyRounds")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")

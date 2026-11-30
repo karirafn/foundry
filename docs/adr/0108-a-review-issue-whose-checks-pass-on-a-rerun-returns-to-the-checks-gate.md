@@ -18,7 +18,7 @@ A `review` issue whose stored `ChecksOutcome` is not `Passed` has its checks rea
 - **Green only.** A red, pending or unreadable read on the same head changes nothing; a moved head keeps 0106's path, which runs first.
 - **Every non-passed outcome qualifies.** `still_failing`, `unfinished`, `unreadable` and `none_detected`; a `passed` verdict is never re-read, so the cycle ends.
 - **Through the gate.** `ReviewIssue.RecheckAfterChecksPassed` moves the issue to `checks_pending` with `ChecksPendingReason.ChecksRerun`, and `ChecksPendingIssue.ResolveVerdict` stays the only router: merge-pending when Merge When Checks Pass is on, otherwise review.
-- **Exhausted fix budget.** The rerun round starts `ChecksFixAttempts` at `ChecksMaxFixPushes`, so a red second read (a flaky job between the two reads) routes to review and starts no fix run. Only a new commit earns new fix runs.
+- **Exhausted fix budget.** The rerun round starts `ChecksFixAttempts` at `ChecksMaxFixPushes`, so a red second read (a flaky job between the two reads) routes to review and starts no fix run. Only a new commit earns new fix runs, except that an after-run rebase onto new default-branch commits grants one fresh budget per issue, which a person-sourced reset re-arms.
 - **Webhook nudge.** A finished pipeline or check suite that no `checks_pending` issue owns nudges the review pass of the `review` issue that owns the pull request or branch.
 
 ## Considered Options
@@ -35,3 +35,6 @@ A `review` issue whose stored `ChecksOutcome` is not `Passed` has its checks rea
 
 - On GitHub, each non-green `review` issue costs one checks read per review poll.
 - A `review` issue can now leave for the gate without new commits; its pane names the rerun rather than new commits.
+
+## Revisions
+- 2026-11-30 — An after-run rebase onto new default-branch commits grants an exhausted fix budget one fresh start per issue (#1392)
