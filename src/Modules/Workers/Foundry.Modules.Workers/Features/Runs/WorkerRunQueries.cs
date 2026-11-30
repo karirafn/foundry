@@ -177,6 +177,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
         string name = tool.Tool switch
         {
             DependencyScanTool.Dotnet => "dotnet",
+            DependencyScanTool.Npm => "npm",
             _ => throw new UnreachableException($"Unknown {nameof(DependencyScanTool)}: {tool.Tool}"),
         };
 

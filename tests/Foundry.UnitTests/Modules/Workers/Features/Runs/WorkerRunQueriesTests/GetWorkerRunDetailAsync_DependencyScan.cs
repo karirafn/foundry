@@ -148,8 +148,11 @@ public sealed class GetWorkerRunDetailAsync_DependencyScan : IAsyncDisposable
         WorkerRunDetail detail = await GetDetailAsync(starting.Id);
 
         // Assert
-        detail.DependencyScan.ShouldNotBeNull().Tools.ShouldHaveSingleItem()
-            .ShouldBe(new WorkerRunScanTool("dotnet", "failed", expected));
+        detail.DependencyScan.ShouldNotBeNull().Tools.ShouldBe(
+        [
+            new WorkerRunScanTool("dotnet", "failed", expected),
+            new WorkerRunScanTool("npm", "failed", expected),
+        ]);
     }
 
     [Theory]

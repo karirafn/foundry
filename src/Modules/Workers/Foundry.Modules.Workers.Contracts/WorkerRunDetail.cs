@@ -87,7 +87,7 @@ public sealed record WorkerRunDependencyScan(
     int PreExistingCount);
 
 /// <summary>
-/// One scan tool's status. <c>Tool</c> is <c>dotnet</c>; <c>Status</c> is <c>scanned</c>, <c>unchanged</c>,
+/// One scan tool's status. <c>Tool</c> is <c>dotnet</c> or <c>npm</c>; <c>Status</c> is <c>scanned</c>, <c>unchanged</c>,
 /// <c>not_applicable</c> or <c>failed</c>; <c>FailureReason</c> is <c>restore</c>, <c>tool_error</c>,
 /// <c>malformed_output</c> or <c>timeout</c>, and <see langword="null"/> unless the status is <c>failed</c>.
 /// </summary>
