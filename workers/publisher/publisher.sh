@@ -24,7 +24,10 @@
 #             when the last attempt failed transient,
 #               FOUNDRY_BOOTSTRAP_FAILED stage=refused detail=<step>: <git's error>
 #             at once, with no retry, when the provider refused the token (HTTP 403, or a 404 hiding the
-#             repository), and otherwise (a rejected token, a permanent git failure, a missing branch, invalid input)
+#             repository),
+#               FOUNDRY_BOOTSTRAP_FAILED stage=rejected detail=<step>: <git's error>
+#             at once, with no retry, when the provider rejected the token (HTTP 401, or git finding no
+#             credentials), and otherwise (a permanent git failure, a missing branch, invalid input)
 #               FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=<detail>
 #   publish — push the worker's Run bundle (<handoff>/out/run.bundle) from a fresh repository; see
 #             publish() below for the steps and the FOUNDRY_PUBLISH result line.
@@ -87,8 +90,8 @@ unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
 #
 # Prints the bootstrap-failure sentinel (collapsed to one line, so Foundry's line-oriented scan finds it
 # whole) and exits non-zero. Foundry reads stage=unreachable as the provider being unreachable, stage=fetch as a
-# provider transfer that kept failing transiently, stage=refused as the provider refusing the token, and every other
-# stage as a bootstrap failure.
+# provider transfer that kept failing transiently, stage=refused as the provider refusing the token, stage=rejected
+# as the provider rejecting the token, and every other stage as a bootstrap failure.
 # ---------------------------------------------------------------------------
 fail_at() {
     detail="$(printf '%s' "$2" | tr '\n' ' ')"
@@ -213,8 +216,8 @@ provider_attempt() {
 }
 
 # fetch_from_provider — runs provider_attempt until it succeeds, retrying an unreachable or transient failure (see
-# classify_error) after each of PROVIDER_RETRY_DELAYS. A rejected or permanent failure ends Prepare at stage=clone at
-# once, and a refused one at stage=refused. When
+# classify_error) after each of PROVIDER_RETRY_DELAYS. A permanent failure ends Prepare at stage=clone at once, a
+# rejected one at stage=rejected, and a refused one at stage=refused. When
 # every attempt failed, the last attempt's classification chooses the stage: unreachable, or fetch for transient.
 fetch_from_provider() {
     # shellcheck disable=SC2086 # split the schedule into its delays, to count them.
@@ -227,8 +230,11 @@ fetch_from_provider() {
             return 0
         fi
         kind="$(classify_error "$(cat "$git_err")")"
-        if [ "$kind" = permanent ] || [ "$kind" = rejected ]; then
+        if [ "$kind" = permanent ]; then
             fail "$failed_step: $(last_error)"
+        fi
+        if [ "$kind" = rejected ]; then
+            fail_at rejected "$failed_step: $(last_error)"
         fi
         if [ "$kind" = refused ]; then
             fail_at refused "$failed_step: $(last_error)"

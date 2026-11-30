@@ -479,6 +479,34 @@ public sealed class TickAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenTokenRejectedOneMinuteAgo_ItWaitsForItsTwoMinuteBackoff()
+    {
+        // Arrange
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        // Act
+        Issue? persisted = await TickAndReloadAsync(
+            FailedWith(FailureCategory.TokenRejected, now.AddMinutes(-1.5)), streak: 1, now);
+
+        // Assert
+        persisted.ShouldBeOfType<FailedIssue>();
+    }
+
+    [Fact]
+    public async Task WhenTokenRejectedBackoffHasElapsed_TransitionsToQueued()
+    {
+        // Arrange
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        // Act
+        Issue? persisted = await TickAndReloadAsync(
+            FailedWith(FailureCategory.TokenRejected, now.AddMinutes(-2.5)), streak: 1, now);
+
+        // Assert
+        persisted.ShouldBeOfType<FreshQueuedIssue>();
+    }
+
+    [Fact]
     public async Task WhenProviderUnreachableStreakIsFour_ItWaitsSixteenMinutes()
     {
         // Arrange
