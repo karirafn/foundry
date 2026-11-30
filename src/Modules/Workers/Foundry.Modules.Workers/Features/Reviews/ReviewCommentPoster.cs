@@ -52,7 +52,7 @@ internal sealed class ReviewCommentPoster(
         Result posted = await runPublishingCommands.PostRunSummaryAsync(
             repositoryId,
             facts.PullRequestUrl.Value,
-            ReviewVerdictComment.Compose(verdict, postedInline),
+            ReviewVerdictComment.Compose(verdict, postedInline, facts.DependencyScan),
             cancellationToken);
 
         List<string> failures = [.. inlineFailures.Select(reason => $"Inline: {reason}")];
