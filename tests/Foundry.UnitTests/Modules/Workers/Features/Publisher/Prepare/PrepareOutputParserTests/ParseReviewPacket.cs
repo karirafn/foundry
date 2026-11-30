@@ -1,12 +1,12 @@
 using Foundry.Modules.Workers.Domain.ValueObjects;
-using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Shared;
 
 using Shouldly;
 
 using Xunit;
 
-namespace Foundry.UnitTests.Modules.Workers.Features.Publisher.PrepareOutputParserTests;
+namespace Foundry.UnitTests.Modules.Workers.Features.Publisher.Prepare.PrepareOutputParserTests;
 
 /// <summary>
 /// The review lines a Prepare for a review run prints after its <c>FOUNDRY_BASE</c> line. The line shapes are those

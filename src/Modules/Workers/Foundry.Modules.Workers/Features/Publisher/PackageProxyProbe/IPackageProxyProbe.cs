@@ -1,4 +1,4 @@
-namespace Foundry.Modules.Workers.Features.Publisher;
+namespace Foundry.Modules.Workers.Features.Publisher.PackageProxyProbe;
 
 /// <summary>Runs the Publisher's proxy-probe mode: one request to the Package Source Proxy from a throwaway container.</summary>
 internal interface IPackageProxyProbe

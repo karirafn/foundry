@@ -4,6 +4,7 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Shared;
 
 using Shouldly;

@@ -7,6 +7,7 @@ using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Infrastructure;
 using Foundry.Shared;
 using Foundry.UnitTests.Fakes.Workers;

@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 using Foundry.Shared.Infrastructure.Docker;
 
-namespace Foundry.Modules.Workers.Features.Publisher;
+namespace Foundry.Modules.Workers.Features.Publisher.HostProbe;
 
 /// <summary>Reads a probe's exit: its single <c>FOUNDRY_PROBE</c> stdout line, or nothing conclusive.</summary>
 internal static partial class HostProbeOutputParser

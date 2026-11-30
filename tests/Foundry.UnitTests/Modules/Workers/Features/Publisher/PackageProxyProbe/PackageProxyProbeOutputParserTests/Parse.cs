@@ -1,10 +1,10 @@
-using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.PackageProxyProbe;
 
 using Shouldly;
 
 using Xunit;
 
-namespace Foundry.UnitTests.Modules.Workers.Features.Publisher.PackageProxyProbeOutputParserTests;
+namespace Foundry.UnitTests.Modules.Workers.Features.Publisher.PackageProxyProbe.PackageProxyProbeOutputParserTests;
 
 public sealed class Parse
 {

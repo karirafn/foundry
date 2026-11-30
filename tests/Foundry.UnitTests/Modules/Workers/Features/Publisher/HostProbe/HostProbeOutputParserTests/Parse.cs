@@ -1,10 +1,10 @@
-using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.HostProbe;
 
 using Shouldly;
 
 using Xunit;
 
-namespace Foundry.UnitTests.Modules.Workers.Features.Publisher.HostProbeOutputParserTests;
+namespace Foundry.UnitTests.Modules.Workers.Features.Publisher.HostProbe.HostProbeOutputParserTests;
 
 public sealed class Parse
 {

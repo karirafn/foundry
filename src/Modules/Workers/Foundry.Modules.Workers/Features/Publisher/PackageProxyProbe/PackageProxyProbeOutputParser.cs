@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 using Foundry.Shared.Infrastructure.Docker;
 
-namespace Foundry.Modules.Workers.Features.Publisher;
+namespace Foundry.Modules.Workers.Features.Publisher.PackageProxyProbe;
 
 /// <summary>Reads a proxy-probe's exit: its single <c>FOUNDRY_PROXY_PROBE</c> stdout line, or nothing conclusive.</summary>
 internal static partial class PackageProxyProbeOutputParser
