@@ -39,4 +39,20 @@ public sealed class GetCommitIdentityAsync : RunPublishingCommandsTestBase
         // Assert
         result.ErrorOrThrow().Code.ShouldBe(RunPublishingErrors.PermanentCode);
     }
+
+    [Fact]
+    public async Task WhenTheProviderRejectsTheToken_ReturnsTheRejectionUnchanged()
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = await SeedRepoAsync();
+        Error error = RunPublishingErrors.Rejected("returned 401");
+        Provider.Identity = Result<CommitIdentity>.Fail(error);
+
+        // Act
+        Result<CommitIdentity> result = await Sut.GetCommitIdentityAsync(
+            repositoryId, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ErrorOrThrow().ShouldBe(error);
+    }
 }

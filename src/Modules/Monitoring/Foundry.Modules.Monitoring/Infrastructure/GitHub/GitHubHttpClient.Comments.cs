@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 
@@ -200,6 +201,11 @@ internal sealed partial class GitHubHttpClient
     private static Error ClassifyCommentPostFailure(HttpResponseMessage response, RepositorySlug slug, int number)
     {
         string message = $"Posting a comment on {slug}#{number} returned {(int)response.StatusCode}.";
+        if (response.StatusCode is HttpStatusCode.Unauthorized)
+        {
+            return CommentPostErrors.Rejected(message);
+        }
+
         return IsRetryableStatus(response) ? CommentPostErrors.Transient(message) : CommentPostErrors.Permanent(message);
     }
 
