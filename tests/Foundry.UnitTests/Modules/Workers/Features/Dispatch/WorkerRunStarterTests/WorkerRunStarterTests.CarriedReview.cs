@@ -93,6 +93,30 @@ public sealed partial class HandleAsync
     }
 
     [Fact]
+    public async Task WhenTheApprovalCarries_NoDependencyScanRunsAndTheFactsCarryNone()
+    {
+        // Arrange
+        IssueId issueId = IssueId.New();
+        await SeedEarlierReviewAsync(issueId, EarlierVerdict());
+        FakeDependencyScanner scanner = new();
+        ClaimedRunPipeline sut = BuildReviewHandler(
+            publisher: new FakePublisher(reviewPacket: ManifestReviewPacket),
+            dependencyScanner: scanner);
+        WorkerRunId runId = WorkerRunId.New();
+
+        // Act
+        await sut.HandleAsync(
+            BuildEvent(issueId: issueId, workerRunId: runId, context: CarryingContext(), withoutBranch: true),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        CompletedRun run = (await GetRunAsync(runId)).ShouldBeOfType<CompletedRun>();
+        run.ShouldSatisfyAllConditions(
+            () => scanner.Requests.ShouldBeEmpty(),
+            () => run.SuppliedReviewFacts.ShouldNotBeNull().DependencyScan.ShouldBeNull());
+    }
+
+    [Fact]
     public async Task WhenTheApprovalCarries_ThePullRequestDescriptionIsNotRead()
     {
         // Arrange

@@ -292,8 +292,10 @@ internal sealed partial record ReviewVerdict(
                 return ReviewVerdictOutcome.ChangesRequested;
             }
 
+            // A failed scan tool's missing findings prove nothing, so it never approves on its own; it never blocks either.
             if (wasAdjusted
                 || facts.Criteria.Count == 0
+                || facts.DependencyScan is { HasFailedTool: true }
                 || verdict.Criteria.Any(answer => answer.Status == ReviewCriterionStatus.NotVerifiable))
             {
                 return ReviewVerdictOutcome.ApprovedForPerson;

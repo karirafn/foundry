@@ -16,6 +16,7 @@ using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.ContainerSpec;
+using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
@@ -86,7 +87,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         IPublisher? publisher = null,
         ISystemNotificationBroadcaster? broadcaster = null,
         IWorkerHostEntryResolver? hostEntryResolver = null,
-        ILogger<WorkerRunStart>? logger = null)
+        ILogger<WorkerRunStart>? logger = null,
+        IDependencyScanner? dependencyScanner = null)
     {
         return new ClaimedRunPipeline(
             _dbContext,
@@ -104,7 +106,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             trackerContextQueries ?? new StubTrackerContextQueries(),
             broadcaster ?? new CapturingSystemNotificationBroadcaster(),
             hostEntryResolver ?? new StubWorkerHostEntryResolver(),
-            logger ?? NullLogger<WorkerRunStart>.Instance);
+            logger ?? NullLogger<WorkerRunStart>.Instance,
+            dependencyScanner);
     }
 
     private static IssueClaimed BuildEvent(

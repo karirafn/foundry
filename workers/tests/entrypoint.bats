@@ -7,6 +7,7 @@
 bats_require_minimum_version 1.5.0
 
 ENTRYPOINT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)/entrypoint.sh"
+PACKAGE_SOURCES="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)/package-sources.sh"
 
 # Testcontainers connection environment owned by start_rootless_dockerd.
 TESTCONTAINERS_CONNECTION_VARS=(
@@ -99,6 +100,10 @@ setup() {
     # worker it would take seconds per test, so every test gets a fast fake (see make_fake_toolchain).
     make_fake_toolchain 'FOUNDRY_TOOLCHAIN [{"name":"node","version":"22.22.3"}]' 0
     export FOUNDRY_TOOLCHAIN_SCRIPT="$BATS_TEST_TMPDIR/toolchain.sh"
+
+    # The image bakes the package-source helpers at /opt/foundry/package-sources.sh; the
+    # entrypoint sources the repository's copy instead.
+    export FOUNDRY_PACKAGE_SOURCES_SCRIPT="$PACKAGE_SOURCES"
 
     # Full-entrypoint tests resolve the run's role plugins before cloning. Point the
     # entrypoint at a per-test roles tree holding the implement and shared plugins
@@ -196,7 +201,7 @@ make_role_fixture() {
 load_function() {
     local func_name func_body
     for func_name in clear_docker_environment start_rootless_dockerd; do
-        func_body="$(awk "/^${func_name}\\(\\)/,/^\\}/" "$ENTRYPOINT")"
+        func_body="$(awk "/^${func_name}\\(\\)/,/^\\}/" "$ENTRYPOINT" "$PACKAGE_SOURCES")"
         eval "$func_body"
     done
 }
@@ -1797,7 +1802,7 @@ EOF
 load_render_function() {
     local name func_body
     for name in fail_bootstrap render_managed_settings; do
-        func_body="$(awk "/^${name}\\(\\)/,/^\\}/" "$ENTRYPOINT")"
+        func_body="$(awk "/^${name}\\(\\)/,/^\\}/" "$ENTRYPOINT" "$PACKAGE_SOURCES")"
         [ -n "$func_body" ]
         eval "$func_body"
     done
@@ -1901,7 +1906,7 @@ written_settings() {
 # entrypoint declares at its call site (the timeout is shortened by tests).
 load_prepare_csharp_lsp() {
     local func_body
-    func_body="$(awk '/^(prepare_csharp_lsp|remove_restore_log|fail_bootstrap)\(\)/,/^\}/' "$ENTRYPOINT")"
+    func_body="$(awk '/^(prepare_csharp_lsp|remove_restore_log|fail_bootstrap)\(\)/,/^\}/' "$ENTRYPOINT" "$PACKAGE_SOURCES")"
     eval "$func_body"
     CSHARP_LSP_RESTORE_TIMEOUT_SECONDS=300
     CSHARP_LSP_PLUGIN_DIR=/opt/claude-plugins/csharp-lsp
@@ -3813,6 +3818,19 @@ FAKE
     [ "$status" -eq 0 ]
     [ -f "$BATS_TEST_TMPDIR/claude_called" ]
     [[ "$stderr" == *"Toolchain: not reported ($FOUNDRY_TOOLCHAIN_SCRIPT is missing)"* ]]
+}
+
+@test "package sources: a missing helper script stops the worker before claude runs" {
+    set_required_env
+    make_fake_git
+    make_fake_claude
+    export FOUNDRY_PACKAGE_SOURCES_SCRIPT="$BATS_TEST_TMPDIR/absent-package-sources.sh"
+
+    run --separate-stderr bash "$ENTRYPOINT"
+
+    [ "$status" -eq 1 ]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+    [[ "$stderr" == *"ERROR: $FOUNDRY_PACKAGE_SOURCES_SCRIPT is missing"* ]]
 }
 
 # ---------------------------------------------------------------------------

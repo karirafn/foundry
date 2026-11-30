@@ -12,6 +12,7 @@ using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
+using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.HostPauses;
 using Foundry.Modules.Workers.Features.ImageBuild;
 using Foundry.Modules.Workers.Features.Orchestration;
@@ -47,6 +48,7 @@ internal sealed class WorkerRunStart(
     ITrackerContextQueries trackerContextQueries,
     ISystemNotificationBroadcaster broadcaster,
     IWorkerHostEntryResolver hostEntryResolver,
+    IDependencyScanner dependencyScanner,
     ILogger<WorkerRunStart> logger)
 {
     private const string NuGetConfigVariable = "FOUNDRY_NUGET_CONFIG";
@@ -224,6 +226,14 @@ internal sealed class WorkerRunStart(
         {
             await CompleteCarriedAsync(startingRun, claimed, prepared, trackerContext, reviewFacts, carried, cancellationToken);
             return;
+        }
+
+        // Scanned after the carried-approval check, which scans nothing, and before the prompt is built, so the prompt and
+        // the recorded facts carry what the change introduced.
+        if (reviewFacts is not null)
+        {
+            reviewFacts = reviewFacts.WithDependencyScan(
+                await ScanDependenciesAsync(startingRun, claimed, prepared, reviewFacts, sourceToken, cancellationToken));
         }
 
         // Read after the carried-approval check, so a carried review makes no provider call for it.
@@ -418,6 +428,45 @@ internal sealed class WorkerRunStart(
         }
 
         return logs;
+    }
+
+    // Only a change to a Dependency Manifest is scanned. A scan that cannot run, or throws, fails its tools rather than
+    // the run: the review still starts, and its approval goes to a person.
+    private async Task<DependencyScanFacts> ScanDependenciesAsync(
+        StartingRun startingRun,
+        ClaimedIssueDispatch claimed,
+        PrepareOutcome.Prepared prepared,
+        SuppliedReviewFacts reviewFacts,
+        RunSourceToken sourceToken,
+        CancellationToken cancellationToken)
+    {
+        if (!DependencyManifestClassifier.ContainsManifest(reviewFacts.ClassifiedPaths))
+        {
+            return DependencyScanFacts.Unchanged();
+        }
+
+        try
+        {
+            DependencyScanRequest request = new(
+                startingRun.Id,
+                await settingsQueries.GetWorkerImageTagAsync(cancellationToken),
+                reviewFacts.ReviewedCommit,
+                prepared.Base.DefaultBranchHead,
+                await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken),
+                await hostEntryResolver.ResolveAsync(cancellationToken),
+                await repositoryDispatchQueries.GetWorkerNuGetConfigAsync(claimed.MonitoredRepositoryId, sourceToken.Value, cancellationToken));
+
+            return await dependencyScanner.ScanAsync(request, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                ex,
+                "Worker run {WorkerRunId} for issue #{IssueNumber} could not scan its dependencies; the review proceeds with the scan failed.",
+                startingRun.Id,
+                claimed.IssueNumber);
+            return DependencyScanFacts.Failed(ScanFailureReason.ToolError);
+        }
     }
 
     // Most reviews need no description, so a failed read leaves the review running with the description marked

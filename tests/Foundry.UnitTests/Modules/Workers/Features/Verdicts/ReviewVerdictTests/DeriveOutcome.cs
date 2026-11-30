@@ -195,4 +195,30 @@ public sealed class DeriveOutcome
                 Facts(checksPassed: false))
             .Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested);
     }
+
+    [Fact]
+    public void WhenAScanToolFailedAndNothingBlocks_ApprovesForAPerson()
+    {
+        // Act / Assert
+        Accept(Verdict(), Facts().WithDependencyScan(DependencyScanFacts.Failed(ScanFailureReason.Restore)))
+            .Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson);
+    }
+
+    [Fact]
+    public void WhenAScanToolFailedAndAFindingBlocks_StillRequestsChanges()
+    {
+        // Act / Assert
+        Accept(
+                Verdict(findings: [Finding("security")], dimensionStatuses: new() { ["security"] = "findings" }),
+                Facts().WithDependencyScan(DependencyScanFacts.Failed(ScanFailureReason.Timeout)))
+            .Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested);
+    }
+
+    [Fact]
+    public void WhenEveryScanToolScannedOrWasUnchanged_TheScanDoesNotChangeAnApproval()
+    {
+        // Act / Assert
+        Accept(Verdict(), Facts().WithDependencyScan(DependencyScanFacts.Unchanged()))
+            .Outcome.ShouldBe(ReviewVerdictOutcome.Approved);
+    }
 }

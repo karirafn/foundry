@@ -149,7 +149,7 @@ jobs:
 
       - name: Run BATS suite
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
-        run: bats workers/tests/entrypoint.bats workers/tests/shared-hooks.bats workers/tests/toolchain.bats workers/tests/install_dotnet_sdks.bats
+        run: bats workers/tests/entrypoint.bats workers/tests/shared-hooks.bats workers/tests/toolchain.bats workers/tests/install_dotnet_sdks.bats workers/tests/scan.bats
 
       - name: Build publisher image
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'

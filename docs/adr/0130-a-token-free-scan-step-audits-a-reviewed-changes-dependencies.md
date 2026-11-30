@@ -1,0 +1,32 @@
+---
+reaches: structure
+---
+
+# A Token-Free Scan Step Audits a Reviewed Change's Dependencies
+
+## Context
+
+A review judges what code cannot compute ([ADR 0094](0094-code-decides-claude-judges-only-what-code-cannot.md)), yet whether a change adds a package with a known vulnerability is computable.
+The restricted reviewer has no Bash ([ADR 0114](0114-a-restricted-review-run-reads-a-code-prepared-packet-at-a-read-only-commit.md)), and the Publisher holds the token and ships no repository toolchain ([ADR 0100](0100-workers-hold-no-provider-credential-and-foundry-publishes.md)).
+A .NET audit that reaches transitive packages needs a restore, which evaluates repository-controlled MSBuild; no monitored repository commits `packages.lock.json`.
+
+## Decision
+
+When a review's changed paths include a dependency manifest, Foundry runs a **scan step** after Prepare and before the review container: a container from the worker image with worker hardening, the Hand-off volume read-only, the run's Run Source Token and proxy `nuget.config`, and no provider token or Claude.
+It checks out the merge base and the reviewed commit from the base bundle and, for each, runs `dotnet list package --vulnerable --include-transitive --format json` after a restore.
+It prints raw findings and a per-tool status on stdout; C# computes the findings the change introduced, keyed by ecosystem, package and advisory, and supplies them to the reviewer with the review facts.
+A scan failure never blocks the review; it routes an otherwise approved review to a person.
+
+## Considered Options
+
+- **A step in the review container's entrypoint**: rejected because its facts arrive only after the run, so the prompt and the dispatch-time facts could not carry them.
+- **The Publisher's prepare step**: rejected by ADR 0100; the token holder would run repository-controlled restore and carry a toolchain.
+- **osv-scanner with a Foundry-refreshed offline database**: rejected because the database, refresher and volume existed only to keep package names from osv.dev, while NuGet's VulnerabilityInfo resource is downloaded whole and matched on the client.
+- **trivy or grype**: rejected because neither reads `.csproj`.
+- **Static analysis (Semgrep, Opengrep)**: rejected for now because no maintained, cleanly licensed rule set exists to pin.
+
+## Consequences
+
+- Repository MSBuild runs in the scan container and can suppress its findings; the container holds no credential beyond the run's Run Source Token, and the diff that would do so is itself reviewed.
+- A Carried Approval does not re-scan.
+- Under worker egress isolation (#61) the scan container needs nuget.org and the Package Source Proxy.

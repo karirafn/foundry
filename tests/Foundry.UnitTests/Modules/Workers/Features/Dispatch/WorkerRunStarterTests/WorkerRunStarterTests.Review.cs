@@ -78,14 +78,16 @@ public sealed partial class HandleAsync
         FakePublisher? publisher = null,
         string issueBody = ReviewIssueBody,
         StubIssueContentQueries? issueContentQueries = null,
-        ILogger<WorkerRunStart>? logger = null)
+        ILogger<WorkerRunStart>? logger = null,
+        FakeDependencyScanner? dependencyScanner = null)
     {
         return BuildHandler(
             orchestrator: orchestrator,
             publisher: publisher ?? new FakePublisher(reviewPacket: ReviewPacket),
             roleCatalog: new StubWorkerRoleCatalogStore(CatalogWithRestricted(WorkerRole.Review)),
             issueContentQueries: issueContentQueries ?? ReviewContentQueries(issueBody: issueBody),
-            logger: logger);
+            logger: logger,
+            dependencyScanner: dependencyScanner);
     }
 
     private static StubIssueContentQueries ReviewContentQueries(
