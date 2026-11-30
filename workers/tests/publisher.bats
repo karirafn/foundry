@@ -2748,3 +2748,329 @@ start_proxy_listener() {
     [ "$status" -ne 0 ]
     [ -z "$(proxy_probe_line)" ]
 }
+
+# ---------------------------------------------------------------------------
+# Rebase mode: a pull request's branch rebased onto the default branch and
+# pushed with a lease, with no worker run and no Hand-off volume.  The remote's
+# branches are changed through the seed repository.
+# ---------------------------------------------------------------------------
+
+REBASE_BRANCH="feat/9-rebase"
+
+# start_rebase — the rebase mode's inputs for REBASE_BRANCH.
+start_rebase() {
+    export RUN_BRANCH="$REBASE_BRANCH"
+    export AUTHOR_NAME="$ACCOUNT_NAME" AUTHOR_EMAIL="$ACCOUNT_EMAIL"
+}
+
+# rebase_branch_from_main — creates REBASE_BRANCH on the remote at the default branch's head.
+rebase_branch_from_main() {
+    remote_git update-ref "refs/heads/$REBASE_BRANCH" "$(remote_sha main)"
+}
+
+rebase_mode() {
+    run --separate-stderr sh "$PUBLISHER" rebase
+    # Exactly one result line, and it is the last thing on stdout.
+    [ "$(grep -c '^FOUNDRY_REBASE ' <<< "$output")" -eq 1 ]
+    [[ "${lines[${#lines[@]}-1]}" == "FOUNDRY_REBASE "* ]]
+}
+
+# remote_heads — every branch on the remote, one name per line.
+remote_heads() {
+    remote_git for-each-ref --format='%(refname:short)' refs/heads/
+}
+
+# patch_ids <rev range...> — the stable patch-id of each commit in the range, oldest first.
+patch_ids() {
+    local commit
+    for commit in $(remote_git rev-list --reverse "$@"); do
+        remote_git show "$commit" | "$REAL_GIT" patch-id --stable | awk '{ print $1 }'
+    done
+}
+
+@test "rebase: a branch that already holds the default-branch head pushes nothing and is up_to_date" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "work"
+    start_rebase
+    local before
+    before="$(remote_sha "$REBASE_BRANCH")"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=up_to_date" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_sha "$REBASE_BRANCH")" = "$before" ]
+}
+
+@test "rebase: a branch behind the default branch is rebased in a worktree and pushed once with a lease on the fetched head" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "work"
+    seed_commit main m.txt m "main moved"
+    start_rebase
+    local fetched
+    fetched="$(remote_sha "$REBASE_BRANCH")"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    local head
+    head="$(remote_sha "$REBASE_BRANCH")"
+    [ "$(result_line)" = "FOUNDRY_REBASE result=rebased head=$head" ]
+    [ "$(remote_git rev-parse "$head~1")" = "$(remote_sha main)" ]
+    [ "$(push_lines | wc -l)" -eq 1 ]
+    push_lines | grep -qF -- "--force-with-lease=refs/heads/$REBASE_BRANCH:$fetched"
+    push_lines | grep -qE ":refs/heads/$REBASE_BRANCH\$"
+    grep -qF "worktree add --quiet --detach $FOUNDRY_WORK_DIR/" "$BATS_TEST_TMPDIR/git_args"
+    [ "$("$REAL_GIT" -C "$FOUNDRY_WORK_DIR/repo" rev-parse --is-bare-repository)" = "true" ]
+}
+
+@test "rebase: a clean rebase keeps each commit's patch-id and author, and the account is the committer" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "first"
+    seed_commit "$REBASE_BRANCH" b.txt b "second"
+    local before
+    before="$(remote_sha "$REBASE_BRANCH")"
+    local before_ids
+    before_ids="$(patch_ids "$before" --not main)"
+    seed_commit main m.txt m "main moved"
+    start_rebase
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    local head
+    head="$(remote_sha "$REBASE_BRANCH")"
+    [ "$(result_line)" = "FOUNDRY_REBASE result=rebased head=$head" ]
+    [ "$(patch_ids "$head" --not main)" = "$before_ids" ]
+    [ "$(remote_git log --format='%an <%ae>' "$head" --not main | sort -u)" = "Human <human@example.test>" ]
+    [ "$(remote_git log --format='%cn <%ce>' "$head" --not main | sort -u)" = "$ACCOUNT_NAME <$ACCOUNT_EMAIL>" ]
+    [ "$(remote_git log --format=%s "$head" --not main)" = "$(printf '%s\n' second first)" ]
+}
+
+@test "rebase: a branch holding a merge commit comes out linear" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "work"
+    seed_commit main m1.txt m1 "main moved once"
+    local seed="$BATS_TEST_TMPDIR/seed"
+    "$REAL_GIT" -C "$seed" fetch --quiet "$REMOTE" "+refs/heads/*:refs/remotes/r/*"
+    "$REAL_GIT" -C "$seed" switch --quiet --detach "r/$REBASE_BRANCH"
+    "$REAL_GIT" -C "$seed" -c user.name=Human -c user.email=human@example.test merge --quiet --no-ff -m "merge main" r/main
+    "$REAL_GIT" -C "$seed" push --quiet "$REMOTE" "HEAD:refs/heads/$REBASE_BRANCH"
+    seed_commit main m2.txt m2 "main moved twice"
+    start_rebase
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    local head
+    head="$(remote_sha "$REBASE_BRANCH")"
+    [ "$(result_line)" = "FOUNDRY_REBASE result=rebased head=$head" ]
+    [ -z "$(remote_git rev-list --merges "$head" --not main)" ]
+    [ "$(remote_git log --format=%s "$head" --not main)" = "work" ]
+    [ "$(remote_git rev-parse "$head~1")" = "$(remote_sha main)" ]
+}
+
+@test "rebase: a conflicting rebase is aborted, pushes nothing and reports conflict" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" shared.txt branch "branch change"
+    seed_commit main shared.txt main "main change"
+    start_rebase
+    local before
+    before="$(remote_sha "$REBASE_BRANCH")"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=conflict" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_sha "$REBASE_BRANCH")" = "$before" ]
+    grep -qE ' rebase --abort$' "$BATS_TEST_TMPDIR/git_args"
+}
+
+@test "rebase: a branch whose every commit is already upstream pushes nothing and reports already_upstream" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "work"
+    seed_commit main a.txt a "the same work, landed on main"
+    seed_commit main m.txt m "main moved"
+    start_rebase
+    local before
+    before="$(remote_sha "$REBASE_BRANCH")"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=already_upstream" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_sha "$REBASE_BRANCH")" = "$before" ]
+}
+
+@test "rebase: a branch pushed to after the fetch rejects the lease, reports stale_head and creates no side branch" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "work"
+    seed_commit main m.txt m "main moved"
+    add_remote_branch elsewhere
+    start_rebase
+    cat > "$BATS_TEST_TMPDIR/before_push" <<EOF
+#!/bin/sh
+"$REAL_GIT" -C "$REMOTE" update-ref "refs/heads/$REBASE_BRANCH" "$(remote_sha elsewhere)"
+EOF
+    chmod +x "$BATS_TEST_TMPDIR/before_push"
+    local heads
+    heads="$(remote_heads)"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=stale_head" ]
+    [ "$(remote_sha "$REBASE_BRANCH")" = "$(remote_sha elsewhere)" ]
+    [ "$(push_lines | wc -l)" -eq 1 ]
+    [ "$(remote_heads)" = "$heads" ]
+}
+
+@test "rebase: a provider that refuses the force push reports force_push_protected and creates no side branch" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "work"
+    seed_commit main m.txt m "main moved"
+    start_rebase
+    local before heads
+    before="$(remote_sha "$REBASE_BRANCH")"
+    heads="$(remote_heads)"
+    cat > "$REMOTE/hooks/pre-receive" <<'HOOK'
+#!/bin/sh
+while read -r old new ref; do
+    if [ "$old" != 0000000000000000000000000000000000000000 ] && ! git merge-base --is-ancestor "$old" "$new"; then
+        echo "GitLab: You are not allowed to force push code to a protected branch on this project." >&2
+        exit 1
+    fi
+done
+HOOK
+    chmod +x "$REMOTE/hooks/pre-receive"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=force_push_protected" ]
+    [ "$(remote_sha "$REBASE_BRANCH")" = "$before" ]
+    [ "$(push_lines | wc -l)" -eq 1 ]
+    [ "$(remote_heads)" = "$heads" ]
+}
+
+@test "rebase: a branch missing from the remote reports not_found and fetches nothing" {
+    start_rebase
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=not_found" ]
+    [ "$(fetch_count)" -eq 0 ]
+    [ -z "$(push_lines)" ]
+}
+
+@test "rebase: an unreachable provider is an unreachable failure that never shows the token" {
+    rebase_branch_from_main
+    start_rebase
+    export FAKE_GIT_UNREACHABLE=1
+
+    rebase_mode
+
+    [ "$status" -eq 1 ]
+    [[ "$(result_line)" == "FOUNDRY_REBASE result=failed kind=unreachable reason=could not reach the repository: "*"Could not resolve host"* ]]
+    [[ "$output" != *"ghp_publisher_token"* ]]
+    [[ "$stderr" != *"ghp_publisher_token"* ]]
+}
+
+@test "rebase: an authentication failure is a permanent failure" {
+    rebase_branch_from_main
+    start_rebase
+    export FAKE_GIT_AUTH_FAILED=1
+
+    rebase_mode
+
+    [ "$status" -eq 1 ]
+    [[ "$(result_line)" == "FOUNDRY_REBASE result=failed kind=permanent reason="*"Authentication failed"* ]]
+}
+
+@test "rebase: GitHub hiding the repository with 404 is a refused failure" {
+    rebase_branch_from_main
+    start_rebase
+    provider_failure "$GITHUB_NOT_FOUND"
+
+    rebase_mode
+
+    [ "$status" -eq 1 ]
+    [[ "$(result_line)" == "FOUNDRY_REBASE result=failed kind=refused reason="*"not found"* ]]
+}
+
+@test "rebase: a fetch that fails transiently is a transient failure" {
+    rebase_branch_from_main
+    start_rebase
+    provider_errors_on fetch "error: RPC failed; curl 18 transfer closed with outstanding read data remaining"
+
+    rebase_mode
+
+    [ "$status" -eq 1 ]
+    [[ "$(result_line)" == "FOUNDRY_REBASE result=failed kind=transient reason=fetching the repository failed: "* ]]
+    [ -z "$(sleeps)" ]
+}
+
+@test "rebase: invalid inputs fail permanently before any git transfer" {
+    local case_name
+    for case_name in no-branch default-ish bad-branch no-name bad-email no-pat http-url; do
+        rm -f "$BATS_TEST_TMPDIR/git_args"
+        start_rebase
+        case "$case_name" in
+            no-branch) unset RUN_BRANCH ;;
+            default-ish) export RUN_BRANCH="feat/..bad" ;;
+            bad-branch) export RUN_BRANCH="feat/x y" ;;
+            no-name) export AUTHOR_NAME="" ;;
+            bad-email) export AUTHOR_EMAIL="a b@example.test" ;;
+            no-pat) export GIT_PAT="" ;;
+            http-url) export CLONE_URL="http://git.example.test/owner/repo" ;;
+        esac
+
+        rebase_mode
+
+        [ "$status" -eq 1 ]
+        [[ "$(result_line)" == "FOUNDRY_REBASE result=failed kind=permanent reason=invalid: "* ]]
+        ! grep -qE ' (ls-remote|fetch|push) ' "$BATS_TEST_TMPDIR/git_args" 2> /dev/null
+        export CLONE_URL="https://git.example.test/owner/repo" GIT_PAT="ghp_publisher_token"
+    done
+}
+
+@test "rebase: RUN_BRANCH naming the default branch fails permanently and pushes nothing" {
+    export RUN_BRANCH=main AUTHOR_NAME="$ACCOUNT_NAME" AUTHOR_EMAIL="$ACCOUNT_EMAIL"
+
+    rebase_mode
+
+    [ "$status" -eq 1 ]
+    [[ "$(result_line)" == "FOUNDRY_REBASE result=failed kind=permanent reason=invalid: RUN_BRANCH is the default branch" ]]
+    [ -z "$(push_lines)" ]
+}
+
+@test "rebase: the token reaches git only through GIT_ASKPASS, with no inherited configuration and hooks off" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "work"
+    seed_commit main m.txt m "main moved"
+    start_rebase
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/askpass_answer")" = "ghp_publisher_token" ]
+    ! grep -q "ghp_publisher_token" "$BATS_TEST_TMPDIR/git_args"
+    [ "$("$REAL_GIT" -C "$FOUNDRY_WORK_DIR/repo" config core.hooksPath)" = "/dev/null" ]
+    [ "$(sort -u "$BATS_TEST_TMPDIR/git_env")" = "GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null" ]
+    [ ! -e "$FOUNDRY_WORK_DIR/rebase" ]
+}
+
+@test "rebase: publish keeps its own FOUNDRY_PUBLISH result tag" {
+    start_run
+    wcommit a.txt a "first"
+    worker_bundle
+    export FAKE_GIT_AUTH_FAILED=1
+
+    publish
+
+    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=failed kind=permanent "* ]]
+}
