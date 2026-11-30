@@ -40,12 +40,12 @@ public sealed class UnchangedChecksFixBudget
     }
 
     [Fact]
-    public void WhenFailedChecksRunPushesNoCommit_AndChecksStillFail_GoesToReviewWithTheOutcome()
+    public void WhenFailedChecksRunPushesNoCommit_AndChecksStillFailOnTheSameBase_GoesToReviewWithTheOutcome()
     {
         // Arrange
         RebasePendingIssue rebasePending = FirstFixRun().MarkUnchangedRebasePending(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
         ChecksPendingIssue checksPending = rebasePending
-            .ResolveRebase(new RebaseOutcome.Rebased(), DateTimeOffset.UtcNow)
+            .ResolveRebase(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow)
             .ShouldBeOfType<ChecksPendingIssue>();
         ChecksOutcome.StillFailing stillFailing = new(Failing);
 

@@ -156,9 +156,17 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     /// How many checks fix runs (<see cref="RevisionTrigger.FailedChecks"/>) the current pushed code has spent, capped
     /// by <see cref="ChecksPendingIssue.ChecksMaxFixPushes"/>. Carried through every transition with the shared
     /// properties, so no detour drops it; only new code (a fresh run, a person's push or feedback, a findings fix)
-    /// starts it again at zero.
+    /// starts it again at zero. An after-run rebase onto new default-branch commits may also start it over once
+    /// (<see cref="BaseMovedFixBudgetGranted"/>).
     /// </summary>
     public int ChecksFixAttempts { get; private set; }
+
+    /// <summary>
+    /// True once an after-run rebase onto new default-branch commits gave the exhausted checks fix budget its one fresh
+    /// start: the next red verdict is about code the base changed. Carried with the shared properties; only a reset of
+    /// <see cref="ChecksFixAttempts"/> by new work or a person re-arms it, so a busy default branch cannot loop fix runs.
+    /// </summary>
+    public bool BaseMovedFixBudgetGranted { get; private set; }
 
     /// <summary>
     /// The most Before Ready rebases (<see cref="RebasePendingReason.BeforeReady"/>) the current code may spend before
@@ -326,6 +334,7 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
         MarkedReadyPullRequestUrl = source.MarkedReadyPullRequestUrl;
         ReviewFixAttempts = source.ReviewFixAttempts;
         ChecksFixAttempts = source.ChecksFixAttempts;
+        BaseMovedFixBudgetGranted = source.BaseMovedFixBudgetGranted;
         BeforeReadyRounds = source.BeforeReadyRounds;
         DemandEscalated = source.DemandEscalated;
         LatestReview = source.LatestReview;
@@ -362,15 +371,29 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
         ChecksFixAttempts++;
     }
 
-    /// <summary>New code reached the branch: the checks get their full fix budget again.</summary>
+    /// <summary>
+    /// New code or a person reached the branch: the checks get their full fix budget again, and a later base move may
+    /// grant its fresh start again.
+    /// </summary>
     private protected void ResetChecksFixAttempts()
     {
         ChecksFixAttempts = 0;
+        BaseMovedFixBudgetGranted = false;
+    }
+
+    /// <summary>
+    /// An after-run rebase moved the branch onto new default-branch commits while the budget was spent: the checks get
+    /// their full fix budget once more, and the grant stays spent until <see cref="ResetChecksFixAttempts"/> re-arms it.
+    /// </summary>
+    private protected void GrantBaseMovedFixBudget()
+    {
+        ChecksFixAttempts = 0;
+        BaseMovedFixBudgetGranted = true;
     }
 
     /// <summary>
     /// No new code follows: a red verdict goes to a person instead of spending a fix run on code nobody changed
-    /// (ADR 0108).
+    /// (ADR 0108), unless a later after-run rebase moves the base (<see cref="GrantBaseMovedFixBudget"/>).
     /// </summary>
     private protected void ExhaustChecksFixAttempts()
     {

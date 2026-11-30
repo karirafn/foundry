@@ -105,6 +105,17 @@ public sealed class ChecksPendingIssue : Issue
         checksPending.OwedChecksRetryHeadSha = rebaseOutcome is RebaseOutcome.Rebased
             ? null
             : source.OwedChecksRetryHeadSha;
+
+        // An after-run rebase onto new default-branch commits makes the next red verdict about code nobody fixed yet,
+        // so a spent budget starts over once; the grant is re-armed only by a reset, so a busy base cannot loop runs.
+        if (source.Reason is RebasePendingReason.AfterRun
+            && rebaseOutcome is RebaseOutcome.Rebased
+            && checksPending.ChecksFixAttempts >= ChecksMaxFixPushes
+            && !checksPending.BaseMovedFixBudgetGranted)
+        {
+            checksPending.GrantBaseMovedFixBudget();
+        }
+
         return checksPending;
     }
 

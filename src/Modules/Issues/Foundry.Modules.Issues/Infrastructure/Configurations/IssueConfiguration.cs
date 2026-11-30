@@ -220,6 +220,11 @@ public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
             .HasDefaultValue(0)
             .HasColumnName("checks_fix_attempts");
 
+        builder.Property(i => i.BaseMovedFixBudgetGranted)
+            .IsRequired()
+            .HasDefaultValue(false)
+            .HasColumnName("base_moved_fix_budget_granted");
+
         builder.Property(i => i.BeforeReadyRounds)
             .IsRequired()
             .HasDefaultValue(0)
