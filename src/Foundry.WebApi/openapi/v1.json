@@ -7751,6 +7751,36 @@
           }
         }
       },
+      "WorkerRunDependencyScan": {
+        "required": [
+          "tools",
+          "introduced",
+          "preExistingCount"
+        ],
+        "type": "object",
+        "properties": {
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkerRunScanTool"
+            }
+          },
+          "introduced": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkerRunIntroducedFinding"
+            }
+          },
+          "preExistingCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "WorkerRunDetail": {
         "required": [
           "workerRunId",
@@ -7971,6 +8001,64 @@
             "items": {
               "$ref": "#/components/schemas/WorkerRunReviewCriterion"
             }
+          },
+          "dependencyScan": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkerRunDependencyScan"
+              }
+            ]
+          }
+        }
+      },
+      "WorkerRunIntroducedFinding": {
+        "required": [
+          "id",
+          "severity",
+          "packageId",
+          "resolvedVersions",
+          "advisoryUrl",
+          "projects",
+          "answer"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "packageId": {
+            "type": "string"
+          },
+          "resolvedVersions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "advisoryUrl": {
+            "type": "string"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "answer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReviewScanFindingAnswer"
+              }
+            ]
           }
         }
       },
@@ -8087,6 +8175,28 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "WorkerRunScanTool": {
+        "required": [
+          "tool",
+          "status",
+          "failureReason"
+        ],
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "failureReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

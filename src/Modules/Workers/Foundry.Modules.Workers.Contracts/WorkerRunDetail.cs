@@ -69,7 +69,43 @@ public sealed record WorkerRunDetail(
     /// <see langword="null"/> for a run without supplied review facts.
     /// </summary>
     public IReadOnlyList<WorkerRunReviewCriterion>? ReviewCriteria { get; init; }
+
+    /// <summary>
+    /// The Dependency Scan code supplied to a review run, with the recorded verdict's answer to each introduced
+    /// finding; <see langword="null"/> for a run without scan facts, such as a carried approval or an older run.
+    /// </summary>
+    public WorkerRunDependencyScan? DependencyScan { get; init; }
 }
+
+/// <summary>
+/// A review run's Dependency Scan: each tool's status, the findings the change introduced (<c>SF1</c>…), and how
+/// many findings the merge base already had.
+/// </summary>
+public sealed record WorkerRunDependencyScan(
+    IReadOnlyList<WorkerRunScanTool> Tools,
+    IReadOnlyList<WorkerRunIntroducedFinding> Introduced,
+    int PreExistingCount);
+
+/// <summary>
+/// One scan tool's status. <c>Tool</c> is <c>dotnet</c> or <c>npm</c>; <c>Status</c> is <c>scanned</c>, <c>unchanged</c>,
+/// <c>not_applicable</c> or <c>failed</c>; <c>FailureReason</c> is <c>restore</c>, <c>tool_error</c>,
+/// <c>malformed_output</c> or <c>timeout</c>, and <see langword="null"/> unless the status is <c>failed</c>.
+/// </summary>
+public sealed record WorkerRunScanTool(string Tool, string Status, string? FailureReason);
+
+/// <summary>
+/// A finding the reviewed change introduced, by its id (<c>SF1</c>…). <c>Severity</c> is <c>Unknown</c>, <c>Low</c>,
+/// <c>Moderate</c>, <c>High</c> or <c>Critical</c>. <c>Answer</c> is the recorded verdict's answer to it;
+/// <see langword="null"/> without a verdict or when the verdict left it unanswered.
+/// </summary>
+public sealed record WorkerRunIntroducedFinding(
+    string Id,
+    string Severity,
+    string PackageId,
+    IReadOnlyList<string> ResolvedVersions,
+    string AdvisoryUrl,
+    IReadOnlyList<string> Projects,
+    ReviewScanFindingAnswer? Answer);
 
 /// <summary>An acceptance criterion supplied to a review run: its id (<c>AC1</c>…) and its text from the issue.</summary>
 public sealed record WorkerRunReviewCriterion(string Id, string Text);

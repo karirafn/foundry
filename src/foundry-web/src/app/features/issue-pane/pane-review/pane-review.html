@@ -91,9 +91,53 @@
       <p class="pane-review__empty">No acceptance criteria found; a person reviews.</p>
     }
 
-    @if (r.tests.productionChangedWithoutTests) {
+    @if (r.dependencyScan; as scan) {
+      <details class="pane-review__disclosure">
+        <summary>{{ scan.title }}</summary>
+        @if (scan.items.length > 0) {
+          <ul class="pane-review__items">
+            @for (s of scan.items; track s.id) {
+              <li class="pane-review__item">
+                <span class="pane-review__line">
+                  <span class="pane-review__mono">{{ s.id }}</span>&ngsp;
+                  <span class="badge pane-review__chip" [class]="'pane-review__chip--' + s.severity.tone">{{ s.severity.label }}</span>&ngsp;
+                  <span>{{ s.package }}</span>&ngsp;
+                  <a
+                    class="pane-review__advisory"
+                    [href]="s.advisoryUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    [attr.aria-label]="s.advisoryLabel"
+                  >{{ s.advisoryUrl }}</a>
+                  @if (s.disposition; as d) {
+                    &ngsp;<span class="badge pane-review__chip" [class]="'pane-review__chip--' + d.tone">{{ d.label }}</span>
+                  }
+                </span>&ngsp;
+                <span class="pane-review__mono pane-review__note pane-review__path">{{ s.projects }}</span>
+                @if (s.evidence) {
+                  &ngsp;<span class="pane-review__note pane-review__body">{{ s.evidence }}</span>
+                }
+              </li>
+            }
+          </ul>
+        }
+        @if (scan.preExisting) {
+          <p class="pane-review__body pane-review__scan-line">{{ scan.preExisting }}</p>
+        }
+        @for (line of scan.tools; track $index) {
+          <p class="pane-review__note pane-review__scan-line">{{ line }}</p>
+        }
+      </details>
+    }
+
+    @if (r.tests.productionChangedWithoutTests || r.dependencyScan?.failure) {
       <p class="pane-review__line pane-review__check">
-        <span class="badge pane-review__chip pane-review__chip--warning">Foundry check: production changed, no test changed</span>
+        @if (r.tests.productionChangedWithoutTests) {
+          <span class="badge pane-review__chip pane-review__chip--warning">Foundry check: production changed, no test changed</span>
+        }
+        @if (r.dependencyScan?.failure; as failure) {
+          <span class="badge pane-review__chip pane-review__chip--warning">{{ failure }}</span>
+        }
       </p>
     }
     <details class="pane-review__disclosure">

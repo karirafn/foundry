@@ -2,7 +2,7 @@ import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { WorkerRunService } from '../../workers/worker-run.service';
-import { reviewRun, verdict } from './pane-review.fixture';
+import { dependencyScan, reviewRun, scanFinding, verdict } from './pane-review.fixture';
 import { PaneReviewComponent } from './pane-review';
 
 const LONG_WORD = 'x'.repeat(300);
@@ -35,6 +35,24 @@ const RUN = reviewRun({
     adjustments: [{ description: `Review verdict names '${LONG_PATH}' as a covering test, which is not a test path; the path is dropped` }],
   }),
   productionChangedWithoutTests: true,
+  dependencyScan: dependencyScan({
+    tools: [
+      { tool: 'dotnet', status: 'scanned', failureReason: null },
+      { tool: 'npm', status: 'failed', failureReason: 'malformed_output' },
+    ],
+    introduced: Array.from({ length: 50 }, (_, i) =>
+      scanFinding({
+        id: `SF${i + 1}`,
+        severity: 'Critical',
+        packageId: `Package.${LONG_WORD}`,
+        resolvedVersions: ['1.0.0', '1.0.1-preview.1'],
+        advisoryUrl: `https://github.com/advisories/GHSA-${LONG_WORD}`,
+        projects: [LONG_PATH, LONG_PATH],
+        answer: { id: `SF${i + 1}`, disposition: 'NotExploitable', evidence: `Never reached. ${LONG_WORD}` },
+      }),
+    ),
+    preExistingCount: 12,
+  }),
   reviewCriteria: [
     { id: 'AC1', text: `The pane shows it. ${LONG_WORD}` },
     { id: 'AC2', text: `CI passes. ${LONG_WORD}` },
@@ -103,7 +121,7 @@ describe('pane review layout', () => {
     const heights = Array.from(host.querySelectorAll('summary, .pane-review__more')).map((s) => s.getBoundingClientRect().height);
 
     // Assert
-    expect(heights.length).toBe(5);
+    expect(heights.length).toBe(6);
     expect(heights.filter((h) => h < 32)).toEqual([]);
   });
 });

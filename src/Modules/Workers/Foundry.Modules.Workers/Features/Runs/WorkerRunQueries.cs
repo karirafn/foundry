@@ -153,6 +153,48 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             ReviewCriteria = run.SuppliedReviewFacts is { } facts
                 ? [.. facts.Criteria.Select(criterion => new WorkerRunReviewCriterion(criterion.Id, criterion.Text))]
                 : null,
+            DependencyScan = run.SuppliedReviewFacts?.DependencyScan is { } scan
+                ? DependencyScanOf(scan, run.ReviewVerdict)
+                : null,
+        };
+    }
+
+    private static WorkerRunDependencyScan DependencyScanOf(DependencyScanFacts scan, RecordedReviewVerdict? verdict) =>
+        new(
+            [.. scan.Tools.Select(ScanToolOf)],
+            [.. scan.Introduced.Select(finding => new WorkerRunIntroducedFinding(
+                finding.Id,
+                finding.Severity.ToString(),
+                finding.PackageId,
+                finding.ResolvedVersions,
+                finding.AdvisoryUrl,
+                finding.Projects,
+                verdict?.ScanFindings.FirstOrDefault(answer => string.Equals(answer.Id, finding.Id, StringComparison.Ordinal))))],
+            scan.PreExistingCount);
+
+    private static WorkerRunScanTool ScanToolOf(ToolScanStatus tool)
+    {
+        string name = tool.Tool switch
+        {
+            DependencyScanTool.Dotnet => "dotnet",
+            DependencyScanTool.Npm => "npm",
+            _ => throw new UnreachableException($"Unknown {nameof(DependencyScanTool)}: {tool.Tool}"),
+        };
+
+        return tool.Status switch
+        {
+            ScanStatus.ScannedStatus => new(name, "scanned", FailureReason: null),
+            ScanStatus.UnchangedStatus => new(name, "unchanged", FailureReason: null),
+            ScanStatus.NotApplicableStatus => new(name, "not_applicable", FailureReason: null),
+            ScanStatus.FailedStatus failed => new(name, "failed", failed.Reason switch
+            {
+                ScanFailureReason.Restore => "restore",
+                ScanFailureReason.ToolError => "tool_error",
+                ScanFailureReason.MalformedOutput => "malformed_output",
+                ScanFailureReason.Timeout => "timeout",
+                _ => throw new UnreachableException($"Unknown {nameof(ScanFailureReason)}: {failed.Reason}"),
+            }),
+            _ => throw new UnreachableException($"Unknown {nameof(ScanStatus)}: {tool.Status}"),
         };
     }
 

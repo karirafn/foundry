@@ -1,4 +1,4 @@
-import { CARRIED_SHA, REVIEWED_SHA, reviewRun, verdict } from './pane-review.fixture';
+import { CARRIED_SHA, REVIEWED_SHA, dependencyScan, reviewRun, scanFinding, verdict } from './pane-review.fixture';
 import { buildReview } from './pane-review.model';
 import { ReviewFinding } from '../../workers/worker-run.model';
 
@@ -255,5 +255,181 @@ describe('buildReview', () => {
       { label: 'Security', status: { label: 'Not applicable', tone: 'secondary' }, note: '' },
       { label: 'Conventions', status: { label: 'Findings', tone: 'warning' }, note: 'Naming.' },
     ]);
+  });
+
+  describe('dependency scan', () => {
+    it('builds no dependency scan for a run without scan facts', () => {
+      // Act / Assert
+      expect(buildReview(reviewRun({ dependencyScan: null }))!.dependencyScan).toBeNull();
+      expect(buildReview(reviewRun({ dependencyScan: undefined }))!.dependencyScan).toBeNull();
+    });
+
+    it('lists each introduced finding with its package, advisory, answer and the scan’s counts', () => {
+      // Arrange
+      const scan = dependencyScan({
+        introduced: [
+          scanFinding({ resolvedVersions: ['8.0.0', '8.0.1'], projects: ['src/App/App.csproj', 'src/Lib/Lib.csproj'] }),
+        ],
+        preExistingCount: 3,
+      });
+
+      // Act
+      const result = buildReview(reviewRun({ dependencyScan: scan }))!.dependencyScan!;
+
+      // Assert
+      expect(result.title).toBe('Dependency scan: 1 introduced');
+      expect(result.items).toEqual([
+        {
+          id: 'SF1',
+          severity: { label: 'High', tone: 'error' },
+          package: 'System.Text.Json 8.0.0, 8.0.1',
+          advisoryUrl: 'https://github.com/advisories/GHSA-hh2w-p6rv-4g7w',
+          advisoryLabel:
+            'System.Text.Json advisory https://github.com/advisories/GHSA-hh2w-p6rv-4g7w (opens in a new tab)',
+          disposition: { label: 'Not exploitable', tone: 'success' },
+          projects: 'src/App/App.csproj, src/Lib/Lib.csproj',
+          evidence: 'The app never deserializes untrusted input.',
+        },
+      ]);
+      expect(result.preExisting).toBe('3 pre-existing findings, not caused by this change');
+      expect(result.tools).toEqual(['dotnet: scanned']);
+      expect(result.failure).toBeNull();
+    });
+
+    it('counts one pre-existing finding in the singular', () => {
+      // Act
+      const result = buildReview(reviewRun({ dependencyScan: dependencyScan({ preExistingCount: 1 }) }))!.dependencyScan!;
+
+      // Assert
+      expect(result.preExisting).toBe('1 pre-existing finding, not caused by this change');
+    });
+
+    it('titles a scan that introduced nothing with a zero count', () => {
+      // Act
+      const result = buildReview(reviewRun({ dependencyScan: dependencyScan({ introduced: [], preExistingCount: 0 }) }))!
+        .dependencyScan!;
+
+      // Assert
+      expect(result.title).toBe('Dependency scan: 0 introduced');
+      expect(result.items).toEqual([]);
+      expect(result.preExisting).toBe('0 pre-existing findings, not caused by this change');
+    });
+
+    it.each([
+      ['Critical', 'error'],
+      ['High', 'error'],
+      ['Moderate', 'warning'],
+      ['Low', 'neutral'],
+      ['Unknown', 'neutral'],
+    ] as const)('labels the %s severity in the %s tone', (severity, tone) => {
+      // Act
+      const scan = dependencyScan({ introduced: [scanFinding({ severity })] });
+      const item = buildReview(reviewRun({ dependencyScan: scan }))!.dependencyScan!.items[0];
+
+      // Assert
+      expect(item.severity).toEqual({ label: severity, tone });
+    });
+
+    it.each([
+      ['Blocking', 'Blocking', 'error'],
+      ['Advisory', 'Advisory', 'neutral'],
+      ['NotExploitable', 'Not exploitable', 'success'],
+    ] as const)('labels the %s answer "%s" in the %s tone', (disposition, label, tone) => {
+      // Arrange
+      const scan = dependencyScan({ introduced: [scanFinding({ answer: { id: 'SF1', disposition, evidence: 'Why.' } })] });
+
+      // Act
+      const item = buildReview(reviewRun({ dependencyScan: scan }))!.dependencyScan!.items[0];
+
+      // Assert
+      expect(item.disposition).toEqual({ label, tone });
+      expect(item.evidence).toBe('Why.');
+    });
+
+    it('shows a finding the verdict left unanswered without an answer', () => {
+      // Arrange
+      const scan = dependencyScan({ introduced: [scanFinding({ answer: null })] });
+
+      // Act
+      const item = buildReview(reviewRun({ dependencyScan: scan }))!.dependencyScan!.items[0];
+
+      // Assert
+      expect(item.disposition).toBeNull();
+      expect(item.evidence).toBeNull();
+    });
+
+    it('says the dependencies were unchanged when no tool scanned', () => {
+      // Arrange
+      const scan = dependencyScan({
+        tools: [{ tool: 'dotnet', status: 'unchanged', failureReason: null }],
+        introduced: [],
+        preExistingCount: 0,
+      });
+
+      // Act
+      const result = buildReview(reviewRun({ dependencyScan: scan }))!.dependencyScan!;
+
+      // Assert
+      expect(result.title).toBe('Dependency scan: dependencies unchanged');
+      expect(result.tools).toEqual(['dotnet: dependencies unchanged']);
+      expect(result.preExisting).toBeNull();
+      expect(result.failure).toBeNull();
+    });
+
+    it('says a tool found no projects', () => {
+      // Arrange
+      const scan = dependencyScan({
+        tools: [{ tool: 'dotnet', status: 'not_applicable', failureReason: null }],
+        introduced: [],
+        preExistingCount: 0,
+      });
+
+      // Act
+      const result = buildReview(reviewRun({ dependencyScan: scan }))!.dependencyScan!;
+
+      // Assert
+      expect(result.title).toBe('Dependency scan: 0 introduced');
+      expect(result.tools).toEqual(['dotnet: no projects']);
+      expect(result.preExisting).toBeNull();
+    });
+
+    it.each([
+      ['restore', 'restore'],
+      ['tool_error', 'tool error'],
+      ['malformed_output', 'malformed output'],
+      ['timeout', 'timeout'],
+    ] as const)('names a tool that failed for %s and raises the audit check with "%s"', (failureReason, label) => {
+      // Arrange
+      const scan = dependencyScan({
+        tools: [{ tool: 'dotnet', status: 'failed', failureReason }],
+        introduced: [],
+        preExistingCount: 0,
+      });
+
+      // Act
+      const result = buildReview(reviewRun({ dependencyScan: scan }))!.dependencyScan!;
+
+      // Assert
+      expect(result.tools).toEqual([`dotnet: failed: ${label}`]);
+      expect(result.failure).toBe(`Foundry check: dependency audit failed (${label}), a person approves`);
+      expect(result.preExisting).toBeNull();
+    });
+
+    it('joins the reasons of several failed tools in the audit check', () => {
+      // Arrange
+      const scan = dependencyScan({
+        tools: [
+          { tool: 'dotnet', status: 'failed', failureReason: 'restore' },
+          { tool: 'npm', status: 'scanned', failureReason: null },
+          { tool: 'other', status: 'failed', failureReason: 'timeout' },
+        ],
+      });
+
+      // Act
+      const result = buildReview(reviewRun({ dependencyScan: scan }))!.dependencyScan!;
+
+      // Assert
+      expect(result.failure).toBe('Foundry check: dependency audit failed (restore, timeout), a person approves');
+    });
   });
 });
