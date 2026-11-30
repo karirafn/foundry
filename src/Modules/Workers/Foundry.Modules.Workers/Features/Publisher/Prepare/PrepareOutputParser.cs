@@ -6,7 +6,7 @@ using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure.Docker;
 
-namespace Foundry.Modules.Workers.Features.Publisher;
+namespace Foundry.Modules.Workers.Features.Publisher.Prepare;
 
 /// <summary>
 /// Reads a Prepare run's exit: its single <c>FOUNDRY_BASE</c> stdout line on success, or the bootstrap-failure

@@ -1,4 +1,4 @@
-namespace Foundry.Modules.Workers.Features.Publisher;
+namespace Foundry.Modules.Workers.Features.Publisher.PackageProxyProbe;
 
 /// <summary>What one Publisher proxy-probe found out about the Package Source Proxy.</summary>
 internal abstract record PackageProxyProbeOutcome

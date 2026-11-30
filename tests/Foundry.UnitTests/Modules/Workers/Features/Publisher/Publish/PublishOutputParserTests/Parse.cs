@@ -1,13 +1,13 @@
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
-using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Shared;
 
 using Shouldly;
 
 using Xunit;
 
-namespace Foundry.UnitTests.Modules.Workers.Features.Publisher.PublishOutputParserTests;
+namespace Foundry.UnitTests.Modules.Workers.Features.Publisher.Publish.PublishOutputParserTests;
 
 public sealed class Parse
 {

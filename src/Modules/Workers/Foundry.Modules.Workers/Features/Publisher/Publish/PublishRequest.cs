@@ -4,7 +4,7 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Shared;
 
-namespace Foundry.Modules.Workers.Features.Publisher;
+namespace Foundry.Modules.Workers.Features.Publisher.Publish;
 
 /// <summary>
 /// What Publish pushes (ADR 0100): the Run bundle on the run's Hand-off volume, checked against the base Foundry

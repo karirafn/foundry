@@ -2,7 +2,7 @@ using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 
-namespace Foundry.Modules.Workers.Features.Publisher;
+namespace Foundry.Modules.Workers.Features.Publisher.Prepare;
 
 /// <summary>
 /// What Prepare fetches: the default branch always, <paramref name="RunBranch"/> for a Continuation or Revision run,

@@ -20,6 +20,7 @@ using Foundry.Modules.Workers.Features.ImageBuild;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.PackageProxyProbe;
 using Foundry.Modules.Workers.Features.Publishing;
 using Foundry.Modules.Workers.Features.Rebasing;
 using Foundry.Modules.Workers.Features.Reviews;

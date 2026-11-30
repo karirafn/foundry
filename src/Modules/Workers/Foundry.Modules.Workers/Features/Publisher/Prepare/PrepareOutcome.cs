@@ -1,6 +1,6 @@
 using Foundry.Modules.Workers.Domain.ValueObjects;
 
-namespace Foundry.Modules.Workers.Features.Publisher;
+namespace Foundry.Modules.Workers.Features.Publisher.Prepare;
 
 internal abstract record PrepareOutcome
 {

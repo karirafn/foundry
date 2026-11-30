@@ -14,7 +14,6 @@ using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Modules.Workers.Features.Orchestration;
-using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.UnitTests.Fakes.Workers;

@@ -1,4 +1,4 @@
-namespace Foundry.Modules.Workers.Features.Publisher;
+namespace Foundry.Modules.Workers.Features.Publisher.HostProbe;
 
 /// <summary>What one Publisher probe of a repository found out about its provider host.</summary>
 internal abstract record HostProbeOutcome

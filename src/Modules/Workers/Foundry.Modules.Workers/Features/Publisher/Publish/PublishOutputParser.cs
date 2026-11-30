@@ -6,7 +6,7 @@ using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure.Docker;
 
-namespace Foundry.Modules.Workers.Features.Publisher;
+namespace Foundry.Modules.Workers.Features.Publisher.Publish;
 
 /// <summary>
 /// Reads a Publish run's exit: its single structured <c>FOUNDRY_PUBLISH</c> result line, and the
