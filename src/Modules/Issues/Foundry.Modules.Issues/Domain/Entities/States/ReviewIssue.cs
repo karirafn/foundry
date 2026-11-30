@@ -3,6 +3,7 @@ using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Shared;
 
 namespace Foundry.Modules.Issues.Domain.Entities.States;
 
@@ -237,6 +238,29 @@ public sealed class ReviewIssue : Issue
 
         ReviewQueuedIssue queued = ReviewQueuedIssue.FromSkippedReview(this, VerifiedHeadSha, transitionedAt);
         AddDomainEvent(new Events.IssueReviewQueued(Id, MonitoredRepositoryId));
+        return queued;
+    }
+
+    /// <summary>
+    /// A person queues a checks fix for checks that still fail after the fix budget was spent: the run gets a fresh
+    /// budget, as every person-triggered round does (ADR 0106). Returns <see langword="null"/> unless the stored verdict
+    /// is <see cref="ChecksOutcome.StillFailing"/> with a check whose script ran; infrastructure failures are left out.
+    /// </summary>
+    public RevisionQueuedIssue? FixChecks(DateTimeOffset transitionedAt)
+    {
+        if (ChecksOutcome is not ChecksOutcome.StillFailing stillFailing)
+        {
+            return null;
+        }
+
+        List<FailingCheck> fixable = [.. stillFailing.FailingChecks.Where(check => !check.IsInfrastructureFailure)];
+        if (fixable.Count == 0)
+        {
+            return null;
+        }
+
+        RevisionQueuedIssue queued = RevisionQueuedIssue.FromReviewChecksFix(this, fixable, VerifiedHeadSha, transitionedAt);
+        AddDomainEvent(new Events.IssueRevisionQueued(Id, MonitoredRepositoryId));
         return queued;
     }
 

@@ -61,6 +61,7 @@ function fakeIssueService() {
     retryIssue: vi.fn((_id: string) => of<string | null>(null)),
     retryTriage: vi.fn((_id: string) => of<string | null>(null)),
     retryReview: vi.fn((_id: string) => of<string | null>(null)),
+    fixChecks: vi.fn((_id: string) => of<string | null>(null)),
     retryQuestionPost: vi.fn((_id: string) => of<string | null>(null)),
     fetchDetail: vi.fn((_id: string) => of<{ stateDetails: { workerRunId: string } } | null>(null)),
   };
@@ -154,13 +155,34 @@ describe('RowActionComponent', () => {
     expect(issues.retryQuestionPost).toHaveBeenCalledWith('a');
   });
 
-  it('opens the checks of a pull request whose checks failed', () => {
+  it('fixes the checks of a pull request whose checks still fail', () => {
+    // Arrange
+    const { el, fixture, issues } = render(
+      issue('a', {
+        state: 'review',
+        stage: 'review',
+        checksOutcome: 'still_failing',
+        pullRequestUrl: 'https://github.com/acme/foundry/pull/9',
+      }),
+    );
+    const button = control(el)!;
+
+    // Act
+    button.click();
+    fixture.detectChanges();
+
+    // Assert
+    expect(button.textContent?.trim()).toBe('Fix checks');
+    expect(issues.fixChecks).toHaveBeenCalledWith('a');
+  });
+
+  it('opens the checks of a pull request whose CI could not run', () => {
     // Act
     const { el } = render(
       issue('a', {
         state: 'review',
         stage: 'review',
-        checksOutcome: 'still_failing',
+        checksOutcome: 'infrastructure_failed',
         pullRequestUrl: 'https://github.com/acme/foundry/pull/9',
       }),
     );

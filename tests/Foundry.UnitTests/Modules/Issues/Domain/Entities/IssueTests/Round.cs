@@ -53,6 +53,7 @@ public sealed class Round
         ["FromMergePending"] = true,
         ["FromReviewInProgress"] = true,
         ["FromChecksPendingFix"] = true,
+        ["FromReviewChecksFix"] = true,
         ["FromRebaseConflict"] = true,
         ["FromRevisionFailed"] = false,
         ["FromAwaitingInput"] = false,
@@ -226,6 +227,11 @@ public sealed class Round
             {
                 ChecksPendingIssue checksPending = Builder().ChecksPending();
                 return (checksPending, () => checksPending.FixChecks(Failing, Now));
+            }
+            case "FromReviewChecksFix":
+            {
+                ReviewIssue review = Builder().WithChecksOutcome(new ChecksOutcome.StillFailing(Failing)).Review();
+                return (review, () => review.FixChecks(Now).ShouldNotBeNull());
             }
             case "FromRebaseConflict":
             {

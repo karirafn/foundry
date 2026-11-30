@@ -131,6 +131,6 @@ describe('row action and pane parity', () => {
     );
 
     // Assert
-    expect([...kinds].sort()).toEqual(['retry_issue', 'retry_post', 'retry_publish', 'retry_review', 'retry_triage']);
+    expect([...kinds].sort()).toEqual(['fix_checks', 'retry_issue', 'retry_post', 'retry_publish', 'retry_review', 'retry_triage']);
   });
 });

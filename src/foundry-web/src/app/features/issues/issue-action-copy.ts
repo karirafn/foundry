@@ -22,6 +22,7 @@ const SUCCESS_MESSAGES: Readonly<Record<IssueActionKind, string | null>> = {
   continue_without_answer: 'Continuing without an answer. Issue status is updating.',
   retry_post: 'Posting the questions again. Issue status is updating.',
   retry_review: 'Review queued again. Issue status is updating.',
+  fix_checks: 'Checks fix queued. Issue status is updating.',
   // The stopped run's callout says what happened.
   stop_worker: null,
   retry_publish: 'Publish retry started. Issue status is updating.',
@@ -47,6 +48,7 @@ export function actionConfirmation(action: IssueActionRequest): ConfirmOptions |
     case 'retry_triage':
     case 'retry_post':
     case 'retry_review':
+    case 'fix_checks':
     // Confirmed by its caller's dialog, which lists the findings: see confirmFalsePositivesCopy.
     case 'confirm_false_positives':
       return null;

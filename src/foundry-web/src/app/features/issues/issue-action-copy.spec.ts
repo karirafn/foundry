@@ -6,6 +6,7 @@ describe('issue action copy', () => {
     { kind: 'retry_triage' },
     { kind: 'retry_post' },
     { kind: 'retry_review' },
+    { kind: 'fix_checks' },
     { kind: 'confirm_false_positives', workerRunId: 'run-1', publishBlockedAt: '2026-11-14T09:00:00+00:00' },
   ] as const)('runs %o without a confirmation', (action) => {
     // Act

@@ -2692,6 +2692,13 @@ describe('IssueService (triage actions)', () => {
       conflict: "This issue's review is no longer skipped.",
       generic: 'Failed to retry review.',
     },
+    {
+      action: 'fix_checks' as const,
+      call: (svc: IssueService, id: string) => svc.fixChecks(id),
+      path: 'fix-checks',
+      conflict: "This issue's checks no longer need a fix.",
+      generic: 'Failed to queue the checks fix.',
+    },
   ];
 
   for (const c of cases) {

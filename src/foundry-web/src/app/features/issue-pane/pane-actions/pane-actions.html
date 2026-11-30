@@ -98,6 +98,15 @@
             (click)="perform('retry_review')"
           >{{ pendingAction() === 'retry_review' ? 'Retrying review…' : 'Retry review' }}</button>
         }
+        @case ('fix_checks') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Fix checks for issue #' + d.issueNumber"
+            (click)="perform('fix_checks')"
+          >{{ pendingAction() === 'fix_checks' ? 'Fixing…' : 'Fix checks' }}</button>
+        }
         @case ('retry_post') {
           <button
             type="button"

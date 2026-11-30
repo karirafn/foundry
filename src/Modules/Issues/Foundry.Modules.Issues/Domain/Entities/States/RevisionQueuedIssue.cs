@@ -163,6 +163,27 @@ public sealed class RevisionQueuedIssue : QueuedIssue
         return revisionQueued;
     }
 
+    internal static RevisionQueuedIssue FromReviewChecksFix(
+        ReviewIssue source,
+        IReadOnlyList<FailingCheck> failingChecks,
+        string? headSha,
+        DateTimeOffset transitionedAt)
+    {
+        RevisionQueuedIssue revisionQueued = new(source.Id, transitionedAt);
+        revisionQueued.CopySharedPropertiesFrom(source);
+        revisionQueued.BranchName = source.BranchName;
+        revisionQueued.PullRequestUrl = source.PullRequestUrl;
+        revisionQueued.Trigger = new RevisionTrigger.FailedChecks(failingChecks, headSha);
+        revisionQueued.ResetChecksFixAttempts();
+        revisionQueued.RecordChecksFix();
+        revisionQueued.ResetBeforeReadyRounds();
+        revisionQueued.EscalateDemand();
+        revisionQueued.StartRound();
+        revisionQueued.PriorFeedbackCutoffAt = source.FeedbackCutoffAt;
+        revisionQueued.RebaseConflictAttempts = source.RebaseConflictAttempts;
+        return revisionQueued;
+    }
+
     internal static RevisionQueuedIssue FromRebaseConflict(RebasePendingIssue source, DateTimeOffset transitionedAt)
     {
         RevisionQueuedIssue revisionQueued = new(source.Id, transitionedAt);

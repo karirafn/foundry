@@ -15,6 +15,7 @@ function fakeIssueService() {
     continueWithoutAnswer: vi.fn((_id: string) => of<string | null>(null)),
     retryQuestionPost: vi.fn((_id: string) => of<string | null>(null)),
     retryReview: vi.fn((_id: string) => of<string | null>(null)),
+    fixChecks: vi.fn((_id: string) => of<string | null>(null)),
     fetchDetail: vi.fn((_id: string) => of<{ stateDetails: { workerRunId: string | null } | null } | null>(null)),
   };
 }
@@ -247,6 +248,7 @@ describe('IssueActionsService', () => {
     [{ kind: 'retry_triage' }, 'retryTriage', ['issue-a']],
     [{ kind: 'retry_post' }, 'retryQuestionPost', ['issue-a']],
     [{ kind: 'retry_review' }, 'retryReview', ['issue-a']],
+    [{ kind: 'fix_checks' }, 'fixChecks', ['issue-a']],
     [
       { kind: 'confirm_false_positives', workerRunId: 'run-1', publishBlockedAt: '2026-11-14T09:00:00+00:00' },
       'requestConfirmFalsePositives',
