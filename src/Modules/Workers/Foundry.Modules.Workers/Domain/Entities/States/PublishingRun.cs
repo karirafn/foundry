@@ -117,6 +117,19 @@ public sealed class PublishingRun : UnpublishedRun, ITerminableRun
     }
 
     /// <summary>
+    /// The run's repository cannot publish now (a Publish Hold): wait without spending an attempt, due again at once so
+    /// the publishing loop releases it on the first tick the hold has cleared.
+    /// </summary>
+    public PublishFailedRun Hold(PublishHeldBy cause, DateTimeOffset now) =>
+        PublishFailedRun.FromPublishing(
+            this,
+            FailedPublishAttempts,
+            $"Held before publishing: {cause.Describe()}",
+            failedAt: now,
+            nextAttemptAt: now,
+            heldBy: cause);
+
+    /// <summary>
     /// The Diff gate found possible secrets in the Run commits, so nothing was pushed (#788). The run waits, keeping its
     /// Hand-off volume, until it is discarded.
     /// </summary>

@@ -146,14 +146,14 @@ internal sealed class BranchRebaser : PeriodicBackgroundService, IBranchRebaser
         }
 
         await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
-        PublishHostGate hostGate = await PublishHostGate.ReadAsync(
+        PublishGate hostGate = await PublishGate.ReadAsync(
             scope.ServiceProvider.GetRequiredService<IDispatchPauseQueries>(),
             scope.ServiceProvider.GetRequiredService<IRepositoryDispatchQueries>(),
             cancellationToken);
 
         foreach (BranchRebaseRequest request in candidates)
         {
-            if (await hostGate.IsHeldAsync(request.Episode.RepositoryId, cancellationToken))
+            if (await hostGate.IsHostPausedAsync(request.Episode.RepositoryId, cancellationToken))
             {
                 continue;
             }

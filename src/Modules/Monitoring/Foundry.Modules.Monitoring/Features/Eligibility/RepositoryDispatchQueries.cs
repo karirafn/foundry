@@ -75,6 +75,25 @@ internal sealed class RepositoryDispatchQueries(
             repo.Host);
     }
 
+    public async Task<RepositoryPublishReadiness?> GetPublishReadinessAsync(
+        MonitoredRepositoryId repositoryId,
+        CancellationToken cancellationToken)
+    {
+        MonitoredRepository? repo = await db.Set<MonitoredRepository>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == repositoryId, cancellationToken);
+
+        if (repo is null)
+        {
+            return null;
+        }
+
+        Credential? credential = await credentialResolver.ResolveAsync(repo.Host, repo.Slug, cancellationToken);
+        TokenUsability usability = credential?.TokenUsability ?? new TokenUsability.Absent();
+
+        return new RepositoryPublishReadiness(repo.Host, repo.PublishHoldWith(usability));
+    }
+
     public async Task<WorkerNuGetConfig?> GetWorkerNuGetConfigAsync(
         MonitoredRepositoryId repositoryId,
         string runSourceToken,

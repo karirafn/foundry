@@ -719,8 +719,38 @@ public sealed class PublishFailedRunConfiguration : IEntityTypeConfiguration<Pub
         builder.Property(r => r.NextPublishAttemptAt)
             .HasColumnName("next_publish_attempt_at");
 
+        builder.Property(r => r.PublishHeldBy)
+            .HasConversion(HeldByConverter)
+            .HasMaxLength(HeldByMaxLength)
+            .IsUnicode(false)
+            .HasColumnName("publish_held_by");
+
         builder.Ignore(r => r.IsExhausted);
     }
+
+    private const int HeldByMaxLength = 32;
+
+    private static readonly ValueConverter<PublishHeldBy, string> HeldByConverter = new(
+        cause => ToStored(cause),
+        value => FromStored(value));
+
+    private static string ToStored(PublishHeldBy cause) => cause switch
+    {
+        PublishHeldBy.HostPaused => "host_paused",
+        PublishHeldBy.TokenUnusable => "token_unusable",
+        PublishHeldBy.WriteAccessRefused => "write_access_refused",
+        PublishHeldBy.WriteAccessDenied => "write_access_denied",
+        _ => throw new ArgumentOutOfRangeException(nameof(cause), cause, "Unknown publish hold cause."),
+    };
+
+    private static PublishHeldBy FromStored(string value) => value switch
+    {
+        "host_paused" => PublishHeldBy.HostPaused,
+        "token_unusable" => PublishHeldBy.TokenUnusable,
+        "write_access_refused" => PublishHeldBy.WriteAccessRefused,
+        "write_access_denied" => PublishHeldBy.WriteAccessDenied,
+        _ => throw new InvalidOperationException($"Unknown stored publish hold cause: {value}"),
+    };
 }
 
 public sealed class PublishBlockedRunConfiguration : IEntityTypeConfiguration<PublishBlockedRun>

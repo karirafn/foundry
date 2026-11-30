@@ -12,8 +12,9 @@ namespace Foundry.Modules.Workers.Features.Publishing;
 /// <summary>
 /// The publishing loop (ADR 0100): discards unpublished runs (failed or blocked) past their Hand-off time to live, starts due publish
 /// retries, and publishes every publishing run. A separate loop from dispatch, so a slow push never delays monitoring.
-/// A run whose provider host is paused waits, untouched, for the pause to clear before it retries or publishes (#885);
-/// the pause never extends its Hand-off time to live.
+/// A run whose repository cannot publish (its provider host paused, or a Publish Hold Monitoring reports) waits,
+/// spending no attempt, and is retried on the first tick the hold has cleared; the hold never extends its Hand-off time
+/// to live, because the discard check runs first.
 /// </summary>
 internal sealed class RunPublishingService(
     IServiceScopeFactory scopeFactory,
@@ -31,7 +32,7 @@ internal sealed class RunPublishingService(
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
         WorkerRunPublisher runPublisher = scope.ServiceProvider.GetRequiredService<WorkerRunPublisher>();
-        PublishHostGate hostGate = await PublishHostGate.ReadAsync(
+        PublishGate gate = await PublishGate.ReadAsync(
             scope.ServiceProvider.GetRequiredService<IDispatchPauseQueries>(),
             scope.ServiceProvider.GetRequiredService<IRepositoryDispatchQueries>(),
             cancellationToken);
@@ -53,9 +54,9 @@ internal sealed class RunPublishingService(
             {
                 await runPublisher.DiscardAsync(failed, cancellationToken);
             }
-            else if (failed.IsRetryDue(now) && !await hostGate.IsHeldAsync(failed.MonitoredRepositoryId, cancellationToken))
+            else if (failed.IsRetryDue(now))
             {
-                await runPublisher.RetryAsync(failed, cancellationToken);
+                await RetryUnlessHeldAsync(failed, gate, runPublisher, cancellationToken);
             }
         }
 
@@ -63,10 +64,29 @@ internal sealed class RunPublishingService(
 
         foreach (PublishingRun run in publishingRuns)
         {
-            if (!await hostGate.IsHeldAsync(run.MonitoredRepositoryId, cancellationToken))
+            if (await gate.HeldByAsync(run.MonitoredRepositoryId, cancellationToken) is { } cause)
+            {
+                await runPublisher.HoldAsync(run, cause, cancellationToken);
+            }
+            else
             {
                 await runPublisher.PublishAsync(run, cancellationToken);
             }
         }
+    }
+
+    private static async Task RetryUnlessHeldAsync(
+        PublishFailedRun failed,
+        PublishGate gate,
+        WorkerRunPublisher runPublisher,
+        CancellationToken cancellationToken)
+    {
+        if (await gate.HeldByAsync(failed.MonitoredRepositoryId, cancellationToken) is { } cause)
+        {
+            await runPublisher.HoldAsync(failed, cause, cancellationToken);
+            return;
+        }
+
+        await runPublisher.RetryAsync(failed, cancellationToken);
     }
 }

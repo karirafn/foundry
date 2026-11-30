@@ -101,7 +101,8 @@ public abstract class WorkerDispatchServiceTestBase : IAsyncDisposable
         TimeProvider? timeProvider = null,
         IWorkerRoleCatalogStore? roleCatalog = null,
         FakePublisher? publisher = null,
-        RecordingRunPublishingCommands? runPublishingCommands = null)
+        RecordingRunPublishingCommands? runPublishingCommands = null,
+        IRepositoryDispatchQueries? repositoryDispatchQueries = null)
     {
         TimeProvider resolvedTimeProvider = timeProvider ?? TimeProvider.System;
         SqliteConnection connection = _connection;
@@ -159,7 +160,8 @@ public abstract class WorkerDispatchServiceTestBase : IAsyncDisposable
         services.AddScoped<WorkerRunPublisher>();
         services.AddSingleton<ISystemNotificationBroadcaster>(new CapturingSystemNotificationBroadcaster());
         services.AddScoped<IPublisher>(_ => publisher ?? new FakePublisher());
-        services.AddScoped<IRepositoryDispatchQueries>(_ => StubRepositoryDispatchQueries.WithToken("ghp_test"));
+        services.AddScoped<IRepositoryDispatchQueries>(
+            _ => repositoryDispatchQueries ?? StubRepositoryDispatchQueries.WithToken("ghp_test"));
         services.AddScoped<IRunPublishingCommands>(_ => runPublishingCommands ?? new RecordingRunPublishingCommands());
         services.AddScoped<IIssueContentQueries>(_ => new StubIssueContentQueries());
         services.AddScoped<IIssueQueries>(_ => new StubIssueQueries());

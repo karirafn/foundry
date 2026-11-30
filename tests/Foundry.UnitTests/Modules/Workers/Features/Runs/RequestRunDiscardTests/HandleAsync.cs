@@ -80,6 +80,24 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task AHeldPublishFailedRun_IsDiscarded()
+    {
+        // Arrange
+        PublishFailedRun held = PublishingRunFixture.Publishing()
+            .Hold(PublishHeldBy.TokenUnusable, PublishingRunFixture.ExitedAt);
+        await SeedAsync(held);
+
+        // Act
+        Result<RequestRunDiscard.Response> result = await DiscardAsync(held.Id);
+
+        // Assert
+        result.ShouldBeOfType<Result<RequestRunDiscard.Response>.Success>();
+        (await _dbContext.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken))
+            .ShouldBeOfType<FailedRun>().Reason.CategoryToken.ShouldBe(FailureCategory.RunDiscardedToken);
+        _orchestrator.DeletedHandOffVolumes.ShouldBe([held.Id]);
+    }
+
+    [Fact]
     public async Task APublishStillRetrying_IsNotDiscarded()
     {
         // Arrange

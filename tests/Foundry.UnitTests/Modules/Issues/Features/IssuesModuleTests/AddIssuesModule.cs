@@ -442,6 +442,13 @@ public sealed class AddIssuesModule : IAsyncDisposable
             CancellationToken cancellationToken) =>
             Task.FromResult<WorkerNuGetConfig?>(null);
 
+        public async Task<RepositoryPublishReadiness?> GetPublishReadinessAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken) =>
+            await GetDispatchInfoAsync(repositoryId, cancellationToken) is { } info
+                ? new RepositoryPublishReadiness(info.Host, PublishHold.None)
+                : null;
+
         public Task<RepositoryDispatchInfo?> GetDispatchInfoAsync(
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
