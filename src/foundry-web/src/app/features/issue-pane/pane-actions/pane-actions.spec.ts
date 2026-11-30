@@ -91,6 +91,7 @@ function fakeIssueService() {
     continueWithoutAnswer: vi.fn((_id: string) => of<string | null>(null)),
     retryQuestionPost: vi.fn((_id: string) => of<string | null>(null)),
     retryReview: vi.fn((_id: string) => of<string | null>(null)),
+    fixChecks: vi.fn((_id: string) => of<string | null>(null)),
   };
 }
 
@@ -488,6 +489,30 @@ describe('PaneActionsComponent', () => {
   });
 
   describe('review actions', () => {
+    it('queues a checks fix straight away, with no confirmation', async () => {
+      // Arrange
+      const { button, openDialog, render, service } = setup('review', ['fix_checks']);
+
+      // Act
+      button('Fix checks')!.click();
+      render();
+
+      // Assert
+      expect(service.fixChecks).toHaveBeenCalledWith('abc');
+      expect(openDialog()).toBeNull();
+    });
+
+    it('names the issue in the Fix checks button for screen readers', async () => {
+      // Arrange
+      const { button } = setup('review', ['fix_checks']);
+
+      // Act
+      const label = button('Fix checks')!.getAttribute('aria-label');
+
+      // Assert
+      expect(label).toBe('Fix checks for issue #42');
+    });
+
     it('retries a skipped review straight away, with no confirmation', async () => {
       // Arrange
       const { button, openDialog, render, service } = setup('review', ['retry_review']);

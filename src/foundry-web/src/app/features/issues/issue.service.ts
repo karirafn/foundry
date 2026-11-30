@@ -41,7 +41,8 @@ type IssueAction =
   | 'retriage'
   | 'continue_without_answer'
   | 'retry_post'
-  | 'retry_review';
+  | 'retry_review'
+  | 'fix_checks';
 
 const AWAITING_INPUT_CONFLICT_ERROR = 'This issue is no longer awaiting input.';
 
@@ -82,6 +83,11 @@ const ISSUE_ACTIONS: Readonly<Record<IssueAction, IssueActionCopy>> = {
     path: 'retry-review',
     conflictError: "This issue's review is no longer skipped.",
     error: 'Failed to retry review.',
+  },
+  fix_checks: {
+    path: 'fix-checks',
+    conflictError: "This issue's checks no longer need a fix.",
+    error: 'Failed to queue the checks fix.',
   },
 };
 // Issue ids are GUID-like; anything else (from the wire or a URL) is rejected before use.
@@ -407,6 +413,11 @@ export class IssueService {
   /** Queues the review of a `review` issue whose review was skipped again, for the same commit. */
   retryReview(id: string): Observable<string | null> {
     return this._runIssueAction(id, 'retry_review');
+  }
+
+  /** Queues a checks-fix revision with a fresh fix budget for a `review` issue whose checks still fail. */
+  fixChecks(id: string): Observable<string | null> {
+    return this._runIssueAction(id, 'fix_checks');
   }
 
   private _runIssueAction(id: string, action: IssueAction): Observable<string | null> {

@@ -498,7 +498,7 @@ export interface CardOpened {
 }
 
 /** The actions a Needs you row runs in place; a subset of what the pane offers. */
-export type RowActionKind = 'retry_issue' | 'retry_triage' | 'retry_review' | 'retry_publish' | 'retry_post';
+export type RowActionKind = 'retry_issue' | 'retry_triage' | 'retry_review' | 'fix_checks' | 'retry_publish' | 'retry_post';
 
 /**
  * The one primary control a Needs you row carries: a provider link opened in a new tab, an action
@@ -564,6 +564,7 @@ export function rowAction(item: NeedsItem): RowActionSpec | null {
     case 'branch_diverged':
       return { kind: 'open', label: 'Review', ariaLabel: `Review issue #${issue.issueNumber}` };
     case 'checks_red':
+      return rowRun(issue, 'fix_checks', 'Fix checks', 'Fixing…', 'Fix checks for issue');
     case 'infra_failed':
       return issue.pullRequestUrl
         ? providerLink(issue, 'Open checks', 'for issue', checksUrl(issue.pullRequestUrl))

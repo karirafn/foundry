@@ -739,6 +739,31 @@ describe('buildCallout', () => {
       expect(callout.list?.heading).toBe('Failing checks');
       expect(callout.list?.items.map((i) => i.text)).toEqual(['lint']);
       expect(callout.links.map((l) => l.label)).toEqual(['View PR']);
+      expect(callout.actions).toEqual(['fix_checks']);
+    });
+
+    it.each([['passed'], ['infrastructure_failed'], ['unfinished'], ['unreadable'], ['none_detected']] as const)(
+      'offers no checks fix for a review whose checks are %s',
+      (checksOutcome) => {
+        // Act
+        const callout = buildCallout(detail('review', { checksOutcome }), null, summary({ state: 'review', checksOutcome }), null);
+
+        // Assert
+        expect(callout.actions).not.toContain('fix_checks');
+      },
+    );
+
+    it('offers no checks fix outside review', () => {
+      // Act
+      const callout = buildCallout(
+        detail('revision_queued', { checksOutcome: 'still_failing' }),
+        null,
+        summary({ state: 'revision_queued', checksOutcome: 'still_failing' }),
+        null,
+      );
+
+      // Assert
+      expect(callout.actions).not.toContain('fix_checks');
     });
 
     it("shows a review whose checks failed before running any code as CI couldn't run, listing the checks", () => {

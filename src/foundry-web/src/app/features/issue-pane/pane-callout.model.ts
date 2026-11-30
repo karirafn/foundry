@@ -29,7 +29,8 @@ export type PaneAction =
   | 'retriage'
   | 'continue_without_answer'
   | 'retry_post'
-  | 'retry_review';
+  | 'retry_review'
+  | 'fix_checks';
 
 export interface CalloutChip {
   readonly label: string;
@@ -866,6 +867,9 @@ function actionsFor(src: CalloutSource): PaneAction[] {
   }
   if (state === 'review' && src.reviewSkipped) {
     actions.push('retry_review');
+  }
+  if (state === 'review' && src.checksStillFailing) {
+    actions.push('fix_checks');
   }
   if (state === 'awaiting_input') {
     // A failed post is fixed by posting again; continuing gives up on the answer, so it comes second.

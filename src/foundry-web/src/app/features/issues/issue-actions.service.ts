@@ -15,6 +15,7 @@ export type IssueActionRequest =
   | { readonly kind: 'continue_without_answer'; readonly issueNumber: number; readonly resumesTriage: boolean }
   | { readonly kind: 'retry_post' }
   | { readonly kind: 'retry_review' }
+  | { readonly kind: 'fix_checks' }
   | { readonly kind: 'stop_worker'; readonly workerRunId: string; readonly triageRun: boolean }
   // A null run id is read from the issue's detail once confirmed: a board row holds no run.
   | { readonly kind: 'retry_publish'; readonly workerRunId: string | null; readonly branchName: string | null }
@@ -144,6 +145,8 @@ export class IssueActionsService {
         return this._issueService.retryQuestionPost(issueId);
       case 'retry_review':
         return this._issueService.retryReview(issueId);
+      case 'fix_checks':
+        return this._issueService.fixChecks(issueId);
       case 'stop_worker':
         return this._workerRunService.requestCancel(action.workerRunId);
       case 'retry_publish':

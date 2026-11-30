@@ -18,6 +18,7 @@ internal static class IssueEndpoints
         RetryIssueFresh.Endpoint.Map(group);
         RetryTriage.Endpoint.Map(group);
         RetryReview.Endpoint.Map(group);
+        FixChecks.Endpoint.Map(group);
         SkipTriage.Endpoint.Map(group);
         Retriage.Endpoint.Map(group);
         AwaitingInput.ContinueWithoutAnswer.Endpoint.Map(group);

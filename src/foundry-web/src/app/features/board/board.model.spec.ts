@@ -954,9 +954,27 @@ describe('rowAction', () => {
     expect(action).toEqual({ kind: 'open', label: 'Review', ariaLabel: 'Review issue #873' });
   });
 
-  it.each([['still_failing'], ['infrastructure_failed']])('opens the checks when checks are %s', (checksOutcome) => {
+  it('fixes the checks of a review whose checks still fail', () => {
     // Act
-    const action = rowAction(needsItem({ state: 'review', stage: 'review', pullRequestUrl: PR, checksOutcome }));
+    const action = rowAction(
+      needsItem({ state: 'review', stage: 'review', pullRequestUrl: PR, checksOutcome: 'still_failing' }),
+    );
+
+    // Assert
+    expect(action).toEqual({
+      kind: 'action',
+      label: 'Fix checks',
+      pendingLabel: 'Fixing…',
+      ariaLabel: 'Fix checks for issue #873',
+      action: 'fix_checks',
+    });
+  });
+
+  it('opens the checks when CI could not run', () => {
+    // Act
+    const action = rowAction(
+      needsItem({ state: 'review', stage: 'review', pullRequestUrl: PR, checksOutcome: 'infrastructure_failed' }),
+    );
 
     // Assert
     expect(action).toEqual({

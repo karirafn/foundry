@@ -30,6 +30,7 @@ const ISSUE_ACTIONS: ReadonlySet<IssueActionKind> = new Set<IssueActionKind>([
   'continue_without_answer',
   'retry_post',
   'retry_review',
+  'fix_checks',
 ]);
 
 let nextId = 0;
@@ -195,6 +196,7 @@ export class PaneActionsComponent {
       case 'retry_triage':
       case 'retry_post':
       case 'retry_review':
+      case 'fix_checks':
         return { kind };
       case 'skip_triage':
         return { kind, issueNumber: d.issueNumber };
