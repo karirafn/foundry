@@ -10,4 +10,6 @@ Decide each detail you meet while coding under the rule above, and ask only what
 
 A decision in the clarification log stands. Overturn one only when running code shows it wrong, and name the decision and what showed it wrong in `attention`.
 
+Judge a command's success by its own exit status, never by a later pipeline stage that filters its output, and read its captured output before reporting that it passed.
+
 Apply the engineering principles above to every change.
