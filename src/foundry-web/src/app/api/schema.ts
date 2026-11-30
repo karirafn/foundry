@@ -1673,6 +1673,7 @@ export interface components {
             patchId: null | string;
             carriedFrom?: null | components["schemas"]["ReviewCarry"];
             adjustments?: null | components["schemas"]["ReviewVerdictAdjustment"][];
+            scanFindings?: null | components["schemas"]["ReviewScanFindingAnswer"][];
         };
         RefreshUsageResponse: {
             status: string;
@@ -1793,6 +1794,11 @@ export interface components {
             file: null | string;
             quote: null | string;
         };
+        ReviewScanFindingAnswer: {
+            id: string;
+            disposition: components["schemas"]["ScanFindingDisposition"];
+            evidence: string;
+        };
         /** @enum {unknown} */
         ReviewSeverity: "Blocking" | "Advisory";
         ReviewTests: {
@@ -1837,6 +1843,8 @@ export interface components {
             inputTokens: components["schemas"]["TokenTotal"];
             outputTokens: components["schemas"]["TokenTotal"];
         };
+        /** @enum {unknown} */
+        ScanFindingDisposition: "Blocking" | "Advisory" | "NotExploitable";
         SharedRolePlugin: {
             description: null | string;
             skills: components["schemas"]["RolePluginComponent"][];

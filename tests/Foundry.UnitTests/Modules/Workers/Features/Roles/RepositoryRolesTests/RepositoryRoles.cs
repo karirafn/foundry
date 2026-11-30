@@ -444,7 +444,7 @@ public sealed class RepositoryRoles
     }
 
     [Fact]
-    public void TheReviewVerdictSchema_RequiresExactlyTheFiveTopLevelPropertiesAndNoOutcome()
+    public void TheReviewVerdictSchema_RequiresExactlyTheSixTopLevelPropertiesAndNoOutcome()
     {
         // Arrange
         JsonObject schema = ReadReviewSchema();
@@ -455,7 +455,7 @@ public sealed class RepositoryRoles
 
         // Assert
         schema.ShouldSatisfyAllConditions(
-            () => properties.ShouldBe(["summary", "findings", "dimensions", "criteria", "tests"], ignoreOrder: true),
+            () => properties.ShouldBe(["summary", "findings", "dimensions", "criteria", "tests", "scanFindings"], ignoreOrder: true),
             () => required.ShouldBe(properties, ignoreOrder: true),
             () => properties.ShouldNotContain("outcome"),
             () => schema["summary"].ShouldBeNull(),
@@ -560,6 +560,32 @@ public sealed class RepositoryRoles
     }
 
     [Fact]
+    public void TheReviewVerdictSchemaScanFindings_MatchTheIssueContract()
+    {
+        // Arrange
+        JsonObject schema = ReadReviewSchema();
+
+        // Act
+        JsonNode scanFindings = schema["properties"]!["scanFindings"]!;
+        JsonNode answer = scanFindings["items"]!;
+        JsonNode answerProperties = answer["properties"]!;
+
+        // Assert
+        scanFindings.ShouldSatisfyAllConditions(
+            () => scanFindings["type"]!.GetValue<string>().ShouldBe("array"),
+            () => scanFindings["minItems"]!.GetValue<int>().ShouldBe(0),
+            () => scanFindings["maxItems"]!.GetValue<int>().ShouldBe(50),
+            () => scanFindings["description"].ShouldNotBeNull(),
+            () => answer["additionalProperties"]!.GetValue<bool>().ShouldBeFalse(),
+            () => StringsOf(answer["required"]).ShouldBe(["id", "disposition", "evidence"], ignoreOrder: true),
+            () => answerProperties.AsObject().ShouldAllBe(pair => pair.Value!["description"] != null),
+            () => answerProperties["id"]!["pattern"]!.GetValue<string>().ShouldBe("^SF[0-9]+$"),
+            () => StringsOf(answerProperties["disposition"]!["enum"]).ShouldBe(["blocking", "advisory", "not_exploitable"]),
+            () => answerProperties["evidence"]!["maxLength"]!.GetValue<int>().ShouldBe(200),
+            () => answerProperties["evidence"]!["pattern"]!.GetValue<string>().ShouldBe(SingleLinePattern));
+    }
+
+    [Fact]
     public void TheReviewSystemPrompt_TellsTheReviewerWhereTheChangeIsAndHowToGradeIt()
     {
         // Arrange
@@ -572,6 +598,8 @@ public sealed class RepositoryRoles
             () => prompt.ShouldContain("answer every one in `dimensions`"),
             () => ReviewCategories.ShouldAllBe(category => prompt.Contains($"- `{category}`: ", StringComparison.Ordinal)),
             () => prompt.ShouldContain("Answer every listed acceptance criterion in `criteria` by its `AC` id"),
+            () => prompt.ShouldContain("Answer every introduced dependency finding in `scanFindings` by its `SF` id"),
+            () => prompt.ShouldContain("When no `SF` id is listed, `scanFindings` is empty."),
             () => prompt.ShouldContain("A `blocking` finding in `quality`, `design` or `conventions` must cite a rule"),
             () => prompt.ShouldContain("`design.1`"),
             () => prompt.ShouldContain("`CLAUDE.md`, `AGENTS.md`, `.editorconfig`"),
@@ -618,7 +646,9 @@ public sealed class RepositoryRoles
             () => skill.ShouldContain("## Cryptography"),
             () => skill.ShouldContain("## Unsafe deserialization"),
             () => skill.ShouldContain("## Path traversal"),
-            () => skill.ShouldContain("## Server-side request forgery"));
+            () => skill.ShouldContain("## Server-side request forgery"),
+            () => skill.ShouldContain("## Dependencies"),
+            () => skill.ShouldContain("`scanFindings`"));
     }
 
     [Fact]
@@ -672,6 +702,7 @@ public sealed class RepositoryRoles
         JsonNode dimension = schema["$defs"]!["dimension"]!;
         JsonNode criterion = properties[ReviewVerdict.CriteriaProperty]!["items"]!;
         JsonNode tests = properties[ReviewVerdict.TestsProperty]!;
+        JsonNode scanFinding = properties[ReviewVerdict.ScanFindingsProperty]!["items"]!;
 
         // Assert
         schema.ShouldSatisfyAllConditions(
@@ -693,11 +724,15 @@ public sealed class RepositoryRoles
                 .ShouldBe(ReviewVerdict.CriterionStatusTokens.Keys, ignoreOrder: true),
             () => tests["properties"]!.AsObject().Select(pair => pair.Key).ShouldBe(ReviewVerdict.TestsProperties, ignoreOrder: true),
             () => StringsOf(tests["properties"]![ReviewVerdict.AssessmentProperty]!["enum"])
-                .ShouldBe(ReviewVerdict.AssessmentTokens.Keys, ignoreOrder: true));
+                .ShouldBe(ReviewVerdict.AssessmentTokens.Keys, ignoreOrder: true),
+            () => scanFinding["properties"]!.AsObject().Select(pair => pair.Key).ShouldBe(ReviewVerdict.ScanFindingProperties, ignoreOrder: true),
+            () => scanFinding["properties"]![ReviewVerdict.IdProperty]!["pattern"]!.GetValue<string>().ShouldBe(ReviewVerdict.ScanFindingIdPattern),
+            () => StringsOf(scanFinding["properties"]![ReviewVerdict.DispositionProperty]!["enum"])
+                .ShouldBe(ReviewVerdict.DispositionTokens.Keys, ignoreOrder: true));
     }
 
     [Theory]
-    [InlineData("""{"summary":"Adds retry.","findings":[{"path":"src/a.cs","line":4,"severity":"blocking","category":"design","rule":{"principle":"design.1"},"body":"Stringly typed."},{"path":"src/b.cs","severity":"advisory","category":"quality","body":"Long method."}],"dimensions":{"correctness":{"status":"clear","note":"Read it."},"criteria":{"status":"clear","note":"All met."},"tests":{"status":"clear","note":"Covered."},"security":{"status":"not_applicable","note":"No input."},"quality":{"status":"findings","note":"One."},"design":{"status":"findings","note":"One."},"conventions":{"status":"clear","note":"Fine."}},"criteria":[{"id":"AC1","status":"met","evidence":"Test X."}],"tests":{"assessment":"adequate","reason":"Covered.","coveringTests":["tests/a_test.go"]}}""", RunVerdictStatus.Done)]
+    [InlineData("""{"summary":"Adds retry.","findings":[{"path":"src/a.cs","line":4,"severity":"blocking","category":"design","rule":{"principle":"design.1"},"body":"Stringly typed."},{"path":"src/b.cs","severity":"advisory","category":"quality","body":"Long method."}],"dimensions":{"correctness":{"status":"clear","note":"Read it."},"criteria":{"status":"clear","note":"All met."},"tests":{"status":"clear","note":"Covered."},"security":{"status":"not_applicable","note":"No input."},"quality":{"status":"findings","note":"One."},"design":{"status":"findings","note":"One."},"conventions":{"status":"clear","note":"Fine."}},"criteria":[{"id":"AC1","status":"met","evidence":"Test X."}],"tests":{"assessment":"adequate","reason":"Covered.","coveringTests":["tests/a_test.go"]},"scanFindings":[{"id":"SF1","disposition":"not_exploitable","evidence":"Never calls the parser."}]}""", RunVerdictStatus.Done)]
     [InlineData("""{"summary":"Adds retry.","findings":[],"dimensions":{},"criteria":[],"tests":{"assessment":"adequate","reason":"","coveringTests":[]}}""", RunVerdictStatus.Invalid)]
     public void ASampleMatchingTheReviewVerdictSchema_ParsesWithTheReviewVerdictParser(string sample, RunVerdictStatus expected)
     {

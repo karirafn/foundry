@@ -23,6 +23,8 @@ Answer a criterion about the pull request description from the review facts' `Pu
 
 Answer a criterion `covered_by_checks` only when the review facts say the checks gate passed and the criterion's whole claim is that a build, test or CI run passes. A criterion that claims anything more (a count, a named test, a behaviour) is judged from the diff with `met`, `unmet` or `not_verifiable`. When the checks gate did not pass, `covered_by_checks` is not available.
 
+Answer every introduced dependency finding in `scanFindings` by its `SF` id, as the review facts' `Dependency scan` section lists them in its `<introduced-dependency-findings>` block. Judge each against the checkout: does the code reach the vulnerable package's affected API? Answer `blocking` only when the code reaches it on an exploitable path, `not_exploitable` with the evidence when the code never reaches it, and `advisory` otherwise, each with its evidence (the file or call that reaches or avoids the API). When no `SF` id is listed, `scanFindings` is empty.
+
 A decision in the clarification log, or one this change makes, that the rule above says should have been asked is an `advisory` finding, never `blocking`: name the decision and which ask rule it meets. A decided round settles a criterion the same way as any other round in the log.
 
 Severity:

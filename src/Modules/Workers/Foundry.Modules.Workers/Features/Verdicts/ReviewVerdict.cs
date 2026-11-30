@@ -9,7 +9,8 @@ namespace Foundry.Modules.Workers.Features.Verdicts;
 
 /// <summary>
 /// The review role's typed verdict, mirroring <c>workers/roles/review/verdict.schema.json</c> (ADR 0113): a summary,
-/// findings, an answer for each of the seven dimensions, an answer per acceptance criterion, and a tests assessment.
+/// findings, an answer for each of the seven dimensions, an answer per acceptance criterion, a tests assessment, and an
+/// answer per introduced dependency finding.
 /// It carries no outcome: code derives one in <see cref="CheckAgainst"/>.
 /// </summary>
 internal sealed partial record ReviewVerdict(
@@ -17,13 +18,15 @@ internal sealed partial record ReviewVerdict(
     IReadOnlyList<ReviewFinding> Findings,
     IReadOnlyList<ReviewDimension> Dimensions,
     IReadOnlyList<ReviewCriterionAnswer> Criteria,
-    ReviewTests Tests)
+    ReviewTests Tests,
+    IReadOnlyList<ReviewScanFindingAnswer> ScanFindings)
 {
     internal const string SummaryProperty = "summary";
     internal const string FindingsProperty = "findings";
     internal const string DimensionsProperty = "dimensions";
     internal const string CriteriaProperty = "criteria";
     internal const string TestsProperty = "tests";
+    internal const string ScanFindingsProperty = "scanFindings";
 
     internal const string PathProperty = "path";
     internal const string LineProperty = "line";
@@ -41,12 +44,14 @@ internal sealed partial record ReviewVerdict(
 
     internal const string IdProperty = "id";
     internal const string EvidenceProperty = "evidence";
+    internal const string DispositionProperty = "disposition";
 
     internal const string AssessmentProperty = "assessment";
     internal const string ReasonProperty = "reason";
     internal const string CoveringTestsProperty = "coveringTests";
 
     internal const string CriterionIdPattern = "^AC[0-9]+$";
+    internal const string ScanFindingIdPattern = "^SF[0-9]+$";
 
     /// <summary>The evidence a <c>covered_by_checks</c> answer is recorded with when the checks gate did not pass.</summary>
     internal const string CoveredByChecksUnavailableEvidence =
@@ -56,7 +61,7 @@ internal sealed partial record ReviewVerdict(
     internal const string NotAnsweredEvidence = "Not answered by the reviewer; recorded not_verifiable by code.";
 
     internal static readonly string[] TopLevelProperties =
-        [SummaryProperty, FindingsProperty, DimensionsProperty, CriteriaProperty, TestsProperty];
+        [SummaryProperty, FindingsProperty, DimensionsProperty, CriteriaProperty, TestsProperty, ScanFindingsProperty];
 
     internal static readonly string[] FindingProperties =
         [PathProperty, LineProperty, SeverityProperty, CategoryProperty, RuleProperty, BodyProperty];
@@ -66,6 +71,8 @@ internal sealed partial record ReviewVerdict(
     internal static readonly string[] DimensionProperties = [StatusProperty, NoteProperty];
 
     internal static readonly string[] CriterionProperties = [IdProperty, StatusProperty, EvidenceProperty];
+
+    internal static readonly string[] ScanFindingProperties = [IdProperty, DispositionProperty, EvidenceProperty];
 
     internal static readonly string[] TestsProperties = [AssessmentProperty, ReasonProperty, CoveringTestsProperty];
 
@@ -108,6 +115,15 @@ internal sealed partial record ReviewVerdict(
             ["covered_by_checks"] = ReviewCriterionStatus.CoveredByChecks,
         };
 
+    /// <summary>The schema's scan finding <c>disposition</c> tokens.</summary>
+    internal static readonly IReadOnlyDictionary<string, ScanFindingDisposition> DispositionTokens =
+        new Dictionary<string, ScanFindingDisposition>(StringComparer.Ordinal)
+        {
+            ["blocking"] = ScanFindingDisposition.Blocking,
+            ["advisory"] = ScanFindingDisposition.Advisory,
+            ["not_exploitable"] = ScanFindingDisposition.NotExploitable,
+        };
+
     /// <summary>The schema's tests <c>assessment</c> tokens.</summary>
     internal static readonly IReadOnlyDictionary<string, ReviewTestsAssessment> AssessmentTokens =
         new Dictionary<string, ReviewTestsAssessment>(StringComparer.Ordinal)
@@ -134,12 +150,13 @@ internal sealed partial record ReviewVerdict(
             || ReadFindings(output[FindingsProperty]) is not { } findings
             || ReadDimensions(output[DimensionsProperty]) is not { } dimensions
             || ReadCriteria(output[CriteriaProperty]) is not { } criteria
-            || ReadTests(output[TestsProperty]) is not { } tests)
+            || ReadTests(output[TestsProperty]) is not { } tests
+            || ReadScanFindings(output[ScanFindingsProperty]) is not { } scanFindings)
         {
             return null;
         }
 
-        return new ReviewVerdict(summary, findings, dimensions, criteria, tests);
+        return new ReviewVerdict(summary, findings, dimensions, criteria, tests, scanFindings);
     }
 
 
@@ -158,7 +175,8 @@ internal sealed partial record ReviewVerdict(
         && Criteria.SequenceEqual(other.Criteria)
         && Tests.Assessment == other.Tests.Assessment
         && Tests.Reason == other.Tests.Reason
-        && Tests.CoveringTests.SequenceEqual(other.Tests.CoveringTests);
+        && Tests.CoveringTests.SequenceEqual(other.Tests.CoveringTests)
+        && ScanFindings.SequenceEqual(other.ScanFindings);
 
     public override int GetHashCode() => HashCode.Combine(Summary, Findings.Count, Criteria.Count, Tests.Assessment);
 
@@ -226,7 +244,8 @@ internal sealed partial record ReviewVerdict(
                 Outcome,
                 Facts.ReviewedCommit.Value,
                 Facts.PatchId?.Value,
-                Adjustments: Adjustments);
+                Adjustments: Adjustments,
+                ScanFindings: Verdict.ScanFindings);
 
         // Every rule has a fixed fallback rather than a rejection (ADR 0113): a rejected verdict fails open and loses
         // its findings, and by the time it is checked the reviewer's session is gone. Each step reads the verdict as
@@ -244,6 +263,7 @@ internal sealed partial record ReviewVerdict(
             AdjustDimensions(verdict, adjustments);
             ReviewVerdict adjusted = WithRulesAdjusted(verdict, principleIds, adjustments);
             adjusted = WithCriteriaAdjusted(adjusted, facts, adjustments);
+            adjusted = WithScanFindingsAdjusted(adjusted, facts, adjustments);
             adjusted = WithTestsAdjusted(adjusted, facts, adjustments);
             adjusted = WithUnsupportedDelegationsDowngraded(adjusted, facts, adjustments);
 
@@ -287,7 +307,8 @@ internal sealed partial record ReviewVerdict(
         {
             if (verdict.Findings.Any(finding => finding.Severity == ReviewSeverity.Blocking)
                 || verdict.Tests.Assessment == ReviewTestsAssessment.Missing
-                || verdict.Criteria.Any(answer => answer.Status == ReviewCriterionStatus.Unmet))
+                || verdict.Criteria.Any(answer => answer.Status == ReviewCriterionStatus.Unmet)
+                || verdict.ScanFindings.Any(answer => answer.Disposition == ScanFindingDisposition.Blocking))
             {
                 return ReviewVerdictOutcome.ChangesRequested;
             }
@@ -461,6 +482,71 @@ internal sealed partial record ReviewVerdict(
         ReviewCriterionStatus.CoveredByChecks => 2,
         ReviewCriterionStatus.Met => 3,
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown criterion status."),
+    };
+
+    // Unlike a missing criterion, a missing scan answer gets no stand-in: code cannot judge whether the code reaches the
+    // vulnerable API, so only the cap on the outcome applies. A run without scan facts supplied no id to answer.
+    private static ReviewVerdict WithScanFindingsAdjusted(
+        ReviewVerdict verdict,
+        SuppliedReviewFacts facts,
+        List<ReviewVerdictAdjustment> adjustments)
+    {
+        string[] suppliedIds = [.. facts.DependencyScan?.Introduced.Select(finding => finding.Id) ?? []];
+        HashSet<string> supplied = new(suppliedIds, StringComparer.Ordinal);
+        HashSet<string> unknown = new(StringComparer.Ordinal);
+        HashSet<string> repeated = new(StringComparer.Ordinal);
+        List<ReviewScanFindingAnswer> kept = [];
+
+        foreach (ReviewScanFindingAnswer answer in verdict.ScanFindings)
+        {
+            if (!supplied.Contains(answer.Id))
+            {
+                if (unknown.Add(answer.Id))
+                {
+                    adjustments.Add(Adjustment(
+                        $"Review verdict answers scan finding {answer.Id}, which was not supplied to the run; the answer is dropped"));
+                }
+
+                continue;
+            }
+
+            int earlier = kept.FindIndex(answered => answered.Id == answer.Id);
+
+            if (earlier < 0)
+            {
+                kept.Add(answer);
+                continue;
+            }
+
+            if (repeated.Add(answer.Id))
+            {
+                adjustments.Add(Adjustment(
+                    $"Review verdict answers scan finding {answer.Id} more than once; the least favourable answer is kept"));
+            }
+
+            if (Favourability(answer.Disposition) < Favourability(kept[earlier].Disposition))
+            {
+                kept[earlier] = answer;
+            }
+        }
+
+        string[] missing = [.. suppliedIds.Where(id => kept.All(answer => answer.Id != id))];
+
+        if (missing.Length > 0)
+        {
+            adjustments.Add(Adjustment(
+                $"Review verdict does not answer scan findings {string.Join(", ", missing)}; a person approves"));
+        }
+
+        return verdict with { ScanFindings = kept };
+    }
+
+    private static int Favourability(ScanFindingDisposition disposition) => disposition switch
+    {
+        ScanFindingDisposition.Blocking => 0,
+        ScanFindingDisposition.Advisory => 1,
+        ScanFindingDisposition.NotExploitable => 2,
+        _ => throw new ArgumentOutOfRangeException(nameof(disposition), disposition, "Unknown scan finding disposition."),
     };
 
     // An adequate assessment with no covering test is kept: code cannot tell whether existing tests cover the change,
@@ -649,6 +735,33 @@ internal sealed partial record ReviewVerdict(
         return answers;
     }
 
+    private static List<ReviewScanFindingAnswer>? ReadScanFindings(JsonNode? node)
+    {
+        if (ReadArray(node) is not { } array)
+        {
+            return null;
+        }
+
+        List<ReviewScanFindingAnswer> answers = [];
+
+        foreach (JsonNode? entry in array)
+        {
+            if (ReadObject(entry) is not { } answer
+                || !HasExactly(answer, ScanFindingProperties, ScanFindingProperties)
+                || VerdictQuestionsReader.ReadString(answer[IdProperty]) is not { } id
+                || !ScanFindingId().IsMatch(id)
+                || !TryReadToken(answer[DispositionProperty], DispositionTokens, out ScanFindingDisposition disposition)
+                || VerdictQuestionsReader.ReadString(answer[EvidenceProperty]) is not { } evidence)
+            {
+                return null;
+            }
+
+            answers.Add(new ReviewScanFindingAnswer(id, disposition, evidence));
+        }
+
+        return answers;
+    }
+
     private static ReviewTests? ReadTests(JsonNode? node)
     {
         if (ReadObject(node) is not { } tests
@@ -705,6 +818,9 @@ internal sealed partial record ReviewVerdict(
     // Anchored by `$` in .NET, which also matches before a final newline; `\z` keeps "AC1\n" out.
     [GeneratedRegex(@"^AC[0-9]+\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex CriterionId();
+
+    [GeneratedRegex(@"^SF[0-9]+\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex ScanFindingId();
 }
 
 /// <summary>
