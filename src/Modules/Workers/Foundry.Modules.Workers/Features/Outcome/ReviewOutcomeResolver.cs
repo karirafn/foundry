@@ -9,7 +9,8 @@ namespace Foundry.Modules.Workers.Features.Outcome;
 /// Resolves a review run (ADR 0113) from its exit and its verdict alone: it has no branch, so the merge-request lookup
 /// never runs. A failed exit, a classified parse failure, and a missing or invalid verdict fail the run as for triage.
 /// A verdict that matches the schema is then checked against the facts the run was supplied at dispatch and the
-/// principle ids its role can cite; only a verdict that passes completes, with the outcome code derives from it.
+/// principle ids its role can cite: code applies the fallback of every rule it breaks, and the run completes with the
+/// outcome code derives from it.
 /// </summary>
 internal sealed class ReviewOutcomeResolver(
     IContainerOutputParser containerOutputParser,
@@ -61,17 +62,14 @@ internal sealed class ReviewOutcomeResolver(
                 RunVerdict.Invalid());
         }
 
-        return verdict.CheckAgainst(facts, PrincipleIdsOf(run.Role)) switch
-        {
-            ReviewVerdictCheck.Accepted accepted => new WorkerOutcome.ReviewCompleted(accepted.Verdict, containerOutput, summary),
-            ReviewVerdictCheck.Rejected rejected =>
-                new WorkerOutcome.Failure(rejected.Reason, containerOutput, summary, RunVerdict.Invalid()),
-            _ => throw new System.Diagnostics.UnreachableException("Unknown review verdict check."),
-        };
+        ReviewVerdict.Valid valid = verdict.CheckAgainst(facts, PrincipleIdsOf(run.Role));
+
+        return new WorkerOutcome.ReviewCompleted(valid, containerOutput, summary);
     }
 
-    // Before the first image build after a start there is no catalog: no principle can be confirmed, so a verdict citing
-    // one fails and the issue goes to a person (ADR 0113) rather than waiting on a build that may never complete.
+    // Before the first image build after a start there is no catalog: no principle can be confirmed, so every cited
+    // principle is dropped and a blocking finding that relied on one is demoted (ADR 0113). The adjustments keep the
+    // verdict from approving without a person, rather than waiting on a build that may never complete.
     private HashSet<string> PrincipleIdsOf(WorkerRole role) =>
         catalogStore.Current is { } catalog
             ? new HashSet<string>(catalog.Content.Principles.IdsFor(role.PrincipleSections), StringComparer.Ordinal)

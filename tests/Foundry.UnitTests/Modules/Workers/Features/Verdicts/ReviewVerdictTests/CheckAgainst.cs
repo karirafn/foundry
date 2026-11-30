@@ -14,87 +14,164 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Verdicts.ReviewVerdictTests
 
 public sealed class CheckAgainst
 {
-    private static ReviewVerdictCheck Check(JsonObject output, SuppliedReviewFacts? facts = null) =>
+    private static ReviewVerdict.Valid Check(JsonObject output, SuppliedReviewFacts? facts = null) =>
         ReviewVerdict.TryParse(output).ShouldNotBeNull().CheckAgainst(facts ?? Facts(), PrincipleIds);
 
-    private static string RejectionOf(JsonObject output, SuppliedReviewFacts? facts = null) =>
-        Check(output, facts).ShouldBeOfType<ReviewVerdictCheck.Rejected>().Reason.Detail;
-
-    private static ReviewVerdict.Valid AcceptedOf(JsonObject output, SuppliedReviewFacts? facts = null) =>
-        Check(output, facts).ShouldBeOfType<ReviewVerdictCheck.Accepted>().Verdict;
+    private static string SingleAdjustmentOf(ReviewVerdict.Valid valid) =>
+        valid.Adjustments.ShouldHaveSingleItem().Description;
 
     [Fact]
-    public void WhenADimensionIsFindingsWithNoFindingInIt_Rejects()
+    public void WhenADimensionIsFindingsWithNoFindingInIt_KeepsTheVerdictAndRecordsAnAdjustment()
     {
-        // Act / Assert
-        RejectionOf(Verdict(dimensionStatuses: new() { ["security"] = "findings" }))
-            .ShouldContain("'security' dimension as findings");
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(dimensionStatuses: new() { ["security"] = "findings" }));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("'security' dimension as findings but lists no finding in it"),
+            () => valid.Verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Security)
+                .Status.ShouldBe(ReviewDimensionStatus.Findings),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
+    }
+
+    [Fact]
+    public void WhenTheCriteriaDimensionIsFindingsAndOnlyACriterionIsUnmet_RecordsNoAdjustment()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(
+            dimensionStatuses: new() { ["criteria"] = "findings" },
+            criteria: [Criterion("AC1", "unmet")]));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
     }
 
     [Theory]
     [InlineData("clear")]
     [InlineData("not_applicable")]
-    public void WhenADimensionIsClearOrNotApplicableBesideABlockingFindingInIt_Rejects(string status)
+    public void WhenADimensionIsClearOrNotApplicableBesideABlockingFindingInIt_KeepsTheFindingBlocking(string status)
     {
-        // Act / Assert
-        RejectionOf(Verdict(findings: [Finding("correctness")], dimensionStatuses: new() { ["correctness"] = status }))
-            .ShouldContain("'correctness' dimension as " + status);
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(
+            findings: [Finding("correctness")],
+            dimensionStatuses: new() { ["correctness"] = status }));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("'correctness' dimension as " + status + " beside a blocking finding"),
+            () => valid.BlockingFindings.ShouldHaveSingleItem(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
     }
 
     [Fact]
-    public void WhenADimensionIsClearBesideOnlyAnAdvisoryFindingInIt_Accepts()
+    public void WhenADimensionIsClearBesideOnlyAnAdvisoryFindingInIt_RecordsNoAdjustment()
     {
-        // Act / Assert
-        AcceptedOf(Verdict(findings: [Finding("correctness", severity: "advisory")]))
-            .Outcome.ShouldBe(ReviewVerdictOutcome.Approved);
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("correctness", severity: "advisory")]));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.Approved));
     }
 
     [Theory]
     [InlineData("quality")]
     [InlineData("design")]
     [InlineData("conventions")]
-    public void WhenABlockingRuleBackedFindingCitesNoRule_Rejects(string category)
+    public void WhenABlockingRuleBackedFindingCitesNoRule_DemotesItToAdvisory(string category)
     {
-        // Act / Assert
-        RejectionOf(Verdict(findings: [Finding(category)], dimensionStatuses: new() { [category] = "findings" }))
-            .ShouldContain("cites no rule");
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding(category)], dimensionStatuses: new() { [category] = "findings" }));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain($"blocking {category} finding 1 (src/a.cs) cites no rule"),
+            () => valid.Verdict.Findings.ShouldHaveSingleItem().Severity.ShouldBe(ReviewSeverity.Advisory),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 
     [Fact]
-    public void WhenABlockingRuleBackedFindingCitesBothRuleForms_Rejects()
+    public void WhenABlockingRuleBackedFindingCitesBothRuleForms_KeepsThePrincipleAndDropsTheConvention()
+    {
+        // Arrange
+        JsonObject rule = new() { ["principle"] = "design.1", ["file"] = "CLAUDE.md", ["quote"] = "No var." };
+
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("design", rule: rule)], dimensionStatuses: new() { ["design"] = "findings" }));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("both a principle and a convention file"),
+            () => valid.Verdict.Findings.ShouldHaveSingleItem().Rule.ShouldBe(new ReviewRule("design.1", null, null)),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
+    }
+
+    [Fact]
+    public void WhenAnAdvisoryFindingCitesBothRuleForms_RecordsNoAdjustment()
     {
         // Arrange
         JsonObject rule = new() { ["principle"] = "design.1", ["file"] = "CLAUDE.md", ["quote"] = "No var." };
 
         // Act / Assert
-        RejectionOf(Verdict(findings: [Finding("design", rule: rule)], dimensionStatuses: new() { ["design"] = "findings" }))
-            .ShouldContain("both a principle and a convention file");
+        Check(Verdict(findings: [Finding("design", severity: "advisory", rule: rule)])).Adjustments.ShouldBeEmpty();
     }
 
     [Fact]
-    public void WhenABlockingCorrectnessFindingCitesNoRule_Accepts()
+    public void WhenABlockingCorrectnessFindingCitesNoRule_RecordsNoAdjustment()
     {
-        // Act / Assert
-        AcceptedOf(Verdict(findings: [Finding("correctness")], dimensionStatuses: new() { ["correctness"] = "findings" }))
-            .Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested);
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("correctness")], dimensionStatuses: new() { ["correctness"] = "findings" }));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
     }
 
     [Fact]
-    public void WhenARuleCitesAPrincipleTheRoleDoesNotHave_Rejects()
+    public void WhenABlockingFindingCitesAPrincipleTheRoleDoesNotHave_DropsTheRuleAndDemotesTheFinding()
     {
         // Arrange
         JsonObject rule = new() { ["principle"] = "design.99" };
 
-        // Act / Assert
-        RejectionOf(Verdict(findings: [Finding("design", rule: rule)], dimensionStatuses: new() { ["design"] = "findings" }))
-            .ShouldContain("'design.99'");
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("design", rule: rule)], dimensionStatuses: new() { ["design"] = "findings" }));
+
+        // Assert
+        ReviewFinding finding = valid.Verdict.Findings.ShouldHaveSingleItem();
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.Select(adjustment => adjustment.Description).ShouldSatisfyAllConditions(
+                descriptions => descriptions.Count().ShouldBe(2),
+                descriptions => descriptions.First().ShouldContain("'design.99', which is not a principle id of the role"),
+                descriptions => descriptions.Last().ShouldContain("cites no rule")),
+            () => finding.Rule.ShouldBeNull(),
+            () => finding.Severity.ShouldBe(ReviewSeverity.Advisory),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
+    }
+
+    [Fact]
+    public void WhenAnAdvisoryFindingCitesAPrincipleTheRoleDoesNotHave_DropsTheRule()
+    {
+        // Arrange
+        JsonObject rule = new() { ["principle"] = "design.99" };
+
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("correctness", severity: "advisory", rule: rule)]));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("'design.99'"),
+            () => valid.Verdict.Findings.ShouldHaveSingleItem().Rule.ShouldBeNull());
     }
 
     [Theory]
     [InlineData("CLAUDE.md", "")]
     [InlineData("", "No var.")]
     [InlineData(null, "No var.")]
-    public void WhenAConventionRuleHasAnEmptyFileOrQuote_Rejects(string? file, string quote)
+    public void WhenABlockingConventionRuleHasAnEmptyFileOrQuote_DropsTheRuleAndDemotesTheFinding(string? file, string quote)
     {
         // Arrange
         JsonObject rule = new() { ["quote"] = quote };
@@ -104,86 +181,244 @@ public sealed class CheckAgainst
             rule["file"] = file;
         }
 
-        // Act / Assert
-        RejectionOf(Verdict(findings: [Finding("conventions", rule: rule)], dimensionStatuses: new() { ["conventions"] = "findings" }))
-            .ShouldContain("without both a file and a quote");
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("conventions", rule: rule)], dimensionStatuses: new() { ["conventions"] = "findings" }));
+
+        // Assert
+        ReviewFinding finding = valid.Verdict.Findings.ShouldHaveSingleItem();
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.Select(adjustment => adjustment.Description).ShouldSatisfyAllConditions(
+                descriptions => descriptions.Count().ShouldBe(2),
+                descriptions => descriptions.First().ShouldContain("without both a file and a quote"),
+                descriptions => descriptions.Last().ShouldContain("cites no rule")),
+            () => finding.Rule.ShouldBeNull(),
+            () => finding.Severity.ShouldBe(ReviewSeverity.Advisory));
     }
 
     [Fact]
-    public void WhenABlockingConventionsFindingCitesAFileAndQuote_Accepts()
+    public void WhenABlockingConventionsFindingCitesAFileAndQuote_RecordsNoAdjustment()
     {
         // Arrange
         JsonObject rule = new() { ["file"] = "CLAUDE.md", ["quote"] = "No var." };
 
-        // Act / Assert
-        Check(Verdict(findings: [Finding("conventions", rule: rule)], dimensionStatuses: new() { ["conventions"] = "findings" }))
-            .ShouldBeOfType<ReviewVerdictCheck.Accepted>();
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("conventions", rule: rule)], dimensionStatuses: new() { ["conventions"] = "findings" }));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
     }
 
     [Fact]
-    public void WhenASuppliedCriterionIsNotAnswered_Rejects()
+    public void WhenASuppliedCriterionIsNotAnswered_AddsItNotVerifiable()
     {
-        // Act / Assert
-        RejectionOf(Verdict(criteria: [Criterion("AC1", "met")]), Facts(criteriaCount: 2)).ShouldContain("AC2");
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(criteria: [Criterion("AC1", "met")]), Facts(criteriaCount: 3));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("does not answer criteria AC2, AC3"),
+            () => valid.Verdict.Criteria.ShouldBe([
+                new ReviewCriterionAnswer("AC1", ReviewCriterionStatus.Met, "See tests."),
+                new ReviewCriterionAnswer("AC2", ReviewCriterionStatus.NotVerifiable, ReviewVerdict.NotAnsweredEvidence),
+                new ReviewCriterionAnswer("AC3", ReviewCriterionStatus.NotVerifiable, ReviewVerdict.NotAnsweredEvidence),
+            ]),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 
-    [Fact]
-    public void WhenACriterionIsAnsweredTwice_Rejects()
+    [Theory]
+    [InlineData("met", "unmet", "unmet")]
+    [InlineData("unmet", "met", "unmet")]
+    [InlineData("met", "not_verifiable", "not_verifiable")]
+    [InlineData("covered_by_checks", "not_verifiable", "not_verifiable")]
+    [InlineData("met", "covered_by_checks", "covered_by_checks")]
+    public void WhenACriterionIsAnsweredTwice_KeepsTheLeastFavourableAnswer(string first, string second, string kept)
     {
-        // Act / Assert
-        RejectionOf(Verdict(criteria: [Criterion("AC1", "met"), Criterion("AC1", "unmet")])).ShouldContain("more than once");
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(criteria: [Criterion("AC1", first), Criterion("AC1", second)]),
+            Facts(checksPassed: true));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("criterion AC1 more than once"),
+            () => valid.Verdict.Criteria.ShouldHaveSingleItem().Status
+                .ShouldBe(ReviewVerdict.CriterionStatusTokens[kept]));
     }
 
     [Fact]
-    public void WhenAnUnsuppliedCriterionIsAnswered_Rejects()
+    public void WhenAnUnsuppliedCriterionIsAnswered_DropsTheAnswer()
     {
-        // Act / Assert
-        RejectionOf(Verdict(criteria: [Criterion("AC1", "met"), Criterion("AC2", "met")])).ShouldContain("AC2, which was not supplied");
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(criteria: [Criterion("AC1", "met"), Criterion("AC2", "unmet")]));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("AC2, which was not supplied"),
+            () => valid.Verdict.Criteria.ShouldHaveSingleItem().Id.ShouldBe("AC1"),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 
     [Fact]
-    public void WhenNoCriteriaWereSuppliedAndNoneAreAnswered_Accepts()
+    public void WhenNoCriteriaWereSuppliedAndNoneAreAnswered_RecordsNoAdjustment()
     {
-        // Act / Assert
-        AcceptedOf(Verdict(criteria: []), Facts(criteriaCount: 0)).Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson);
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(criteria: []), Facts(criteriaCount: 0));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 
     [Fact]
-    public void WhenTheFlagIsSetAndAdequateTestsNameNoCoveringTest_Rejects()
+    public void WhenTheFlagIsSetAndAdequateTestsNameNoCoveringTest_KeepsTheAssessment()
     {
-        // Act / Assert
-        RejectionOf(Verdict(coveringTests: []), Facts(productionWithoutTests: true)).ShouldContain("names no covering test");
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(coveringTests: []), Facts(productionWithoutTests: true));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("names no covering test"),
+            () => valid.Verdict.Tests.Assessment.ShouldBe(ReviewTestsAssessment.Adequate),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 
     [Fact]
-    public void WhenTheFlagIsSetAndAdequateTestsNameAPathThatIsNotATest_Rejects()
+    public void WhenTheFlagIsSetAndAdequateTestsNameAPathThatIsNotATest_DropsThePath()
     {
-        // Act / Assert
-        RejectionOf(Verdict(coveringTests: new JsonArray("tests/a_test.go", "src/a.cs")), Facts(productionWithoutTests: true))
-            .ShouldContain("'src/a.cs'");
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(coveringTests: new JsonArray("tests/a_test.go", "src/a.cs")),
+            Facts(productionWithoutTests: true));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("'src/a.cs' as a covering test, which is not a test path"),
+            () => valid.Verdict.Tests.CoveringTests.ShouldBe(["tests/a_test.go"]));
     }
 
     [Fact]
-    public void WhenTheFlagIsSetAndAdequateTestsNameOnlyTestPaths_Accepts()
+    public void WhenTheFlagIsSetAndEveryCoveringPathIsDropped_AlsoRecordsThatNoCoveringTestIsNamed()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(coveringTests: new JsonArray("src/a.cs")), Facts(productionWithoutTests: true));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.Select(adjustment => adjustment.Description).ShouldSatisfyAllConditions(
+                descriptions => descriptions.Count().ShouldBe(2),
+                descriptions => descriptions.First().ShouldContain("'src/a.cs'"),
+                descriptions => descriptions.Last().ShouldContain("names no covering test")),
+            () => valid.Verdict.Tests.CoveringTests.ShouldBeEmpty(),
+            () => valid.Verdict.Tests.Assessment.ShouldBe(ReviewTestsAssessment.Adequate));
+    }
+
+    [Fact]
+    public void WhenTheFlagIsSetAndAdequateTestsNameOnlyTestPaths_RecordsNoAdjustment()
     {
         // Act / Assert
         Check(Verdict(coveringTests: new JsonArray("tests/existing_test.go")), Facts(productionWithoutTests: true))
-            .ShouldBeOfType<ReviewVerdictCheck.Accepted>();
+            .Adjustments.ShouldBeEmpty();
     }
 
     [Fact]
     public void WhenTheFlagIsNotSet_DoesNotCheckTheCoveringTests()
     {
         // Act / Assert
-        Check(Verdict(coveringTests: new JsonArray("src/a.cs")), Facts()).ShouldBeOfType<ReviewVerdictCheck.Accepted>();
+        Check(Verdict(coveringTests: new JsonArray("src/a.cs")), Facts()).Adjustments.ShouldBeEmpty();
     }
 
     [Fact]
-    public void WhenTheFlagIsSetAndTestsAreMissing_AcceptsAndRequestsChanges()
+    public void WhenTheFlagIsSetAndTestsAreMissing_RequestsChanges()
     {
         // Act / Assert
-        AcceptedOf(Verdict(assessment: "missing", coveringTests: []), Facts(productionWithoutTests: true))
+        Check(Verdict(assessment: "missing", coveringTests: []), Facts(productionWithoutTests: true))
             .Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested);
+    }
+
+    [Fact]
+    public void WhenSeveralRulesAreBroken_RecordsEveryAdjustmentInCheckOrder()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(
+                findings: [Finding("quality")],
+                dimensionStatuses: new() { ["security"] = "findings", ["quality"] = "findings" },
+                criteria: [Criterion("AC9", "met")],
+                coveringTests: []),
+            Facts(productionWithoutTests: true));
+
+        // Assert
+        valid.Adjustments.Select(adjustment => adjustment.Description).ShouldSatisfyAllConditions(
+            descriptions => descriptions.Count().ShouldBe(5),
+            descriptions => descriptions.ElementAt(0).ShouldContain("'security' dimension"),
+            descriptions => descriptions.ElementAt(1).ShouldContain("cites no rule"),
+            descriptions => descriptions.ElementAt(2).ShouldContain("AC9, which was not supplied"),
+            descriptions => descriptions.ElementAt(3).ShouldContain("does not answer criteria AC1"),
+            descriptions => descriptions.ElementAt(4).ShouldContain("names no covering test"));
+    }
+
+    [Fact]
+    public void WhenTheTestsDimensionIsFindingsWithNoTestsFindingBesideAnUnmetCriterion_RequestsChangesWithOneAdjustment()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(
+            dimensionStatuses: new() { ["tests"] = "findings", ["criteria"] = "findings" },
+            criteria: [Criterion("AC1", "unmet")]));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("'tests' dimension as findings"),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
+    }
+
+    [Fact]
+    public void WhenTheCriteriaDimensionIsFindingsWithAnUnmetCriterionAndABlockingCriteriaFinding_RequestsChangesWithNoAdjustment()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(
+            findings: [Finding("criteria")],
+            dimensionStatuses: new() { ["criteria"] = "findings" },
+            criteria: [Criterion("AC1", "unmet")]));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
+    }
+
+    [Fact]
+    public void WhenTheCriteriaDimensionIsFindingsWithEveryCriterionMetAndOnlyAdvisoryFindings_ApprovesForAPersonWithOneAdjustment()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(
+            findings: [Finding("correctness", severity: "advisory")],
+            dimensionStatuses: new() { ["criteria"] = "findings" },
+            criteria: [Criterion("AC1", "met")]));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("'criteria' dimension as findings"),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
+    }
+
+    [Fact]
+    public void WhenACoveringPathIsNotATestAndFindingsAreOnlyAdvisory_ApprovesForAPersonWithThePathDropped()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(
+                findings: [Finding("correctness", severity: "advisory")],
+                coveringTests: new JsonArray("tests/a_test.go", "scripts/check_test.sh")),
+            Facts(productionWithoutTests: true));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("'scripts/check_test.sh'"),
+            () => valid.Verdict.Tests.CoveringTests.ShouldBe(["tests/a_test.go"]),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 
     [Fact]
@@ -193,13 +428,24 @@ public sealed class CheckAgainst
         SuppliedReviewFacts facts = Facts();
 
         // Act
-        RecordedReviewVerdict recorded = AcceptedOf(Verdict(), facts).ToRecorded();
+        RecordedReviewVerdict recorded = Check(Verdict(), facts).ToRecorded();
 
         // Assert
         recorded.ShouldSatisfyAllConditions(
             () => recorded.Outcome.ShouldBe(ReviewVerdictOutcome.Approved),
             () => recorded.ReviewedCommit.ShouldBe(facts.ReviewedCommit.Value),
             () => recorded.PatchId.ShouldBe(facts.PatchId!.Value.Value),
-            () => recorded.Summary.ShouldBe("Adds the thing."));
+            () => recorded.Summary.ShouldBe("Adds the thing."),
+            () => recorded.Adjustments.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public void WhenAdjusted_RecordsTheAdjustments()
+    {
+        // Act
+        RecordedReviewVerdict recorded = Check(Verdict(dimensionStatuses: new() { ["security"] = "findings" })).ToRecorded();
+
+        // Assert
+        recorded.Adjustments.ShouldHaveSingleItem().Description.ShouldContain("'security' dimension");
     }
 }

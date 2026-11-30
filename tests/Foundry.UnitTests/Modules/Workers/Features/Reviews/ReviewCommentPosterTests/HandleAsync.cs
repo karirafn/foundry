@@ -277,9 +277,7 @@ public sealed class HandleAsync : IAsyncDisposable
         SuppliedReviewFacts facts = suppliedFacts ?? Facts();
         JsonObject json = verdict ?? Verdict();
         ReviewVerdict.Valid valid = ReviewVerdict.TryParse(json).ShouldNotBeNull()
-            .CheckAgainst(facts, PrincipleIds)
-            .ShouldBeOfType<ReviewVerdictCheck.Accepted>()
-            .Verdict;
+            .CheckAgainst(facts, PrincipleIds);
         StartingRun starting = StartingRun.Begin(IssueId.New(), WorkerRunId.New(), WorkerRole.Review);
         starting.RecordSuppliedReviewFacts(facts);
         starting.RecordPreparedBase(new RunBase(facts.ReviewedCommit, null), MonitoredRepositoryId.New());

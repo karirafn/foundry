@@ -199,6 +199,34 @@ describe('PaneReviewComponent', () => {
     expect(el.querySelector('.pane-review__more')).toBeNull();
   });
 
+  it('lists the adjustments code made to the verdict outside any disclosure', () => {
+    // Act
+    const { el } = setup(
+      'review-run-1',
+      reviewRun({
+        reviewVerdict: verdict({
+          outcome: 'ApprovedForPerson',
+          adjustments: [{ description: 'Dropped a covering path.' }, { description: 'Added AC2 as not verifiable.' }],
+        }),
+      }),
+    );
+
+    // Assert
+    const list = el.querySelector('.pane-review__adjustments')!;
+    expect(list.closest('details')).toBeNull();
+    expect(text(el.querySelector('#' + list.getAttribute('aria-labelledby')))).toBe('Adjusted by code');
+    expect(Array.from(list.querySelectorAll('li')).map(text)).toEqual(['Dropped a covering path.', 'Added AC2 as not verifiable.']);
+  });
+
+  it('has no adjustment list for a verdict without adjustments', () => {
+    // Act
+    const { el } = setup('review-run-1');
+
+    // Assert
+    expect(el.querySelector('.pane-review__adjustments')).toBeNull();
+    expect(text(el)).not.toContain('Adjusted by code');
+  });
+
   it('leaves the findings disclosure out when there are none', () => {
     // Act
     const { el } = setup('review-run-1');

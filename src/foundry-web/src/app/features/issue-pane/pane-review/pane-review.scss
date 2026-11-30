@@ -151,6 +151,11 @@
   gap: var(--fd-spacing-xs);
 }
 
+// Code's own repairs to the verdict stay in view: they are why an approval waits for a person.
+.pane-review__adjustments-label {
+  margin: var(--fd-spacing-sm) 0 0;
+}
+
 .pane-review__empty {
   color: var(--fd-text-secondary);
   margin: var(--fd-spacing-sm) 0 0;

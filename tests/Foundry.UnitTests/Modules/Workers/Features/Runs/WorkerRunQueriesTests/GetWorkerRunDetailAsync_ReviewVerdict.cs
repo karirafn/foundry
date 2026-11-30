@@ -56,8 +56,6 @@ public sealed class GetWorkerRunDetailAsync_ReviewVerdict : IAsyncDisposable
         RecordedReviewVerdict recorded = ReviewVerdict.TryParse(Verdict(criteria: [Criterion("AC1", "not_verifiable")]))
             .ShouldNotBeNull()
             .CheckAgainst(facts, PrincipleIds)
-            .ShouldBeOfType<ReviewVerdictCheck.Accepted>()
-            .Verdict
             .ToRecorded();
         CompletedRun completed = active.Complete(0, branchName: null, pullRequestUrl: null, reviewVerdict: recorded);
         await SeedAsync(completed);
@@ -69,6 +67,31 @@ public sealed class GetWorkerRunDetailAsync_ReviewVerdict : IAsyncDisposable
         RecordedReviewVerdict shown = detail.ReviewVerdict.ShouldNotBeNull();
         shown.ShouldSatisfyAllConditions(
             () => shown.ShouldBe(recorded),
+            () => shown.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
+    }
+
+    [Fact]
+    public async Task AReviewRunWithAnAdjustedVerdict_ShowsItsAdjustments()
+    {
+        // Arrange
+        SuppliedReviewFacts facts = Facts();
+        StartingRun starting = StartingRun.Begin(IssueId.New(), WorkerRunId.New(), WorkerRole.Review);
+        starting.RecordSuppliedReviewFacts(facts);
+        ActiveRun active = starting.Activate(ContainerId.From("container-review"), branchName: null, MonitoredRepositoryId.New());
+        RecordedReviewVerdict recorded = ReviewVerdict.TryParse(Verdict(dimensionStatuses: new() { ["security"] = "findings" }))
+            .ShouldNotBeNull()
+            .CheckAgainst(facts, PrincipleIds)
+            .ToRecorded();
+        CompletedRun completed = active.Complete(0, branchName: null, pullRequestUrl: null, reviewVerdict: recorded);
+        await SeedAsync(completed);
+
+        // Act
+        WorkerRunDetail detail = await GetDetailAsync(completed.Id);
+
+        // Assert
+        RecordedReviewVerdict shown = detail.ReviewVerdict.ShouldNotBeNull();
+        shown.ShouldSatisfyAllConditions(
+            () => shown.Adjustments.ShouldHaveSingleItem().Description.ShouldContain("'security' dimension"),
             () => shown.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 

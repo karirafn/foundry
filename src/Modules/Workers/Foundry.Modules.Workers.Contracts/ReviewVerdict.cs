@@ -97,6 +97,12 @@ public sealed record ReviewUnmetCriterion(string Id, string Text, string Evidenc
 public sealed record ReviewTests(ReviewTestsAssessment Assessment, string Reason, IReadOnlyList<string> CoveringTests);
 
 /// <summary>
+/// A Verdict Adjustment (ADR 0113): one fallback code applied to a review verdict that broke a consistency rule, as a
+/// line a person reads. A verdict with any adjustment never derives <see cref="ReviewVerdictOutcome.Approved"/>.
+/// </summary>
+public sealed record ReviewVerdictAdjustment(string Description);
+
+/// <summary>
 /// The review a carried approval came from (ADR 0113): the run that judged the change, and the commit it judged.
 /// </summary>
 public sealed record ReviewCarry(WorkerRunId RunId, string ReviewedCommit);
@@ -106,6 +112,7 @@ public sealed record ReviewCarry(WorkerRunId RunId, string ReviewedCommit);
 /// commit and patch-id it judged. <see cref="PatchId"/> is <see langword="null"/> for a diff with no changes.
 /// <see cref="CarriedFrom"/> marks an approval carried to <see cref="ReviewedCommit"/> without a run, because the
 /// change was unchanged since the review it names; <see langword="null"/> for a verdict a run returned.
+/// <see cref="Adjustments"/> lists the fallbacks code applied to the verdict, in check order.
 /// </summary>
 public sealed record RecordedReviewVerdict(
     string Summary,
@@ -116,8 +123,12 @@ public sealed record RecordedReviewVerdict(
     ReviewVerdictOutcome Outcome,
     string ReviewedCommit,
     string? PatchId,
-    ReviewCarry? CarriedFrom = null)
+    ReviewCarry? CarriedFrom = null,
+    IReadOnlyList<ReviewVerdictAdjustment>? Adjustments = null)
 {
+    // A verdict stored before adjustments were recorded has no such member, which reads back as null.
+    public IReadOnlyList<ReviewVerdictAdjustment> Adjustments { get; init; } = Adjustments ?? [];
+
     /// <summary>
     /// Carries this approval to <paramref name="reviewedCommit"/>, whose change has the same patch-id. A verdict that
     /// was itself carried keeps naming the review that judged the change.
@@ -151,7 +162,8 @@ public sealed record RecordedReviewVerdict(
         && Outcome == other.Outcome
         && ReviewedCommit == other.ReviewedCommit
         && PatchId == other.PatchId
-        && CarriedFrom == other.CarriedFrom;
+        && CarriedFrom == other.CarriedFrom
+        && Adjustments.SequenceEqual(other.Adjustments);
 
     public override int GetHashCode() => HashCode.Combine(Summary, Outcome, ReviewedCommit, PatchId, Findings.Count);
 }

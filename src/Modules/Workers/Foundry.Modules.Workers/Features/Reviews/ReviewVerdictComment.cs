@@ -7,8 +7,8 @@ using Foundry.Shared.Markdown;
 namespace Foundry.Modules.Workers.Features.Reviews;
 
 /// <summary>
-/// The one comment a review run posts on its pull request (ADR 0113): an alert chosen by the outcome, the blocking
-/// findings and unmet criteria in view, and everything else collapsed.
+/// The one comment a review run posts on its pull request (ADR 0113): an alert chosen by the outcome, the
+/// adjustments code made to the verdict, the blocking findings and unmet criteria in view, and everything else collapsed.
 /// </summary>
 internal static class ReviewVerdictComment
 {
@@ -43,7 +43,8 @@ internal static class ReviewVerdictComment
         ReviewFinding[] advisory = [.. remaining.Where(finding => finding.Severity == ReviewSeverity.Advisory)];
 
         // Shed what a reader needs least first: advisory findings, then the collapsed evidence and tests, then blocking
-        // findings from the end of the list. The alert and the criteria-not-met list are always kept.
+        // findings from the end of the list. The alert, the adjustments and the criteria-not-met list are always
+        // kept.
         string comment = Render(verdict, counts, blocking, advisory, blocking.Length, advisory.Length, includeDetails: true);
         for (int shown = advisory.Length - 1; comment.Length > MaxLength && shown >= 0; shown--)
         {
@@ -88,6 +89,7 @@ internal static class ReviewVerdictComment
     {
         StringBuilder body = new();
         AppendAlert(body, verdict, counts.Blocking, counts.Advisory);
+        AppendAdjustments(body, verdict);
 
         if (counts.Inline > 0)
         {
@@ -152,6 +154,20 @@ internal static class ReviewVerdictComment
         body.Append("> [!").Append(tag).Append("]\n");
         body.Append("> **").Append(headline).Append("**: ").Append(counts).Append('\n');
         body.Append("> ").Append(ModelMarkdown.Inline(OneLine(verdict.Summary))).Append('\n');
+    }
+
+    private static void AppendAdjustments(StringBuilder body, RecordedReviewVerdict verdict)
+    {
+        if (verdict.Adjustments.Count == 0)
+        {
+            return;
+        }
+
+        body.Append('\n').Append("**Adjusted by code**\n");
+        foreach (ReviewVerdictAdjustment adjustment in verdict.Adjustments)
+        {
+            body.Append("- ").Append(ModelMarkdown.Inline(OneLine(adjustment.Description))).Append('\n');
+        }
     }
 
     private static void AppendFindings(StringBuilder body, ReviewFinding[] findings, int shown)

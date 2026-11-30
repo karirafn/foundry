@@ -863,7 +863,28 @@ A review verdict's answer for one acceptance criterion (`ReviewCriterionStatus`,
 - **`Met`** (`met`) — the diff shows the change satisfies the criterion.
 - **`Unmet`** (`unmet`) — the change does not satisfy it; code requests changes.
 - **`NotVerifiable`** (`not_verifiable`) — the diff and checkout cannot show either; code leaves the approval to a person (`ApprovedForPerson`).
-- **`CoveredByChecks`** (`covered_by_checks`) — the criterion's whole claim is that a build, test or CI run passes, and the checks gate passed ([ADR 0119](docs/adr/0119-review-criteria-can-be-covered-by-the-checks-gate-and-the-reviewer-reads-the-pull-request-description.md)). It counts as met when code derives the outcome. When the [Review Facts](#review-facts) say checks did not pass, code rewrites the answer to `NotVerifiable` with evidence saying `covered_by_checks` was unavailable, before deriving the outcome, rather than rejecting the verdict. The rewritten answer is the one recorded and shown. The PR comment lists it as "covered by checks" and keeps it out of "Criteria not met", and the dashboard's Review pane shows it with the chip "Covered by checks".
+- **`CoveredByChecks`** (`covered_by_checks`) — the criterion's whole claim is that a build, test or CI run passes, and the checks gate passed ([ADR 0119](docs/adr/0119-review-criteria-can-be-covered-by-the-checks-gate-and-the-reviewer-reads-the-pull-request-description.md)). It counts as met when code derives the outcome. When the [Review Facts](#review-facts) say checks did not pass, code rewrites the answer to `NotVerifiable` with evidence saying `covered_by_checks` was unavailable, before deriving the outcome, and records a [Verdict Adjustment](#verdict-adjustment) rather than rejecting the verdict. The rewritten answer is the one recorded and shown. The PR comment lists it as "covered by checks" and keeps it out of "Criteria not met", and the dashboard's Review pane shows it with the chip "Covered by checks".
+
+## Verdict Adjustment
+
+A fixed fallback code applies to a review verdict that breaks a consistency rule, instead of rejecting it (`ReviewVerdictAdjustment`, Workers.Contracts; [ADR 0113](docs/adr/0113-review-judges-the-verified-head-after-the-checks-gate-and-code-derives-its-outcome.md)). `ReviewVerdict.Valid.Check` applies the rules in this order, each reading the verdict as adjusted so far, and appends one adjustment per broken rule — a line a person reads, worded as the rule plus its fallback:
+
+| Rule | Fallback |
+|---|---|
+| A dimension is `findings` but no finding has its category (for `criteria`, an `unmet` answer counts as a finding) | The verdict is kept |
+| A dimension is not `findings` beside a blocking finding in its category | The verdict is kept; the finding still requests changes |
+| A blocking `quality`, `design` or `conventions` finding cites both a principle and a convention | The principle is kept, the convention dropped |
+| A finding cites a principle not in the role's catalog (with no catalog loaded, every principle) | The principle is dropped |
+| A finding cites a convention without both a file and a quote | The convention is dropped |
+| A blocking `quality`, `design` or `conventions` finding is left citing no rule | It is demoted to `advisory` |
+| A criterion is answered twice | The least favourable answer is kept: `unmet`, `not_verifiable`, `covered_by_checks`, `met` |
+| A criterion id was not supplied to the run | The answer is dropped |
+| A supplied criterion is not answered | It is added as `not_verifiable`, with evidence saying the reviewer did not answer it |
+| Production code changed without tests, the tests are `adequate`, and a `coveringTests` path is not a test | The path is dropped |
+| … and no covering test is left | The assessment is kept |
+| A criterion is `covered_by_checks` but checks did not pass ([Review Criterion Status](#review-criterion-status)) | It is recorded `not_verifiable` |
+
+**The cap**: a verdict with any adjustment never derives `Approved`; code derives the outcome as usual and turns `Approved` into `ApprovedForPerson`, while `ChangesRequested` stays and starts a review fix round, bounded by `ReviewMaxFixRuns`. The **Adjustments list** is stored on the `RecordedReviewVerdict` (`adjustments` in the `review_verdict` JSON; a verdict stored before it reads as empty), kept by a [Carried Approval](#carried-approval), listed under the alert of the PR comment as "Adjusted by code", and shown in the dashboard's Review pane. A new rule must name its fallback: no rule rejects a verdict, and only a missing verdict, one that fails the schema, or a run with no supplied facts is `verdict_invalid`.
 
 ## Carried Approval
 

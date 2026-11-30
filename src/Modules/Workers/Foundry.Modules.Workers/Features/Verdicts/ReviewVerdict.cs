@@ -10,7 +10,7 @@ namespace Foundry.Modules.Workers.Features.Verdicts;
 /// <summary>
 /// The review role's typed verdict, mirroring <c>workers/roles/review/verdict.schema.json</c> (ADR 0113): a summary,
 /// findings, an answer for each of the seven dimensions, an answer per acceptance criterion, and a tests assessment.
-/// It carries no outcome: code derives one once <see cref="CheckAgainst"/> accepts the verdict.
+/// It carries no outcome: code derives one in <see cref="CheckAgainst"/>.
 /// </summary>
 internal sealed partial record ReviewVerdict(
     string Summary,
@@ -51,6 +51,9 @@ internal sealed partial record ReviewVerdict(
     /// <summary>The evidence a <c>covered_by_checks</c> answer is recorded with when the checks gate did not pass.</summary>
     internal const string CoveredByChecksUnavailableEvidence =
         "covered_by_checks was unavailable because checks did not pass on the reviewed commit.";
+
+    /// <summary>The evidence a supplied criterion the reviewer did not answer is recorded with.</summary>
+    internal const string NotAnsweredEvidence = "Not answered by the reviewer; recorded not_verifiable by code.";
 
     internal static readonly string[] TopLevelProperties =
         [SummaryProperty, FindingsProperty, DimensionsProperty, CriteriaProperty, TestsProperty];
@@ -139,11 +142,12 @@ internal sealed partial record ReviewVerdict(
         return new ReviewVerdict(summary, findings, dimensions, criteria, tests);
     }
 
+
     /// <summary>
-    /// Checks the verdict against the facts the run was supplied and the principle ids its role could cite, and on
-    /// success derives its outcome. The first broken rule rejects it as <c>verdict_invalid</c>.
+    /// Checks the verdict against the facts the run was supplied and the principle ids its role could cite, applies the
+    /// fixed fallback of every consistency rule it breaks, recording each as an adjustment, and derives its outcome.
     /// </summary>
-    public ReviewVerdictCheck CheckAgainst(SuppliedReviewFacts facts, IReadOnlySet<string> principleIds) =>
+    public Valid CheckAgainst(SuppliedReviewFacts facts, IReadOnlySet<string> principleIds) =>
         Valid.Check(this, facts, principleIds);
 
     public bool Equals(ReviewVerdict? other) =>
@@ -158,19 +162,30 @@ internal sealed partial record ReviewVerdict(
 
     public override int GetHashCode() => HashCode.Combine(Summary, Findings.Count, Criteria.Count, Tests.Assessment);
 
-    /// <summary>A verdict that passed every check against its run's facts, with the outcome code derived from it.</summary>
+    /// <summary>
+    /// A verdict checked against its run's facts, with every fallback code applied to it, the adjustments that record
+    /// them, and the outcome code derived from it.
+    /// </summary>
     internal sealed record Valid
     {
-        private Valid(ReviewVerdict verdict, SuppliedReviewFacts facts, ReviewVerdictOutcome outcome)
+        private Valid(
+            ReviewVerdict verdict,
+            SuppliedReviewFacts facts,
+            IReadOnlyList<ReviewVerdictAdjustment> adjustments,
+            ReviewVerdictOutcome outcome)
         {
             Verdict = verdict;
             Facts = facts;
+            Adjustments = adjustments;
             Outcome = outcome;
         }
 
         public ReviewVerdict Verdict { get; }
 
         public SuppliedReviewFacts Facts { get; }
+
+        /// <summary>The fallbacks code applied to the verdict, in check order.</summary>
+        public IReadOnlyList<ReviewVerdictAdjustment> Adjustments { get; }
 
         public ReviewVerdictOutcome Outcome { get; }
 
@@ -188,7 +203,7 @@ internal sealed partial record ReviewVerdict(
 
         /// <summary>
         /// The criteria judged unmet, in the verdict's order, each with its supplied text and the reviewer's evidence.
-        /// A valid verdict answers exactly the supplied ids, so every unmet id has its text.
+        /// The check leaves exactly the supplied ids answered, so every unmet id has its text.
         /// </summary>
         public IReadOnlyList<ReviewUnmetCriterion> UnmetCriterionDetails =>
             [.. Verdict.Criteria
@@ -198,7 +213,9 @@ internal sealed partial record ReviewVerdict(
                     Facts.Criteria.Single(criterion => criterion.Id == answer.Id).Text,
                     answer.Evidence))];
 
-        /// <summary>The verdict as its run records it: with its outcome and the commit and patch-id it judged.</summary>
+        /// <summary>
+        /// The verdict as its run records it: with its outcome, its adjustments, and the commit and patch-id it judged.
+        /// </summary>
         public RecordedReviewVerdict ToRecorded() =>
             new(
                 Verdict.Summary,
@@ -208,9 +225,13 @@ internal sealed partial record ReviewVerdict(
                 Verdict.Tests,
                 Outcome,
                 Facts.ReviewedCommit.Value,
-                Facts.PatchId?.Value);
+                Facts.PatchId?.Value,
+                Adjustments: Adjustments);
 
-        internal static ReviewVerdictCheck Check(
+        // Every rule has a fixed fallback rather than a rejection (ADR 0113): a rejected verdict fails open and loses
+        // its findings, and by the time it is checked the reviewer's session is gone. Each step reads the verdict as
+        // adjusted so far, and its adjustments are appended in this order.
+        internal static Valid Check(
             ReviewVerdict verdict,
             SuppliedReviewFacts facts,
             IReadOnlySet<string> principleIds)
@@ -218,40 +239,34 @@ internal sealed partial record ReviewVerdict(
             ArgumentNullException.ThrowIfNull(facts);
             ArgumentNullException.ThrowIfNull(principleIds);
 
-            if (DimensionRejection(verdict) is { } dimension)
-            {
-                return new ReviewVerdictCheck.Rejected(dimension);
-            }
+            List<ReviewVerdictAdjustment> adjustments = [];
 
-            if (RuleRejection(verdict, principleIds) is { } rule)
-            {
-                return new ReviewVerdictCheck.Rejected(rule);
-            }
+            AdjustDimensions(verdict, adjustments);
+            ReviewVerdict adjusted = WithRulesAdjusted(verdict, principleIds, adjustments);
+            adjusted = WithCriteriaAdjusted(adjusted, facts, adjustments);
+            adjusted = WithTestsAdjusted(adjusted, facts, adjustments);
+            adjusted = WithUnsupportedDelegationsDowngraded(adjusted, facts, adjustments);
 
-            if (CriteriaRejection(verdict, facts) is { } criteria)
-            {
-                return new ReviewVerdictCheck.Rejected(criteria);
-            }
-
-            if (TestsRejection(verdict, facts) is { } tests)
-            {
-                return new ReviewVerdictCheck.Rejected(tests);
-            }
-
-            ReviewVerdict supported = WithUnsupportedDelegationsDowngraded(verdict, facts);
-
-            return new ReviewVerdictCheck.Accepted(new Valid(supported, facts, DeriveOutcome(supported, facts)));
+            return new Valid(adjusted, facts, adjustments, DeriveOutcome(adjusted, facts, wasAdjusted: adjustments.Count > 0));
         }
 
-        // A delegation to checks that did not pass is downgraded rather than rejected (ADR 0119): a rejected verdict
-        // fails open and loses its findings, while the downgrade only makes the outcome less permissive.
-        private static ReviewVerdict WithUnsupportedDelegationsDowngraded(ReviewVerdict verdict, SuppliedReviewFacts facts)
+        // A delegation to checks that did not pass is recorded not_verifiable (ADR 0119): the downgrade only makes the
+        // outcome less permissive.
+        private static ReviewVerdict WithUnsupportedDelegationsDowngraded(
+            ReviewVerdict verdict,
+            SuppliedReviewFacts facts,
+            List<ReviewVerdictAdjustment> adjustments)
         {
-            if (facts.ChecksPassed
-                || !verdict.Criteria.Any(answer => answer.Status == ReviewCriterionStatus.CoveredByChecks))
+            string[] delegated =
+                [.. verdict.Criteria.Where(answer => answer.Status == ReviewCriterionStatus.CoveredByChecks).Select(answer => answer.Id)];
+
+            if (facts.ChecksPassed || delegated.Length == 0)
             {
                 return verdict;
             }
+
+            adjustments.Add(Adjustment(
+                $"Review verdict answers criteria {string.Join(", ", delegated)} covered_by_checks, but checks did not pass on the reviewed commit; they are recorded not_verifiable"));
 
             return verdict with
             {
@@ -263,8 +278,12 @@ internal sealed partial record ReviewVerdict(
 
         // Code, never the model, decides the outcome (ADR 0113): anything that blocks requests changes, and a criterion
         // nobody could verify, or an issue with none, leaves the approval to a person. A criterion covered by checks
-        // counts as met: it reaches here only when the checks gate passed.
-        private static ReviewVerdictOutcome DeriveOutcome(ReviewVerdict verdict, SuppliedReviewFacts facts)
+        // counts as met: it reaches here only when the checks gate passed. A verdict code had to adjust never merges
+        // without a person.
+        private static ReviewVerdictOutcome DeriveOutcome(
+            ReviewVerdict verdict,
+            SuppliedReviewFacts facts,
+            bool wasAdjusted)
         {
             if (verdict.Findings.Any(finding => finding.Severity == ReviewSeverity.Blocking)
                 || verdict.Tests.Assessment == ReviewTestsAssessment.Missing
@@ -273,7 +292,8 @@ internal sealed partial record ReviewVerdict(
                 return ReviewVerdictOutcome.ChangesRequested;
             }
 
-            if (facts.Criteria.Count == 0
+            if (wasAdjusted
+                || facts.Criteria.Count == 0
                 || verdict.Criteria.Any(answer => answer.Status == ReviewCriterionStatus.NotVerifiable))
             {
                 return ReviewVerdictOutcome.ApprovedForPerson;
@@ -283,111 +303,200 @@ internal sealed partial record ReviewVerdict(
         }
     }
 
-    private static FailureReason.VerdictInvalid? DimensionRejection(ReviewVerdict verdict)
+    // Rows that change no field: the verdict is kept, and only the cap on its outcome applies. An unmet criterion is the
+    // criteria dimension's finding even without a finding in that category.
+    private static void AdjustDimensions(ReviewVerdict verdict, List<ReviewVerdictAdjustment> adjustments)
     {
         foreach (ReviewDimension dimension in verdict.Dimensions)
         {
-            bool hasFinding = verdict.Findings.Any(finding => finding.Category == dimension.Category);
+            bool hasFinding = verdict.Findings.Any(finding => finding.Category == dimension.Category)
+                || (dimension.Category == ReviewCategory.Criteria
+                    && verdict.Criteria.Any(answer => answer.Status == ReviewCriterionStatus.Unmet));
             bool hasBlocking = verdict.Findings.Any(finding =>
                 finding.Category == dimension.Category && finding.Severity == ReviewSeverity.Blocking);
 
             if (dimension.Status == ReviewDimensionStatus.Findings && !hasFinding)
             {
-                return Invalid($"Review verdict marks the '{TokenOf(dimension.Category)}' dimension as findings but lists no finding in it");
+                adjustments.Add(Adjustment(
+                    $"Review verdict marks the '{TokenOf(dimension.Category)}' dimension as findings but lists no finding in it; the verdict is kept"));
             }
 
             if (dimension.Status != ReviewDimensionStatus.Findings && hasBlocking)
             {
-                return Invalid($"Review verdict marks the '{TokenOf(dimension.Category)}' dimension as {StatusToken(dimension.Status)} beside a blocking finding in it");
+                adjustments.Add(Adjustment(
+                    $"Review verdict marks the '{TokenOf(dimension.Category)}' dimension as {StatusToken(dimension.Status)} beside a blocking finding in it; the finding still requests changes"));
             }
         }
-
-        return null;
     }
 
-    private static FailureReason.VerdictInvalid? RuleRejection(ReviewVerdict verdict, IReadOnlySet<string> principleIds)
+    private static ReviewVerdict WithRulesAdjusted(
+        ReviewVerdict verdict,
+        IReadOnlySet<string> principleIds,
+        List<ReviewVerdictAdjustment> adjustments)
     {
+        List<ReviewFinding> findings = [];
+
         for (int i = 0; i < verdict.Findings.Count; i++)
         {
-            ReviewFinding finding = verdict.Findings[i];
-            ReviewRule? rule = finding.Rule;
-            bool citesPrinciple = rule?.Principle is not null;
-            bool citesConvention = rule is { File: not null } or { Quote: not null };
-            string label = $"finding {i + 1} ({finding.Path})";
-
-            if (finding.Severity == ReviewSeverity.Blocking && RuleBackedCategories.Contains(finding.Category))
-            {
-                if (!citesPrinciple && !citesConvention)
-                {
-                    return Invalid($"Review verdict's blocking {TokenOf(finding.Category)} {label} cites no rule");
-                }
-
-                if (citesPrinciple && citesConvention)
-                {
-                    return Invalid($"Review verdict's blocking {TokenOf(finding.Category)} {label} cites both a principle and a convention file");
-                }
-            }
-
-            if (citesPrinciple && !principleIds.Contains(rule!.Principle!))
-            {
-                return Invalid($"Review verdict's {label} cites principle '{rule.Principle}', which is not a principle id of the role");
-            }
-
-            if (citesConvention && (string.IsNullOrWhiteSpace(rule!.File) || string.IsNullOrWhiteSpace(rule.Quote)))
-            {
-                return Invalid($"Review verdict's {label} cites a convention without both a file and a quote");
-            }
+            findings.Add(WithRuleAdjusted(verdict.Findings[i], $"finding {i + 1} ({verdict.Findings[i].Path})", principleIds, adjustments));
         }
 
-        return null;
+        return verdict with { Findings = findings };
     }
 
-    private static FailureReason.VerdictInvalid? CriteriaRejection(ReviewVerdict verdict, SuppliedReviewFacts facts)
+    // The order matters: a rule dropped as uncheckable leaves a blocking rule-backed finding with no rule, which then
+    // falls back to advisory.
+    private static ReviewFinding WithRuleAdjusted(
+        ReviewFinding finding,
+        string label,
+        IReadOnlySet<string> principleIds,
+        List<ReviewVerdictAdjustment> adjustments)
+    {
+        bool ruleBacked = finding.Severity == ReviewSeverity.Blocking && RuleBackedCategories.Contains(finding.Category);
+        string category = TokenOf(finding.Category);
+        ReviewRule? rule = finding.Rule;
+
+        if (ruleBacked && CitesPrinciple(rule) && CitesConvention(rule))
+        {
+            adjustments.Add(Adjustment(
+                $"Review verdict's blocking {category} {label} cites both a principle and a convention file; the convention is dropped"));
+            rule = rule! with { File = null, Quote = null };
+        }
+
+        if (CitesPrinciple(rule) && !principleIds.Contains(rule!.Principle!))
+        {
+            adjustments.Add(Adjustment(
+                $"Review verdict's {label} cites principle '{rule.Principle}', which is not a principle id of the role; the principle is dropped"));
+            rule = rule with { Principle = null };
+        }
+
+        if (CitesConvention(rule) && (string.IsNullOrWhiteSpace(rule!.File) || string.IsNullOrWhiteSpace(rule.Quote)))
+        {
+            adjustments.Add(Adjustment(
+                $"Review verdict's {label} cites a convention without both a file and a quote; the convention is dropped"));
+            rule = rule with { File = null, Quote = null };
+        }
+
+        if (!CitesPrinciple(rule) && !CitesConvention(rule))
+        {
+            rule = null;
+        }
+
+        ReviewSeverity severity = finding.Severity;
+
+        if (ruleBacked && rule is null)
+        {
+            adjustments.Add(Adjustment($"Review verdict's blocking {category} {label} cites no rule; it is recorded advisory"));
+            severity = ReviewSeverity.Advisory;
+        }
+
+        return finding with { Rule = rule, Severity = severity };
+    }
+
+    private static bool CitesPrinciple(ReviewRule? rule) => rule?.Principle is not null;
+
+    private static bool CitesConvention(ReviewRule? rule) => rule is { File: not null } or { Quote: not null };
+
+    private static ReviewVerdict WithCriteriaAdjusted(
+        ReviewVerdict verdict,
+        SuppliedReviewFacts facts,
+        List<ReviewVerdictAdjustment> adjustments)
     {
         HashSet<string> supplied = [.. facts.Criteria.Select(criterion => criterion.Id)];
-        HashSet<string> answered = new(StringComparer.Ordinal);
+        HashSet<string> unknown = new(StringComparer.Ordinal);
+        HashSet<string> repeated = new(StringComparer.Ordinal);
+        List<ReviewCriterionAnswer> kept = [];
 
         foreach (ReviewCriterionAnswer answer in verdict.Criteria)
         {
-            if (!answered.Add(answer.Id))
-            {
-                return Invalid($"Review verdict answers criterion {answer.Id} more than once");
-            }
-
             if (!supplied.Contains(answer.Id))
             {
-                return Invalid($"Review verdict answers criterion {answer.Id}, which was not supplied to the run");
+                if (unknown.Add(answer.Id))
+                {
+                    adjustments.Add(Adjustment(
+                        $"Review verdict answers criterion {answer.Id}, which was not supplied to the run; the answer is dropped"));
+                }
+
+                continue;
+            }
+
+            int earlier = kept.FindIndex(answered => answered.Id == answer.Id);
+
+            if (earlier < 0)
+            {
+                kept.Add(answer);
+                continue;
+            }
+
+            if (repeated.Add(answer.Id))
+            {
+                adjustments.Add(Adjustment(
+                    $"Review verdict answers criterion {answer.Id} more than once; the least favourable answer is kept"));
+            }
+
+            if (Favourability(answer.Status) < Favourability(kept[earlier].Status))
+            {
+                kept[earlier] = answer;
             }
         }
 
-        string[] missing = [.. facts.Criteria.Select(criterion => criterion.Id).Where(id => !answered.Contains(id))];
+        string[] missing = [.. facts.Criteria.Select(criterion => criterion.Id).Where(id => kept.All(answer => answer.Id != id))];
 
-        return missing.Length > 0
-            ? Invalid($"Review verdict does not answer criteria {string.Join(", ", missing)}")
-            : null;
+        if (missing.Length > 0)
+        {
+            adjustments.Add(Adjustment(
+                $"Review verdict does not answer criteria {string.Join(", ", missing)}; they are recorded not_verifiable"));
+            kept.AddRange(missing.Select(id => new ReviewCriterionAnswer(id, ReviewCriterionStatus.NotVerifiable, NotAnsweredEvidence)));
+        }
+
+        return verdict with { Criteria = kept };
     }
 
-    private static FailureReason.VerdictInvalid? TestsRejection(ReviewVerdict verdict, SuppliedReviewFacts facts)
+    private static int Favourability(ReviewCriterionStatus status) => status switch
+    {
+        ReviewCriterionStatus.Unmet => 0,
+        ReviewCriterionStatus.NotVerifiable => 1,
+        ReviewCriterionStatus.CoveredByChecks => 2,
+        ReviewCriterionStatus.Met => 3,
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown criterion status."),
+    };
+
+    // An adequate assessment with no covering test is kept: code cannot tell whether existing tests cover the change,
+    // so only the cap on the outcome applies.
+    private static ReviewVerdict WithTestsAdjusted(
+        ReviewVerdict verdict,
+        SuppliedReviewFacts facts,
+        List<ReviewVerdictAdjustment> adjustments)
     {
         if (!facts.ProductionChangedWithoutTests || verdict.Tests.Assessment != ReviewTestsAssessment.Adequate)
         {
-            return null;
+            return verdict;
         }
 
-        if (verdict.Tests.CoveringTests.Count == 0)
+        List<string> covering = [];
+
+        foreach (string path in verdict.Tests.CoveringTests)
         {
-            return Invalid("Review verdict judges the tests adequate for a change to production code with no test change, but names no covering test");
+            if (string.IsNullOrEmpty(path) || ChangedFileClassifier.Classify(path) != ChangedFileClass.Test)
+            {
+                adjustments.Add(Adjustment(
+                    $"Review verdict names '{path}' as a covering test, which is not a test path; the path is dropped"));
+                continue;
+            }
+
+            covering.Add(path);
         }
 
-        string? notATest = verdict.Tests.CoveringTests.FirstOrDefault(path =>
-            string.IsNullOrEmpty(path) || ChangedFileClassifier.Classify(path) != ChangedFileClass.Test);
+        if (covering.Count == 0)
+        {
+            adjustments.Add(Adjustment(
+                "Review verdict judges the tests adequate for a change to production code with no test change, but names no covering test; the assessment is kept"));
+        }
 
-        return notATest is null
-            ? null
-            : Invalid($"Review verdict names '{notATest}' as a covering test, which is not a test path");
+        return verdict with { Tests = verdict.Tests with { CoveringTests = covering } };
     }
 
-    private static FailureReason.VerdictInvalid Invalid(string detail) => new(detail);
+    private static ReviewVerdictAdjustment Adjustment(string description) => new(description);
 
     private static string TokenOf(ReviewCategory category) =>
         CategoryTokens.First(pair => pair.Value == category).Key;
@@ -594,20 +703,6 @@ internal sealed partial record ReviewVerdict(
     // Anchored by `$` in .NET, which also matches before a final newline; `\z` keeps "AC1\n" out.
     [GeneratedRegex(@"^AC[0-9]+\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex CriterionId();
-}
-
-/// <summary>What checking a review verdict against its run's facts decided.</summary>
-internal abstract record ReviewVerdictCheck
-{
-    private ReviewVerdictCheck()
-    {
-    }
-
-    /// <summary>The verdict passed every check; its outcome is derived.</summary>
-    internal sealed record Accepted(ReviewVerdict.Valid Verdict) : ReviewVerdictCheck;
-
-    /// <summary>The verdict broke a rule and the run fails as <c>verdict_invalid</c>.</summary>
-    internal sealed record Rejected(FailureReason.VerdictInvalid Reason) : ReviewVerdictCheck;
 }
 
 /// <summary>

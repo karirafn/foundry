@@ -36,9 +36,7 @@ public sealed partial class ApplyAsync
     private static WorkerOutcome.ReviewCompleted ReviewCompletedFor(JsonObject verdict, SuppliedReviewFacts facts) =>
         new(
             ReviewVerdict.TryParse(verdict).ShouldNotBeNull()
-                .CheckAgainst(facts, PrincipleIds)
-                .ShouldBeOfType<ReviewVerdictCheck.Accepted>()
-                .Verdict,
+                .CheckAgainst(facts, PrincipleIds),
             ContainerOutput: null,
             Summary: null);
 

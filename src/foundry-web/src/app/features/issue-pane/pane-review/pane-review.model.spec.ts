@@ -62,6 +62,27 @@ describe('buildReview', () => {
     expect(buildReview(reviewRun({ reviewVerdict: verdict({ summary }) }))!.summaryLong).toBe(long);
   });
 
+  it('lists the adjustments code made to the verdict, in their order', () => {
+    // Act
+    const review = buildReview(
+      reviewRun({
+        reviewVerdict: verdict({
+          outcome: 'ApprovedForPerson',
+          adjustments: [{ description: 'First adjustment.' }, { description: 'Second adjustment.' }],
+        }),
+      }),
+    )!;
+
+    // Assert
+    expect(review.adjustments).toEqual(['First adjustment.', 'Second adjustment.']);
+  });
+
+  it('has no adjustments for a verdict code kept as returned, or one stored before adjustments were recorded', () => {
+    // Act / Assert
+    expect(buildReview(reviewRun({ reviewVerdict: verdict({ adjustments: [] }) }))!.adjustments).toEqual([]);
+    expect(buildReview(reviewRun({ reviewVerdict: verdict({ adjustments: null }) }))!.adjustments).toEqual([]);
+  });
+
   it('leaves the findings out when there are none', () => {
     // Act / Assert
     expect(buildReview(reviewRun())!.findings).toBeNull();

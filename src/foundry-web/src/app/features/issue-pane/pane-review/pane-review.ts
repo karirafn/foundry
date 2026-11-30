@@ -44,6 +44,7 @@ export class PaneReviewComponent {
   private readonly _id = nextId++;
   protected readonly headingId = `pane-review-heading-${this._id}`;
   protected readonly summaryId = `pane-review-summary-${this._id}`;
+  protected readonly adjustmentsId = `pane-review-adjustments-${this._id}`;
 
   private readonly _workerRunService = inject(WorkerRunService);
 

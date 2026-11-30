@@ -39,6 +39,15 @@
       >{{ summaryExpanded() ? 'Show less' : 'Show more' }}</button>
     }
 
+    @if (r.adjustments.length > 0) {
+      <p class="pane-review__note pane-review__adjustments-label" [id]="adjustmentsId">Adjusted by code</p>
+      <ul class="pane-review__items pane-review__adjustments" [attr.aria-labelledby]="adjustmentsId">
+        @for (a of r.adjustments; track $index) {
+          <li class="pane-review__body">{{ a }}</li>
+        }
+      </ul>
+    }
+
     @if (r.findings; as findings) {
       <details class="pane-review__disclosure" [open]="findings.open">
         <summary>{{ findings.title }}</summary>

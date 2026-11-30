@@ -23,7 +23,8 @@ public sealed class Compose
         IReadOnlyList<ReviewFinding>? findings = null,
         IReadOnlyList<ReviewCriterionAnswer>? criteria = null,
         ReviewTests? tests = null,
-        string summary = "Adds retry to webhook delivery.") =>
+        string summary = "Adds retry to webhook delivery.",
+        IReadOnlyList<ReviewVerdictAdjustment>? adjustments = null) =>
         new(
             summary,
             findings ?? [],
@@ -32,7 +33,8 @@ public sealed class Compose
             tests ?? new ReviewTests(ReviewTestsAssessment.Adequate, "RetryTests covers the new path.", []),
             outcome,
             ReviewedCommit,
-            PatchId: null);
+            PatchId: null,
+            Adjustments: adjustments);
 
     [Theory]
     [InlineData(nameof(ReviewVerdictOutcome.Approved), "> [!TIP]", "> **Approved**")]
@@ -64,6 +66,35 @@ public sealed class Compose
             () => comment.ShouldNotContain("**Blocking**"),
             () => comment.ShouldNotContain("Advisory findings"),
             () => comment.ShouldNotContain("**Criteria not met**"));
+    }
+
+    [Fact]
+    public void AnAdjustedVerdict_ListsItsAdjustmentsUnderTheAlert()
+    {
+        // Act
+        string comment = ReviewVerdictComment.Compose(Verdict(
+            ReviewVerdictOutcome.ApprovedForPerson,
+            adjustments:
+            [
+                new ReviewVerdictAdjustment("Review verdict names 'scripts/check.sh' as a covering test, which is not a test path; the path is dropped"),
+                new ReviewVerdictAdjustment("Review verdict answers criterion AC9 for @octocat, which was not supplied to the run; the answer is dropped"),
+            ]));
+
+        // Assert
+        string[] lines = comment.Split('\n');
+        comment.ShouldSatisfyAllConditions(
+            () => lines[3].ShouldBe(string.Empty),
+            () => lines[4].ShouldBe("**Adjusted by code**"),
+            () => lines[5].ShouldBe("- Review verdict names 'scripts/check.sh' as a covering test, which is not a test path; the path is dropped"),
+            () => lines[6].ShouldStartWith("- Review verdict answers criterion"),
+            () => lines[6].ShouldNotContain("@octocat"));
+    }
+
+    [Fact]
+    public void AVerdictWithNoAdjustment_HasNoAdjustmentList()
+    {
+        // Act / Assert
+        ReviewVerdictComment.Compose(Verdict()).ShouldNotContain("Adjusted by code");
     }
 
     [Fact]

@@ -25,7 +25,12 @@ The review run happens after the checks gate, on the head the gate verified, and
   `approved_for_person` when a criterion is `not_verifiable` or the issue has no acceptance-criteria heading.
   `approved` otherwise.
   A criterion answered `covered_by_checks` counts as `met`, once code has rewritten it to `not_verifiable` when the checks gate did not pass ([ADR 0119](0119-review-criteria-can-be-covered-by-the-checks-gate-and-the-reviewer-reads-the-pull-request-description.md)).
-- **Code checks the shape of the judgment** — a verdict is `verdict_invalid` when a dimension's status disagrees with its findings, when a blocking `quality`, `design` or `conventions` finding cites no rule (a numbered Principle line code validates against the role catalog, or a `{ file, quote }` repository convention), when `criteria[]` misses, repeats or invents an `AC` id code extracted, or when `coveringTests` names a path the changed-file classifier does not class as a test.
+- **Code adjusts the shape of the judgment** — when a verdict breaks a consistency rule, code applies a fixed fallback instead of rejecting the verdict.
+  The rules: a dimension's status disagrees with its findings (an `unmet` criterion counts as a `criteria` finding); a blocking `quality`, `design` or `conventions` finding cites no valid rule (a numbered Principle line code validates against the role catalog, or a `{ file, quote }` repository convention); `criteria[]` misses, repeats or invents an `AC` id code extracted; or `coveringTests` names a path the changed-file classifier does not class as a test.
+  The fallback drops what code cannot check, demotes an unbacked blocking finding to advisory, answers a missing criterion `not_verifiable`, and keeps the least favourable of repeated answers.
+  Each fallback is recorded on the verdict as a Verdict Adjustment and shown in the PR comment and the Review pane.
+  A verdict with any adjustment never derives `approved`, so it never merges without a person.
+  Only a missing verdict, one that fails the schema, or a run with no supplied facts is `verdict_invalid`.
 - **Routing** — `approved` goes to `merge_pending` when `MergeWhenChecksPass` is on, otherwise to `review`.
   `approved_for_person` always goes to `review`.
   `changes_requested` starts a revision with the new `RevisionTrigger.ReviewFindings` while `ReviewFixAttempts` (on the `Issue` base) is below 2, and goes to `review` once that budget is spent.
@@ -53,12 +58,20 @@ The review run happens after the checks gate, on the head the gate verified, and
   A scratch spike showed the default id changing on a clean rebase while the `-U0` id stayed equal, and the `-U0` id changing after a hand-resolved conflict.
 - **Fail closed into `ReviewFailedIssue` awaiting Retry or Skip**: rejected because its only exit would be a person, while the pull request is already green.
 - **A separate security role**: rejected because it doubles runs per pull request and needs a join of two verdicts on one head; security is a skill inside the review role.
+- **Reject the verdict as `verdict_invalid`** (the original decision): replaced because a rejection fails open as `Skipped` and discards every finding, including a blocking one that would have started a fix round.
+  On 2026-11-30 this was 4 of 305 review runs, each with a usable verdict.
+- **Rerun the reviewer with the rejection**: rejected because every disagreement becomes a rerun, and by the time the check runs the session is gone, so the rerun re-reviews from scratch.
+- **Return the rejection to the live session**: rejected because the verdict is checked after the container and its session volume have been removed.
+- **A cap per rule**: rejected because a single ceiling that every rule inherits stops a new rule from choosing the wrong cap.
 
 ## Consequences
 
 - Taste cannot block a pull request: a finding without a rule code can check is advisory.
 - A repository whose test layout the built-in classifier misreads gets a reviewer judgment on the test flag, not a hard failure.
 - Every new review state joins the lists ADR 0097's Consequences name: `InFlightWorkerCountQuery`, `WorkerCapacityAvailableHandler.WorkerRunIdExistsAsync`, `IssueStateRegistry` and the EF discriminators, plus the closed-issue and closed-pull-request handlers.
+- A rule added to the check must name its fallback, because there is no rejection path to add it to.
+  An adjusted `changes_requested` starts a review fix round, bounded by `ReviewMaxFixRuns`.
 
 ## Revisions
 - 2026-11-20 — The outcome derivation counts a `covered_by_checks` criterion as `met` when the checks gate passed ([ADR 0119](0119-review-criteria-can-be-covered-by-the-checks-gate-and-the-reviewer-reads-the-pull-request-description.md)).
+- 2026-11-30 — A verdict that breaks a consistency rule is adjusted instead of rejected, and an adjusted verdict never derives Approved (#1404)

@@ -1672,6 +1672,7 @@ export interface components {
             reviewedCommit: string;
             patchId: null | string;
             carriedFrom?: null | components["schemas"]["ReviewCarry"];
+            adjustments?: null | components["schemas"]["ReviewVerdictAdjustment"][];
         };
         RefreshUsageResponse: {
             status: string;
@@ -1801,6 +1802,9 @@ export interface components {
         };
         /** @enum {unknown} */
         ReviewTestsAssessment: "Adequate" | "Missing" | "NotNeeded";
+        ReviewVerdictAdjustment: {
+            description: string;
+        };
         /** @enum {unknown} */
         ReviewVerdictOutcome: "Approved" | "ApprovedForPerson" | "ChangesRequested";
         RolePluginComponent: {

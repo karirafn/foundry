@@ -32,6 +32,7 @@ const RUN = reviewRun({
       { category: 'Correctness', status: 'Findings', note: LONG_WORD },
       { category: 'Conventions', status: 'NotApplicable', note: '' },
     ],
+    adjustments: [{ description: `Review verdict names '${LONG_PATH}' as a covering test, which is not a test path; the path is dropped` }],
   }),
   productionChangedWithoutTests: true,
   reviewCriteria: [

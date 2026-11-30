@@ -5808,6 +5808,15 @@
                 "$ref": "#/components/schemas/ReviewCarry"
               }
             ]
+          },
+          "adjustments": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ReviewVerdictAdjustment"
+            }
           }
         }
       },
@@ -6311,6 +6320,17 @@
           "Missing",
           "NotNeeded"
         ]
+      },
+      "ReviewVerdictAdjustment": {
+        "required": [
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          }
+        }
       },
       "ReviewVerdictOutcome": {
         "enum": [
