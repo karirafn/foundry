@@ -21,7 +21,7 @@ public sealed class Transitions
         RebasePendingIssue rebasePending = new IssueBuilder()
             .WithFeedbackCutoffAt(feedbackCutoffAt)
             .RebasePending();
-        RebaseOutcome outcome = new RebaseOutcome.Skipped(RebaseSkipReasons.Timeout);
+        RebaseOutcome outcome = new RebaseOutcome.Skipped(RebaseSkipReasons.ProviderError);
 
         // Act
         ChecksPendingIssue checksPending = rebasePending.MarkChecksPending(outcome, DateTimeOffset.UtcNow);

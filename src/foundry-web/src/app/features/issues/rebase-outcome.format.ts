@@ -1,16 +1,13 @@
-// Human-readable labels for the post-run rebase step (rebaseOutcome / rebaseSkippedReason).
+// Human-readable labels for the rebase step (rebaseOutcome / rebaseSkippedReason).
 // Unknown values fall back to the raw wire text so a newer backend never renders blank.
 
 const REBASE_SKIPPED_REASON_LABELS: Record<string, string> = {
-  timeout: 'timeout',
   'provider-error': 'provider error',
-  unsupported: 'unsupported',
   'permission-denied': 'permission denied',
   'force-push-protected': 'force-push protected',
-  'rebase-failed': 'rebase failed',
   'not-found': 'not found',
+  'already-upstream': 'already upstream',
   'stale-head': 'stale head',
-  'unrecognised-error': 'unrecognised error',
   'fell-behind': 'fell behind again',
 };
 
@@ -29,7 +26,7 @@ export function formatRebaseSkippedReason(reason: string | null | undefined): st
   return REBASE_SKIPPED_REASON_LABELS[reason] ?? reason;
 }
 
-/** Detail-row label for every rebase outcome, e.g. "Skipped (timeout)". Null when no outcome. */
+/** Detail-row label for every rebase outcome, e.g. "Skipped (provider error)". Null when no outcome. */
 export function rebaseOutcomeLabel(
   outcome: string | null | undefined,
   skippedReason?: string | null,

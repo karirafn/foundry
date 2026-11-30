@@ -195,6 +195,25 @@ internal sealed partial class GitLabHttpClient
         }
     }
 
+    /// <summary>Reads GitLab's <c>{"message": "..."}</c> error body, or <c>null</c> when it is absent or unreadable.</summary>
+    private static async Task<string?> ReadErrorMessageAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(body);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("message", out JsonElement message)
+                && message.ValueKind == JsonValueKind.String
+                    ? message.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Whether to squash, or the definite answer that ends the merge before the merge call.</summary>
     private abstract record SquashChoice
     {

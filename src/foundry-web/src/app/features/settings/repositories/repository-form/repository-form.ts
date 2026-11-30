@@ -266,7 +266,8 @@ const MAX_WORKER_LIMIT = 20;
             <label class="repository-form__field-label" for="repository-rebase-after-run">Rebase after run</label>
           </div>
           <span class="repository-form__field-hint" id="repository-rebase-after-run-hint">
-            After each worker run, Foundry rebases the branch onto the default branch before waiting on checks.
+            Foundry rebases its pull requests onto the default branch after each run, before marking them ready, and
+            before catching up a refused merge.
           </span>
         </div>
 

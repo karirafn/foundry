@@ -150,12 +150,12 @@ public sealed class BeforeReady
         RebasePendingIssue rebasePending = new IssueBuilder().RebasePendingBeforeReady();
 
         // Act
-        Issue next = rebasePending.ResolveRebase(new RebaseOutcome.Skipped(RebaseSkipReasons.Timeout), Now);
+        Issue next = rebasePending.ResolveRebase(new RebaseOutcome.Skipped(RebaseSkipReasons.ProviderError), Now);
 
         // Assert
         ReviewIssue review = next.ShouldBeOfType<ReviewIssue>();
         review.ShouldSatisfyAllConditions(
-            () => review.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.Timeout)),
+            () => review.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.ProviderError)),
             () => review.BeforeReadyRounds.ShouldBe(1));
     }
 

@@ -1124,8 +1124,8 @@ internal static partial class SystemPromptBuilder
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex TerminalControlPattern();
 
-    // Foundry's post-run rebase through the provider conflicted (ADR 0087). The worker rebases the branch itself and
-    // resolves the conflicts at each stop; the Publisher pushes the rebased tip with a lease (ADR 0101).
+    // Foundry's rebase of the branch through the Publisher conflicted (ADR 0087). The worker rebases the branch
+    // itself and resolves the conflicts at each stop; the Publisher pushes the rebased tip with a lease (ADR 0101).
     private static string BuildRebaseConflictSection(string promptFloor, string branchName)
     {
         string normalisedFloor = promptFloor.Replace("\r\n", "\n", StringComparison.Ordinal);

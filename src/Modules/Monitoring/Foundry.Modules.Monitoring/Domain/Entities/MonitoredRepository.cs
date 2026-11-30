@@ -89,7 +89,7 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
     public bool ApplyBranchRules { get; private set; }
 
     /// <summary>
-    /// Whether Foundry rebases a worker branch onto the default branch through the provider after each run
+    /// Whether Foundry rebases a worker branch onto the default branch through the Publisher after each run
     /// that leaves an open pull request (ADR 0087). Read when the rebase step runs, not snapshotted.
     /// Defaults to <see langword="true"/>: the rebase writes only Foundry-owned branches.
     /// </summary>

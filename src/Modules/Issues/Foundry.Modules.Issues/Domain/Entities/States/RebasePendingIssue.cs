@@ -10,7 +10,7 @@ namespace Foundry.Modules.Issues.Domain.Entities.States;
 /// <summary>
 /// A worker run left an open pull request, or a merge was refused because the pull request fell behind (ADR 0111),
 /// and Foundry is rebasing its branch onto the default branch
-/// through the provider (ADR 0087). The issue leaves this state for checks-pending once the rebase step
+/// through the Publisher (ADR 0087). The issue leaves this state for checks-pending once the rebase step
 /// resolves a <see cref="RebaseOutcome"/>, so no checks verdict is ever read against the pre-rebase head. A pull request
 /// a person could merge as it stands also passes through here before it enters review (ADR 0128).
 /// </summary>

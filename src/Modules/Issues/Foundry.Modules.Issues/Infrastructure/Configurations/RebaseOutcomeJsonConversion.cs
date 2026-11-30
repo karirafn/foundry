@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Foundry.Modules.Issues.Infrastructure.Configurations;
 
 /// <summary>
-/// Maps <see cref="RebaseOutcome"/> to the flat JSON <c>{"discriminator":"skipped","reason":"timeout"}</c>
+/// Maps <see cref="RebaseOutcome"/> to the flat JSON <c>{"discriminator":"skipped","reason":"provider-error"}</c>
 /// stored in the <c>rebase_outcome</c> column. A <c>NULL</c> column (issues that passed the checks gate
 /// before the rebase step existed) materialises as a <see langword="null"/> outcome.
 /// </summary>

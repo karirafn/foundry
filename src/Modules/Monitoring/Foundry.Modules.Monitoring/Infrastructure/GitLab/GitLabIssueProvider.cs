@@ -11,7 +11,6 @@ using ProviderChecks = Foundry.Modules.Monitoring.Features.Providers.Checks.Chec
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.Providers.Merge;
 using Foundry.Modules.Monitoring.Features.Providers.Publishing;
-using Foundry.Modules.Monitoring.Features.Providers.Rebase;
 using Foundry.Modules.Monitoring.Features.Providers.RootDirectory;
 using Foundry.Modules.Monitoring.Features.Providers.TrackerReads;
 using Foundry.Modules.Monitoring.Features.Webhooks;
@@ -467,26 +466,6 @@ internal sealed partial class GitLabIssueProvider(
         }
 
         return httpClient.GetChecksAsync(apiBaseUrl, slug, pullRequestUrl, token, cancellationToken);
-    }
-
-    // GitLab rebase (PUT /merge_requests/:iid/rebase) follows in a separate issue (ADR 0087); until then the
-    // rebase step resolves Skipped(unsupported) without any provider call.
-    public Task<Result<PullRequestRebaseState>> GetRebaseStateAsync(
-        RepositorySlug slug,
-        string pullRequestUrl,
-        CancellationToken cancellationToken)
-    {
-        return httpClient.GetRebaseStateAsync(apiBaseUrl, slug, pullRequestUrl, token, cancellationToken);
-    }
-
-    public Task<Result<RebaseRequestOutcome>> RequestRebaseAsync(
-        RepositorySlug slug,
-        string pullRequestId,
-        string expectedHeadSha,
-        CancellationToken cancellationToken)
-    {
-        // GitLab's rebase endpoint has no expected-head guard; the merge request IID is the pull request id.
-        return httpClient.RequestRebaseAsync(apiBaseUrl, slug, pullRequestId, token, cancellationToken);
     }
 
     public Task<Result<MergeRequestOutcome>> MergePullRequestAsync(

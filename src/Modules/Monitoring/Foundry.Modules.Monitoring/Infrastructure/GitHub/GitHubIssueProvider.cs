@@ -11,7 +11,6 @@ using ProviderChecks = Foundry.Modules.Monitoring.Features.Providers.Checks.Chec
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.Providers.Merge;
 using Foundry.Modules.Monitoring.Features.Providers.Publishing;
-using Foundry.Modules.Monitoring.Features.Providers.Rebase;
 using Foundry.Modules.Monitoring.Features.Providers.RootDirectory;
 using Foundry.Modules.Monitoring.Features.Providers.TrackerReads;
 using Foundry.Modules.Monitoring.Features.Webhooks;
@@ -517,23 +516,6 @@ internal sealed partial class GitHubIssueProvider(
         CancellationToken cancellationToken)
     {
         return jobLogClient.GetJobLogAsync(apiBaseUrl, slug, jobId, token, cancellationToken);
-    }
-
-    public Task<Result<PullRequestRebaseState>> GetRebaseStateAsync(
-        RepositorySlug slug,
-        string pullRequestUrl,
-        CancellationToken cancellationToken)
-    {
-        return httpClient.GetRebaseStateAsync(apiBaseUrl, slug, pullRequestUrl, token, cancellationToken);
-    }
-
-    public Task<Result<RebaseRequestOutcome>> RequestRebaseAsync(
-        RepositorySlug slug,
-        string pullRequestId,
-        string expectedHeadSha,
-        CancellationToken cancellationToken)
-    {
-        return httpClient.RequestRebaseAsync(apiBaseUrl, pullRequestId, expectedHeadSha, token, cancellationToken);
     }
 
     public Task<Result<MergeRequestOutcome>> MergePullRequestAsync(

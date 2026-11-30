@@ -72,7 +72,7 @@ public sealed class PersistRebaseOutcome : IAsyncDisposable
         new RebaseOutcome.UpToDate(),
         new RebaseOutcome.Rebased(),
         new RebaseOutcome.Disabled(),
-        new RebaseOutcome.Skipped("timeout"),
+        new RebaseOutcome.Skipped("provider-error"),
         new RebaseOutcome.Conflict(),
     ];
 
