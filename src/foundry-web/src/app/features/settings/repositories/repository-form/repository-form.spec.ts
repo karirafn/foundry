@@ -732,6 +732,17 @@ describe('RepositoryFormComponent', () => {
     expect(el.querySelector('label[for="repository-rebase-after-run"]')?.textContent).toContain('Rebase after run');
   });
 
+  it('should explain under the Rebase after run toggle every time Foundry rebases', () => {
+    // Arrange / Act
+    const { el } = setup({ repository: MOCK_REPOSITORY });
+
+    // Assert
+    expect(el.querySelector('#repository-rebase-after-run-hint')?.textContent).toContain(
+      'Foundry rebases its pull requests onto the default branch after each run, before marking them ready, '
+        + 'and before catching up a refused merge.',
+    );
+  });
+
   it('should send rebaseAfterRun false in UpdateRepositoryRequest when the toggle is turned off', () => {
     // Arrange
     const { el, component, fixture } = setup({ repository: { ...MOCK_REPOSITORY, rebaseAfterRun: true } });

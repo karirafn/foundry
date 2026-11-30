@@ -27,7 +27,7 @@ internal enum PromptSectionCondition
     /// <summary>A revision run addressing review feedback or failing checks on an existing pull request.</summary>
     Revision,
 
-    /// <summary>A revision run resolving a conflict from Foundry's post-run rebase.</summary>
+    /// <summary>A revision run resolving a conflict from Foundry's rebase of the branch.</summary>
     RebaseConflict,
 
     /// <summary>The issue has a clarification log: earlier runs asked a person questions (ADR 0096).</summary>

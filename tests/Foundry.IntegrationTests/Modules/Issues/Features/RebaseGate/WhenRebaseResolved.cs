@@ -76,11 +76,11 @@ public sealed class WhenRebaseResolved : IAsyncDisposable
         RebasePendingIssue rebasePending = await SeedRebasePendingIssueAsync();
 
         // Act
-        await HandleAsync(new RebaseResolved(RepositoryId, 1, "skipped", RebaseSkipReasons.Timeout));
+        await HandleAsync(new RebaseResolved(RepositoryId, 1, "skipped", RebaseSkipReasons.ProviderError));
 
         // Assert
         ChecksPendingIssue checksPending = (await LoadAsync(rebasePending)).ShouldBeOfType<ChecksPendingIssue>();
-        checksPending.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.Timeout));
+        checksPending.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.ProviderError));
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class WhenRebaseResolved : IAsyncDisposable
     {
         // Arrange
         RebasePendingIssue rebasePending = await SeedRebasePendingIssueAsync();
-        await HandleAsync(new RebaseResolved(RepositoryId, 1, "skipped", RebaseSkipReasons.Timeout));
+        await HandleAsync(new RebaseResolved(RepositoryId, 1, "skipped", RebaseSkipReasons.ProviderError));
         await HandleAsync(new ChecksVerdictResolved(RepositoryId, 1, "passed", [], "4f2c9e1a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e"));
 
         // Act

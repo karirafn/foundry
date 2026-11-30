@@ -123,7 +123,7 @@ public sealed class ResolveRebase
     }
 
     public static TheoryData<RebaseOutcome> NeutralOutcomes =>
-        [new RebaseOutcome.Disabled(), new RebaseOutcome.Skipped(RebaseSkipReasons.Timeout)];
+        [new RebaseOutcome.Disabled(), new RebaseOutcome.Skipped(RebaseSkipReasons.ProviderError)];
 
     [Theory]
     [MemberData(nameof(NeutralOutcomes))]
@@ -197,7 +197,7 @@ public sealed class ResolveRebase
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder()
             .RebasePendingAfterConflicts(1)
-            .ResolveRebase(new RebaseOutcome.Skipped(RebaseSkipReasons.Timeout), DateTimeOffset.UtcNow)
+            .ResolveRebase(new RebaseOutcome.Skipped(RebaseSkipReasons.ProviderError), DateTimeOffset.UtcNow)
             .ShouldBeOfType<ChecksPendingIssue>();
 
         // Act

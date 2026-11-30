@@ -1484,7 +1484,7 @@ describe('buildCallout', () => {
 
       it('shows a review whose rebase was skipped for another reason as ready for review', () => {
         // Act
-        const callout = fellBehind({ rebaseSkippedReason: 'timeout' });
+        const callout = fellBehind({ rebaseSkippedReason: 'provider-error' });
 
         // Assert
         expect(callout.title).toBe('PR ready for review');

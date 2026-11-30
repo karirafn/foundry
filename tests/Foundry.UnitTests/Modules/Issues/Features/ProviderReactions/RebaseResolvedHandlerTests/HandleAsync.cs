@@ -139,12 +139,12 @@ public sealed class HandleAsync : IAsyncDisposable
 
         // Act
         await _sut.HandleAsync(
-            new RebaseResolved(repositoryId, 1, "skipped", RebaseSkipReasons.Timeout),
+            new RebaseResolved(repositoryId, 1, "skipped", RebaseSkipReasons.ProviderError),
             TestContext.Current.CancellationToken);
 
         // Assert
         ChecksPendingIssue checksPending = (await LoadAsync(repositoryId)).ShouldBeOfType<ChecksPendingIssue>();
-        checksPending.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.Timeout));
+        checksPending.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.ProviderError));
     }
 
     [Fact]
@@ -210,14 +210,14 @@ public sealed class HandleAsync : IAsyncDisposable
 
         // Act
         await _sut.HandleAsync(
-            new RebaseResolved(repositoryId, 1, "skipped", RebaseSkipReasons.Timeout),
+            new RebaseResolved(repositoryId, 1, "skipped", RebaseSkipReasons.ProviderError),
             TestContext.Current.CancellationToken);
 
         // Assert
         ReviewIssue review = (await LoadAsync(repositoryId)).ShouldBeOfType<ReviewIssue>();
         review.ShouldSatisfyAllConditions(
             () => review.MergeOutcome.ShouldBe(new MergeOutcome.Skipped("catch_up_failed")),
-            () => review.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.Timeout)),
+            () => review.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.ProviderError)),
             () => review.VerifiedHeadSha.ShouldBe("4f2c9e1a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e"));
     }
 

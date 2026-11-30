@@ -45,7 +45,7 @@ public sealed class PersistMergePending : IAsyncDisposable
     {
         // Arrange
         DateTimeOffset feedbackCutoffAt = new(2026, 11, 4, 12, 0, 0, TimeSpan.Zero);
-        RebaseOutcome rebaseOutcome = new RebaseOutcome.Skipped("timeout");
+        RebaseOutcome rebaseOutcome = new RebaseOutcome.Skipped("provider-error");
         MergePendingIssue mergePending = new IssueBuilder()
             .WithIssueNumber(300)
             .WithBranchName("feat/300-merge")

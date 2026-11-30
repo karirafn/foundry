@@ -95,7 +95,7 @@ public sealed class CatchUp
     }
 
     public static TheoryData<RebaseOutcome> UnsyncedOutcomes =>
-        [new RebaseOutcome.Disabled(), new RebaseOutcome.Skipped(RebaseSkipReasons.Timeout)];
+        [new RebaseOutcome.Disabled(), new RebaseOutcome.Skipped(RebaseSkipReasons.ProviderError)];
 
     [Theory]
     [MemberData(nameof(UnsyncedOutcomes))]
