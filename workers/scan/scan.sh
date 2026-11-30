@@ -5,23 +5,24 @@ set -euo pipefail
 # Dependency scan.
 #
 # Foundry runs this from the worker image, in a container that holds no
-# provider, model or package credential, to audit a reviewed change's .NET
-# dependencies.  It clones the Publisher's base bundle from the Hand-off volume,
-# and audits two commits: the merge base of BASE_DEFAULT_SHA and REVIEW_COMMIT
-# ("base"), then REVIEW_COMMIT itself ("head").  Restoring runs repository-
-# controlled MSBuild code, which is why the container is token-free.
+# provider, model or package credential, to audit a reviewed change's .NET and
+# npm dependencies.  It clones the Publisher's base bundle from the Hand-off
+# volume, and audits two commits: the merge base of BASE_DEFAULT_SHA and
+# REVIEW_COMMIT ("base"), then REVIEW_COMMIT itself ("head").  Restoring runs
+# repository-controlled MSBuild code, which is why the container is token-free.
 #
 # It reports raw findings only; Foundry works out which ones the change
 # introduced.  Stdout carries only these lines (everything else goes to stderr):
 #
-#   FOUNDRY_SCAN_FINDING dotnet <base|head>\t<id>\t<version>\t<severity>\t<advisory url>\t<project>
-#   FOUNDRY_SCAN_STATUS dotnet <base|head> <scanned|not_applicable|failed> [<reason>]
+#   FOUNDRY_SCAN_FINDING <dotnet|npm> <base|head>\t<package>\t<version>\t<severity>\t<advisory url>\t<project>
+#   FOUNDRY_SCAN_STATUS <dotnet|npm> <base|head> <scanned|not_applicable|failed> [<reason>]
 #
-# Exactly one status line per commit; <reason> is restore, tool_error or
-# malformed_output and follows only "failed".  A commit's findings precede its
-# status line and are printed only for a "scanned" commit.  <project> is the
-# project path relative to the repository root.  The script exits 0 whenever it
-# printed both status lines.
+# Exactly one status line per tool and commit; <reason> is restore, tool_error
+# or malformed_output and follows only "failed".  A tool's findings for a commit
+# precede its status line and are printed only for a "scanned" commit.
+# <project> is the project path (dotnet) or package-lock.json path (npm)
+# relative to the repository root.  The script exits 0 whenever it printed every
+# status line.
 #
 # Inputs: REVIEW_COMMIT and BASE_DEFAULT_SHA (40-hex SHAs), optional
 # FOUNDRY_NUGET_CONFIG and FOUNDRY_PACKAGE_PROXY_URL (as for the worker, ADR 0112).
@@ -52,9 +53,10 @@ fi
 # git and dotnet included, writes to stderr.
 exec 3>&1 1>&2
 
-readonly SCAN_TOOL=dotnet
+readonly SCAN_TOOLS=(dotnet npm)
 readonly SCAN_RESTORE_TIMEOUT_SECONDS="${SCAN_RESTORE_TIMEOUT_SECONDS:-600}"
 readonly SCAN_LIST_TIMEOUT_SECONDS="${SCAN_LIST_TIMEOUT_SECONDS:-300}"
+readonly SCAN_AUDIT_TIMEOUT_SECONDS="${SCAN_AUDIT_TIMEOUT_SECONDS:-120}"
 readonly HANDOFF_DIR="${FOUNDRY_HANDOFF_DIR:-/handoff}"
 readonly BASE_BUNDLE="$HANDOFF_DIR/in/base.bundle"
 # /workspace is a node-owned writable volume (ADR 0088).
@@ -62,17 +64,33 @@ readonly SCAN_DIR="${FOUNDRY_SCAN_DIR:-/workspace/scan}"
 
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 
-# report_status <commit> <status> [<reason>]
+# report_status <tool> <commit> <status> [<reason>]
 report_status() {
-    printf 'FOUNDRY_SCAN_STATUS %s %s %s%s\n' "$SCAN_TOOL" "$1" "$2" "${3:+ $3}" >&3
+    printf 'FOUNDRY_SCAN_STATUS %s %s %s%s\n' "$1" "$2" "$3" "${4:+ $4}" >&3
 }
 
-# fail_scan <message> — reports both commits failed (tool_error) and exits 0,
-# for a problem that prevents scanning either commit.
+# report_findings <tool> <commit> <findings file> — prints each distinct finding line.
+report_findings() {
+    local line
+    while IFS= read -r line; do
+        printf 'FOUNDRY_SCAN_FINDING %s %s\t%s\n' "$1" "$2" "$line" >&3
+    done < <(LC_ALL=C sort -u "$3")
+}
+
+# fail_commit <commit> <reason> — reports every tool failed for one commit.
+fail_commit() {
+    local tool
+    for tool in "${SCAN_TOOLS[@]}"; do
+        report_status "$tool" "$1" failed "$2"
+    done
+}
+
+# fail_scan <message> — reports both commits failed (tool_error) for every tool
+# and exits 0, for a problem that prevents scanning either commit.
 fail_scan() {
     echo "Scan: $1" >&2
-    report_status base failed tool_error
-    report_status head failed tool_error
+    fail_commit base tool_error
+    fail_commit head tool_error
     exit 0
 }
 
@@ -115,6 +133,12 @@ if [[ -n "${FOUNDRY_PACKAGE_PROXY_URL:-}" ]] && ! check_package_proxy "$FOUNDRY_
     proxy_reachable=false
 fi
 
+# json_matches <filter> <file> — true when <file> holds exactly one JSON value
+# for which <filter> is true.  Slurped, because jq -e succeeds on empty input.
+json_matches() {
+    jq -e -s "length == 1 and (.[0] | $1)" "$2" > /dev/null 2>&1
+}
+
 # Checks every project dotnet listed has a string path and, for every package
 # carrying vulnerabilities, the fields a finding line is built from.
 readonly LIST_SHAPE_FILTER='
@@ -144,19 +168,13 @@ readonly LIST_FINDINGS_FILTER='
     | [$package.id, $package.resolvedVersion, .severity, .advisoryurl, $project]
     | @tsv'
 
-# scan_commit <label> <sha> — audits one commit and prints its findings, then its status line.
-scan_commit() {
+# scan_dotnet <label> — audits the checked-out commit's .NET projects and prints
+# their findings, then dotnet's status line.
+scan_dotnet() {
     local label="$1"
-    local sha="$2"
 
     if [[ "$proxy_reachable" != true ]]; then
-        report_status "$label" failed restore
-        return 0
-    fi
-
-    echo "Scan: $label at $sha" >&2
-    if ! git -C "$repo_root" checkout --quiet --detach --force "$sha" || ! git -C "$repo_root" clean -fdxq; then
-        report_status "$label" failed tool_error
+        report_status dotnet "$label" failed restore
         return 0
     fi
 
@@ -169,15 +187,15 @@ scan_commit() {
     fi
     if (( ${#targets[@]} == 0 )); then
         echo "Scan: $label has no solution or project files" >&2
-        report_status "$label" not_applicable
+        report_status dotnet "$label" not_applicable
         return 0
     fi
 
     # Output goes to files rather than pipes: MSBuild node processes can outlive
     # dotnet and would hold a pipe open past the timeout.
-    local log="$work_dir/$label.log"
-    local listing="$work_dir/$label.json"
-    local findings="$work_dir/$label.findings"
+    local log="$work_dir/dotnet-$label.log"
+    local listing="$work_dir/dotnet-$label.json"
+    local findings="$work_dir/dotnet-$label.findings"
     : > "$findings"
 
     local deadline=$(( SECONDS + SCAN_RESTORE_TIMEOUT_SECONDS ))
@@ -187,7 +205,7 @@ scan_commit() {
         remaining=$(( deadline - SECONDS ))
         if (( remaining <= 0 )); then
             echo "Scan: $label restore exceeded ${SCAN_RESTORE_TIMEOUT_SECONDS}s" >&2
-            report_status "$label" failed restore
+            report_status dotnet "$label" failed restore
             return 0
         fi
         echo "Scan: restoring $relative" >&2
@@ -196,7 +214,7 @@ scan_commit() {
         cat "$log" >&2
         if (( rc != 0 )); then
             echo "Scan: dotnet restore failed for $relative with exit code $rc" >&2
-            report_status "$label" failed restore
+            report_status dotnet "$label" failed restore
             return 0
         fi
     done
@@ -211,24 +229,137 @@ scan_commit() {
         if (( rc != 0 )); then
             cat "$listing" >&2
             echo "Scan: dotnet list package failed for $relative with exit code $rc" >&2
-            report_status "$label" failed tool_error
+            report_status dotnet "$label" failed tool_error
             return 0
         fi
-        if ! jq -e "$LIST_SHAPE_FILTER" "$listing" > /dev/null 2>&1 \
+        if ! json_matches "$LIST_SHAPE_FILTER" "$listing" \
             || ! jq -r --arg physical_root "$repo_root" --arg given_root "$SCAN_DIR" "$LIST_FINDINGS_FILTER" "$listing" >> "$findings" 2> "$log"; then
             cat "$log" "$listing" >&2
             echo "Scan: dotnet list package printed unexpected output for $relative" >&2
-            report_status "$label" failed malformed_output
+            report_status dotnet "$label" failed malformed_output
             return 0
         fi
     done
 
     # The same package shows up once per framework and per solution that includes the project.
-    local line
-    while IFS= read -r line; do
-        printf 'FOUNDRY_SCAN_FINDING %s %s\t%s\n' "$SCAN_TOOL" "$label" "$line" >&3
-    done < <(LC_ALL=C sort -u "$findings")
-    report_status "$label" scanned
+    report_findings dotnet "$label" "$findings"
+    report_status dotnet "$label" scanned
+}
+
+# Audit report v2, the shape npm 7 and later print: every vulnerability names
+# its package, the lockfile nodes it is installed at and its vulnerable range,
+# and every advisory (a "via" object with a url) carries its severity.  A "via"
+# string names another vulnerable package, which has its own entry.
+readonly AUDIT_SHAPE_FILTER='
+    type == "object"
+    and .auditReportVersion == 2
+    and (.vulnerabilities | type == "object")
+    and all(.vulnerabilities[];
+        type == "object"
+        and (.name | type == "string")
+        and (.range | type == "string")
+        and ((.nodes // []) | type == "array")
+        and all((.nodes // [])[]; type == "string")
+        and (.via | type == "array")
+        and all(.via[];
+            type == "string"
+            or (type == "object"
+                and ((.url | type) != "string" or (.severity | type == "string")))))'
+
+readonly AUDIT_ERROR_FILTER='type == "object" and (.error | type == "object")'
+
+# One line per advisory and installed version, read from the audited lockfile;
+# a node the lockfile does not list falls back to the vulnerable range.
+readonly AUDIT_FINDINGS_FILTER='
+    (($lock[0] | objects | .packages | objects) // {}) as $packages
+    | .vulnerabilities[]
+    | . as $vulnerability
+    | ([($vulnerability.nodes // [])[] | ($packages[.] | objects | .version | strings) // $vulnerability.range]
+        | if length == 0 then [$vulnerability.range] else unique end)[] as $version
+    | $vulnerability.via[]
+    | select(type == "object" and (.url | type == "string"))
+    | [$vulnerability.name, $version, .severity, .url, $project]
+    | @tsv'
+
+# scan_npm <label> — audits the checked-out commit's tracked package-lock.json
+# files and prints their findings, then npm's status line.  pnpm and yarn
+# lockfiles are not audited.
+scan_npm() {
+    local label="$1"
+
+    local -a lockfiles=()
+    mapfile -d '' -t lockfiles < <(git -C "$repo_root" ls-files -z \
+        | grep -z -E '(^|/)package-lock\.json$' \
+        | grep -z -v -E '(^|/)node_modules/' \
+        | LC_ALL=C sort -z)
+    if (( ${#lockfiles[@]} == 0 )); then
+        echo "Scan: $label has no package-lock.json" >&2
+        report_status npm "$label" not_applicable
+        return 0
+    fi
+
+    local log="$work_dir/npm-$label.log"
+    local report="$work_dir/npm-$label.json"
+    local findings="$work_dir/npm-$label.findings"
+    : > "$findings"
+
+    local lockfile dir rc
+    for lockfile in "${lockfiles[@]}"; do
+        dir="$(dirname "$lockfile")"
+        echo "Scan: auditing $lockfile" >&2
+        rc=0
+        # Strict mode off: a packageManager pin naming pnpm or yarn would make
+        # Corepack refuse to run npm; Corepack's default npm audits instead.
+        (cd "$repo_root/$dir" \
+            && COREPACK_ENABLE_STRICT=0 timeout --kill-after=10 "$SCAN_AUDIT_TIMEOUT_SECONDS" \
+                npm audit --package-lock-only --json) > "$report" 2> "$log" || rc=$?
+        cat "$log" >&2
+        # npm exits non-zero whenever it finds a vulnerability, so the report's
+        # shape, not the exit code, decides.
+        if json_matches "$AUDIT_SHAPE_FILTER" "$report"; then
+            if ! jq -r --slurpfile lock "$repo_root/$lockfile" --arg project "$lockfile" \
+                "$AUDIT_FINDINGS_FILTER" "$report" >> "$findings" 2> "$log"; then
+                cat "$log" >&2
+                echo "Scan: could not read $lockfile" >&2
+                report_status npm "$label" failed malformed_output
+                return 0
+            fi
+            continue
+        fi
+        cat "$report" >&2
+        if (( rc == 124 || rc == 137 )); then
+            echo "Scan: npm audit exceeded ${SCAN_AUDIT_TIMEOUT_SECONDS}s for $lockfile" >&2
+            report_status npm "$label" failed tool_error
+            return 0
+        fi
+        if json_matches "$AUDIT_ERROR_FILTER" "$report"; then
+            echo "Scan: npm audit failed for $lockfile with exit code $rc" >&2
+            report_status npm "$label" failed tool_error
+            return 0
+        fi
+        echo "Scan: npm audit printed unexpected output for $lockfile" >&2
+        report_status npm "$label" failed malformed_output
+        return 0
+    done
+
+    # An advisory npm reports through several paths prints once per installed version.
+    report_findings npm "$label" "$findings"
+    report_status npm "$label" scanned
+}
+
+# scan_commit <label> <sha> — checks out one commit and audits it with every tool.
+scan_commit() {
+    local label="$1"
+    local sha="$2"
+
+    echo "Scan: $label at $sha" >&2
+    if ! git -C "$repo_root" checkout --quiet --detach --force "$sha" || ! git -C "$repo_root" clean -fdxq; then
+        fail_commit "$label" tool_error
+        return 0
+    fi
+
+    scan_dotnet "$label"
+    scan_npm "$label"
 }
 
 scan_commit base "$merge_base"
