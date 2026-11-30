@@ -2123,6 +2123,12 @@ export interface components {
             line: number | string;
             ruleId: string;
         };
+        WorkerRunDependencyScan: {
+            tools: components["schemas"]["WorkerRunScanTool"][];
+            introduced: components["schemas"]["WorkerRunIntroducedFinding"][];
+            /** Format: int32 */
+            preExistingCount: number | string;
+        };
         WorkerRunDetail: {
             /** Format: uuid */
             workerRunId: string;
@@ -2165,6 +2171,16 @@ export interface components {
             reviewVerdict?: null | components["schemas"]["RecordedReviewVerdict"];
             productionChangedWithoutTests?: null | boolean;
             reviewCriteria?: null | components["schemas"]["WorkerRunReviewCriterion"][];
+            dependencyScan?: null | components["schemas"]["WorkerRunDependencyScan"];
+        };
+        WorkerRunIntroducedFinding: {
+            id: string;
+            severity: string;
+            packageId: string;
+            resolvedVersions: string[];
+            advisoryUrl: string;
+            projects: string[];
+            answer: null | components["schemas"]["ReviewScanFindingAnswer"];
         };
         WorkerRunPublishDetail: {
             headSha: string;
@@ -2192,6 +2208,11 @@ export interface components {
         WorkerRunReviewCriterion: {
             id: string;
             text: string;
+        };
+        WorkerRunScanTool: {
+            tool: string;
+            status: string;
+            failureReason: null | string;
         };
         WorkerRunSecretFinding: {
             path: string;

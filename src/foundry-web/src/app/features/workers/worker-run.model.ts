@@ -96,6 +96,8 @@ export interface WorkerRunDetail {
   readonly productionChangedWithoutTests?: boolean | null;
   /** The acceptance criteria Foundry supplied to a review run, which its verdict answers by id; null without review facts. */
   readonly reviewCriteria?: readonly ReviewCriterion[] | null;
+  /** The dependency scan Foundry supplied to a review run, with the verdict's answer to each finding; null without scan facts. */
+  readonly dependencyScan?: DependencyScan | null;
 }
 
 /** A review verdict as the run recorded it (ADR 0113). */
@@ -104,6 +106,30 @@ export type ReviewFinding = components['schemas']['ReviewFinding'];
 export type ReviewCategory = components['schemas']['ReviewCategory'];
 export type ReviewVerdictOutcome = components['schemas']['ReviewVerdictOutcome'];
 export type ReviewCriterion = components['schemas']['WorkerRunReviewCriterion'];
+export type ScanFindingDisposition = components['schemas']['ScanFindingDisposition'];
+
+// The API serializes these as strings; the values are the tokens WorkerRunQueries writes and ScanSeverity's names.
+export type ScanToolStatus = 'scanned' | 'unchanged' | 'not_applicable' | 'failed';
+export type ScanFailureReason = 'restore' | 'tool_error' | 'malformed_output' | 'timeout';
+export type ScanSeverity = 'Unknown' | 'Low' | 'Moderate' | 'High' | 'Critical';
+
+/** One scan tool's status; only a failed tool has a failure reason. */
+export type ScanTool = Omit<components['schemas']['WorkerRunScanTool'], 'status' | 'failureReason'> &
+  (
+    | { readonly status: Exclude<ScanToolStatus, 'failed'>; readonly failureReason: null }
+    | { readonly status: 'failed'; readonly failureReason: ScanFailureReason }
+  );
+
+/** A dependency finding the reviewed change introduced (SF1…), with the verdict's answer when it gave one. */
+export type IntroducedFinding = Omit<components['schemas']['WorkerRunIntroducedFinding'], 'severity'> & {
+  readonly severity: ScanSeverity;
+};
+
+export interface DependencyScan {
+  readonly tools: readonly ScanTool[];
+  readonly introduced: readonly IntroducedFinding[];
+  readonly preExistingCount: number;
+}
 
 /** Run states in which the agent has stopped and Foundry owns the run's commits. */
 export const PUBLISH_RUN_STATES: ReadonlySet<WorkerRunState> = new Set<WorkerRunState>([

@@ -1,4 +1,4 @@
-import { RecordedReviewVerdict, WorkerRunDetail } from '../../workers/worker-run.model';
+import { DependencyScan, IntroducedFinding, RecordedReviewVerdict, WorkerRunDetail } from '../../workers/worker-run.model';
 
 // Enum values as the API serializes them, copied from src/Foundry.WebApi/openapi/v1.json
 // (ReviewVerdictOutcome, ReviewSeverity, ReviewCategory, ReviewCriterionStatus, ReviewDimensionStatus,
@@ -62,6 +62,32 @@ export function reviewRun(overrides: Partial<WorkerRunDetail> = {}): WorkerRunDe
     reviewVerdict: verdict(),
     productionChangedWithoutTests: false,
     reviewCriteria: [{ id: 'AC1', text: 'Retry review queues the review again.' }],
+    dependencyScan: null,
+    ...overrides,
+  };
+}
+
+// Scan tokens as WorkerRunQueries writes them (WorkerRunScanTool, WorkerRunIntroducedFinding) and the
+// ScanFindingDisposition values from src/Foundry.WebApi/openapi/v1.json.
+
+export function scanFinding(overrides: Partial<IntroducedFinding> = {}): IntroducedFinding {
+  return {
+    id: 'SF1',
+    severity: 'High',
+    packageId: 'System.Text.Json',
+    resolvedVersions: ['8.0.0'],
+    advisoryUrl: 'https://github.com/advisories/GHSA-hh2w-p6rv-4g7w',
+    projects: ['src/App/App.csproj'],
+    answer: { id: 'SF1', disposition: 'NotExploitable', evidence: 'The app never deserializes untrusted input.' },
+    ...overrides,
+  };
+}
+
+export function dependencyScan(overrides: Partial<DependencyScan> = {}): DependencyScan {
+  return {
+    tools: [{ tool: 'dotnet', status: 'scanned', failureReason: null }],
+    introduced: [scanFinding()],
+    preExistingCount: 2,
     ...overrides,
   };
 }

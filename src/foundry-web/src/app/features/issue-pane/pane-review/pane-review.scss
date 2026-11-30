@@ -151,6 +151,21 @@
   gap: var(--fd-spacing-xs);
 }
 
+// An advisory URL is unbounded; it wraps inside the pane like a path.
+.pane-review__advisory {
+  color: var(--fd-text-link);
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.pane-review__scan-line {
+  margin: var(--fd-spacing-xs) 0 0;
+}
+
 // Code's own repairs to the verdict stay in view: they are why an approval waits for a person.
 .pane-review__adjustments-label {
   margin: var(--fd-spacing-sm) 0 0;

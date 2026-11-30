@@ -1,8 +1,14 @@
 import {
+  DependencyScan,
+  IntroducedFinding,
   RecordedReviewVerdict,
   ReviewCategory,
   ReviewFinding,
   ReviewVerdictOutcome,
+  ScanFailureReason,
+  ScanFindingDisposition,
+  ScanSeverity,
+  ScanTool,
   WorkerRunDetail,
 } from '../../workers/worker-run.model';
 
@@ -48,6 +54,31 @@ export interface ReviewDimensionRow {
   readonly note: string;
 }
 
+export interface ScanFindingRow {
+  readonly id: string;
+  readonly severity: ReviewChip;
+  /** The package with every resolved version, as `package version, version`. */
+  readonly package: string;
+  readonly advisoryUrl: string;
+  /** The advisory link's accessible name: it names the package as well as the advisory. */
+  readonly advisoryLabel: string;
+  /** Null when the verdict left the finding unanswered. */
+  readonly disposition: ReviewChip | null;
+  readonly projects: string;
+  readonly evidence: string | null;
+}
+
+export interface ReviewDependencyScan {
+  readonly title: string;
+  readonly items: readonly ScanFindingRow[];
+  /** Null unless a tool scanned, since only a scan can find pre-existing findings. */
+  readonly preExisting: string | null;
+  /** One `tool: status` line per tool. */
+  readonly tools: readonly string[];
+  /** Foundry's own check when any tool failed: a person approves; null when none failed. */
+  readonly failure: string | null;
+}
+
 /** The pane's Review section: the latest review verdict, ready to render as text. */
 export interface PaneReview {
   readonly outcome: ReviewChip;
@@ -70,6 +101,8 @@ export interface PaneReview {
     readonly productionChangedWithoutTests: boolean;
   };
   readonly dimensions: { readonly title: string; readonly rows: readonly ReviewDimensionRow[] };
+  /** Null for a run without scan facts. */
+  readonly dependencyScan: ReviewDependencyScan | null;
 }
 
 const OUTCOMES: Readonly<Record<ReviewVerdictOutcome, ReviewChip>> = {
@@ -95,6 +128,27 @@ const DIMENSION_STATUSES: Readonly<Record<RecordedReviewVerdict['dimensions'][nu
   Clear: { label: 'Clear', tone: 'success' },
   Findings: { label: 'Findings', tone: 'warning' },
   NotApplicable: { label: 'Not applicable', tone: 'secondary' },
+};
+
+const SCAN_SEVERITIES: Readonly<Record<ScanSeverity, ReviewChip>> = {
+  Critical: { label: 'Critical', tone: 'error' },
+  High: { label: 'High', tone: 'error' },
+  Moderate: { label: 'Moderate', tone: 'warning' },
+  Low: { label: 'Low', tone: 'neutral' },
+  Unknown: { label: 'Unknown', tone: 'neutral' },
+};
+
+const SCAN_DISPOSITIONS: Readonly<Record<ScanFindingDisposition, ReviewChip>> = {
+  Blocking: { label: 'Blocking', tone: 'error' },
+  Advisory: { label: 'Advisory', tone: 'neutral' },
+  NotExploitable: { label: 'Not exploitable', tone: 'success' },
+};
+
+const SCAN_FAILURE_REASONS: Readonly<Record<ScanFailureReason, string>> = {
+  restore: 'restore',
+  tool_error: 'tool error',
+  malformed_output: 'malformed output',
+  timeout: 'timeout',
 };
 
 const DIMENSION_ORDER: readonly ReviewCategory[] = [
@@ -179,6 +233,51 @@ function dimensionsOf(verdict: RecordedReviewVerdict): PaneReview['dimensions'] 
   return { title: `Dimensions — ${withFindings} with findings`, rows };
 }
 
+function scanToolLine(tool: ScanTool): string {
+  switch (tool.status) {
+    case 'scanned':
+      return `${tool.tool}: scanned`;
+    case 'unchanged':
+      return `${tool.tool}: dependencies unchanged`;
+    case 'not_applicable':
+      return `${tool.tool}: no projects`;
+    case 'failed':
+      return `${tool.tool}: failed: ${SCAN_FAILURE_REASONS[tool.failureReason]}`;
+  }
+}
+
+function scanFindingRow(finding: IntroducedFinding): ScanFindingRow {
+  return {
+    id: finding.id,
+    severity: SCAN_SEVERITIES[finding.severity],
+    package: `${finding.packageId} ${finding.resolvedVersions.join(', ')}`,
+    advisoryUrl: finding.advisoryUrl,
+    advisoryLabel: `${finding.packageId} advisory ${finding.advisoryUrl} (opens in a new tab)`,
+    disposition: finding.answer ? SCAN_DISPOSITIONS[finding.answer.disposition] : null,
+    projects: finding.projects.join(', '),
+    evidence: finding.answer?.evidence ?? null,
+  };
+}
+
+function dependencyScanOf(scan: DependencyScan): ReviewDependencyScan {
+  const unchanged = scan.tools.every((t) => t.status === 'unchanged');
+  const scanned = scan.tools.some((t) => t.status === 'scanned');
+  const failures = scan.tools.flatMap((t) => (t.status === 'failed' ? [SCAN_FAILURE_REASONS[t.failureReason]] : []));
+  const count = scan.preExistingCount;
+  return {
+    title: unchanged ? 'Dependency scan: dependencies unchanged' : `Dependency scan: ${scan.introduced.length} introduced`,
+    items: scan.introduced.map(scanFindingRow),
+    preExisting: scanned
+      ? `${count} pre-existing ${count === 1 ? 'finding' : 'findings'}, not caused by this change`
+      : null,
+    tools: scan.tools.map(scanToolLine),
+    failure:
+      failures.length === 0
+        ? null
+        : `Foundry check: dependency audit failed (${failures.join(', ')}), a person approves`,
+  };
+}
+
 /** The Review section of a review run, or null when the run recorded no verdict. */
 export function buildReview(run: WorkerRunDetail): PaneReview | null {
   const verdict = run.reviewVerdict;
@@ -202,5 +301,6 @@ export function buildReview(run: WorkerRunDetail): PaneReview | null {
       productionChangedWithoutTests: run.productionChangedWithoutTests === true,
     },
     dimensions: dimensionsOf(verdict),
+    dependencyScan: run.dependencyScan ? dependencyScanOf(run.dependencyScan) : null,
   };
 }

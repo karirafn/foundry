@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Observable, Subject, of } from 'rxjs';
 import { WorkerRunDetail } from '../../workers/worker-run.model';
 import { WorkerRunService } from '../../workers/worker-run.service';
-import { CARRIED_SHA, REVIEWED_SHA, reviewRun, verdict } from './pane-review.fixture';
+import { CARRIED_SHA, REVIEWED_SHA, dependencyScan, reviewRun, scanFinding, verdict } from './pane-review.fixture';
 import { PaneReviewComponent } from './pane-review';
 
 type GetDetail = (id: string) => Observable<WorkerRunDetail | null>;
@@ -387,5 +387,129 @@ describe('PaneReviewComponent', () => {
     ]);
     expect(text(dimensions.querySelectorAll('dd')[0])).toBe('Clear Logic holds.');
     expect(text(dimensions.querySelectorAll('dd')[3])).toBe('Not applicable No input handling.');
+  });
+
+  describe('dependency scan', () => {
+    it('lists each introduced finding after the criteria, collapsed, with its chips, package, advisory and answer', () => {
+      // Act
+      const { el } = setup('review-run-1', reviewRun({ dependencyScan: dependencyScan() }));
+
+      // Assert
+      const scan = details(el, 'Dependency scan')!;
+      expect(text(scan.querySelector('summary'))).toBe('Dependency scan: 1 introduced');
+      expect(scan.open).toBe(false);
+      expect(details(el, 'Acceptance criteria')!.compareDocumentPosition(scan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const item = scan.querySelector('li')!;
+      expect(text(item)).toBe(
+        'SF1 High System.Text.Json 8.0.0 https://github.com/advisories/GHSA-hh2w-p6rv-4g7w Not exploitable ' +
+          'src/App/App.csproj The app never deserializes untrusted input.',
+      );
+      expect(item.querySelector('.pane-review__mono')!.textContent).toBe('SF1');
+      const chips = Array.from(item.querySelectorAll('.badge'));
+      expect(chips.map(text)).toEqual(['High', 'Not exploitable']);
+      expect(chips[0].classList).toContain('pane-review__chip--error');
+      expect(chips[1].classList).toContain('pane-review__chip--success');
+    });
+
+    it('opens the advisory in a new tab with an accessible name naming the package and advisory', () => {
+      // Act
+      const { el } = setup('review-run-1', reviewRun({ dependencyScan: dependencyScan() }));
+
+      // Assert
+      const link = details(el, 'Dependency scan')!.querySelector('a')!;
+      expect(link.getAttribute('href')).toBe('https://github.com/advisories/GHSA-hh2w-p6rv-4g7w');
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.getAttribute('aria-label')).toBe(
+        'System.Text.Json advisory https://github.com/advisories/GHSA-hh2w-p6rv-4g7w (opens in a new tab)',
+      );
+    });
+
+    it('shows the pre-existing count and each tool’s status in the disclosure', () => {
+      // Act
+      const { el } = setup('review-run-1', reviewRun({ dependencyScan: dependencyScan({ preExistingCount: 2 }) }));
+
+      // Assert
+      const scan = text(details(el, 'Dependency scan'));
+      expect(scan).toContain('2 pre-existing findings, not caused by this change');
+      expect(scan).toContain('dotnet: scanned');
+      expect(text(el)).not.toContain('Foundry check');
+    });
+
+    it('shows a finding the verdict left unanswered without an answer chip', () => {
+      // Act
+      const scan = dependencyScan({ introduced: [scanFinding({ answer: null })] });
+      const { el } = setup('review-run-1', reviewRun({ dependencyScan: scan }));
+
+      // Assert
+      const item = details(el, 'Dependency scan')!.querySelector('li')!;
+      expect(Array.from(item.querySelectorAll('.badge')).map(text)).toEqual(['High']);
+    });
+
+    it('says the dependencies were unchanged when nothing was scanned', () => {
+      // Arrange
+      const scan = dependencyScan({
+        tools: [{ tool: 'dotnet', status: 'unchanged', failureReason: null }],
+        introduced: [],
+        preExistingCount: 0,
+      });
+
+      // Act
+      const { el } = setup('review-run-1', reviewRun({ dependencyScan: scan }));
+
+      // Assert
+      const disclosure = details(el, 'Dependency scan')!;
+      expect(text(disclosure.querySelector('summary'))).toBe('Dependency scan: dependencies unchanged');
+      expect(disclosure.querySelector('li')).toBeNull();
+      expect(text(disclosure)).toContain('dotnet: dependencies unchanged');
+      expect(text(disclosure)).not.toContain('pre-existing');
+      expect(text(el)).not.toContain('Foundry check');
+    });
+
+    it('raises the audit check outside the disclosure beside the test check when a tool failed', () => {
+      // Arrange
+      const scan = dependencyScan({
+        tools: [{ tool: 'dotnet', status: 'failed', failureReason: 'restore' }],
+        introduced: [],
+        preExistingCount: 0,
+      });
+
+      // Act
+      const { el } = setup('review-run-1', reviewRun({ dependencyScan: scan, productionChangedWithoutTests: true }));
+
+      // Assert
+      const check = Array.from(el.querySelectorAll('.badge')).find(
+        (b) => text(b) === 'Foundry check: dependency audit failed (restore), a person approves',
+      );
+      expect(check).toBeDefined();
+      expect(check!.closest('details')).toBeNull();
+      expect(check!.classList).toContain('pane-review__chip--warning');
+      expect(Array.from(check!.parentElement!.querySelectorAll('.badge')).map(text)).toEqual([
+        'Foundry check: production changed, no test changed',
+        'Foundry check: dependency audit failed (restore), a person approves',
+      ]);
+      expect(text(details(el, 'Dependency scan'))).toContain('dotnet: failed: restore');
+    });
+
+    it('raises the audit check alone when production changed with tests', () => {
+      // Arrange
+      const scan = dependencyScan({ tools: [{ tool: 'dotnet', status: 'failed', failureReason: 'timeout' }] });
+
+      // Act
+      const { el } = setup('review-run-1', reviewRun({ dependencyScan: scan }));
+
+      // Assert
+      const checks = Array.from(el.querySelectorAll('.pane-review__check .badge')).map(text);
+      expect(checks).toEqual(['Foundry check: dependency audit failed (timeout), a person approves']);
+    });
+
+    it('renders neither the disclosure nor the audit check without scan facts', () => {
+      // Act
+      const { el } = setup('review-run-1', reviewRun({ dependencyScan: null }));
+
+      // Assert
+      expect(details(el, 'Dependency scan')).toBeUndefined();
+      expect(text(el)).not.toContain('dependency audit');
+    });
   });
 });
