@@ -156,6 +156,7 @@ internal static partial class PublishOutputParser
             "permanent" => PublishFailureKind.Permanent,
             "unreachable" => PublishFailureKind.Unreachable,
             "refused" => PublishFailureKind.Refused,
+            "rejected" => PublishFailureKind.Rejected,
             _ => null,
         };
 

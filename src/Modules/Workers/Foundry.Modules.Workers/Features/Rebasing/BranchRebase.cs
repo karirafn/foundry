@@ -85,7 +85,7 @@ internal sealed class BranchRebase(
         RebaseOutcome.StaleHead => new BranchRebaseOutcome.StaleHead(),
         RebaseOutcome.ForcePushProtected => new BranchRebaseOutcome.ForcePushProtected(),
         RebaseOutcome.NotFound => new BranchRebaseOutcome.NotFound(),
-        RebaseOutcome.Failed { Kind: PublishFailureKind.Refused or PublishFailureKind.Permanent } =>
+        RebaseOutcome.Failed { Kind: PublishFailureKind.Rejected or PublishFailureKind.Refused or PublishFailureKind.Permanent } =>
             new BranchRebaseOutcome.PermissionDenied(),
         RebaseOutcome.Failed failed => new BranchRebaseOutcome.Transient(failed.Reason),
         _ => throw new InvalidOperationException($"Unknown rebase outcome {result.GetType().Name}."),

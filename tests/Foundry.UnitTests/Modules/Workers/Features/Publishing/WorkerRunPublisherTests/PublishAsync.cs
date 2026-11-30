@@ -214,7 +214,7 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task ARefusedToken_UsesUpTheRetriesAndFailsThePublish()
+    public async Task ARefusedToken_SchedulesTheNextAttemptAfterTheFirstRetryDelay()
     {
         // Arrange
         SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
@@ -226,10 +226,9 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
 
         // Assert
         await using FoundryDbContext db = CreateDbContext();
-        (await db.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken))
-            .ShouldBeOfType<PublishFailedRun>().IsExhausted.ShouldBeTrue();
-        _events.Captured.OfType<WorkerRunFailedEvent>().ShouldHaveSingleItem()
-            .Category.ShouldBe(FailureCategory.PublishFailedToken);
+        AssertRetryScheduledAfterTheFirstDelay(
+            (await db.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken)).ShouldBeOfType<PublishFailedRun>());
+        _events.Captured.OfType<WorkerRunFailedEvent>().ShouldBeEmpty();
     }
 
     [Fact]
@@ -254,6 +253,7 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
     [InlineData(PublishFailureKind.Transient)]
     [InlineData(PublishFailureKind.Permanent)]
     [InlineData(PublishFailureKind.Unreachable)]
+    [InlineData(PublishFailureKind.Rejected)]
     public async Task AFailureTheProviderDidNotRefuse_DoesNotTellMonitoring(PublishFailureKind kind)
     {
         // Arrange
@@ -270,7 +270,96 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task ARefusedPullRequestOpen_UsesUpTheRetriesAndFailsThePublish()
+    public async Task ARejectedToken_SchedulesTheNextAttemptAfterTheFirstRetryDelay()
+    {
+        // Arrange
+        SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
+        FakePublisher publisher = new FakePublisher().WithPublishResults(
+            new PublishResult.Failed("could not reach the repository: fatal: Authentication failed for 'x'", PublishFailureKind.Rejected));
+
+        // Act
+        await RunPublisherAsync(publisher, new StubPostExitProviderQueries());
+
+        // Assert
+        await using FoundryDbContext db = CreateDbContext();
+        AssertRetryScheduledAfterTheFirstDelay(
+            (await db.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken)).ShouldBeOfType<PublishFailedRun>());
+        _events.Captured.OfType<WorkerRunFailedEvent>().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ARejectedToken_TellsMonitoringTheRunsTokenWasRejected()
+    {
+        // Arrange
+        SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
+        FakePublisher publisher = new FakePublisher().WithPublishResults(
+            new PublishResult.Failed("could not reach the repository: The requested URL returned error: 401", PublishFailureKind.Rejected));
+
+        // Act
+        await RunPublisherAsync(publisher, new StubPostExitProviderQueries());
+
+        // Assert
+        await using FoundryDbContext db = CreateDbContext();
+        WorkerRun run = await db.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken);
+        _events.Captured.OfType<WorkerRunTokenRejected>().ShouldHaveSingleItem()
+            .ShouldBe(new WorkerRunTokenRejected(run.Id, _repositoryId.Value));
+        _events.Captured.OfType<WorkerRunAccessRefused>().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(PublishFailureKind.Transient)]
+    [InlineData(PublishFailureKind.Permanent)]
+    [InlineData(PublishFailureKind.Unreachable)]
+    [InlineData(PublishFailureKind.Refused)]
+    public async Task AFailureTheProviderDidNotReject_DoesNotTellMonitoringOfARejection(PublishFailureKind kind)
+    {
+        // Arrange
+        SeedDispatchPause();
+        SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
+        FakePublisher publisher = new FakePublisher().WithPublishResults(
+            new PublishResult.Failed("the publish failed", kind));
+
+        // Act
+        await RunPublisherAsync(publisher, new StubPostExitProviderQueries());
+
+        // Assert
+        _events.Captured.OfType<WorkerRunTokenRejected>().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(PublishFailureKind.Rejected)]
+    [InlineData(PublishFailureKind.Refused)]
+    public async Task ARejectedOrRefusedTokenOnEveryAttempt_ExhaustsTheRetriesAndFailsThePublish(PublishFailureKind kind)
+    {
+        // Arrange
+        SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
+        FakePublisher publisher = new FakePublisher().WithPublishResults(
+            Enumerable.Range(0, PublishRetryPolicy.MaxAttempts)
+                .Select(_ => (PublishResult)new PublishResult.Failed("the provider said no", kind))
+                .ToArray());
+
+        // Act
+        for (int attempt = 1; attempt < PublishRetryPolicy.MaxAttempts; attempt++)
+        {
+            await RunPublisherAsync(publisher, new StubPostExitProviderQueries());
+            await StartScheduledRetryAsync();
+        }
+
+        await RunPublisherAsync(publisher, new StubPostExitProviderQueries());
+
+        // Assert
+        await using FoundryDbContext db = CreateDbContext();
+        PublishFailedRun failed = (await db.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken))
+            .ShouldBeOfType<PublishFailedRun>();
+        failed.ShouldSatisfyAllConditions(
+            run => run.IsExhausted.ShouldBeTrue(),
+            run => run.FailedPublishAttempts.ShouldBe(PublishRetryPolicy.MaxAttempts));
+        _events.Captured.OfType<WorkerRunFailedEvent>().ShouldHaveSingleItem()
+            .Category.ShouldBe(FailureCategory.PublishFailedToken);
+    }
+
+    [Fact]
+    public async Task ARefusedPullRequestOpen_SchedulesTheNextAttemptAfterTheFirstRetryDelay()
     {
         // Arrange
         SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
@@ -283,10 +372,9 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
 
         // Assert
         await using FoundryDbContext db = CreateDbContext();
-        (await db.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken))
-            .ShouldBeOfType<PublishFailedRun>().IsExhausted.ShouldBeTrue();
-        _events.Captured.OfType<WorkerRunFailedEvent>().ShouldHaveSingleItem()
-            .Category.ShouldBe(FailureCategory.PublishFailedToken);
+        AssertRetryScheduledAfterTheFirstDelay(
+            (await db.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken)).ShouldBeOfType<PublishFailedRun>());
+        _events.Captured.OfType<WorkerRunFailedEvent>().ShouldBeEmpty();
     }
 
     [Fact]
@@ -338,7 +426,7 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
             publisher,
             provider,
             commands: new RecordingRunPublishingCommands { OpenError = RunPublishingErrors.Refused("returned 403.") });
-        await RequestPublishRetryAsync();
+        await StartScheduledRetryAsync();
         RecordingRunPublishingCommands commands = new();
 
         // Act
@@ -563,6 +651,7 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
     [InlineData(PublishFailureKind.Transient)]
     [InlineData(PublishFailureKind.Permanent)]
     [InlineData(PublishFailureKind.Refused)]
+    [InlineData(PublishFailureKind.Rejected)]
     public async Task AFailureThatReachedTheProvider_DoesNotPauseTheHost(PublishFailureKind kind)
     {
         // Arrange
@@ -707,16 +796,10 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
         db.SaveChanges();
     }
 
-    private async Task RequestPublishRetryAsync()
-    {
-        await using FoundryDbContext db = CreateDbContext();
-        PublishFailedRun failed = await db.Set<PublishFailedRun>().SingleAsync(TestContext.Current.CancellationToken);
-        await db.TransitionAsync(
-            failed,
-            failed.RequestRetry(),
-            new DomainEventDispatcher(new ServiceCollection().BuildServiceProvider()),
-            TestContext.Current.CancellationToken);
-    }
+    private static void AssertRetryScheduledAfterTheFirstDelay(PublishFailedRun failed) =>
+        failed.ShouldSatisfyAllConditions(
+            run => run.FailedPublishAttempts.ShouldBe(1),
+            run => run.NextPublishAttemptAt.ShouldBe(run.PublishFailedAt + PublishRetryPolicy.RetryDelays[0]));
 
     private void SeedAskingPublishingRun(bool refusesNeedsInput)
     {

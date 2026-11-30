@@ -182,6 +182,12 @@ internal sealed class WorkerRunPublisher(
             return false;
         }
 
+        if (result is PublishResult.Failed { Rejected: true } rejected)
+        {
+            await FailRejectedPublishAsync(run, rejected.Reason, cancellationToken);
+            return false;
+        }
+
         if (result is PublishResult.Failed failed)
         {
             await FailPublishAsync(run, failed.Reason, failed.Transient, cancellationToken);
@@ -555,8 +561,9 @@ internal sealed class WorkerRunPublisher(
     }
 
     /// <summary>
-    /// The provider refused the account token: the attempt fails permanently, so the run waits for Retry publish, and
-    /// Monitoring is told in the same save, so it re-probes the repository's write access (ADR 0054).
+    /// The provider refused the account token: the attempt is retried with backoff, and Monitoring is told in the same
+    /// save, so it re-probes the repository's write access (ADR 0054). While the probe is not <c>Granted</c> again, the
+    /// Publish Hold keeps the retries waiting without spending an attempt.
     /// </summary>
     private async Task FailRefusedPublishAsync(PublishingRun run, string reason, CancellationToken cancellationToken)
     {
@@ -564,7 +571,21 @@ internal sealed class WorkerRunPublisher(
             [new WorkerRunAccessRefused(run.Id, run.MonitoredRepositoryId.Value)],
             cancellationToken);
 
-        await FailPublishAsync(run, reason, transient: false, cancellationToken);
+        await FailPublishAsync(run, reason, transient: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// The provider rejected the account token: the attempt is retried with backoff, and Monitoring is told in the same
+    /// save, so it confirms the account's token. Once the account is Invalid, the Publish Hold keeps the retries waiting
+    /// without spending an attempt until its token is Valid again.
+    /// </summary>
+    private async Task FailRejectedPublishAsync(PublishingRun run, string reason, CancellationToken cancellationToken)
+    {
+        await integrationEventDispatcher.DispatchAsync(
+            [new WorkerRunTokenRejected(run.Id, run.MonitoredRepositoryId.Value)],
+            cancellationToken);
+
+        await FailPublishAsync(run, reason, transient: true, cancellationToken);
     }
 
     private async Task FailPublishAsync(PublishingRun run, string reason, bool transient, CancellationToken cancellationToken)

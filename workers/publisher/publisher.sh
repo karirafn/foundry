@@ -24,7 +24,7 @@
 #             when the last attempt failed transient,
 #               FOUNDRY_BOOTSTRAP_FAILED stage=refused detail=<step>: <git's error>
 #             at once, with no retry, when the provider refused the token (HTTP 403, or a 404 hiding the
-#             repository), and otherwise (a permanent git failure, a missing branch, invalid input)
+#             repository), and otherwise (a rejected token, a permanent git failure, a missing branch, invalid input)
 #               FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=<detail>
 #   publish — push the worker's Run bundle (<handoff>/out/run.bundle) from a fresh repository; see
 #             publish() below for the steps and the FOUNDRY_PUBLISH result line.
@@ -213,8 +213,8 @@ provider_attempt() {
 }
 
 # fetch_from_provider — runs provider_attempt until it succeeds, retrying an unreachable or transient failure (see
-# classify_error) after each of PROVIDER_RETRY_DELAYS. A permanent failure ends Prepare at stage=clone at once, and a
-# refused one at stage=refused. When
+# classify_error) after each of PROVIDER_RETRY_DELAYS. A rejected or permanent failure ends Prepare at stage=clone at
+# once, and a refused one at stage=refused. When
 # every attempt failed, the last attempt's classification chooses the stage: unreachable, or fetch for transient.
 fetch_from_provider() {
     # shellcheck disable=SC2086 # split the schedule into its delays, to count them.
@@ -227,7 +227,7 @@ fetch_from_provider() {
             return 0
         fi
         kind="$(classify_error "$(cat "$git_err")")"
-        if [ "$kind" = permanent ]; then
+        if [ "$kind" = permanent ] || [ "$kind" = rejected ]; then
             fail "$failed_step: $(last_error)"
         fi
         if [ "$kind" = refused ]; then
@@ -406,7 +406,7 @@ write_review_packet() {
 #   FOUNDRY_PUBLISH result=nothing_to_publish
 #   FOUNDRY_PUBLISH result=secret_detected findings=<n>
 #   FOUNDRY_PUBLISH result=diverged branch=<branch> side_branch=<side> head=<sha>[ reason=force-push-protected]
-#   FOUNDRY_PUBLISH result=failed kind=permanent|transient|unreachable|refused reason=<one line; the last field, may hold spaces>
+#   FOUNDRY_PUBLISH result=failed kind=permanent|transient|unreachable|rejected|refused reason=<one line; the last field, may hold spaces>
 # preceded, for published and diverged, by one line per pushed Run commit, oldest first (Foundry's own
 # merge and revert commits excluded), then one line per file the Diff gate reverted, then one line per generic
 # finding (a match of a rule tagged foundry-generic, which is pushed for review; #956), sorted:
@@ -416,8 +416,9 @@ write_review_packet() {
 # and, for secret_detected, by one line per provider finding, with nothing pushed:
 #   FOUNDRY_SECRET_FINDING commit=<sha> line=<n> rule=<rule id> path=<path>
 # <n> counts the commits on the pushed branch beyond the default branch. Diagnostics go to stderr.
-# kind=refused means the provider refused the token (HTTP 403, or a 404 hiding the repository): Foundry does not
-# retry it and has the repository's write access probed again. A push a hook or ruleset refuses stays transient.
+# kind=rejected means the provider rejected the token (HTTP 401): Foundry retries it with backoff and has the
+# account's token checked. kind=refused means the provider refused the token (HTTP 403, or a 404 hiding the
+# repository): Foundry retries it with backoff and has the repository's write access probed again. A push a hook or ruleset refuses stays transient.
 # Exit status: 0 for published, nothing_to_publish, diverged and secret_detected; 1 for failed.
 # ===========================================================================
 
@@ -481,13 +482,14 @@ publish_diverged() {
     exit 0
 }
 
-# classify_error <text> — "unreachable", "transient", "permanent" or "refused" for a git transfer failure,
+# classify_error <text> — "unreachable", "transient", "rejected", "refused" or "permanent" for a git transfer failure,
 # checked in this order:
 #   unreachable — git's libcurl transport prefix ("unable to access") with no HTTP status, or with 429 or a
 #                 5xx: DNS, a refused or timed-out connection, or the provider shedding load. Keyed on git's own
 #                 prefix and the status rather than curl's wording, which changes between curl versions.
 #   transient   — a rate limit.
-#   permanent   — the provider rejected the credentials (HTTP 401), or git had no credentials to offer.
+#   rejected    — the provider rejected the credentials (HTTP 401), or git had no credentials to offer. Checked
+#                 ahead of refused because GitLab's 401 also says "Access denied".
 #   refused     — the provider refused the token access to the repository: HTTP 403, or a 404 where the provider
 #                 hides a repository the token cannot see. A wrong refused costs one write probe, while a missed
 #                 one leaves the repository eligible with every run failing, so 403 and 404 both count.
@@ -511,7 +513,7 @@ classify_error() {
     case "$lower" in
         *"rate limit"*) echo transient ;;
         *"authentication failed"*|*"could not read username"*|*"invalid username or password"*|*"invalid username or token"*|*"returned error: 401"*|*"http 401"*)
-            echo permanent ;;
+            echo rejected ;;
         *"returned error: 403"*|*"http 403"*|*"permission denied"*|*"access denied"*|*"repository not found"*|*"returned error: 404"*|*"fatal: repository '"*"' not found"*)
             echo refused ;;
         *"not our ref"*|*"invalid input"*)
@@ -1204,7 +1206,7 @@ proxy_probe() {
 #   FOUNDRY_REBASE result=stale_head
 #   FOUNDRY_REBASE result=force_push_protected
 #   FOUNDRY_REBASE result=not_found
-#   FOUNDRY_REBASE result=failed kind=permanent|transient|unreachable|refused reason=<one line; the last field>
+#   FOUNDRY_REBASE result=failed kind=permanent|transient|unreachable|rejected|refused reason=<one line; the last field>
 # Exit status: 1 for failed, 0 otherwise.
 # ===========================================================================
 

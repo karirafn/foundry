@@ -1546,7 +1546,7 @@ EOF
     [[ "$stderr" != *"ghp_publisher_token"* ]]
 }
 
-@test "publish: an authentication failure is a permanent failure" {
+@test "publish: an authentication failure is a rejected failure" {
     start_run
     wcommit a.txt a "first"
     worker_bundle
@@ -1555,7 +1555,7 @@ EOF
     publish
 
     [ "$status" -eq 1 ]
-    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=failed kind=permanent reason="*"Authentication failed"* ]]
+    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=failed kind=rejected reason="*"Authentication failed"* ]]
 }
 
 @test "publish: an unreachable provider fails unreachable at once, without retrying in the script" {
@@ -1625,8 +1625,29 @@ publish_fails_on_failure() {
     publish_fails_on_failure refused "fatal: repository '$AUTH_URL/' not found" "$GITLAB_NOT_FOUND"
 }
 
-@test "publish: GitLab rejecting the token with 401 is a permanent failure" {
-    publish_fails_on_failure permanent "fatal: Authentication failed for '$AUTH_URL/'" "$GITLAB_AUTHENTICATION_FAILED"
+@test "publish: GitLab rejecting the token with 401 is a rejected failure, not refused" {
+    publish_fails_on_failure rejected "fatal: Authentication failed for '$AUTH_URL/'" "$GITLAB_AUTHENTICATION_FAILED"
+}
+
+@test "publish: git finding no credentials is a rejected failure" {
+    publish_fails_on_failure rejected "$GIT_NO_CREDENTIALS" "$GIT_NO_CREDENTIALS"
+}
+
+@test "publish: an invalid username or password is a rejected failure" {
+    publish_fails_on_failure rejected "remote: Invalid username or password." "remote: Invalid username or password."
+}
+
+@test "publish: an invalid username or token is a rejected failure" {
+    publish_fails_on_failure rejected "remote: Invalid username or token." "remote: Invalid username or token."
+}
+
+@test "publish: an HTTP 401 behind git's transport prefix is a rejected failure" {
+    local error="fatal: unable to access '$AUTH_URL/': The requested URL returned error: 401"
+    publish_fails_on_failure rejected "$error" "$error"
+}
+
+@test "publish: an HTTP 401 from git's RPC is a rejected failure" {
+    publish_fails_on_failure rejected "error: RPC failed; HTTP 401 curl 22" "error: RPC failed; HTTP 401 curl 22"
 }
 
 @test "publish: a push a hook refuses with permission denied stays a transient failure" {
@@ -2980,7 +3001,7 @@ HOOK
     [[ "$stderr" != *"ghp_publisher_token"* ]]
 }
 
-@test "rebase: an authentication failure is a permanent failure" {
+@test "rebase: an authentication failure is a rejected failure" {
     rebase_branch_from_main
     start_rebase
     export FAKE_GIT_AUTH_FAILED=1
@@ -2988,7 +3009,7 @@ HOOK
     rebase_mode
 
     [ "$status" -eq 1 ]
-    [[ "$(result_line)" == "FOUNDRY_REBASE result=failed kind=permanent reason="*"Authentication failed"* ]]
+    [[ "$(result_line)" == "FOUNDRY_REBASE result=failed kind=rejected reason="*"Authentication failed"* ]]
 }
 
 @test "rebase: GitHub hiding the repository with 404 is a refused failure" {
@@ -3072,5 +3093,5 @@ HOOK
 
     publish
 
-    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=failed kind=permanent "* ]]
+    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=failed kind=rejected "* ]]
 }
