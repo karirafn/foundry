@@ -8,6 +8,7 @@ using Foundry.Modules.Settings.Features;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.HostPauses;
 using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.Rebase;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.WebApi.Persistence;
@@ -187,6 +188,9 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
             throw new NotSupportedException();
 
         public Task<PublishResult> PublishAsync(PublishRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
 

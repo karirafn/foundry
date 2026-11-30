@@ -18,6 +18,7 @@ using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.Rebase;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure.Outbox;
@@ -330,6 +331,9 @@ public sealed class WhenAnApprovedPullRequestIsCaughtUp : IAsyncDisposable
 
         public Task<HostProbeOutcome> ProbeAsync(HostProbeRequest request, CancellationToken cancellationToken) =>
             Task.FromResult<HostProbeOutcome>(new HostProbeOutcome.Reachable());
+
+        public Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("A review run rebases nothing.");
     }
 
     private sealed class FixedHostEntryResolver : IWorkerHostEntryResolver

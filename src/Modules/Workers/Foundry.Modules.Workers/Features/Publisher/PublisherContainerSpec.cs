@@ -4,6 +4,7 @@ using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
+using Foundry.Modules.Workers.Features.Publisher.Rebase;
 
 namespace Foundry.Modules.Workers.Features.Publisher;
 
@@ -132,6 +133,38 @@ internal static class PublisherContainerSpec
             CpuLimit = ProbeCpuLimit,
             PidsLimit = ProbePidsLimit,
             ExtraHosts = [extraHostEntry],
+        });
+    }
+
+    /// <summary>
+    /// A rebase is run-less, like a probe: no Hand-off volume and no run label, under the Publish limits because it
+    /// fetches and rewrites a whole branch.
+    /// </summary>
+    public static WorkerContainerSpec ForRebase(RebaseRequest request)
+    {
+        Dictionary<string, string> environment = new()
+        {
+            ["CLONE_URL"] = request.CloneUrl.ToString(),
+            ["GIT_PAT"] = request.GitPat,
+            ["RUN_BRANCH"] = request.Branch.Value,
+            ["AUTHOR_NAME"] = request.Identity.Name,
+            ["AUTHOR_EMAIL"] = request.Identity.Email,
+        };
+
+        Dictionary<string, string> labels = new()
+        {
+            [TransientLabelKey] = "true",
+        };
+
+        return WorkerHardeningSpec.ApplyToPublisher(new(
+            WorkerImageNames.PublisherImageName,
+            environment,
+            labels,
+            ["rebase"])
+        {
+            MemoryLimitMb = request.Limits.MemoryLimitMb,
+            CpuLimit = request.Limits.CpuLimit,
+            PidsLimit = request.Limits.PidsLimit,
         });
     }
 
