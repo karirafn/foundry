@@ -7,3 +7,11 @@ Testing (where a test runner exists):
 - A change that turns an existing test red is wrong until shown otherwise.
 - A value only an external system produces (a status, an enum value, an error code, an id format) is copied into a test from a captured real response, and the test names where it was captured; it is never written from memory.
 - A token in a provider's format (a fixed prefix such as `ghp_`, `glpat-`, `AKIA`, `sk-ant-`) is assembled in a test at runtime by concatenation, `printf` of parts, or a generator, never written as one literal: the push is scanned for secrets, and a matching literal blocks it. Other test values, such as passwords and random strings, are written as plain literals.
+- A guard's test is seen failing with the guard removed, so it fails for that guard and not for an earlier exit.
+- Test doubles replace only system boundaries (database, network, clock, randomness); internal collaborators are real.
+- A state a test needs is reached through the operations production uses, never set directly; a guard no production path reaches is deleted, not tested.
+- Parallel inputs sharing a rule, and parallel entry points such as `Parse` and `TryParse`, are tested for the same cases.
+- A test that must patch a production constant or path to pass shows the production value is wrong, and that value is fixed instead.
+- A test whose inputs, code path and assertions are a strict subset of another test's is left out.
+- A switch from one mechanism to another is verified at its callers, not by the new mechanism being populated.
+- A bug that surfaces only through real wiring (database, query translation, authentication pipeline) is reproduced by an integration test.
