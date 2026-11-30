@@ -881,6 +881,16 @@ A review verdict's answer for one acceptance criterion (`ReviewCriterionStatus`,
 - **`NotVerifiable`** (`not_verifiable`) — the diff and checkout cannot show either; code leaves the approval to a person (`ApprovedForPerson`).
 - **`CoveredByChecks`** (`covered_by_checks`) — the criterion's whole claim is that a build, test or CI run passes, and the checks gate passed ([ADR 0119](docs/adr/0119-review-criteria-can-be-covered-by-the-checks-gate-and-the-reviewer-reads-the-pull-request-description.md)). It counts as met when code derives the outcome. When the [Review Facts](#review-facts) say checks did not pass, code rewrites the answer to `NotVerifiable` with evidence saying `covered_by_checks` was unavailable, before deriving the outcome, and records a [Verdict Adjustment](#verdict-adjustment) rather than rejecting the verdict. The rewritten answer is the one recorded and shown. The PR comment lists it as "covered by checks" and keeps it out of "Criteria not met", and the dashboard's Review pane shows it with the chip "Covered by checks".
 
+## Scan Finding Answer
+
+A review verdict's answer for one [Introduced Finding](#introduced-finding) (`ReviewScanFindingAnswer`, Workers.Contracts; `scanFindings` in the verdict): its id (`SF1`…), a disposition (`ScanFindingDisposition`, verdict token in brackets) and one line of evidence. The reviewer judges each against the checkout — whether the code reaches the vulnerable package's affected API:
+
+- **`Blocking`** (`blocking`) — an exploitable path; code requests changes (`ChangesRequested`), whatever the criteria say.
+- **`Advisory`** (`advisory`) — worth a person's attention, not an exploitable path; it does not change the outcome.
+- **`NotExploitable`** (`not_exploitable`) — the code never reaches the affected API; it does not change the outcome.
+
+The answered ids are checked as an exact set against the ids the run's [Dependency Scan](#dependency-scan) supplied, through [Verdict Adjustments](#verdict-adjustment): an unknown id is dropped, a repeated id keeps its least favourable answer, and a missing id gets no answer, only the cap. A run with no scan facts, or none introduced, supplies no id, so every answer is unknown. Scan answers are not findings, so they never bear on a dimension's status. The answers are stored on the `RecordedReviewVerdict` (`scanFindings` in the `review_verdict` JSON; a verdict stored before them reads as empty) and kept by a [Carried Approval](#carried-approval).
+
 ## Verdict Adjustment
 
 A fixed fallback code applies to a review verdict that breaks a consistency rule, instead of rejecting it (`ReviewVerdictAdjustment`, Workers.Contracts; [ADR 0113](docs/adr/0113-review-judges-the-verified-head-after-the-checks-gate-and-code-derives-its-outcome.md)). `ReviewVerdict.Valid.Check` applies the rules in this order, each reading the verdict as adjusted so far, and appends one adjustment per broken rule — a line a person reads, worded as the rule plus its fallback:
@@ -896,6 +906,9 @@ A fixed fallback code applies to a review verdict that breaks a consistency rule
 | A criterion is answered twice | The least favourable answer is kept: `unmet`, `not_verifiable`, `covered_by_checks`, `met` |
 | A criterion id was not supplied to the run | The answer is dropped |
 | A supplied criterion is not answered | It is added as `not_verifiable`, with evidence saying the reviewer did not answer it |
+| A [Scan Finding Answer](#scan-finding-answer) names an id the run's dependency scan did not supply | The answer is dropped |
+| A scan finding is answered twice | The least favourable answer is kept: `blocking`, `advisory`, `not_exploitable` |
+| A supplied scan finding is not answered | Nothing is added; only the cap applies |
 | Production code changed without tests, the tests are `adequate`, and a `coveringTests` path is not a test | The path is dropped |
 | … and no covering test is left | The assessment is kept |
 | A criterion is `covered_by_checks` but checks did not pass ([Review Criterion Status](#review-criterion-status)) | It is recorded `not_verifiable` |

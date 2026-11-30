@@ -18,7 +18,8 @@ internal static class ReviewVerdictSamples
         Dictionary<string, string>? dimensionStatuses = null,
         JsonArray? criteria = null,
         string assessment = "adequate",
-        JsonArray? coveringTests = null)
+        JsonArray? coveringTests = null,
+        JsonArray? scanFindings = null)
     {
         JsonObject dimensions = [];
 
@@ -42,6 +43,7 @@ internal static class ReviewVerdictSamples
                 ["reason"] = "Covered.",
                 ["coveringTests"] = coveringTests ?? new JsonArray("tests/a_test.go"),
             },
+            ["scanFindings"] = scanFindings ?? [],
         };
     }
 
@@ -69,6 +71,23 @@ internal static class ReviewVerdictSamples
 
     public static JsonObject Criterion(string id, string status) =>
         new() { ["id"] = id, ["status"] = status, ["evidence"] = "See tests." };
+
+    public static JsonObject ScanAnswer(string id, string disposition) =>
+        new() { ["id"] = id, ["disposition"] = disposition, ["evidence"] = "Not reached." };
+
+    /// <summary>A dependency scan that introduced <paramref name="count"/> findings, <c>SF1…SFn</c>.</summary>
+    public static DependencyScanFacts ScanIntroducing(int count) =>
+        new(
+            [new ToolScanStatus(DependencyScanTool.Dotnet, ScanStatus.Scanned)],
+            [.. Enumerable.Range(1, count).Select(n => new IntroducedFinding(
+                n,
+                DependencyScanTool.Dotnet,
+                $"Package{n}",
+                ["1.0.0"],
+                ScanSeverity.High,
+                $"https://github.com/advisories/GHSA-{n}",
+                ["src/App/App.csproj"]))],
+            0);
 
     public static SuppliedReviewFacts Facts(
         int criteriaCount = 1,

@@ -221,4 +221,26 @@ public sealed class DeriveOutcome
         Accept(Verdict(), Facts().WithDependencyScan(DependencyScanFacts.Unchanged()))
             .Outcome.ShouldBe(ReviewVerdictOutcome.Approved);
     }
+
+    [Fact]
+    public void WhenAScanFindingIsAnsweredBlockingBesideEveryCriterionMet_RequestsChanges()
+    {
+        // Act / Assert
+        Accept(
+                Verdict(scanFindings: [ScanAnswer("SF1", "blocking")]),
+                Facts().WithDependencyScan(ScanIntroducing(1)))
+            .Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested);
+    }
+
+    [Theory]
+    [InlineData("advisory")]
+    [InlineData("not_exploitable")]
+    public void WhenAScanFindingIsAnsweredAdvisoryOrNotExploitable_TheAnswerDoesNotChangeAnApproval(string disposition)
+    {
+        // Act / Assert
+        Accept(
+                Verdict(scanFindings: [ScanAnswer("SF1", disposition)]),
+                Facts().WithDependencyScan(ScanIntroducing(1)))
+            .Outcome.ShouldBe(ReviewVerdictOutcome.Approved);
+    }
 }

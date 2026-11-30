@@ -72,6 +72,29 @@ public sealed class TryParse
             parsed => parsed.Rule.ShouldBeNull());
     }
 
+    [Fact]
+    public void WhenTheVerdictAnswersScanFindings_ReadsEachAnswer()
+    {
+        // Act
+        ReviewVerdict verdict = ReviewVerdict.TryParse(Verdict(scanFindings:
+            [ScanAnswer("SF1", "blocking"), ScanAnswer("SF2", "advisory"), ScanAnswer("SF3", "not_exploitable")]))
+            .ShouldNotBeNull();
+
+        // Assert
+        verdict.ScanFindings.ShouldBe([
+            new ReviewScanFindingAnswer("SF1", ScanFindingDisposition.Blocking, "Not reached."),
+            new ReviewScanFindingAnswer("SF2", ScanFindingDisposition.Advisory, "Not reached."),
+            new ReviewScanFindingAnswer("SF3", ScanFindingDisposition.NotExploitable, "Not reached."),
+        ]);
+    }
+
+    [Fact]
+    public void WhenTheVerdictAnswersNoScanFinding_ReadsAnEmptyList()
+    {
+        // Act / Assert
+        ReviewVerdict.TryParse(Verdict()).ShouldNotBeNull().ScanFindings.ShouldBeEmpty();
+    }
+
     public static TheoryData<string> Breakages =>
     [
         "outcome",
@@ -88,6 +111,10 @@ public sealed class TryParse
         "unknown-criterion-status",
         "unknown-assessment",
         "non-string-covering-test",
+        "missing-scan-findings",
+        "bad-scan-finding-id",
+        "unknown-scan-disposition",
+        "missing-scan-evidence",
     ];
 
     [Theory]
@@ -95,7 +122,8 @@ public sealed class TryParse
     public void WhenTheVerdictBreaksTheSchemaShape_ReturnsNull(string breakage)
     {
         // Arrange
-        JsonObject output = Verdict(findings: [Finding("correctness")]);
+        JsonObject output = Verdict(findings: [Finding("correctness")], scanFindings: [ScanAnswer("SF1", "advisory")]);
+        JsonObject scanAnswer = output["scanFindings"]![0]!.AsObject();
         JsonObject finding = output["findings"]![0]!.AsObject();
 
         switch (breakage)
@@ -114,6 +142,10 @@ public sealed class TryParse
             case "unknown-criterion-status": output["criteria"]![0]!["status"] = "partial"; break;
             case "unknown-assessment": output["tests"]!["assessment"] = "partial"; break;
             case "non-string-covering-test": output["tests"]!["coveringTests"] = new JsonArray(1); break;
+            case "missing-scan-findings": output.Remove("scanFindings"); break;
+            case "bad-scan-finding-id": scanAnswer["id"] = "SF1\n"; break;
+            case "unknown-scan-disposition": scanAnswer["disposition"] = "ignored"; break;
+            case "missing-scan-evidence": scanAnswer.Remove("evidence"); break;
             default: throw new ArgumentOutOfRangeException(nameof(breakage), breakage, null);
         }
 

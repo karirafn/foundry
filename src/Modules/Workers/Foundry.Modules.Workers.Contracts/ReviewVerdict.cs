@@ -12,7 +12,7 @@ public enum ReviewVerdictOutcome
     /// <summary>Nothing blocks, but a criterion could not be verified or none were supplied: a person should check.</summary>
     ApprovedForPerson,
 
-    /// <summary>A blocking finding, missing tests, or an unmet criterion.</summary>
+    /// <summary>A blocking finding, missing tests, an unmet criterion, or a blocking scan finding answer.</summary>
     ChangesRequested,
 }
 
@@ -57,6 +57,19 @@ public enum ReviewCriterionStatus
     CoveredByChecks,
 }
 
+/// <summary>A reviewer's answer for one introduced dependency finding (<c>SF1</c>…).</summary>
+public enum ScanFindingDisposition
+{
+    /// <summary>The code reaches the vulnerable package's affected API on an exploitable path; it requests changes.</summary>
+    Blocking,
+
+    /// <summary>Worth a person's attention, but not an exploitable path.</summary>
+    Advisory,
+
+    /// <summary>The code never reaches the vulnerable package's affected API.</summary>
+    NotExploitable,
+}
+
 /// <summary>A reviewer's judgment of the change's tests.</summary>
 public enum ReviewTestsAssessment
 {
@@ -87,6 +100,9 @@ public sealed record ReviewDimension(ReviewCategory Category, ReviewDimensionSta
 /// <summary>A reviewer's answer for one supplied acceptance criterion, by its id (<c>AC1</c>…).</summary>
 public sealed record ReviewCriterionAnswer(string Id, ReviewCriterionStatus Status, string Evidence);
 
+/// <summary>A reviewer's answer for one introduced dependency finding, by its id (<c>SF1</c>…).</summary>
+public sealed record ReviewScanFindingAnswer(string Id, ScanFindingDisposition Disposition, string Evidence);
+
 /// <summary>
 /// A supplied acceptance criterion the reviewer judged unmet: its id (<c>AC1</c>…), its text from the issue, and the
 /// reviewer's evidence.
@@ -112,7 +128,8 @@ public sealed record ReviewCarry(WorkerRunId RunId, string ReviewedCommit);
 /// commit and patch-id it judged. <see cref="PatchId"/> is <see langword="null"/> for a diff with no changes.
 /// <see cref="CarriedFrom"/> marks an approval carried to <see cref="ReviewedCommit"/> without a run, because the
 /// change was unchanged since the review it names; <see langword="null"/> for a verdict a run returned.
-/// <see cref="Adjustments"/> lists the fallbacks code applied to the verdict, in check order.
+/// <see cref="Adjustments"/> lists the fallbacks code applied to the verdict, in check order. <see cref="ScanFindings"/>
+/// holds the reviewer's answer to each introduced dependency finding.
 /// </summary>
 public sealed record RecordedReviewVerdict(
     string Summary,
@@ -124,10 +141,14 @@ public sealed record RecordedReviewVerdict(
     string ReviewedCommit,
     string? PatchId,
     ReviewCarry? CarriedFrom = null,
-    IReadOnlyList<ReviewVerdictAdjustment>? Adjustments = null)
+    IReadOnlyList<ReviewVerdictAdjustment>? Adjustments = null,
+    IReadOnlyList<ReviewScanFindingAnswer>? ScanFindings = null)
 {
     // A verdict stored before adjustments were recorded has no such member, which reads back as null.
     public IReadOnlyList<ReviewVerdictAdjustment> Adjustments { get; init; } = Adjustments ?? [];
+
+    // A verdict stored before scan finding answers were recorded has no such member, which reads back as null.
+    public IReadOnlyList<ReviewScanFindingAnswer> ScanFindings { get; init; } = ScanFindings ?? [];
 
     /// <summary>
     /// Carries this approval to <paramref name="reviewedCommit"/>, whose change has the same patch-id. A verdict that
@@ -163,7 +184,8 @@ public sealed record RecordedReviewVerdict(
         && ReviewedCommit == other.ReviewedCommit
         && PatchId == other.PatchId
         && CarriedFrom == other.CarriedFrom
-        && Adjustments.SequenceEqual(other.Adjustments);
+        && Adjustments.SequenceEqual(other.Adjustments)
+        && ScanFindings.SequenceEqual(other.ScanFindings);
 
     public override int GetHashCode() => HashCode.Combine(Summary, Outcome, ReviewedCommit, PatchId, Findings.Count);
 }

@@ -1,7 +1,7 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["summary", "findings", "dimensions", "criteria", "tests"],
+  "required": ["summary", "findings", "dimensions", "criteria", "tests", "scanFindings"],
   "properties": {
     "summary": {
       "description": "What the change does and your overall judgment of it, in one or two short plain sentences.",
@@ -134,6 +134,35 @@
           "minItems": 0,
           "maxItems": 50,
           "items": { "type": "string" }
+        }
+      }
+    },
+    "scanFindings": {
+      "description": "Your answer for every introduced dependency finding listed in the review facts, by its id. Empty when none are listed.",
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "disposition", "evidence"],
+        "properties": {
+          "id": {
+            "description": "The finding's id as listed, such as SF1.",
+            "type": "string",
+            "pattern": "^SF[0-9]+$"
+          },
+          "disposition": {
+            "description": "blocking only when the change's code reaches the vulnerable package's affected API on an exploitable path; not_exploitable when the code never reaches it; advisory otherwise.",
+            "type": "string",
+            "enum": ["blocking", "advisory", "not_exploitable"]
+          },
+          "evidence": {
+            "description": "Where the code reaches or avoids the affected API (a file or call), in one short plain line.",
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]+$"
+          }
         }
       }
     }

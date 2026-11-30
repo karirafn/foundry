@@ -448,4 +448,121 @@ public sealed class CheckAgainst
         // Assert
         recorded.Adjustments.ShouldHaveSingleItem().Description.ShouldContain("'security' dimension");
     }
+
+    [Fact]
+    public void WhenEverySuppliedScanFindingIsAnsweredOnce_KeepsTheAnswersWithNoAdjustment()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(scanFindings: [ScanAnswer("SF1", "not_exploitable"), ScanAnswer("SF2", "advisory")]),
+            Facts().WithDependencyScan(ScanIntroducing(2)));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Verdict.ScanFindings.Select(answer => answer.Id).ShouldBe(["SF1", "SF2"]),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.Approved));
+    }
+
+    [Fact]
+    public void WhenASuppliedScanFindingIsNotAnswered_AddsNoAnswerAndApprovesForAPerson()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(scanFindings: [ScanAnswer("SF2", "not_exploitable")]),
+            Facts().WithDependencyScan(ScanIntroducing(3)));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldBe("Review verdict does not answer scan findings SF1, SF3; a person approves"),
+            () => valid.Verdict.ScanFindings.ShouldHaveSingleItem().Id.ShouldBe("SF2"),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
+    }
+
+    [Fact]
+    public void WhenAnUnsuppliedScanFindingIsAnswered_DropsTheAnswer()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(scanFindings: [ScanAnswer("SF1", "advisory"), ScanAnswer("SF2", "advisory"), ScanAnswer("SF3", "blocking")]),
+            Facts().WithDependencyScan(ScanIntroducing(2)));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldBe(
+                "Review verdict answers scan finding SF3, which was not supplied to the run; the answer is dropped"),
+            () => valid.Verdict.ScanFindings.Select(answer => answer.Id).ShouldBe(["SF1", "SF2"]),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
+    }
+
+    [Theory]
+    [InlineData("not_exploitable", "blocking", "blocking")]
+    [InlineData("blocking", "advisory", "blocking")]
+    [InlineData("advisory", "not_exploitable", "advisory")]
+    public void WhenAScanFindingIsAnsweredTwice_KeepsTheLeastFavourableAnswer(string first, string second, string kept)
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(scanFindings: [ScanAnswer("SF1", first), ScanAnswer("SF1", second)]),
+            Facts().WithDependencyScan(ScanIntroducing(1)));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldBe(
+                "Review verdict answers scan finding SF1 more than once; the least favourable answer is kept"),
+            () => valid.Verdict.ScanFindings.ShouldHaveSingleItem().Disposition
+                .ShouldBe(ReviewVerdict.DispositionTokens[kept]));
+    }
+
+    [Fact]
+    public void WhenNoScanFindingWasSuppliedAndNoneIsAnswered_RecordsNoAdjustment()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(scanFindings: []), Facts());
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.Approved));
+    }
+
+    [Fact]
+    public void WhenTheRunHadNoScanAndAScanFindingIsAnswered_DropsTheAnswer()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(scanFindings: [ScanAnswer("SF1", "blocking")]), Facts());
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("scan finding SF1, which was not supplied"),
+            () => valid.Verdict.ScanFindings.ShouldBeEmpty(),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
+    }
+
+    [Fact]
+    public void WhenTheScanIntroducedNothingAndAScanFindingIsAnswered_DropsTheAnswer()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(scanFindings: [ScanAnswer("SF1", "advisory")]),
+            Facts().WithDependencyScan(DependencyScanFacts.Unchanged()));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => SingleAdjustmentOf(valid).ShouldContain("scan finding SF1, which was not supplied"),
+            () => valid.Verdict.ScanFindings.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public void WhenAccepted_RecordsTheScanFindingAnswers()
+    {
+        // Act
+        RecordedReviewVerdict recorded = Check(
+                Verdict(scanFindings: [ScanAnswer("SF1", "not_exploitable")]),
+                Facts().WithDependencyScan(ScanIntroducing(1)))
+            .ToRecorded();
+
+        // Assert
+        recorded.ScanFindings.ShouldBe([new ReviewScanFindingAnswer("SF1", ScanFindingDisposition.NotExploitable, "Not reached.")]);
+    }
 }

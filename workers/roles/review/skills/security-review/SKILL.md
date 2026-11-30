@@ -66,3 +66,14 @@ hardening gap. When no item applies, the `security` dimension is `clear`, with a
 - Redirects followed to addresses the caller controls, or requests able to reach internal networks, link-local
   metadata endpoints (`169.254.169.254`) or `localhost`.
 - A webhook or callback URL stored from input and called later without the same checks.
+
+## Dependencies
+
+- Foundry audits the change's dependencies itself: the review facts' `Dependency scan` section lists each finding the
+  change introduced as `SF1`, `SF2`… in its `<introduced-dependency-findings>` block. Do not report these as findings.
+- Answer every listed `SF` id once in `scanFindings`. Find where the checkout uses the package, and judge whether the
+  code reaches the vulnerable package's affected API.
+- `blocking` only for an exploitable path: the code calls the affected API with input an attacker can shape.
+- `not_exploitable` when the code never reaches the affected API, with the evidence (for example, the only caller).
+- `advisory` when the code reaches the API but no exploitable path is evident.
+- When no `SF` id is listed, `scanFindings` is empty.

@@ -5817,6 +5817,15 @@
             "items": {
               "$ref": "#/components/schemas/ReviewVerdictAdjustment"
             }
+          },
+          "scanFindings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ReviewScanFindingAnswer"
+            }
           }
         }
       },
@@ -6286,6 +6295,25 @@
           }
         }
       },
+      "ReviewScanFindingAnswer": {
+        "required": [
+          "id",
+          "disposition",
+          "evidence"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "disposition": {
+            "$ref": "#/components/schemas/ScanFindingDisposition"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      },
       "ReviewSeverity": {
         "enum": [
           "Blocking",
@@ -6469,6 +6497,13 @@
             "$ref": "#/components/schemas/TokenTotal"
           }
         }
+      },
+      "ScanFindingDisposition": {
+        "enum": [
+          "Blocking",
+          "Advisory",
+          "NotExploitable"
+        ]
       },
       "SharedRolePlugin": {
         "required": [
