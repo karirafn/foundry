@@ -14,6 +14,7 @@ using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
+using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
@@ -47,6 +48,7 @@ public sealed class WhenAReviewIsClaimed : IAsyncDisposable
     private const string PullRequestUrl = "https://github.com/owner/repo/pull/12";
     private const string HeadSha = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807";
     private const string PatchIdValue = "0123456789012345678901234567890123456789";
+    private const string VulnerableAdvisory = "https://github.com/advisories/GHSA-5crp-9r3c-p9vr";
 
     private const string IssueBody = """
         Retry failed requests.
@@ -59,6 +61,7 @@ public sealed class WhenAReviewIsClaimed : IAsyncDisposable
 
     private readonly FakeWorkerContainers _containers = new();
     private readonly ReviewPacketPublisher _publisher = new();
+    private readonly RecordingDependencyScanner _scanner = new();
     private readonly FoundryWebAppFactory _factory;
 
     public WhenAReviewIsClaimed()
@@ -80,6 +83,8 @@ public sealed class WhenAReviewIsClaimed : IAsyncDisposable
             services.AddSingleton<IPublisher>(_publisher);
             services.RemoveAll<IWorkerHostEntryResolver>();
             services.AddSingleton<IWorkerHostEntryResolver>(new FixedHostEntryResolver());
+            services.RemoveAll<IDependencyScanner>();
+            services.AddSingleton<IDependencyScanner>(_scanner);
         });
         _ = _factory.CreateClient();
     }
@@ -143,7 +148,42 @@ public sealed class WhenAReviewIsClaimed : IAsyncDisposable
             () => facts.ReviewedCommit.Value.ShouldBe(HeadSha),
             () => facts.PatchId.ShouldBe(PatchId.From(PatchIdValue)),
             () => facts.ProductionChangedWithoutTests.ShouldBeTrue(),
-            () => facts.Criteria.Select(criterion => criterion.Id).ShouldBe(["AC1", "AC2"]));
+            () => facts.Criteria.Select(criterion => criterion.Id).ShouldBe(["AC1", "AC2"]),
+            () => facts.DependencyScan.ShouldBe(DependencyScanFacts.Unchanged()),
+            () => _scanner.Requests.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenTheReviewChangesADependencyManifest_TheScanRunsAndItsIntroducedFindingReachesThePromptAndTheFacts()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        // Arrange
+        _publisher.ChangedPaths = [new ChangedPath(ChangeStatus.Modified, "src/App/App.csproj")];
+        MonitoredRepositoryId repositoryId = await SeedEligibleRepositoryAsync();
+        await SeedClaudeApiKeyAsync(ct);
+        PublishRepositoryRoleCatalog();
+        Issue issue = await SeedChecksPendingIssueAsync(repositoryId, ct);
+
+        // Act
+        await HandleAsync(
+            new ChecksVerdictResolved(repositoryId, issue.IssueNumber, "passed", [], HeadSha, ReviewPullRequests: true),
+            ct);
+        await HandleAsync(new WorkerCapacityAvailable(WorkerRunId.New()), ct);
+        await HandleAsync(await ReadClaimAsync(ct), ct);
+        await StartClaimedRunsAsync(ct);
+
+        // Assert
+        DependencyScanRequest request = _scanner.Requests.ShouldHaveSingleItem();
+        request.ReviewCommit.Value.ShouldBe(HeadSha);
+
+        WorkerContainerSpec spec = _containers.StartedSpecs.ShouldHaveSingleItem();
+        spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldContain(
+            $"SF1: High Newtonsoft.Json 12.0.1 {VulnerableAdvisory} in src/App/App.csproj");
+
+        WorkerRun run = await GetWorkerRunAsync(ct);
+        DependencyScanFacts scan = run.SuppliedReviewFacts.ShouldNotBeNull().DependencyScan.ShouldNotBeNull();
+        scan.Introduced.ShouldHaveSingleItem().Id.ShouldBe("SF1");
     }
 
     // Hosted services are off in this host, so the starter IssueClaimedHandler signals runs one tick here.
@@ -261,13 +301,15 @@ public sealed class WhenAReviewIsClaimed : IAsyncDisposable
 
         public IReadOnlyList<PrepareRequest> Requests => _requests;
 
+        public IReadOnlyList<ChangedPath> ChangedPaths { get; set; } = [new ChangedPath(ChangeStatus.Modified, "src/Retry.cs")];
+
         public Task<PrepareOutcome> PrepareAsync(PrepareRequest request, CancellationToken cancellationToken)
         {
             _requests.Add(request);
 
             ReviewPacketFacts? packet = request.Review is null
                 ? null
-                : new ReviewPacketFacts([new ChangedPath(ChangeStatus.Modified, "src/Retry.cs")], PatchId.From(PatchIdValue));
+                : new ReviewPacketFacts([.. ChangedPaths], PatchId.From(PatchIdValue));
 
             return Task.FromResult<PrepareOutcome>(
                 new PrepareOutcome.Prepared(new RunBase(DefaultBranchHead, RunBranchHead: null), packet));
@@ -281,6 +323,29 @@ public sealed class WhenAReviewIsClaimed : IAsyncDisposable
 
         public Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("A review run rebases nothing.");
+    }
+
+    /// <summary>Records each scan and answers with one introduced finding, as a scan of a vulnerable package would.</summary>
+    private sealed class RecordingDependencyScanner : IDependencyScanner
+    {
+        private readonly List<DependencyScanRequest> _requests = [];
+
+        public IReadOnlyList<DependencyScanRequest> Requests => _requests;
+
+        public Task<DependencyScanFacts> ScanAsync(DependencyScanRequest request, CancellationToken cancellationToken)
+        {
+            _requests.Add(request);
+
+            return Task.FromResult(DependencyScanFacts.Derive(
+            [
+                ToolScanReport.FromCommits(
+                    DependencyScanTool.Dotnet,
+                    ScanStatus.Scanned,
+                    [],
+                    ScanStatus.Scanned,
+                    [new ScanFinding(DependencyScanTool.Dotnet, "Newtonsoft.Json", "12.0.1", ScanSeverity.High, VulnerableAdvisory, "src/App/App.csproj")]),
+            ]));
+        }
     }
 
     private sealed class FixedHostEntryResolver : IWorkerHostEntryResolver

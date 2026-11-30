@@ -5,6 +5,7 @@ using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Contracts.Queries;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Features.ContainerSpec;
+using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
@@ -69,6 +70,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<ITrackerContextQueries>(new StubTrackerContextQueries());
         services.AddSingleton<ISystemNotificationBroadcaster>(new CapturingSystemNotificationBroadcaster());
         services.AddSingleton<IWorkerHostEntryResolver>(new StubWorkerHostEntryResolver());
+        services.AddSingleton<IDependencyScanner>(new FakeDependencyScanner());
         services.AddSingleton<ILogger<WorkerRunStart>>(NullLogger<WorkerRunStart>.Instance);
         services.AddSingleton<WorkerRunStartSignal>();
         services.AddScoped<WorkerRunStart>();

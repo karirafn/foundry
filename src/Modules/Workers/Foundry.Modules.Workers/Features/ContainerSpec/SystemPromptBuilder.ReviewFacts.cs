@@ -29,12 +29,21 @@ internal static partial class SystemPromptBuilder
     internal const string CoveredByChecksUnavailableText =
         "`covered_by_checks` is not available: answer every criterion from the diff.";
 
+    internal const string DependencyScanIntroText =
+        "Foundry audited the change's dependencies for known vulnerabilities at the merge base and at the reviewed commit.";
+
+    internal const string DependencyScanFailedText =
+        "A scan tool failed, so its absence of findings proves nothing: a person approves this review.";
+
+    internal const string NoIntroducedFindingsText = "The change introduced no dependency finding.";
+
     /// <summary>
     /// Renders the facts code computed for a review run (ADR 0114): each acceptance criterion as <c>AC&lt;n&gt;: text</c>,
     /// the pull request description read at dispatch (ADR 0119) capped at <see cref="MaxPullRequestDescriptionChars"/>,
-    /// the checks gate's result, the production-without-tests flag, and a table of the classified changed paths capped
-    /// at <see cref="MaxReviewPathRows"/> rows behind an omission note. Criterion text and paths come from the issue and
-    /// the repository, and the description from whoever last edited it, so they are XML-encoded like the issue content.
+    /// the checks gate's result, the production-without-tests flag, the Dependency Scan when it ran, and a table of the
+    /// classified changed paths capped at <see cref="MaxReviewPathRows"/> rows behind an omission note. Criterion text and
+    /// paths come from the issue and the repository, and the description from whoever last edited it, so they are
+    /// XML-encoded like the issue content.
     /// </summary>
     internal static string RenderReviewFacts(ReviewPromptInput review)
     {
@@ -80,6 +89,11 @@ internal static partial class SystemPromptBuilder
                 + "each must be a test path.\n\n"
             : "Production changed, no test changed: no.\n\n");
 
+        if (facts.DependencyScan is { } scan)
+        {
+            AppendDependencyScan(sb, scan);
+        }
+
         sb.Append("### Changed paths\n\n");
 
         if (facts.ClassifiedPaths.Count == 0)
@@ -106,6 +120,72 @@ internal static partial class SystemPromptBuilder
 
         return sb.ToString().TrimEnd('\n');
     }
+
+    // Package ids, versions, advisory URLs and project paths come from the repository and the scan tool's output, so
+    // they are XML-encoded like the issue content.
+    private static void AppendDependencyScan(StringBuilder sb, DependencyScanFacts scan)
+    {
+        sb.Append("### Dependency scan\n\n");
+        sb.Append(DependencyScanIntroText).Append("\n\n");
+
+        foreach (ToolScanStatus tool in scan.Tools)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"- {ScanToolToken(tool.Tool)}: {ScanStatusText(tool.Status)}\n");
+        }
+
+        sb.Append('\n');
+
+        if (scan.HasFailedTool)
+        {
+            sb.Append(DependencyScanFailedText).Append("\n\n");
+        }
+
+        if (scan.Introduced.Count == 0)
+        {
+            sb.Append(NoIntroducedFindingsText).Append("\n\n");
+        }
+        else
+        {
+            sb.Append("Findings this change introduced:\n\n<introduced-dependency-findings>\n");
+
+            foreach (IntroducedFinding finding in scan.Introduced)
+            {
+                sb.Append(CultureInfo.InvariantCulture,
+                    $"{finding.Id}: {finding.Severity} {EncodeForXmlData(finding.PackageId)} "
+                    + $"{EncodeForXmlData(string.Join(", ", finding.ResolvedVersions))} "
+                    + $"{EncodeForXmlData(finding.AdvisoryUrl)} in {EncodeForXmlData(string.Join(", ", finding.Projects))}\n");
+            }
+
+            sb.Append("</introduced-dependency-findings>\n\n");
+        }
+
+        sb.Append(CultureInfo.InvariantCulture,
+            $"Pre-existing findings (the merge base already had them, not caused by this change): {scan.PreExistingCount}\n\n");
+    }
+
+    private static string ScanToolToken(DependencyScanTool tool) => tool switch
+    {
+        DependencyScanTool.Dotnet => "dotnet",
+        _ => throw new ArgumentOutOfRangeException(nameof(tool), tool, "Unknown scan tool."),
+    };
+
+    private static string ScanStatusText(ScanStatus status) => status switch
+    {
+        ScanStatus.ScannedStatus => "scanned",
+        ScanStatus.UnchangedStatus => "unchanged (no dependency manifest changed)",
+        ScanStatus.NotApplicableStatus => "not applicable (no project at either commit)",
+        ScanStatus.FailedStatus failed => $"failed ({ScanFailureReasonToken(failed.Reason)})",
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown scan status."),
+    };
+
+    private static string ScanFailureReasonToken(ScanFailureReason reason) => reason switch
+    {
+        ScanFailureReason.Restore => "restore",
+        ScanFailureReason.ToolError => "tool_error",
+        ScanFailureReason.MalformedOutput => "malformed_output",
+        ScanFailureReason.Timeout => "timeout",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Unknown scan failure reason."),
+    };
 
     private static void AppendPullRequestDescription(StringBuilder sb, LivePullRequestBody description)
     {

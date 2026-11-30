@@ -228,4 +228,73 @@ public sealed class ReviewFactsRendering
         // Act / Assert
         BuildPrompt(facts: null).ShouldNotContain("## Review facts");
     }
+
+    private static SuppliedReviewFacts ScanFacts(DependencyScanFacts scan) =>
+        Facts([new ChangedPath(ChangeStatus.Modified, "src/App.csproj")], issueBody: null).WithDependencyScan(scan);
+
+    [Fact]
+    public void WhenTheScanIntroducedFindings_RendersEachFindingByIdAndThePreExistingCount()
+    {
+        // Arrange
+        DependencyScanFacts scan = DependencyScanFacts.Derive(
+        [
+            ToolScanReport.FromCommits(
+                DependencyScanTool.Dotnet,
+                ScanStatus.Scanned,
+                [new ScanFinding(DependencyScanTool.Dotnet, "Old", "1.0", ScanSeverity.Low, "https://a/old", "src/App.csproj")],
+                ScanStatus.Scanned,
+                [
+                    new ScanFinding(DependencyScanTool.Dotnet, "Old", "1.0", ScanSeverity.Low, "https://a/old", "src/App.csproj"),
+                    new ScanFinding(DependencyScanTool.Dotnet, "Lib<x>", "2.0", ScanSeverity.Critical, "https://a/new", "src/App.csproj"),
+                    new ScanFinding(DependencyScanTool.Dotnet, "Lib<x>", "2.0", ScanSeverity.Critical, "https://a/new", "src/Web.csproj"),
+                ]),
+        ]);
+
+        // Act
+        string prompt = BuildPrompt(ScanFacts(scan));
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("### Dependency scan"),
+            () => prompt.ShouldContain("- dotnet: scanned\n"),
+            () => prompt.ShouldContain(
+                "<introduced-dependency-findings>\nSF1: Critical Lib&lt;x&gt; 2.0 https://a/new in src/App.csproj, src/Web.csproj\n</introduced-dependency-findings>"),
+            () => prompt.ShouldContain("Pre-existing findings (the merge base already had them, not caused by this change): 1"),
+            () => prompt.ShouldNotContain(SystemPromptBuilder.DependencyScanFailedText));
+    }
+
+    [Fact]
+    public void WhenNoManifestChanged_RendersTheToolAsUnchangedWithNoFinding()
+    {
+        // Act
+        string prompt = BuildPrompt(ScanFacts(DependencyScanFacts.Unchanged()));
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("- dotnet: unchanged (no dependency manifest changed)"),
+            () => prompt.ShouldContain(SystemPromptBuilder.NoIntroducedFindingsText),
+            () => prompt.ShouldContain("Pre-existing findings (the merge base already had them, not caused by this change): 0"));
+    }
+
+    [Fact]
+    public void WhenAScanToolFailed_RendersItsReasonAndThatAPersonApproves()
+    {
+        // Act
+        string prompt = BuildPrompt(ScanFacts(DependencyScanFacts.Failed(ScanFailureReason.Restore)));
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("- dotnet: failed (restore)"),
+            () => prompt.ShouldContain(SystemPromptBuilder.DependencyScanFailedText));
+    }
+
+    [Fact]
+    public void WhenTheFactsCarryNoScan_RendersNoDependencyScanSection()
+    {
+        // Act
+        string prompt = BuildPrompt(Facts([new ChangedPath(ChangeStatus.Modified, "src/a.cs")], issueBody: null));
+
+        // Assert
+        prompt.ShouldNotContain("### Dependency scan");
+    }
 }

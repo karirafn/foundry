@@ -4,6 +4,7 @@ using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Contracts.Queries;
 using Foundry.Modules.Workers.Features.ContainerSpec;
+using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
@@ -45,7 +46,8 @@ internal sealed class ClaimedRunPipeline
         ITrackerContextQueries trackerContextQueries,
         ISystemNotificationBroadcaster broadcaster,
         IWorkerHostEntryResolver hostEntryResolver,
-        ILogger<WorkerRunStart> logger)
+        ILogger<WorkerRunStart> logger,
+        IDependencyScanner? dependencyScanner = null)
     {
         _dbContext = dbContext;
         _settingsQueries = settingsQueries;
@@ -67,6 +69,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(trackerContextQueries);
         services.AddSingleton(broadcaster);
         services.AddSingleton(hostEntryResolver);
+        services.AddSingleton(dependencyScanner ?? new FakeDependencyScanner());
         services.AddSingleton(logger);
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();

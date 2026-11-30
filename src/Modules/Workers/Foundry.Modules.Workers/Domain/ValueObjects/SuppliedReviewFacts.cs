@@ -4,9 +4,9 @@ namespace Foundry.Modules.Workers.Domain.ValueObjects;
 
 /// <summary>
 /// The facts code computed for a review run at dispatch (ADR 0114): the pull request and commit under review, the
-/// diff's patch-id, every changed path with its class, the lines each hunk adds, the issue's acceptance criteria, and
-/// whether the checks gate passed. The run records them, its prompt shows them, and its verdict is checked against them
-/// after the run.
+/// diff's patch-id, every changed path with its class, the lines each hunk adds, the issue's acceptance criteria,
+/// whether the checks gate passed, and the Dependency Scan. The run records them, its prompt shows them, and its
+/// verdict is checked against them after the run.
 /// </summary>
 public sealed record SuppliedReviewFacts
 {
@@ -17,7 +17,8 @@ public sealed record SuppliedReviewFacts
         IReadOnlyList<ClassifiedPath> classifiedPaths,
         IReadOnlyList<AcceptanceCriterion> criteria,
         IReadOnlyList<AddedLineRange>? addedLines = null,
-        bool checksPassed = false)
+        bool checksPassed = false,
+        DependencyScanFacts? dependencyScan = null)
     {
         ArgumentNullException.ThrowIfNull(classifiedPaths);
         ArgumentNullException.ThrowIfNull(criteria);
@@ -44,6 +45,7 @@ public sealed record SuppliedReviewFacts
         Criteria = [.. criteria];
         AddedLines = [.. addedLines ?? []];
         ChecksPassed = checksPassed;
+        DependencyScan = dependencyScan;
     }
 
     /// <summary>
@@ -90,6 +92,28 @@ public sealed record SuppliedReviewFacts
     /// </summary>
     public bool ChecksPassed { get; }
 
+    /// <summary>
+    /// The review's Dependency Scan; <see langword="null"/> for a carried approval, which scans nothing, and for facts
+    /// recorded before the scan step existed.
+    /// </summary>
+    public DependencyScanFacts? DependencyScan { get; }
+
+    /// <summary>These facts with the Dependency Scan the scan step derived.</summary>
+    public SuppliedReviewFacts WithDependencyScan(DependencyScanFacts dependencyScan)
+    {
+        ArgumentNullException.ThrowIfNull(dependencyScan);
+
+        return new SuppliedReviewFacts(
+            PullRequestUrl,
+            ReviewedCommit,
+            PatchId,
+            ClassifiedPaths,
+            Criteria,
+            AddedLines,
+            ChecksPassed,
+            dependencyScan);
+    }
+
     /// <summary>Whether the reviewed diff adds <paramref name="line"/> of <paramref name="path"/>, so a comment can sit on it.</summary>
     public bool IsAddedLine(string path, int line) => AddedLines.Any(range => range.Contains(path, line));
 
@@ -109,7 +133,8 @@ public sealed record SuppliedReviewFacts
         && ClassifiedPaths.SequenceEqual(other.ClassifiedPaths)
         && Criteria.SequenceEqual(other.Criteria)
         && AddedLines.SequenceEqual(other.AddedLines)
-        && ChecksPassed == other.ChecksPassed;
+        && ChecksPassed == other.ChecksPassed
+        && Equals(DependencyScan, other.DependencyScan);
 
     public override int GetHashCode() =>
         HashCode.Combine(PullRequestUrl, ReviewedCommit, PatchId, ClassifiedPaths.Count, Criteria.Count, ChecksPassed);

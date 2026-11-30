@@ -856,6 +856,22 @@ The facts code computes for a review run at dispatch (`SuppliedReviewFacts`, Wor
 
 Next to the review facts, a review run's prompt shows the pull request's **description**, read live from the provider at dispatch through `IIssueContentQueries.GetPullRequestDescriptionAsync` (GitHub's `body`, GitLab's `description`; [ADR 0119](docs/adr/0119-review-criteria-can-be-covered-by-the-checks-gate-and-the-reviewer-reads-the-pull-request-description.md)), so a person's edits are included. It is read only after the [Carried Approval](#carried-approval) check, so a carried review makes no extra provider call. The `### Pull request description` section holds it XML-encoded in a `<pull-request-description>` block, capped at 20,000 characters (`MaxPullRequestDescriptionChars`) behind an omission note, with the instruction to use it only for criteria about the description: its claims about the change are not evidence. An empty description reads "The pull request has no description." A failed read logs a warning, shows "The pull request description could not be read.", and the review proceeds, so such a criterion is answered `not_verifiable`. Unlike the review facts, the description is not recorded on the run, and no check after the run reads it.
 
+### Dependency Scan
+
+A token-free, model-free step that audits a reviewed change's dependencies before the review container starts ([ADR 0130](docs/adr/0130-a-token-free-scan-step-audits-a-reviewed-changes-dependencies.md)). `WorkerRunStart` runs it after Prepare and the [Carried Approval](#carried-approval) check, only when a changed path is a [Dependency Manifest](#dependency-manifest); a carried approval runs no scan. `IDependencyScanner` (`DockerDependencyScanner`) starts a container from the worker image running `/opt/foundry/scan.sh`, under the worker hardening, with the Hand-off volume read-only and the run's proxy `nuget.config`, and no provider token or Claude variable. The script runs `dotnet list package --vulnerable --include-transitive --format json` after a restore at the merge base and at the reviewed commit and prints raw `FOUNDRY_SCAN_STATUS` and `FOUNDRY_SCAN_FINDING` lines; code derives the facts (`DependencyScanFacts`): each tool's [Scan Status](#scan-status), the [Introduced Findings](#introduced-finding), and the count of pre-existing findings. They are a member of the [Review Facts](#review-facts) (`DependencyScan`, null for a carried approval and for facts recorded before the step), and the prompt shows them under `### Dependency scan`. A failed tool never blocks the review: when the verdict would be `Approved`, code returns `ApprovedForPerson` instead.
+
+### Dependency Manifest
+
+A changed path whose file name, matched case-insensitively, can change what a repository restores (`DependencyManifestClassifier`): `*.csproj`, `*.fsproj`, `*.vbproj`, `*.props`, `*.targets`, `nuget.config`, `global.json`, `packages.lock.json`, `packages.config`, `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `yarn.lock` and `bun.lock`. A `.cs` file with `#:package` is not one.
+
+### Scan Status
+
+One [Dependency Scan](#dependency-scan) tool's result (`ScanStatus`, stored token in brackets): **`Scanned`** (`scanned`), **`Unchanged`** (`unchanged`, no manifest changed so no container started), **`NotApplicable`** (`not_applicable`, no project of the tool's ecosystem at either commit) or **`Failed`** (`failed`) with a reason: `restore`, `tool_error`, `malformed_output` or `timeout` (the 15-minute limit, set by code only). A failure at either commit fails the tool, with the base's reason first; a failed tool contributes no findings.
+
+### Introduced Finding
+
+A vulnerability at the reviewed commit whose key — ecosystem, package id (case-insensitive) and advisory (the `advisoryurl` for .NET) — the merge base did not have (`IntroducedFinding`). The resolved version is shown, not keyed, so a bump inside a vulnerable range stays pre-existing. One finding lists every resolved version and project it appeared in, at the highest severity reported, normalized to `Low`, `Moderate`, `High`, `Critical` or `Unknown`. Introduced findings are numbered `SF1…SFn` in the order ecosystem, package, advisory; pre-existing findings are counted, not numbered.
+
 ## Review Criterion Status
 
 A review verdict's answer for one acceptance criterion (`ReviewCriterionStatus`, verdict token in brackets):

@@ -11,6 +11,7 @@ using Foundry.Modules.Workers.Features.CredentialsReactions;
 using Foundry.Modules.Workers.Features.Activity;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Dispatch;
+using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.DispatchPauses;
 using Foundry.Modules.Workers.Features.HostPauses;
 using Foundry.Modules.Workers.Features.PackageProxyPauses;
@@ -78,6 +79,7 @@ public static class WorkersModule
         services.AddSingleton<DockerPublisher>();
         services.AddSingleton<IPublisher>(sp => sp.GetRequiredService<DockerPublisher>());
         services.AddSingleton<IPackageProxyProbe>(sp => sp.GetRequiredService<DockerPublisher>());
+        services.AddSingleton<IDependencyScanner, DockerDependencyScanner>();
         services.AddSingleton<IFoundryHostSystem, FoundryHostSystem>();
         services.AddSingleton<IWorkerHostEntryResolver, WorkerHostEntryResolver>();
         services.AddSingleton<IContainerOutputParser, ContainerOutputParser>();

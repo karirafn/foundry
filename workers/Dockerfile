@@ -45,6 +45,15 @@ RUN chmod -R a-w,a+rX /opt/foundry/roles
 COPY toolchain.sh /opt/foundry/toolchain.sh
 RUN chmod 555 /opt/foundry/toolchain.sh
 
+# Package-source helpers, sourced by both the entrypoint and the dependency scan so the two restore
+# through the same Package Source Proxy path (ADR 0112). The scan is the command of a token-free
+# container Foundry runs against a reviewed change. Read-only to node, like the toolchain report,
+# so a run cannot change what a later container sources or runs.
+COPY package-sources.sh /opt/foundry/package-sources.sh
+RUN chmod 444 /opt/foundry/package-sources.sh
+COPY scan/scan.sh /opt/foundry/scan.sh
+RUN chmod 555 /opt/foundry/scan.sh
+
 # Angular CLI
 RUN npm install -g @angular/cli@21
 
