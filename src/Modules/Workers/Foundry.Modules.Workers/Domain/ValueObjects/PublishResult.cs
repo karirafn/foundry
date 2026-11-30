@@ -52,8 +52,8 @@ public abstract record PublishResult
 
     /// <summary>
     /// Publishing failed. A transient failure (network, provider outage) is retried with backoff; a permanent one (an
-    /// invalid bundle, a token the provider refused) is not. An unreachable provider is transient and also pauses its
-    /// host.
+    /// invalid bundle) is not. An unreachable provider is transient and also pauses its host. A token the provider
+    /// refused or rejected is retried with backoff too, once Monitoring has been told.
     /// </summary>
     public sealed record Failed(string Reason, PublishFailureKind Kind) : PublishResult
     {
@@ -62,6 +62,9 @@ public abstract record PublishResult
 
         /// <summary>Whether the provider refused the account token, so the run's repository is probed again.</summary>
         public bool Refused => Kind is PublishFailureKind.Refused;
+
+        /// <summary>Whether the provider rejected the account token, so the account's token is confirmed.</summary>
+        public bool Rejected => Kind is PublishFailureKind.Rejected;
 
         /// <summary>Whether the provider could not be reached, which pauses the run's provider host.</summary>
         public bool Unreachable => Kind is PublishFailureKind.Unreachable;

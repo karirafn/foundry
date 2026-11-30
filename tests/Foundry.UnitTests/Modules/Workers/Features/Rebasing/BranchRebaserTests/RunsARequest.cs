@@ -69,7 +69,8 @@ public sealed class RunsARequest
         ["force_push_protected"] = (new RebaseOutcome.ForcePushProtected(), new BranchRebaseOutcome.ForcePushProtected()),
         ["not_found"] = (new RebaseOutcome.NotFound(), new BranchRebaseOutcome.NotFound()),
         ["failed refused"] = (new RebaseOutcome.Failed("403", PublishFailureKind.Refused), new BranchRebaseOutcome.PermissionDenied()),
-        ["failed permanent"] = (new RebaseOutcome.Failed("401", PublishFailureKind.Permanent), new BranchRebaseOutcome.PermissionDenied()),
+        ["failed rejected"] = (new RebaseOutcome.Failed("401", PublishFailureKind.Rejected), new BranchRebaseOutcome.PermissionDenied()),
+        ["failed permanent"] = (new RebaseOutcome.Failed("invalid input", PublishFailureKind.Permanent), new BranchRebaseOutcome.PermissionDenied()),
         ["failed transient"] = (new RebaseOutcome.Failed("rate limit", PublishFailureKind.Transient), new BranchRebaseOutcome.Transient("rate limit")),
         ["failed unreachable"] = (new RebaseOutcome.Failed("dns", PublishFailureKind.Unreachable), new BranchRebaseOutcome.Transient("dns")),
     };
@@ -83,6 +84,7 @@ public sealed class RunsARequest
     [InlineData("force_push_protected")]
     [InlineData("not_found")]
     [InlineData("failed refused")]
+    [InlineData("failed rejected")]
     [InlineData("failed permanent")]
     [InlineData("failed transient")]
     [InlineData("failed unreachable")]

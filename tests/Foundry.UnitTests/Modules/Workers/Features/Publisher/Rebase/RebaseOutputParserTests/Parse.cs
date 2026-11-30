@@ -45,6 +45,7 @@ public sealed class Parse
     [InlineData("transient", PublishFailureKind.Transient)]
     [InlineData("unreachable", PublishFailureKind.Unreachable)]
     [InlineData("refused", PublishFailureKind.Refused)]
+    [InlineData("rejected", PublishFailureKind.Rejected)]
     public void AFailedResult_CarriesItsKindAndTheWholeReason(string kind, PublishFailureKind expected)
     {
         RebaseOutputParser.Parse(1, $"FOUNDRY_REBASE result=failed kind={kind} reason=pushing feat/1-x failed: remote said no\n")

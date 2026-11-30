@@ -102,6 +102,7 @@ public sealed class Parse
     [InlineData("permanent", PublishFailureKind.Permanent)]
     [InlineData("unreachable", PublishFailureKind.Unreachable)]
     [InlineData("refused", PublishFailureKind.Refused)]
+    [InlineData("rejected", PublishFailureKind.Rejected)]
     public void AFailedLine_KeepsItsKindAndTheWholeReason(string kind, PublishFailureKind expected)
     {
         // Act
@@ -132,6 +133,7 @@ public sealed class Parse
 
     [Theory]
     [InlineData("transient")]
+    [InlineData("rejected")]
     [InlineData("refused")]
     [InlineData("permanent")]
     public void AnyOtherFailure_IsNotMarkedUnreachable(string kind)
@@ -143,7 +145,7 @@ public sealed class Parse
         result.ShouldBeOfType<PublishResult.Failed>().Unreachable.ShouldBeFalse();
     }
 
-    // A refused token waits for Retry publish, like a permanent failure, and has the repository probed again.
+    // A refused token is retried with backoff, but it is not transient: the repository is probed again first.
     [Fact]
     public void ARefusedFailure_IsNotTransientAndIsMarkedRefused()
     {
@@ -161,6 +163,7 @@ public sealed class Parse
     [Theory]
     [InlineData("transient")]
     [InlineData("permanent")]
+    [InlineData("rejected")]
     [InlineData("unreachable")]
     public void AnyOtherFailure_IsNotMarkedRefused(string kind)
     {
@@ -169,6 +172,37 @@ public sealed class Parse
 
         // Assert
         result.ShouldBeOfType<PublishResult.Failed>().Refused.ShouldBeFalse();
+    }
+
+    // A rejected token is retried with backoff, as a transient failure is, but it is not transient: the account token is
+    // confirmed before the next attempt.
+    [Fact]
+    public void ARejectedFailure_IsNotTransientAndIsMarkedRejected()
+    {
+        // Act
+        PublishResult result = PublishOutputParser.Parse(
+            1,
+            "FOUNDRY_PUBLISH result=failed kind=rejected reason=could not reach the repository: fatal: Authentication failed for 'x'\n");
+
+        // Assert
+        result.ShouldBeOfType<PublishResult.Failed>().ShouldSatisfyAllConditions(
+            failed => failed.Transient.ShouldBeFalse(),
+            failed => failed.Refused.ShouldBeFalse(),
+            failed => failed.Rejected.ShouldBeTrue());
+    }
+
+    [Theory]
+    [InlineData("transient")]
+    [InlineData("permanent")]
+    [InlineData("unreachable")]
+    [InlineData("refused")]
+    public void AnyOtherFailure_IsNotMarkedRejected(string kind)
+    {
+        // Act
+        PublishResult result = PublishOutputParser.Parse(1, $"FOUNDRY_PUBLISH result=failed kind={kind} reason=x\n");
+
+        // Assert
+        result.ShouldBeOfType<PublishResult.Failed>().Rejected.ShouldBeFalse();
     }
 
     [Fact]

@@ -203,7 +203,7 @@ public sealed partial class PublishAsync
     }
 
     [Fact]
-    public async Task WhenTheBodyUpdateIsRefused_ThePublishFailsRefused()
+    public async Task WhenTheBodyUpdateIsRefused_ThePublishRetriesWithBackoffAndTellsMonitoring()
     {
         // Arrange
         SeedEarlierRun(Branch, EarlierBody);
@@ -216,7 +216,7 @@ public sealed partial class PublishAsync
             commands: commands);
 
         // Assert
-        (await LoadRunAsync()).ShouldBeOfType<PublishFailedRun>().IsExhausted.ShouldBeTrue();
+        AssertRetryScheduledAfterTheFirstDelay((await LoadRunAsync()).ShouldBeOfType<PublishFailedRun>());
         _events.Captured.OfType<WorkerRunAccessRefused>().ShouldHaveSingleItem().MonitoredRepositoryId.ShouldBe(_repositoryId.Value);
     }
 

@@ -74,6 +74,7 @@ internal static partial class RebaseOutputParser
             "permanent" => PublishFailureKind.Permanent,
             "unreachable" => PublishFailureKind.Unreachable,
             "refused" => PublishFailureKind.Refused,
+            "rejected" => PublishFailureKind.Rejected,
             _ => null,
         };
 

@@ -207,6 +207,7 @@ public static class MonitoringModule
         services.AddIntegrationEventHandler<TriageBlockersFound, TriageBlockersFoundHandler>();
         services.AddIntegrationEventHandler<TriageDecisionsRecorded, TriageDecisionsRecordedHandler>();
         services.AddIntegrationEventHandler<WorkerRunAccessRefused, WorkerRunAccessRefusedHandler>();
+        services.AddIntegrationEventHandler<WorkerRunTokenRejected, WorkerRunTokenRejectedHandler>();
         services.AddIntegrationEventHandler<BranchRebaseCompleted, BranchRebaseCompletedHandler>();
 
         services.AddHostedService(sp => new MonitoringService(
