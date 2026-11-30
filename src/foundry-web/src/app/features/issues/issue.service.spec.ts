@@ -139,6 +139,18 @@ describe('IssueService', () => {
     expect(second.publishPhase).toBeNull();
   });
 
+  it('should carry a held publishPhase through loadIssues', () => {
+    // Arrange
+    const held: IssueSummary = { ...mockSummary, state: 'in_progress', publishPhase: 'held' };
+
+    // Act
+    service.loadIssues();
+    httpMock.expectOne('/api/issues').flush({ items: [held], nextCursor: null });
+
+    // Assert
+    expect(service.issues()[0].publishPhase).toBe('held');
+  });
+
   // Cycle 2: loadIssues with repositoryId appends query param
   it('should append repositoryId query param when provided to loadIssues', () => {
     // Arrange — no additional setup

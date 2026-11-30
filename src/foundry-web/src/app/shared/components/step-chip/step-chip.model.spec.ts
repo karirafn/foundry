@@ -17,6 +17,7 @@ describe('stepChipFor', () => {
     ['checks', 'running', 'Checks running…', 'working'],
     ['merge', 'running', 'Merging…', 'working'],
     ['merge', 'waiting', 'Waiting to catch up', 'waiting'],
+    ['publish', 'waiting', 'Waiting to publish', 'waiting'],
   ] as const)('reads %s %s as %s', (step, phase, label, tone) => {
     expect(stepChipFor(current(step, phase))).toEqual({ label, tone });
   });

@@ -126,6 +126,20 @@ public sealed class GetRunPhasesForIssuesAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenPublishIsHeld_ReturnsHeld()
+    {
+        // Arrange
+        IssueId held = IssueId.New();
+        await SeedAsync(Publishing(held).Hold(PublishHeldBy.TokenUnusable, Now));
+
+        // Act
+        IReadOnlyDictionary<Guid, WorkerRunPhase> result = await QueryAsync(held);
+
+        // Assert
+        result.ShouldHaveSingleItem().ShouldBe(new KeyValuePair<Guid, WorkerRunPhase>(held.Value, WorkerRunPhase.Held));
+    }
+
+    [Fact]
     public async Task OmitsIssuesWhoseRunIsActiveExhaustedPrepareFailedOrFinished()
     {
         // Arrange

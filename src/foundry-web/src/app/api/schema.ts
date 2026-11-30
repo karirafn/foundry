@@ -2181,6 +2181,7 @@ export interface components {
             /** Format: date-time */
             nextAttemptAt: null | string;
             reason: string;
+            heldBy?: null | string;
         };
         WorkerRunRevertedFile: {
             path: string;

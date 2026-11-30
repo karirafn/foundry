@@ -426,6 +426,8 @@ export class IssueCardComponent {
         return 'Publishing commits';
       case 'retrying':
         return 'Publish failed, retrying';
+      case 'held':
+        return 'Waiting to publish';
       default:
         return null;
     }
@@ -559,6 +561,8 @@ export class IssueCardComponent {
         return ' Publishing commits.';
       case 'retrying':
         return ' Publish failed, retrying automatically.';
+      case 'held':
+        return ' Waiting to publish.';
       default:
         return '';
     }

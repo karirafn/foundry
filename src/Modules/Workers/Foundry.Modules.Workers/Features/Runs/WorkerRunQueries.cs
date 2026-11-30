@@ -198,7 +198,19 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             AttemptNumber: run.IsExhausted ? run.FailedPublishAttempts : run.FailedPublishAttempts + 1,
             MaxAttempts: PublishRetryPolicy.MaxAttempts,
             NextAttemptAt: run.NextPublishAttemptAt,
-            Reason: run.PublishFailureReason);
+            Reason: run.PublishFailureReason,
+            HeldBy: HeldByOf(run.PublishHeldBy));
+
+    private static string? HeldByOf(PublishHeldBy? cause) =>
+        cause switch
+        {
+            null => null,
+            PublishHeldBy.HostPaused => "host_paused",
+            PublishHeldBy.TokenUnusable => "token_unusable",
+            PublishHeldBy.WriteAccessRefused => "write_access_refused",
+            PublishHeldBy.WriteAccessDenied => "write_access_denied",
+            _ => throw new UnreachableException($"Unknown {nameof(PublishHeldBy)}: {cause}"),
+        };
 
     private static WorkerRunPublishDetail? PublishOf(WorkerRun run, string? pullRequestUrl) =>
         run.PublishedHead is { } head
@@ -313,6 +325,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             {
                 StartingRun => WorkerRunPhase.Starting,
                 PublishingRun => WorkerRunPhase.Publishing,
+                PublishFailedRun { IsExhausted: false, PublishHeldBy: not null } => WorkerRunPhase.Held,
                 PublishFailedRun { IsExhausted: false } => WorkerRunPhase.Retrying,
                 _ => null,
             };

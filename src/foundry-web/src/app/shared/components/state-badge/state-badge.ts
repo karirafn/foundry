@@ -4,7 +4,7 @@ import { StateDisplay, resolveStateDisplay } from '../../utils/state-display';
 import { RevisionTriggerKind } from '../../utils/revision-trigger-kind';
 import type { LifecycleStep } from '../../../features/issues/lifecycle.model';
 
-export type BadgePublishPhase = 'publishing' | 'retrying';
+export type BadgePublishPhase = 'publishing' | 'retrying' | 'held';
 
 @Component({
   selector: 'fd-state-badge',

@@ -1,6 +1,6 @@
 import { formatDate } from '@angular/common';
 import { IssueDetail, IssueStateDetails, IssueSummary, QUEUED_TIER_STATES } from '../issues/issue.model';
-import { SecretFinding, WorkerRunDetail } from '../workers/worker-run.model';
+import { PublishHeldBy, SecretFinding, WorkerRunDetail } from '../workers/worker-run.model';
 import {
   IssueState,
   MAX_CHECKS_FIX_ATTEMPTS,
@@ -39,11 +39,15 @@ export interface CalloutChip {
   readonly ariaLabel: string | null;
 }
 
-/** A provider link. The href is raw; the template passes it through `safeHref`. */
+/**
+ * A provider link, opened in a new tab; the href is raw and the template passes it through
+ * `safeHref`. A link with a `route` is an in-app link instead, rendered through `routerLink`.
+ */
 export interface CalloutLink {
   readonly label: string;
   readonly href: string;
   readonly ariaLabel: string;
+  readonly route?: readonly string[] | null;
 }
 
 export interface CalloutListItem {
@@ -119,7 +123,7 @@ class CalloutSource {
   readonly pullRequest: string;
   readonly prAbbrev: string;
   readonly pullRequestUrl: string | null;
-  readonly publishPhase: 'publishing' | 'retrying' | null;
+  readonly publishPhase: 'publishing' | 'retrying' | 'held' | null;
 
   constructor(
     readonly detail: IssueDetail,
@@ -136,6 +140,10 @@ class CalloutSource {
     this.prAbbrev = terms.prAbbrev;
     this.pullRequestUrl = summary?.pullRequestUrl ?? detail.pullRequestUrl ?? run?.publish?.pullRequestUrl ?? null;
     this.publishPhase = this._publishPhase();
+  }
+
+  get runIsHeld(): boolean {
+    return this.run?.state === 'publish_failed' && this.run.publishRetry?.heldBy != null;
   }
 
   get branchText(): string {
@@ -186,19 +194,21 @@ class CalloutSource {
     };
   }
 
-  private _publishPhase(): 'publishing' | 'retrying' | null {
+  // The summary and the run can briefly disagree while a hold starts, so a retry the run reports held is held.
+  private _publishPhase(): 'publishing' | 'retrying' | 'held' | null {
     if (!WORKING_STATES.has(this.state)) {
       return null;
     }
+    const held = this.runIsHeld;
     const phase = this.summary?.publishPhase ?? this.detail.publishPhase ?? null;
     if (phase !== null) {
-      return phase;
+      return phase === 'retrying' && held ? 'held' : phase;
     }
     switch (this.run?.state) {
       case 'publishing':
         return 'publishing';
       case 'publish_failed':
-        return 'retrying';
+        return held ? 'held' : 'retrying';
       default:
         return null;
     }
@@ -473,6 +483,47 @@ function publishRetryingCallout(src: CalloutSource): Draft {
   return d;
 }
 
+const HELD_LINES: Readonly<Record<PublishHeldBy, string>> = {
+  host_paused: 'The provider host is paused. Publishing resumes on its own once a probe reaches it.',
+  token_unusable: 'The account token for this repository is not usable. Publishing resumes on its own once the token '
+    + 'works again; replace it on the account page.',
+  write_access_refused: "The provider refused the account token's access to this repository. Publishing resumes once "
+    + 'its write access is confirmed again.',
+  write_access_denied: 'The account token cannot write to this repository. Publishing resumes once its write access is '
+    + 'granted.',
+};
+
+function routeLink(label: string, route: readonly string[]): CalloutLink {
+  return { label, href: route.join('/'), ariaLabel: label, route };
+}
+
+function heldLink(heldBy: PublishHeldBy, repositoryId: string): CalloutLink {
+  switch (heldBy) {
+    case 'host_paused':
+      return routeLink('Open provider hosts', ['/settings/provider-hosts']);
+    case 'token_unusable':
+      return routeLink('Open accounts', ['/settings/accounts']);
+    case 'write_access_refused':
+    case 'write_access_denied':
+      return routeLink('Open repository', ['/settings/repositories', repositoryId]);
+  }
+}
+
+// A held publish spends no attempt, so it shows the cause and how it ends rather than an attempt chip.
+function publishHeldCallout(src: CalloutSource): Draft {
+  const heldBy = src.run?.publishRetry?.heldBy ?? null;
+  const d = draft('warning', 'Waiting to publish', [
+    heldBy !== null ? HELD_LINES[heldBy] : 'Publishing resumes on its own once the repository can publish again.',
+  ]);
+  if (src.run?.discardsAt) {
+    d.lines.push(`Unpublished work is discarded on ${medium(src.run.discardsAt)}.`);
+  }
+  if (heldBy !== null) {
+    d.links.push(heldLink(heldBy, src.detail.repositoryId));
+  }
+  return d;
+}
+
 /** "round N of M", "round N" when the limit is missing, or null when no catch-up round is set. */
 function catchUpRoundText(src: CalloutSource): string | null {
   const round = src.details?.catchUpRound ?? null;
@@ -739,6 +790,9 @@ function winningCallout(src: CalloutSource): Draft {
   if (src.publishPhase === 'retrying') {
     return publishRetryingCallout(src);
   }
+  if (src.publishPhase === 'held') {
+    return publishHeldCallout(src);
+  }
   switch (state) {
     case 'awaiting_input':
       return awaitingInputCallout(src);
@@ -846,7 +900,8 @@ function actionsFor(src: CalloutSource): PaneAction[] {
   if (state === 'publish_failed') {
     actions.push('retry_publish');
   }
-  if (state === 'publish_failed' || state === 'publish_blocked') {
+  // A held run waits on its repository, not on an operator, so it offers Discard run but never Retry publish.
+  if (state === 'publish_failed' || state === 'publish_blocked' || src.runIsHeld) {
     actions.push('discard_run');
   }
   // After Discard run: the outcome that cannot leak anything comes first.

@@ -102,7 +102,7 @@ const RECONCILE_SAFETY_NET_MS = 30_000;
 
 // Narrows the wire value to a known publish phase; anything else reads as no phase.
 function toPublishPhase(value: string | null | undefined): PublishPhase | null {
-  return value === 'publishing' || value === 'retrying' ? value : null;
+  return value === 'publishing' || value === 'retrying' || value === 'held' ? value : null;
 }
 
 // Narrows the wire value to a known post status; anything else reads as none.

@@ -120,7 +120,7 @@ export interface StateDisplayOptions {
   readonly failureClassification?: string | null;
   readonly revisionTriggerKind?: RevisionTriggerKind | null;
   /** Set while Foundry publishes a working run's commits, or retries a failed publish. */
-  readonly publishPhase?: 'publishing' | 'retrying' | null;
+  readonly publishPhase?: 'publishing' | 'retrying' | 'held' | null;
   /** The current entry of the issue's lifecycle. Required so no caller can forget it and silently show MERGING for a catch-up wait. */
   readonly currentStep: LifecycleStep | null;
 }
@@ -217,10 +217,13 @@ function catchUpDisplayFor(state: IssueState, current: LifecycleStep | null): St
 
 function publishDisplayFor(
   state: IssueState,
-  phase: 'publishing' | 'retrying' | null | undefined,
+  phase: 'publishing' | 'retrying' | 'held' | null | undefined,
 ): StateDisplay | null {
   if (phase == null || !WORKING_STATES.has(state)) {
     return null;
+  }
+  if (phase === 'held') {
+    return { label: 'PUBLISH WAITING', ariaLabel: 'waiting to publish', cssClass: 'badge--catch-up-waiting' };
   }
   if (phase === 'retrying') {
     return { label: 'PUBLISH RETRY', ariaLabel: 'publish retrying', cssClass: 'badge--retrying' };

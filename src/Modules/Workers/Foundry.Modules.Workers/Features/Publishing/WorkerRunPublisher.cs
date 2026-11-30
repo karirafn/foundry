@@ -85,14 +85,17 @@ internal sealed class WorkerRunPublisher(
     {
         PublishFailedRun held = run.Hold(cause, timeProvider.GetUtcNow());
         await integrationEventDispatcher.DispatchAsync(
-            [new WorkerRunPublishPhaseChanged(run.Id, run.IssueId.Value, WorkerRunPublishPhase.Retrying)],
+            [new WorkerRunPublishPhaseChanged(run.Id, run.IssueId.Value, WorkerRunPublishPhase.Held)],
             cancellationToken);
         await dbContext.TransitionAsync(run, held, domainEventDispatcher, cancellationToken);
 
         logger.LogInformation("Publishing worker run {WorkerRunId} is held: {Cause}.", run.Id, cause.Describe());
     }
 
-    /// <summary>A due retry stays held; only a new cause is saved, so a hold that lasts writes nothing each tick.</summary>
+    /// <summary>
+    /// A due retry stays held; only a new cause is saved and shown, so a hold that lasts writes and raises nothing each
+    /// tick.
+    /// </summary>
     public async Task HoldAsync(PublishFailedRun failed, PublishHeldBy cause, CancellationToken cancellationToken)
     {
         if (!failed.HoldBy(cause))
@@ -100,6 +103,9 @@ internal sealed class WorkerRunPublisher(
             return;
         }
 
+        await integrationEventDispatcher.DispatchAsync(
+            [new WorkerRunPublishPhaseChanged(failed.Id, failed.IssueId.Value, WorkerRunPublishPhase.Held)],
+            cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation("Publish retry of worker run {WorkerRunId} is held: {Cause}.", failed.Id, cause.Describe());

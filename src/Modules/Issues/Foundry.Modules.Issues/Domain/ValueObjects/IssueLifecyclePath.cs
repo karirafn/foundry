@@ -61,7 +61,7 @@ public static class IssueLifecyclePath
     // Publishing is a phase of the run rather than of the issue, so a working issue whose run publishes sits on Publish.
     private static IssueLifecycleStep CurrentStep(Issue issue, WorkerRunPhase? runPhase) =>
         issue is InProgressIssue or RevisionInProgressIssue
-            && runPhase is WorkerRunPhase.Publishing or WorkerRunPhase.Retrying
+            && runPhase is WorkerRunPhase.Publishing or WorkerRunPhase.Retrying or WorkerRunPhase.Held
             ? IssueLifecycleStep.Publish
             : issue.LifecycleStep;
 
@@ -74,6 +74,8 @@ public static class IssueLifecyclePath
                 when runPhase is WorkerRunPhase.Starting => LifecyclePhase.Preparing,
             InProgressIssue or RevisionInProgressIssue
                 when runPhase is WorkerRunPhase.Retrying => LifecyclePhase.Retrying,
+            InProgressIssue or RevisionInProgressIssue
+                when runPhase is WorkerRunPhase.Held => LifecyclePhase.Waiting,
             ReviewFailedIssue => LifecyclePhase.Retrying,
             FailedIssue
                 or ContinuableFailedIssue

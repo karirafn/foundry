@@ -201,7 +201,7 @@ public sealed class ExecuteTickAsync : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task AFirstPublish_ThatIsHeld_ShowsAsRetrying()
+    public async Task AFirstPublish_ThatIsHeld_ShowsAsHeld()
     {
         // Arrange
         SeedPublishingRun(DateTimeOffset.UtcNow);
@@ -212,7 +212,56 @@ public sealed class ExecuteTickAsync : WorkerDispatchServiceTestBase
 
         // Assert
         _events.Captured.OfType<WorkerRunPublishPhaseChanged>().ShouldHaveSingleItem()
-            .Phase.ShouldBe(WorkerRunPublishPhase.Retrying);
+            .Phase.ShouldBe(WorkerRunPublishPhase.Held);
+    }
+
+    [Fact]
+    public async Task ADuePublishRetry_HeldOverSeveralTicks_ShowsAsHeldOnce()
+    {
+        // Arrange
+        SeedPublishFailedRun(failedAt: DateTimeOffset.UtcNow.AddMinutes(-5));
+        _repositoryDispatchQueries.Hold = PublishHold.TokenUnusable;
+
+        // Act
+        await TickAsync(new PausedHostsDispatchPauseQueries());
+        await TickAsync(new PausedHostsDispatchPauseQueries());
+
+        // Assert
+        _events.Captured.OfType<WorkerRunPublishPhaseChanged>().ShouldHaveSingleItem()
+            .Phase.ShouldBe(WorkerRunPublishPhase.Held);
+    }
+
+    [Fact]
+    public async Task AHeldPublish_WhoseCauseChanges_ShowsAsHeldAgain()
+    {
+        // Arrange
+        SeedPublishingRun(DateTimeOffset.UtcNow);
+        _repositoryDispatchQueries.Hold = PublishHold.TokenUnusable;
+        await TickAsync(new PausedHostsDispatchPauseQueries(GitHubPaused));
+
+        // Act
+        await TickAsync(new PausedHostsDispatchPauseQueries());
+
+        // Assert
+        _events.Captured.OfType<WorkerRunPublishPhaseChanged>().Select(changed => changed.Phase)
+            .ShouldBe([WorkerRunPublishPhase.Held, WorkerRunPublishPhase.Held]);
+    }
+
+    [Fact]
+    public async Task AHeldPublish_WhenTheHoldClears_ShowsAsPublishing()
+    {
+        // Arrange
+        SeedPublishingRun(DateTimeOffset.UtcNow);
+        _repositoryDispatchQueries.Hold = PublishHold.TokenUnusable;
+        await TickAsync(new PausedHostsDispatchPauseQueries());
+        _repositoryDispatchQueries.Hold = PublishHold.None;
+
+        // Act
+        await TickAsync(new PausedHostsDispatchPauseQueries());
+
+        // Assert
+        _events.Captured.OfType<WorkerRunPublishPhaseChanged>().Select(changed => changed.Phase)
+            .ShouldBe([WorkerRunPublishPhase.Held, WorkerRunPublishPhase.Publishing]);
     }
 
     [Fact]

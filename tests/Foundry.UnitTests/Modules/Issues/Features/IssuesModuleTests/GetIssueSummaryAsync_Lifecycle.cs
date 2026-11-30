@@ -117,6 +117,7 @@ public sealed class GetIssueSummaryAsync_Lifecycle : IAsyncDisposable
     [Theory]
     [InlineData(WorkerRunPhase.Publishing, "running")]
     [InlineData(WorkerRunPhase.Retrying, "retrying")]
+    [InlineData(WorkerRunPhase.Held, "waiting")]
     public async Task WhenTheRunPublishes_TheCurrentStepIsPublish(WorkerRunPhase runPhase, string expectedPhase)
     {
         // Arrange

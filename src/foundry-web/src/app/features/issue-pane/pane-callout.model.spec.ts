@@ -1,6 +1,6 @@
 import { IssueDetail, IssueStateDetails, IssueSummary } from '../issues/issue.model';
-import { WorkerRunDetail } from '../workers/worker-run.model';
-import { buildCallout } from './pane-callout.model';
+import { PublishHeldBy, WorkerRunDetail } from '../workers/worker-run.model';
+import { CalloutLink, buildCallout } from './pane-callout.model';
 import { ACTIVE_STATES, RESOLVED_STATES } from '../issues/issue-lifecycle.model';
 
 // A medium date as DatePipe renders it, in whatever time zone the test runs in.
@@ -210,7 +210,7 @@ describe('buildCallout', () => {
         detail('publish_failed'),
         run({
           state: 'publish_failed',
-          publishRetry: { attemptNumber: 5, maxAttempts: 5, nextAttemptAt: null, reason: 'remote rejected' },
+          publishRetry: { attemptNumber: 5, maxAttempts: 5, nextAttemptAt: null, reason: 'remote rejected', heldBy: null },
           discardsAt: '2026-03-01T12:00:00Z',
         }),
         null,
@@ -304,7 +304,7 @@ describe('buildCallout', () => {
         detail('in_progress'),
         run({
           state: 'publish_failed',
-          publishRetry: { attemptNumber: 2, maxAttempts: 5, nextAttemptAt: '2026-02-01T12:00:00Z', reason: 'timeout' },
+          publishRetry: { attemptNumber: 2, maxAttempts: 5, nextAttemptAt: '2026-02-01T12:00:00Z', reason: 'timeout', heldBy: null },
         }),
         summary({ publishPhase: 'retrying' }),
         null,
@@ -316,6 +316,124 @@ describe('buildCallout', () => {
       expect(callout.chip).toEqual({ label: 'Publish attempt 2 of 5', cssClass: 'badge--retrying', ariaLabel: null });
       expect(callout.lines[0]).toMatch(new RegExp(`^Publishing failed: timeout\\. Next attempt at ${MEDIUM_DATE.source}\\.$`));
       expect(callout.actions).toEqual([]);
+    });
+
+    describe('a held publish', () => {
+      function held(heldBy: PublishHeldBy, publishPhase: IssueSummary['publishPhase'] = 'held') {
+        return buildCallout(
+          detail('in_progress'),
+          run({
+            state: 'publish_failed',
+            publishRetry: {
+              attemptNumber: 2,
+              maxAttempts: 5,
+              nextAttemptAt: '2026-02-01T12:00:00Z',
+              reason: 'Held before publishing: token unusable',
+              heldBy,
+            },
+            discardsAt: '2026-03-01T12:00:00Z',
+          }),
+          summary({ publishPhase }),
+          null,
+        );
+      }
+
+      it('waits to publish with no attempt chip, ending on the discard date', () => {
+        // Act
+        const callout = held('token_unusable');
+
+        // Assert
+        expect(callout.tone).toBe('warning');
+        expect(callout.title).toBe('Waiting to publish');
+        expect(callout.chip).toBeNull();
+        expect(callout.lines).toHaveLength(2);
+        expect(callout.lines[1]).toMatch(new RegExp(`^Unpublished work is discarded on ${MEDIUM_DATE.source}\\.$`));
+      });
+
+      it.each<[PublishHeldBy, string, CalloutLink]>([
+        [
+          'host_paused',
+          'The provider host is paused. Publishing resumes on its own once a probe reaches it.',
+          { label: 'Open provider hosts', href: '/settings/provider-hosts', ariaLabel: 'Open provider hosts', route: ['/settings/provider-hosts'] },
+        ],
+        [
+          'token_unusable',
+          'The account token for this repository is not usable. Publishing resumes on its own once the token works '
+            + 'again; replace it on the account page.',
+          { label: 'Open accounts', href: '/settings/accounts', ariaLabel: 'Open accounts', route: ['/settings/accounts'] },
+        ],
+        [
+          'write_access_refused',
+          "The provider refused the account token's access to this repository. Publishing resumes once its write "
+            + 'access is confirmed again.',
+          { label: 'Open repository', href: '/settings/repositories/repo-1', ariaLabel: 'Open repository', route: ['/settings/repositories', 'repo-1'] },
+        ],
+        [
+          'write_access_denied',
+          'The account token cannot write to this repository. Publishing resumes once its write access is granted.',
+          { label: 'Open repository', href: '/settings/repositories/repo-1', ariaLabel: 'Open repository', route: ['/settings/repositories', 'repo-1'] },
+        ],
+      ])('names the %s cause and links to where it is fixed', (heldBy, line, link) => {
+        // Act
+        const callout = held(heldBy);
+
+        // Assert
+        expect(callout.lines[0]).toBe(line);
+        expect(callout.links).toEqual([link]);
+      });
+
+      it('offers Discard run and no Retry publish or Stop worker', () => {
+        // Act
+        const callout = held('write_access_denied');
+
+        // Assert
+        expect(callout.actions).toEqual(['discard_run']);
+      });
+
+      it('waits to publish while the summary still reads retrying', () => {
+        // Act
+        const callout = held('host_paused', 'retrying');
+
+        // Assert
+        expect(callout.title).toBe('Waiting to publish');
+        expect(callout.actions).toEqual(['discard_run']);
+      });
+
+      it('waits to publish from the run alone when no summary is loaded', () => {
+        // Act
+        const callout = buildCallout(
+          detail('in_progress'),
+          run({
+            state: 'publish_failed',
+            publishRetry: { attemptNumber: 1, maxAttempts: 5, nextAttemptAt: null, reason: 'held', heldBy: 'host_paused' },
+          }),
+          null,
+          null,
+        );
+
+        // Assert
+        expect(callout.title).toBe('Waiting to publish');
+        expect(callout.lines).toEqual([
+          'The provider host is paused. Publishing resumes on its own once a probe reaches it.',
+        ]);
+      });
+
+      it('keeps Retrying publish for a retry that nothing holds', () => {
+        // Act
+        const callout = buildCallout(
+          detail('in_progress'),
+          run({
+            state: 'publish_failed',
+            publishRetry: { attemptNumber: 2, maxAttempts: 5, nextAttemptAt: null, reason: 'timeout', heldBy: null },
+          }),
+          summary({ publishPhase: 'retrying' }),
+          null,
+        );
+
+        // Assert
+        expect(callout.title).toBe('Retrying publish');
+        expect(callout.actions).toEqual([]);
+      });
     });
 
     it('asks for more triage detail with a link to the posted question, leaving the questions to Clarifications', () => {
