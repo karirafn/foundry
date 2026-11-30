@@ -107,13 +107,15 @@ public sealed class TickAsync : IAsyncDisposable
         (await ReloadAsync(diverged)).ShouldBeOfType<BranchDivergedIssue>();
     }
 
-    [Fact]
-    public async Task WhenTheProviderCheckFails_LeavesTheIssueDivergedAndChecksTheOthers()
+    [Theory]
+    [InlineData("Provider.NotFound")]
+    [InlineData(RunPublishingErrors.RejectedCode)]
+    public async Task WhenTheProviderCheckFails_LeavesTheIssueDivergedAndChecksTheOthers(string code)
     {
         // Arrange
         BranchDivergedIssue failing = SeedDiverged(1, "feat/1-a", "feat/1-a-run-x");
         BranchDivergedIssue merged = SeedDiverged(2, "feat/2-b", "feat/2-b-run-y");
-        _publishing.Answer("feat/1-a-run-x", "feat/1-a", Result<bool>.Fail(new Error("Provider.NotFound", "Branch not found")));
+        _publishing.Answer("feat/1-a-run-x", "feat/1-a", Result<bool>.Fail(new Error(code, "The check failed.")));
         _publishing.Answer("feat/2-b-run-y", "feat/2-b", new Result<bool>.Success(true));
 
         // Act

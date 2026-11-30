@@ -103,6 +103,25 @@ public sealed class CreatePullRequestAsync
     }
 
     [Fact]
+    public async Task WhenAPullRequestAlreadyExistsAndItsLookupIsUnauthorized_FailsRejected()
+    {
+        // Arrange
+        SequentialFakeHandler handler = new(
+        [
+            (HttpStatusCode.OK, RepoJson),
+            (HttpStatusCode.UnprocessableEntity, AlreadyExistsJson),
+            (HttpStatusCode.Unauthorized, """{ "message": "Bad credentials" }"""),
+        ]);
+        GitHubIssueProvider sut = BuildSut(handler);
+
+        // Act
+        Result<string> result = await CreateAsync(sut);
+
+        // Assert
+        result.ErrorOrThrow().Code.ShouldBe(RunPublishingErrors.RejectedCode);
+    }
+
+    [Fact]
     public async Task WhenAPullRequestAlreadyExistsButNoneIsOpen_FailsPermanent()
     {
         // Arrange

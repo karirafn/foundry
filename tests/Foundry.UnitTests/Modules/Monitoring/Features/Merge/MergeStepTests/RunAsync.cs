@@ -636,13 +636,15 @@ public sealed class RunAsync : IAsyncDisposable
             () => progress.IsQueued.ShouldBeFalse());
     }
 
-    [Fact]
-    public async Task WhenAncestryReadFailsPermanently_ResolvesNotMergeable()
+    [Theory]
+    [InlineData(RunPublishingErrors.PermanentCode)]
+    [InlineData(RunPublishingErrors.RejectedCode)]
+    public async Task WhenAncestryReadFailsPermanently_ResolvesNotMergeable(string code)
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
         _provider.Merges.Enqueue(Result<MergeRequestOutcome>.Ok(new MergeRequestOutcome.NotMergeable("behind")));
-        _provider.Ancestry[Branch] = Result<bool>.Fail(RunPublishingErrors.Permanent("404"));
+        _provider.Ancestry[Branch] = Result<bool>.Fail(new Error(code, "returned 401."));
 
         // Act
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
@@ -1095,13 +1097,15 @@ public sealed class RunAsync : IAsyncDisposable
             () => _dispatcher.DispatchedEvents[1].ShouldBeOfType<MergeResolved>().Outcome.ShouldBe("merged"));
     }
 
-    [Fact]
-    public async Task WhenMarkingTheDraftReadyFails_CountsATransientFailureWithoutMerging()
+    [Theory]
+    [InlineData(RunPublishingErrors.PermanentCode)]
+    [InlineData(RunPublishingErrors.RejectedCode)]
+    public async Task WhenMarkingTheDraftReadyFails_CountsATransientFailureWithoutMerging(string code)
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
         ReadDraft(isDraft: true);
-        _provider.MarkReadyResults.Enqueue(Result.Fail(RunPublishingErrors.Permanent("403 Forbidden")));
+        _provider.MarkReadyResults.Enqueue(Result.Fail(new Error(code, "returned 401.")));
 
         // Act
         await BuildSut(Pending(isMarkedReady: false))

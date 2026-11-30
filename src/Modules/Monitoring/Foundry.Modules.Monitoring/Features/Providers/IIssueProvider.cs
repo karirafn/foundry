@@ -156,8 +156,9 @@ internal interface IIssueProvider
     /// Posts <paramref name="body"/> to <paramref name="thread"/> with the account PAT and returns the
     /// provider's ID of the new comment, which the caller records with <see cref="PostedCommentRegistry"/>
     /// so no comment reader treats it as feedback. A failure is <see cref="CommentPostErrors.TransientCode"/>
-    /// (5xx, timeout, rate limit) or <see cref="CommentPostErrors.PermanentCode"/> (any other 4xx, an invalid
-    /// request); this call never retries.
+    /// (5xx, timeout, rate limit), <see cref="CommentPostErrors.RejectedCode"/> (401: the provider rejected the account
+    /// token) or <see cref="CommentPostErrors.PermanentCode"/> (any other 4xx, an invalid request); this call never
+    /// retries.
     /// </summary>
     /// <remarks>Providers without comment posting keep this default, which fails permanently without any
     /// provider call.</remarks>
@@ -206,8 +207,8 @@ internal interface IIssueProvider
     /// and returns its web URL. When the provider refuses because one is already open for the branch, returns that
     /// one's URL, so a retried publish is idempotent. A failure is
     /// <see cref="RunPublishingErrors.TransientCode"/>, <see cref="RunPublishingErrors.PermanentCode"/> or, when the
-    /// provider refuses the token, <see cref="RunPublishingErrors.RefusedCode"/>, except
-    /// that a failed default-branch read keeps the provider's own error; this call never retries.
+    /// provider refuses the token, <see cref="RunPublishingErrors.RefusedCode"/>, or, for a 401,
+    /// <see cref="RunPublishingErrors.RejectedCode"/>, except that a failed default-branch read keeps the provider's own error; this call never retries.
     /// </summary>
     /// <remarks>Providers without pull request creation keep this default, which fails permanently without any
     /// provider call.</remarks>
@@ -224,7 +225,8 @@ internal interface IIssueProvider
     /// Replaces the description of the pull/merge request at <paramref name="pullRequestUrl"/> (GitHub's
     /// <c>body</c>, GitLab's <c>description</c>), leaving its title as it is. A failure is
     /// <see cref="RunPublishingErrors.TransientCode"/>, <see cref="RunPublishingErrors.PermanentCode"/> or, when the
-    /// provider refuses the token, <see cref="RunPublishingErrors.RefusedCode"/>; this call never retries.
+    /// provider refuses the token, <see cref="RunPublishingErrors.RefusedCode"/>, or, for a 401,
+    /// <see cref="RunPublishingErrors.RejectedCode"/>; this call never retries.
     /// </summary>
     /// <remarks>Providers without a description write keep this default, which fails permanently without any
     /// provider call.</remarks>
@@ -240,8 +242,9 @@ internal interface IIssueProvider
     /// Marks the draft pull/merge request at <paramref name="pullRequestUrl"/> ready for review. One that is
     /// already ready succeeds without a change. GitLab has no draft attribute on its update endpoint, so only a
     /// leading <c>Draft:</c>, <c>[Draft]</c> or <c>(Draft)</c> is removed from the title and the rest is kept as
-    /// a person may have edited it. A failure is <see cref="RunPublishingErrors.TransientCode"/> or
-    /// <see cref="RunPublishingErrors.PermanentCode"/>; this call never retries.
+    /// a person may have edited it. A failure is <see cref="RunPublishingErrors.TransientCode"/>,
+    /// <see cref="RunPublishingErrors.PermanentCode"/> or, for a 401, <see cref="RunPublishingErrors.RejectedCode"/>;
+    /// this call never retries.
     /// </summary>
     /// <remarks>Providers without draft support keep this default, which fails permanently without any
     /// provider call.</remarks>
@@ -255,7 +258,8 @@ internal interface IIssueProvider
     /// <summary>
     /// The commit identity of the account whose token this provider holds (see
     /// <see cref="IRunPublishingCommands.GetCommitIdentityAsync"/> for the per-provider rule).
-    /// A failure is <see cref="RunPublishingErrors.TransientCode"/> or <see cref="RunPublishingErrors.PermanentCode"/>.
+    /// A failure is <see cref="RunPublishingErrors.TransientCode"/>, <see cref="RunPublishingErrors.PermanentCode"/>
+    /// or, for a 401, <see cref="RunPublishingErrors.RejectedCode"/>.
     /// </summary>
     /// <remarks>Providers without an identity read keep this default, which fails permanently without any
     /// provider call.</remarks>
@@ -266,8 +270,8 @@ internal interface IIssueProvider
     /// <summary>
     /// Whether <paramref name="ancestorRef"/> (a branch or commit) is an ancestor of, or equal to, the head of
     /// <paramref name="branchName"/>. A missing ref fails with <see cref="RunPublishingErrors.RefNotFoundCode"/>;
-    /// any other failure is <see cref="RunPublishingErrors.TransientCode"/> or
-    /// <see cref="RunPublishingErrors.PermanentCode"/>.
+    /// any other failure is <see cref="RunPublishingErrors.TransientCode"/>,
+    /// <see cref="RunPublishingErrors.PermanentCode"/> or, for a 401, <see cref="RunPublishingErrors.RejectedCode"/>.
     /// </summary>
     /// <remarks>Providers without an ancestry read keep this default, which fails permanently without any
     /// provider call.</remarks>

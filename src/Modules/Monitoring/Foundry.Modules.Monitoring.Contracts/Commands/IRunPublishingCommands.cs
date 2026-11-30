@@ -7,7 +7,10 @@ namespace Foundry.Modules.Monitoring.Contracts.Commands;
 /// account PAT resolved by repository at call time, never a token carried by the caller. Failures carry
 /// <see cref="RunPublishingErrors.TransientCode"/> (may succeed on retry),
 /// <see cref="RunPublishingErrors.PermanentCode"/> (will not), or, from
-/// <see cref="IsAncestorOfBranchAsync"/>, <see cref="RunPublishingErrors.RefNotFoundCode"/>. No call retries.
+/// <see cref="IsAncestorOfBranchAsync"/>, <see cref="RunPublishingErrors.RefNotFoundCode"/>. The identity read, the
+/// pull-request open, its body update and the run-summary post fail with
+/// <see cref="RunPublishingErrors.RejectedCode"/> when the provider rejects the account token (HTTP 401). No call
+/// retries.
 /// </summary>
 /// <remarks>
 /// The clone URL and account PAT the Publisher needs at publish time come from
