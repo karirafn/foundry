@@ -500,6 +500,30 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
         return true;
     }
 
+    /// <summary>
+    /// Whether a run's publish to this repository waits, given its covering account's <paramref name="usability"/>
+    /// (<see cref="TokenUsability.Absent"/> when no account covers it). An <see cref="UnknownReason.Transport"/> or
+    /// <see cref="UnknownReason.RateLimited"/> verdict does not hold: the probe itself failed, so it says nothing
+    /// about the token, and a publish attempt costs one backoff step at most.
+    /// </summary>
+    public PublishHold PublishHoldWith(TokenUsability usability)
+    {
+        ArgumentNullException.ThrowIfNull(usability);
+
+        if (usability is not TokenUsability.Usable)
+        {
+            return PublishHold.TokenUnusable;
+        }
+
+        return WriteProbeVerdict switch
+        {
+            WriteProbeVerdict.Unknown { Reason: UnknownReason.AccessRefused } => PublishHold.WriteAccessRefused,
+            WriteProbeVerdict.Denied => PublishHold.WriteAccessDenied,
+            WriteProbeVerdict.Granted or WriteProbeVerdict.Unknown => PublishHold.None,
+            _ => throw new UnreachableException($"Unhandled WriteProbeVerdict variant: {WriteProbeVerdict.GetType().Name}"),
+        };
+    }
+
     private static bool HasCooldownElapsed(DateTimeOffset? lastProbedAt, TimeSpan cooldown, DateTimeOffset now)
         => lastProbedAt is null || lastProbedAt.Value + cooldown < now;
 

@@ -93,6 +93,13 @@ internal sealed class RebaserTestHost : IAsyncDisposable
             string runSourceToken,
             CancellationToken cancellationToken) =>
             Task.FromResult<WorkerNuGetConfig?>(null);
+
+        public async Task<RepositoryPublishReadiness?> GetPublishReadinessAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken) =>
+            await GetDispatchInfoAsync(repositoryId, cancellationToken) is { } info
+                ? new RepositoryPublishReadiness(info.Host, PublishHold.None)
+                : null;
     }
 
     internal sealed class SettablePauseQueries : IDispatchPauseQueries

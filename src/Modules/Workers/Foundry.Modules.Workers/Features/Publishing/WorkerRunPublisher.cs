@@ -78,6 +78,34 @@ internal sealed class WorkerRunPublisher(
     }
 
     /// <summary>
+    /// <paramref name="run"/>'s repository cannot publish now: it waits as a <see cref="PublishFailedRun"/>, spending no
+    /// attempt, until a tick finds the hold cleared and retries it.
+    /// </summary>
+    public async Task HoldAsync(PublishingRun run, PublishHeldBy cause, CancellationToken cancellationToken)
+    {
+        PublishFailedRun held = run.Hold(cause, timeProvider.GetUtcNow());
+        await integrationEventDispatcher.DispatchAsync(
+            [new WorkerRunPublishPhaseChanged(run.Id, run.IssueId.Value, WorkerRunPublishPhase.Retrying)],
+            cancellationToken);
+        await dbContext.TransitionAsync(run, held, domainEventDispatcher, cancellationToken);
+
+        logger.LogInformation("Publishing worker run {WorkerRunId} is held: {Cause}.", run.Id, cause.Describe());
+    }
+
+    /// <summary>A due retry stays held; only a new cause is saved, so a hold that lasts writes nothing each tick.</summary>
+    public async Task HoldAsync(PublishFailedRun failed, PublishHeldBy cause, CancellationToken cancellationToken)
+    {
+        if (!failed.HoldBy(cause))
+        {
+            return;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation("Publish retry of worker run {WorkerRunId} is held: {Cause}.", failed.Id, cause.Describe());
+    }
+
+    /// <summary>
     /// The Hand-off volume of an unpublished run reached its time to live: it is deleted and the run discarded, and its
     /// issue resumes from whatever the branch holds.
     /// </summary>

@@ -4,7 +4,7 @@ namespace Foundry.Testing;
 
 /// <summary>
 /// <see cref="IRepositoryDispatchQueries"/> stub that answers one fixed <see cref="RepositoryDispatchInfo"/> (or none)
-/// and one fixed <see cref="WorkerNuGetConfig"/> (none unless set), and records each repository and token it was asked about.
+/// and one fixed <see cref="WorkerNuGetConfig"/> (none unless set), answers its <see cref="Hold"/> as the publish readiness, and records each repository and token it was asked about.
 /// </summary>
 public sealed class StubRepositoryDispatchQueries(RepositoryDispatchInfo? info) : IRepositoryDispatchQueries
 {
@@ -18,6 +18,9 @@ public sealed class StubRepositoryDispatchQueries(RepositoryDispatchInfo? info) 
 
     /// <summary>What <see cref="GetWorkerNuGetConfigAsync"/> answers; <see langword="null"/> (no Package Source) by default.</summary>
     public WorkerNuGetConfig? WorkerNuGetConfig { get; init; }
+
+    /// <summary>What <see cref="GetPublishReadinessAsync"/> answers for a resolving repository; <see cref="PublishHold.None"/> by default.</summary>
+    public PublishHold Hold { get; set; } = PublishHold.None;
 
     public static StubRepositoryDispatchQueries WithToken(string? accountToken) => new(new RepositoryDispatchInfo(
         "owner/repo",
@@ -34,6 +37,11 @@ public sealed class StubRepositoryDispatchQueries(RepositoryDispatchInfo? info) 
         _requestedRepositories.Add(repositoryId);
         return Task.FromResult(info);
     }
+
+    public Task<RepositoryPublishReadiness?> GetPublishReadinessAsync(
+        MonitoredRepositoryId repositoryId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(info is null ? null : new RepositoryPublishReadiness(info.Host, Hold));
 
     public Task<WorkerNuGetConfig?> GetWorkerNuGetConfigAsync(
         MonitoredRepositoryId repositoryId,

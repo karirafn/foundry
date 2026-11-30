@@ -17,8 +17,9 @@ namespace Foundry.Modules.Workers.Features.Runs;
 
 /// <summary>
 /// Discard run (#788): an operator ends a run whose unpublished work waits for them — its publish was blocked by the
-/// Diff gate, or its publish retries ran out — before the Hand-off volume's time to live does. The run's commits are
-/// deleted with the volume and nothing is pushed; its issue fails, so Retry Issue starts a new run from the branch.
+/// Diff gate, its publish retries ran out, or a Publish Hold keeps it waiting — before the Hand-off volume's time to live
+/// does. The run's commits are deleted with the volume and nothing is pushed; its issue fails, so Retry Issue starts a
+/// new run from the branch.
 /// </summary>
 internal static class RequestRunDiscard
 {
@@ -45,6 +46,7 @@ internal static class RequestRunDiscard
             {
                 PublishBlockedRun blocked => blocked,
                 PublishFailedRun { IsExhausted: true } exhausted => exhausted,
+                PublishFailedRun { PublishHeldBy: not null } held => held,
                 _ => null,
             };
 

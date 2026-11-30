@@ -257,6 +257,13 @@ public sealed class WhenRelayedBacklogExceedsMaxConcurrent : IAsyncDisposable
             CancellationToken cancellationToken) =>
             Task.FromResult<WorkerNuGetConfig?>(null);
 
+        public async Task<RepositoryPublishReadiness?> GetPublishReadinessAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken) =>
+            await GetDispatchInfoAsync(repositoryId, cancellationToken) is { } info
+                ? new RepositoryPublishReadiness(info.Host, PublishHold.None)
+                : null;
+
         private static readonly RepositoryDispatchInfo DefaultInfo = new(
             "owner/repo",
             new Uri("https://github.com/owner/repo.git"),

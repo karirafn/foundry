@@ -865,6 +865,13 @@ public sealed class SelectAsync : IAsyncDisposable
             CancellationToken cancellationToken) =>
             Task.FromResult<WorkerNuGetConfig?>(null);
 
+        public async Task<RepositoryPublishReadiness?> GetPublishReadinessAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken) =>
+            await GetDispatchInfoAsync(repositoryId, cancellationToken) is { } info
+                ? new RepositoryPublishReadiness(info.Host, PublishHold.None)
+                : null;
+
         public Task<RepositoryDispatchInfo?> GetDispatchInfoAsync(
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
@@ -881,6 +888,13 @@ public sealed class SelectAsync : IAsyncDisposable
             string runSourceToken,
             CancellationToken cancellationToken) =>
             Task.FromResult<WorkerNuGetConfig?>(null);
+
+        public async Task<RepositoryPublishReadiness?> GetPublishReadinessAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken) =>
+            await GetDispatchInfoAsync(repositoryId, cancellationToken) is { } info
+                ? new RepositoryPublishReadiness(info.Host, PublishHold.None)
+                : null;
 
         public Task<RepositoryDispatchInfo?> GetDispatchInfoAsync(
             MonitoredRepositoryId repositoryId,
@@ -901,6 +915,13 @@ public sealed class SelectAsync : IAsyncDisposable
             string runSourceToken,
             CancellationToken cancellationToken) =>
             Task.FromResult<WorkerNuGetConfig?>(null);
+
+        public async Task<RepositoryPublishReadiness?> GetPublishReadinessAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken) =>
+            await GetDispatchInfoAsync(repositoryId, cancellationToken) is { } info
+                ? new RepositoryPublishReadiness(info.Host, PublishHold.None)
+                : null;
 
         private readonly Dictionary<MonitoredRepositoryId, int> _callCounts = [];
 

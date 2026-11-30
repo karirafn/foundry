@@ -29,24 +29,50 @@ public sealed class PublishFailedRun : UnpublishedRun, IDiscardableRun
 
     public bool IsExhausted => NextPublishAttemptAt is null;
 
+    /// <summary>
+    /// The cause a due retry waits on while its repository cannot publish (a Publish Hold); <see langword="null"/> when
+    /// nothing holds it. A held retry spends no attempt, and is released through <see cref="RetryPublish"/>.
+    /// </summary>
+    public PublishHeldBy? PublishHeldBy { get; private set; }
+
     internal static PublishFailedRun FromPublishing(
         PublishingRun publishing,
         int failedAttempts,
         string reason,
         DateTimeOffset failedAt,
-        DateTimeOffset? nextAttemptAt)
+        DateTimeOffset? nextAttemptAt,
+        PublishHeldBy? heldBy = null)
     {
         PublishFailedRun failed = new(publishing)
         {
             PublishFailureReason = reason,
             PublishFailedAt = failedAt,
             NextPublishAttemptAt = nextAttemptAt,
+            PublishHeldBy = heldBy,
         };
         failed.FailedPublishAttempts = failedAttempts;
         return failed;
     }
 
     public bool IsRetryDue(DateTimeOffset now) => NextPublishAttemptAt is { } next && next <= now;
+
+    /// <summary>Records the cause a due retry is held by; returns whether it changed, so an unchanged hold is not saved.</summary>
+    /// <remarks>Never once the retries are exhausted: that run waits for an operator, not for its repository.</remarks>
+    public bool HoldBy(PublishHeldBy cause)
+    {
+        if (IsExhausted)
+        {
+            throw new InvalidOperationException($"Worker run '{Id.Value}' has exhausted its publish retries and is not held.");
+        }
+
+        if (PublishHeldBy == cause)
+        {
+            return false;
+        }
+
+        PublishHeldBy = cause;
+        return true;
+    }
 
     /// <summary>The scheduled retry is due: publish again, counting toward the cap.</summary>
     public PublishingRun RetryPublish(DateTimeOffset now)
@@ -72,10 +98,13 @@ public sealed class PublishFailedRun : UnpublishedRun, IDiscardableRun
 
     public FailedRun Discard() => DiscardWith(new FailureReason.PublishExpired());
 
-    /// <remarks>Only once the retries are exhausted: until then the run is still publishing on its own.</remarks>
+    /// <remarks>
+    /// Only once the retries are exhausted, or while a Publish Hold keeps it waiting: otherwise the run is still
+    /// publishing on its own.
+    /// </remarks>
     public FailedRun DiscardOnRequest()
     {
-        if (!IsExhausted)
+        if (!IsExhausted && PublishHeldBy is null)
         {
             throw new InvalidOperationException($"Worker run '{Id.Value}' is still retrying its publish.");
         }
