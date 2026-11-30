@@ -330,6 +330,11 @@ public sealed class WhenAnApprovedPullRequestIsCaughtUp : IAsyncDisposable
 
         public Task<HostProbeOutcome> ProbeAsync(HostProbeRequest request, CancellationToken cancellationToken) =>
             Task.FromResult<HostProbeOutcome>(new HostProbeOutcome.Reachable());
+
+        public Task<Foundry.Modules.Workers.Features.Publisher.Rebase.RebaseOutcome> RebaseAsync(
+            Foundry.Modules.Workers.Features.Publisher.Rebase.RebaseRequest request,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("A review run rebases nothing.");
     }
 
     private sealed class FixedHostEntryResolver : IWorkerHostEntryResolver

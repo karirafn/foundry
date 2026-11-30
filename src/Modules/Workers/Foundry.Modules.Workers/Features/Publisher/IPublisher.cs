@@ -1,4 +1,5 @@
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.Publisher.Rebase;
 
 namespace Foundry.Modules.Workers.Features.Publisher;
 
@@ -25,4 +26,10 @@ internal interface IPublisher
     /// reached again. Never throws for a Docker or provider failure; it returns <see cref="HostProbeOutcome.Inconclusive"/>.
     /// </summary>
     Task<HostProbeOutcome> ProbeAsync(HostProbeRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Rebase mode: rebases a pull request's branch onto the default-branch head and pushes it with a lease, with no
+    /// worker run. Never throws for a Docker or provider failure; it returns <see cref="RebaseOutcome.Failed"/>.
+    /// </summary>
+    Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken);
 }

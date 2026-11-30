@@ -5,6 +5,7 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.Rebase;
 using Foundry.Shared.Infrastructure.Docker;
 
 using Microsoft.Extensions.Logging;
@@ -125,6 +126,42 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
         {
             return new HostProbeOutcome.Inconclusive(
                 $"The Publisher probe could not run: {DockerWorkerOrchestrator.RedactDockerError(ex.Message)}");
+        }
+        finally
+        {
+            if (containerId is not null)
+            {
+                await TryRemoveAsync(containerId);
+            }
+        }
+    }
+
+    public async Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken)
+    {
+        WorkerContainerSpec spec = PublisherContainerSpec.ForRebase(request);
+        string? containerId = null;
+
+        try
+        {
+            containerId = await runtime.CreateAndStartAsync(DockerWorkerOrchestrator.ToCreateParameters(spec), cancellationToken);
+
+            long? exitCode = await WaitWithinTimeoutAsync(containerId, PublishTimeout, cancellationToken);
+
+            if (exitCode is null)
+            {
+                return new RebaseOutcome.Failed(
+                    $"The Publisher did not rebase the branch within {PublishTimeout.TotalMinutes:0} minutes.",
+                    PublishFailureKind.Transient);
+            }
+
+            string? log = await runtime.GetAllLogsAsync(containerId, cancellationToken);
+            return RebaseOutputParser.Parse(exitCode.Value, log);
+        }
+        catch (DockerApiException ex)
+        {
+            return new RebaseOutcome.Failed(
+                $"The Publisher could not run: {DockerWorkerOrchestrator.RedactDockerError(ex.Message)}",
+                PublishFailureKind.Transient);
         }
         finally
         {

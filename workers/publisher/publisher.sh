@@ -32,11 +32,14 @@
 #             probe() below for its FOUNDRY_PROBE line.
 #   proxy-probe — one unauthenticated request to PROXY_URL, to tell whether the Package Source Proxy can be
 #             reached (the package-proxy pause's probe); see proxy_probe() below for its FOUNDRY_PROXY_PROBE line.
+#   rebase  — rebase a pull request's branch onto the default-branch head and push it with a lease, with no
+#             worker run and no Hand-off volume; see rebase() below for its FOUNDRY_REBASE line.
 #
-# Environment (prepare, publish and probe):
+# Environment (prepare, publish, probe and rebase):
 #   CLONE_URL   — the repository's https clone URL (required)
 #   GIT_PAT     — the provider token, delivered to git only through GIT_ASKPASS (required)
-#   RUN_BRANCH  — the run's branch (prepare: existing branches only; publish: required; probe: unused)
+#   RUN_BRANCH  — the run's branch (prepare: existing branches only; publish: required; probe: unused;
+#                 rebase: the pull request's branch, required)
 # Proxy-probe mode only:
 #   PROXY_URL   — the proxy's base URL as a worker sees it (required); no token is used
 # Prepare mode only, both or neither:
@@ -46,7 +49,8 @@
 #   RUN_ID           — the worker run's id, [a-zA-Z0-9-]+ (names the side branch <branch>-run-<id>)
 #   BASE_DEFAULT_SHA — the default-branch head recorded at Prepare (D)
 #   BASE_BRANCH_SHA  — the run-branch head recorded at Prepare; empty for a Fresh run
-#   AUTHOR_NAME, AUTHOR_EMAIL — the account identity every Run commit is rewritten to
+#   AUTHOR_NAME, AUTHOR_EMAIL — the account identity every Run commit is rewritten to (rebase mode too: the
+#                    committer of every rebased commit, each of which keeps its author)
 #   CONFIRMED_FINDINGS — optional: the secret findings an operator confirmed as false positives (#899), one gitleaks
 #                    fingerprint per line, <commit>:<path>:<ruleId>:<line>. The scan suppresses exactly these; any
 #                    other finding still blocks the push. Unset or empty suppresses nothing.
@@ -59,6 +63,9 @@ WORK_DIR="${FOUNDRY_WORK_DIR:-/work}"
 # redirects it for the bats suite only.
 GITLEAKS_CONFIG_FILE="${FOUNDRY_GITLEAKS_CONFIG:-/etc/foundry/gitleaks.toml}"
 ZERO_SHA=0000000000000000000000000000000000000000
+# The tag of the result line publish_failed prints; rebase mode sets FOUNDRY_REBASE, so the shared failure helpers
+# (fail_git and those built on publish_failed) report on its own line.
+result_tag=FOUNDRY_PUBLISH
 
 # Prepare retries its provider phase (ls-remote, the ref checks and the fetch) after an unreachable or transient
 # failure (see classify_error), sleeping these seconds before each retry: 4 attempts in all, spanning about a minute
@@ -433,7 +440,7 @@ one_line() {
 }
 
 publish_failed() {
-    printf 'FOUNDRY_PUBLISH result=failed kind=%s reason=%s\n' "$1" "$(one_line "$2")"
+    printf '%s result=failed kind=%s reason=%s\n' "$result_tag" "$1" "$(one_line "$2")"
     exit 1
 }
 
@@ -1179,13 +1186,133 @@ proxy_probe() {
     exit 0
 }
 
+# ===========================================================================
+# Rebase mode (run-less, like probe)
+#
+# Rebases a pull request's branch (RUN_BRANCH) onto the default-branch head and pushes it, leased on the branch head
+# fetched here, so a push made meanwhile is never overwritten. Ancestry is decided after this mode's own fetch. The
+# rebase is plain `git rebase` in a git worktree of the bare scratch repository: it keeps each commit's author and
+# patch, drops commits already upstream, and leaves a merge commit out, so the result is linear. The committer is
+# AUTHOR_NAME <AUTHOR_EMAIL>. Nothing is pushed anywhere but the branch itself: a rebase carries no new work, so
+# there is no side branch.
+#
+# Stdout carries, last, exactly one result line Foundry parses:
+#   FOUNDRY_REBASE result=up_to_date
+#   FOUNDRY_REBASE result=rebased head=<sha>
+#   FOUNDRY_REBASE result=conflict
+#   FOUNDRY_REBASE result=already_upstream
+#   FOUNDRY_REBASE result=stale_head
+#   FOUNDRY_REBASE result=force_push_protected
+#   FOUNDRY_REBASE result=not_found
+#   FOUNDRY_REBASE result=failed kind=permanent|transient|unreachable|refused reason=<one line; the last field>
+# Exit status: 1 for failed, 0 otherwise.
+# ===========================================================================
+
+rebase_result() {
+    printf 'FOUNDRY_REBASE result=%s\n' "$1"
+    exit 0
+}
+
+# git in the rebase worktree with hooks off, never touching the network.
+worktree_git() {
+    git -C "$WORKTREE_DIR" -c core.hooksPath=/dev/null "$@"
+}
+
+rebase() {
+    NEWLINE='
+'
+    result_tag=FOUNDRY_REBASE
+    run_branch="${RUN_BRANCH:-}"
+
+    [ -n "${CLONE_URL:-}" ] || publish_invalid "CLONE_URL is required"
+    [ -n "${GIT_PAT:-}" ] || publish_invalid "GIT_PAT is required"
+    if ! is_branch_name "$run_branch" || ! git check-ref-format "refs/heads/$run_branch"; then
+        publish_invalid "RUN_BRANCH is not a valid branch name"
+    fi
+    is_identity "${AUTHOR_NAME:-}" || publish_invalid "AUTHOR_NAME is empty or has unsupported characters"
+    is_identity "${AUTHOR_EMAIL:-}" || publish_invalid "AUTHOR_EMAIL is empty or has unsupported characters"
+    case "$AUTHOR_EMAIL" in
+        *' '*) publish_invalid "AUTHOR_EMAIL is empty or has unsupported characters" ;;
+    esac
+    auth_url="$(make_clone_url "$CLONE_URL" 2> /dev/null)" || publish_invalid "CLONE_URL must be an https:// URL"
+
+    REPO_DIR="$WORK_DIR/repo"
+    WORKTREE_DIR="$WORK_DIR/rebase"
+    ASKPASS_FILE="$(mktemp)"
+    git_err="$(mktemp)"
+    trap 'rm -rf "$ASKPASS_FILE" "$git_err" "$WORKTREE_DIR"' EXIT
+    printf '%s\n' "#!/bin/sh" "$(make_askpass_script)" > "$ASKPASS_FILE"
+    chmod 700 "$ASKPASS_FILE"
+
+    rm -rf "$REPO_DIR" "$WORKTREE_DIR"
+    git init --quiet --bare --template= "$REPO_DIR" 2> "$git_err" \
+        || publish_failed transient "could not create the scratch repository: $(last_error)"
+    git -C "$REPO_DIR" config core.hooksPath /dev/null
+
+    refs="$(provider_git ls-remote --symref "$auth_url" HEAD "refs/heads/$run_branch" 2> "$git_err")" \
+        || fail_git "could not reach the repository"
+    default_branch="$(printf '%s\n' "$refs" \
+        | awk -F '\t' '$2 == "HEAD" && sub(/^ref: refs\/heads\//, "", $1) { print $1; exit }')"
+    if [ -z "$default_branch" ] || ! is_branch_name "$default_branch"; then
+        publish_failed permanent "the repository has no usable default branch"
+    fi
+    if [ "$default_branch" = "$run_branch" ]; then
+        publish_invalid "RUN_BRANCH is the default branch"
+    fi
+    if [ -z "$(remote_sha "refs/heads/$run_branch")" ]; then
+        echo "$run_branch does not exist on the remote" >&2
+        rebase_result not_found
+    fi
+    provider_git fetch --quiet --no-tags "$auth_url" \
+        "+refs/heads/$default_branch:refs/foundry/default" "+refs/heads/$run_branch:refs/foundry/branch" 2> "$git_err" \
+        || fail_git "fetching the repository failed"
+    default_sha="$(scratch_git rev-parse --verify "refs/foundry/default^{commit}")"
+    branch_sha="$(scratch_git rev-parse --verify "refs/foundry/branch^{commit}")"
+
+    if scratch_git merge-base --is-ancestor "$default_sha" "$branch_sha"; then
+        echo "$run_branch already contains $default_branch at $default_sha" >&2
+        rebase_result up_to_date
+    fi
+
+    scratch_git worktree add --quiet --detach "$WORKTREE_DIR" "$branch_sha" > "$git_err" 2>&1 \
+        || fail_git "checking out $run_branch failed"
+    if ! GIT_COMMITTER_NAME="$AUTHOR_NAME" GIT_COMMITTER_EMAIL="$AUTHOR_EMAIL" \
+        worktree_git rebase --no-autosquash "$default_sha" > "$git_err" 2>&1; then
+        # Only a rebase stopped part-way has something to abort, and that is a conflict; any other failure never began.
+        if worktree_git rebase --abort > /dev/null 2>&1; then
+            echo "Rebasing $run_branch onto $default_branch conflicts; nothing is pushed" >&2
+            rebase_result conflict
+        fi
+        fail_git "rebasing $run_branch failed"
+    fi
+    new_head="$(worktree_git rev-parse --verify HEAD)"
+
+    if [ "$new_head" = "$default_sha" ]; then
+        echo "Every commit on $run_branch is already on $default_branch; nothing is pushed" >&2
+        rebase_result already_upstream
+    fi
+
+    if push_ref "$new_head" "$run_branch" "$branch_sha"; then
+        printf 'FOUNDRY_REBASE result=rebased head=%s\n' "$new_head"
+        exit 0
+    fi
+    if grep -q '\[remote rejected\]' "$git_err"; then
+        rebase_result force_push_protected
+    fi
+    if grep -q '\[rejected\]' "$git_err"; then
+        rebase_result stale_head
+    fi
+    fail_git "pushing $run_branch failed"
+}
+
 case "${1:-}" in
     prepare) prepare ;;
     publish) publish ;;
     probe) probe ;;
     proxy-probe) proxy_probe ;;
+    rebase) rebase ;;
     *)
-        echo "usage: publisher.sh prepare|publish|probe|proxy-probe" >&2
+        echo "usage: publisher.sh prepare|publish|probe|proxy-probe|rebase" >&2
         exit 64
         ;;
 esac

@@ -1,5 +1,6 @@
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.Rebase;
 using Foundry.Shared;
 
 namespace Foundry.UnitTests.Fakes.Workers;
@@ -72,5 +73,57 @@ internal sealed class FakePublisher(PrepareOutcome? outcome = null, ReviewPacket
     {
         _probeRequests.Add(request);
         return Task.FromResult(_probeOutcomes.TryDequeue(out HostProbeOutcome? next) ? next : new HostProbeOutcome.Reachable());
+    }
+
+    private readonly List<RebaseRequest> _rebaseRequests = [];
+
+    private readonly Queue<RebaseOutcome> _rebaseOutcomes = new();
+
+    private Func<RebaseRequest, CancellationToken, Task>? _beforeRebase;
+
+    public IReadOnlyList<RebaseRequest> RebaseRequests
+    {
+        get
+        {
+            lock (_rebaseRequests)
+            {
+                return [.. _rebaseRequests];
+            }
+        }
+    }
+
+    /// <summary>Scripts the next rebase outcomes, in order; once they run out every rebase finds the branch up to date.</summary>
+    public FakePublisher WithRebaseOutcomes(params RebaseOutcome[] outcomes)
+    {
+        foreach (RebaseOutcome outcome in outcomes)
+        {
+            _rebaseOutcomes.Enqueue(outcome);
+        }
+
+        return this;
+    }
+
+    /// <summary>Runs <paramref name="beforeRebase"/> inside each rebase, after it is recorded and before it answers.</summary>
+    public FakePublisher WithRebaseHook(Func<RebaseRequest, CancellationToken, Task> beforeRebase)
+    {
+        _beforeRebase = beforeRebase;
+        return this;
+    }
+
+    public async Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken)
+    {
+        RebaseOutcome? next;
+        lock (_rebaseRequests)
+        {
+            _rebaseRequests.Add(request);
+            _rebaseOutcomes.TryDequeue(out next);
+        }
+
+        if (_beforeRebase is { } hook)
+        {
+            await hook(request, cancellationToken);
+        }
+
+        return next ?? new RebaseOutcome.UpToDate();
     }
 }

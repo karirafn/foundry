@@ -4,6 +4,7 @@ using Foundry.Modules.Issues.Contracts.Events;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Commands;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Events;
 using Foundry.Modules.Workers.Features.CredentialsReactions;
@@ -20,6 +21,7 @@ using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publishing;
+using Foundry.Modules.Workers.Features.Rebasing;
 using Foundry.Modules.Workers.Features.Reviews;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Modules.Workers.Features.Roles.Models;
@@ -121,6 +123,9 @@ public static class WorkersModule
         services.AddScoped<WorkerRunPublisher>();
         services.AddScoped<HostProber>();
         services.AddScoped<PackageProxyProber>();
+        services.AddScoped<BranchRebase>();
+        services.AddSingleton<BranchRebaser>();
+        services.AddSingleton<IBranchRebaser>(sp => sp.GetRequiredService<BranchRebaser>());
         services.AddHostedService<WorkerDispatchService>();
         services.AddHostedService<RunPublishingService>();
         services.AddHostedService<AgentActivityFollowerService>();
@@ -134,6 +139,7 @@ public static class WorkersModule
         services.AddHostedService<RunTranscriptRetentionService>();
         services.AddHostedService<HostProbeService>();
         services.AddHostedService<PackageProxyProbeService>();
+        services.AddHostedService(sp => sp.GetRequiredService<BranchRebaser>());
 
         return services;
     }

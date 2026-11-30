@@ -6,6 +6,7 @@ using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.Rebase;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.UnitTests.Fakes.Workers;
@@ -264,6 +265,9 @@ public sealed class Scheduling
 
         public Task<HostProbeOutcome> ProbeAsync(HostProbeRequest request, CancellationToken cancellationToken) =>
             Task.FromResult<HostProbeOutcome>(new HostProbeOutcome.Reachable());
+
+        public Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult<RebaseOutcome>(new RebaseOutcome.UpToDate());
     }
 
     private sealed class ThrowingForIssueContentQueries(int issueNumber) : IIssueContentQueries
