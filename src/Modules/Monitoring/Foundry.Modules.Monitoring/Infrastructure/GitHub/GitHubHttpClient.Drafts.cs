@@ -92,7 +92,7 @@ internal sealed partial class GitHubHttpClient
     // GraphQL-level errors, where only RATE_LIMITED may succeed on retry.
     private static Error ToPublishingError(Error error, string action)
     {
-        if (error.Code is RunPublishingErrors.TransientCode or RunPublishingErrors.PermanentCode)
+        if (error.Code is RunPublishingErrors.TransientCode or RunPublishingErrors.PermanentCode or RunPublishingErrors.RejectedCode)
         {
             return error;
         }

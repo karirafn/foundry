@@ -127,4 +127,18 @@ public sealed class IsAncestorAsync
         // Assert
         RunPublishingErrors.IsTransient(result.ErrorOrThrow()).ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task WhenTheProviderAnswersUnauthorized_FailsRejected()
+    {
+        // Arrange
+        FakeHandler handler = new(HttpStatusCode.Unauthorized, """{ "message": "Bad credentials" }""");
+        GitHubIssueProvider sut = BuildSut(handler);
+
+        // Act
+        Result<bool> result = await CompareAsync(sut);
+
+        // Assert
+        result.ErrorOrThrow().Code.ShouldBe(RunPublishingErrors.RejectedCode);
+    }
 }

@@ -138,4 +138,18 @@ public sealed class IsAncestorAsync
         // Assert
         RunPublishingErrors.IsTransient(result.ErrorOrThrow()).ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task WhenTheProviderAnswersUnauthorized_FailsRejected()
+    {
+        // Arrange
+        SequentialFakeHandler handler = new([(HttpStatusCode.Unauthorized, """{ "message": "401 Unauthorized" }""")]);
+        GitLabIssueProvider sut = BuildSut(handler);
+
+        // Act
+        Result<bool> result = await CompareAsync(sut);
+
+        // Assert
+        result.ErrorOrThrow().Code.ShouldBe(RunPublishingErrors.RejectedCode);
+    }
 }

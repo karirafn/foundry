@@ -125,9 +125,23 @@ public sealed class PostNoteAsync
         CommentPostErrors.IsTransient(result.ErrorOrThrow()).ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task WhenProviderAnswersUnauthorized_FailsRejected()
+    {
+        // Arrange
+        FakeHandler handler = new(HttpStatusCode.Unauthorized, """{ "message": "401 Unauthorized" }""");
+        GitLabHttpClient sut = BuildSut(handler);
+
+        // Act
+        Result<ProviderCommentId> result = await sut.PostNoteAsync(
+            ValidBaseUrl, ValidSlug, new CommentThread.Issue(42), "Hello", ValidToken, CancellationToken.None);
+
+        // Assert
+        result.ErrorOrThrow().Code.ShouldBe(CommentPostErrors.RejectedCode);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
-    [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.NotFound)]
     public async Task WhenProviderRejectsTheRequest_FailsPermanent(HttpStatusCode statusCode)

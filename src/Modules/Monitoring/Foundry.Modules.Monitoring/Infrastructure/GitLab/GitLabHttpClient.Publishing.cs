@@ -369,6 +369,11 @@ internal sealed partial class GitLabHttpClient
     private static Error ClassifyPublishingFailure(HttpResponseMessage response, string action)
     {
         string message = $"{action} returned {(int)response.StatusCode}.";
+        if (response.StatusCode is HttpStatusCode.Unauthorized)
+        {
+            return RunPublishingErrors.Rejected(message);
+        }
+
         return IsRetryableStatus(response) ? RunPublishingErrors.Transient(message) : RunPublishingErrors.Permanent(message);
     }
 

@@ -1,5 +1,6 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.Accounts;
@@ -2274,8 +2275,11 @@ public sealed class PollAsync : IAsyncDisposable
             () => marked.PullRequestUrl.ShouldBe(prUrl));
     }
 
-    [Fact]
-    public async Task WhenMarkingTheDraftReadyFails_RecordsNothingAndStillReadsFeedback()
+    [Theory]
+    [InlineData(RunPublishingErrors.TransientCode)]
+    [InlineData(RunPublishingErrors.PermanentCode)]
+    [InlineData(RunPublishingErrors.RejectedCode)]
+    public async Task WhenMarkingTheDraftReadyFails_RecordsNothingAndStillReadsFeedback(string code)
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
@@ -2286,7 +2290,7 @@ public sealed class PollAsync : IAsyncDisposable
             GitHubPullRequestUrl,
             isDraft: true,
             isMarkedReady: false,
-            markReadyResult: Result.Fail(new Error("RunPublishing.Transient", "GitHub returned 502.")));
+            markReadyResult: Result.Fail(new Error(code, "GitHub returned an error.")));
 
         // Assert
         provider.ShouldSatisfyAllConditions(

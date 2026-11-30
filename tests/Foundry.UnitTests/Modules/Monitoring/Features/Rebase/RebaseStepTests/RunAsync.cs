@@ -316,12 +316,14 @@ public sealed class RunAsync : IAsyncDisposable
         DrainNudges().ShouldHaveSingleItem().NotBefore.ShouldBe(progress.NextAttemptAt);
     }
 
-    [Fact]
-    public async Task WhenTheAncestryReadFailsPermanently_FollowsTheTransientBackoff()
+    [Theory]
+    [InlineData(RunPublishingErrors.PermanentCode)]
+    [InlineData(RunPublishingErrors.RejectedCode)]
+    public async Task WhenTheAncestryReadFailsPermanently_FollowsTheTransientBackoff(string code)
     {
         // Arrange — a provider without an ancestry read keeps the default, which fails permanently.
         MonitoredRepository repository = SeedRepository();
-        _provider.Ancestry.Enqueue(Result<bool>.Fail(RunPublishingErrors.Permanent("This provider does not support comparing refs.")));
+        _provider.Ancestry.Enqueue(Result<bool>.Fail(new Error(code, "This provider does not support comparing refs.")));
 
         // Act
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);

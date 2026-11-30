@@ -125,12 +125,26 @@ public sealed class PostIssueCommentAsync
         CommentPostErrors.IsTransient(result.ErrorOrThrow()).ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task WhenProviderAnswersUnauthorized_FailsRejected()
+    {
+        // Arrange
+        FakeHandler handler = new(HttpStatusCode.Unauthorized, """{ "message": "Bad credentials" }""");
+        GitHubHttpClient sut = BuildSut(handler);
+
+        // Act
+        Result<ProviderCommentId> result = await sut.PostIssueCommentAsync(
+            ValidBaseUrl, ValidSlug, new CommentThread.Issue(42), "Hello", ValidToken, CancellationToken.None);
+
+        // Assert
+        result.ErrorOrThrow().Code.ShouldBe(CommentPostErrors.RejectedCode);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.Gone)]
     [InlineData(HttpStatusCode.UnprocessableEntity)]
-    [InlineData(HttpStatusCode.Unauthorized)]
     public async Task WhenProviderRejectsTheRequest_FailsPermanent(HttpStatusCode statusCode)
     {
         // Arrange

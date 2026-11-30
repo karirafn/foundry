@@ -59,6 +59,20 @@ public sealed class OpenPullRequestAsync : RunPublishingCommandsTestBase
     }
 
     [Fact]
+    public async Task WhenTheProviderRejectsTheToken_ReturnsTheRejectionUnchanged()
+    {
+        // Arrange
+        Error error = RunPublishingErrors.Rejected("returned 401");
+        Provider.PullRequest = Result<string>.Fail(error);
+
+        // Act
+        Result<string> result = await OpenAsync(await SeedRepoAsync());
+
+        // Assert
+        result.ErrorOrThrow().ShouldBe(error);
+    }
+
+    [Fact]
     public async Task WhenTheProviderFailsUnclassified_FailsTransientKeepingTheMessage()
     {
         // Arrange

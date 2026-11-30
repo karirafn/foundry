@@ -172,7 +172,7 @@ internal sealed class RunPublishingCommands(
 
     /// <summary>
     /// Maps every provider failure onto the contract's codes. Errors the provider already classified keep their
-    /// code; a comment-post failure keeps its transient/permanent split. A provider read that failed without a
+    /// code; a comment-post failure keeps its transient/permanent/rejected split. A provider read that failed without a
     /// classification (the default-branch lookup) is permanent only when the provider reported the resource
     /// missing, and transient otherwise: a bounded retry of an unknown failure is cheaper than failing a run
     /// whose work is ready to publish.
@@ -182,10 +182,12 @@ internal sealed class RunPublishingCommands(
         RunPublishingErrors.TransientCode
             or RunPublishingErrors.PermanentCode
             or RunPublishingErrors.RefNotFoundCode
-            or RunPublishingErrors.RefusedCode =>
+            or RunPublishingErrors.RefusedCode
+            or RunPublishingErrors.RejectedCode =>
             error,
         CommentPostErrors.TransientCode => RunPublishingErrors.Transient(error.Message),
         CommentPostErrors.PermanentCode => RunPublishingErrors.Permanent(error.Message),
+        CommentPostErrors.RejectedCode => RunPublishingErrors.Rejected(error.Message),
         _ when error.Kind is ErrorKind.NotFound => RunPublishingErrors.Permanent(error.Message),
         _ => RunPublishingErrors.Transient(error.Message),
     };

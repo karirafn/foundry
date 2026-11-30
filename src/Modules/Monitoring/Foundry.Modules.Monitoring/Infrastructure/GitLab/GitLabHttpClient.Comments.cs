@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -198,6 +199,11 @@ internal sealed partial class GitLabHttpClient
     private static Error ClassifyNotePostFailure(HttpResponseMessage response, RepositorySlug slug, string resource, int iid)
     {
         string message = $"Posting a note on {slug} {resource}/{iid} returned {(int)response.StatusCode}.";
+        if (response.StatusCode is HttpStatusCode.Unauthorized)
+        {
+            return CommentPostErrors.Rejected(message);
+        }
+
         return IsRetryableStatus(response) ? CommentPostErrors.Transient(message) : CommentPostErrors.Permanent(message);
     }
 

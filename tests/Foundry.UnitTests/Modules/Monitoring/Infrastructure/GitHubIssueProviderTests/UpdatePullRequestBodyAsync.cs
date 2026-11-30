@@ -124,7 +124,6 @@ public sealed class UpdatePullRequestBodyAsync
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.UnprocessableEntity)]
     public async Task WhenProviderRejectsTheRequest_FailsPermanent(HttpStatusCode statusCode)
     {
@@ -137,6 +136,20 @@ public sealed class UpdatePullRequestBodyAsync
 
         // Assert
         result.ErrorOrThrow().Code.ShouldBe(RunPublishingErrors.PermanentCode);
+    }
+
+    [Fact]
+    public async Task WhenProviderAnswersUnauthorized_FailsRejected()
+    {
+        // Arrange
+        SequentialFakeHandler handler = new([(HttpStatusCode.Unauthorized, """{ "message": "Bad credentials" }""")]);
+        GitHubIssueProvider sut = BuildSut(handler);
+
+        // Act
+        Result result = await UpdateAsync(sut);
+
+        // Assert
+        result.ErrorOrThrow().Code.ShouldBe(RunPublishingErrors.RejectedCode);
     }
 
     [Fact]

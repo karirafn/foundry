@@ -189,8 +189,37 @@ public sealed class MarkPullRequestReadyAsync
         RunPublishingErrors.IsTransient(result.ErrorOrThrow()).ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task WhenTheMutationIsUnauthorized_FailsRejected()
+    {
+        // Arrange
+        SequentialFakeHandler handler = new([(HttpStatusCode.OK, DraftStatusJson), (HttpStatusCode.Unauthorized, """{ "message": "Bad credentials" }""")]);
+        GitHubIssueProvider sut = BuildSut(handler);
+
+        // Act
+        Result result = await MarkReadyAsync(sut);
+
+        // Assert
+        result.ErrorOrThrow().Code.ShouldBe(RunPublishingErrors.RejectedCode);
+    }
+
+    [Fact]
+    public async Task WhenTheStatusReadIsUnauthorized_FailsRejectedWithoutTheMutation()
+    {
+        // Arrange
+        SequentialFakeHandler handler = new([(HttpStatusCode.Unauthorized, """{ "message": "Bad credentials" }""")]);
+        GitHubIssueProvider sut = BuildSut(handler);
+
+        // Act
+        Result result = await MarkReadyAsync(sut);
+
+        // Assert
+        result.ShouldSatisfyAllConditions(
+            () => result.ErrorOrThrow().Code.ShouldBe(RunPublishingErrors.RejectedCode),
+            () => handler.Requests.Count.ShouldBe(1));
+    }
+
     [Theory]
-    [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.NotFound)]
     public async Task WhenTheMutationIsRejected_FailsPermanent(HttpStatusCode statusCode)

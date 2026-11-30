@@ -148,8 +148,23 @@ public sealed class MarkPullRequestReadyAsync
             () => handler.Requests.Count.ShouldBe(1));
     }
 
+    [Fact]
+    public async Task WhenTheReadIsUnauthorized_FailsRejectedWithoutAPut()
+    {
+        // Arrange
+        SequentialFakeHandler handler = new([(HttpStatusCode.Unauthorized, """{ "message": "401 Unauthorized" }""")]);
+        GitLabIssueProvider sut = BuildSut(handler);
+
+        // Act
+        Result result = await MarkReadyAsync(sut);
+
+        // Assert
+        result.ShouldSatisfyAllConditions(
+            () => result.ErrorOrThrow().Code.ShouldBe(RunPublishingErrors.RejectedCode),
+            () => handler.Requests.Count.ShouldBe(1));
+    }
+
     [Theory]
-    [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.NotFound)]
     public async Task WhenTheReadIsRejected_FailsPermanentWithoutAPut(HttpStatusCode statusCode)
@@ -185,8 +200,22 @@ public sealed class MarkPullRequestReadyAsync
         RunPublishingErrors.IsTransient(result.ErrorOrThrow()).ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task WhenThePutIsUnauthorized_FailsRejected()
+    {
+        // Arrange
+        SequentialFakeHandler handler = new(
+            [(HttpStatusCode.OK, MergeRequestJson("Draft: feat: add retry")), (HttpStatusCode.Unauthorized, """{ "message": "401 Unauthorized" }""")]);
+        GitLabIssueProvider sut = BuildSut(handler);
+
+        // Act
+        Result result = await MarkReadyAsync(sut);
+
+        // Assert
+        result.ErrorOrThrow().Code.ShouldBe(RunPublishingErrors.RejectedCode);
+    }
+
     [Theory]
-    [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.BadRequest)]

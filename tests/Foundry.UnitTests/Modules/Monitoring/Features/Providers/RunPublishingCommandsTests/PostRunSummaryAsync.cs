@@ -47,6 +47,7 @@ public sealed class PostRunSummaryAsync : RunPublishingCommandsTestBase
     [Theory]
     [InlineData(CommentPostErrors.TransientCode, RunPublishingErrors.TransientCode)]
     [InlineData(CommentPostErrors.PermanentCode, RunPublishingErrors.PermanentCode)]
+    [InlineData(CommentPostErrors.RejectedCode, RunPublishingErrors.RejectedCode)]
     public async Task WhenThePostFails_MapsTheFailureAndRecordsNothing(string commentCode, string expectedCode)
     {
         // Arrange

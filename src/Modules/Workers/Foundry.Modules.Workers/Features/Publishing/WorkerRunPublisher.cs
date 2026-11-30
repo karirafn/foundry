@@ -154,11 +154,14 @@ internal sealed class WorkerRunPublisher(
         if (identityResult is not Result<CommitIdentity>.Success { Value: { } identity })
         {
             Error error = ((Result<CommitIdentity>.Failure)identityResult).Error;
-            await FailPublishAsync(
-                run,
-                $"Reading the account identity failed: {error.Message}",
-                RunPublishingErrors.IsTransient(error),
-                cancellationToken);
+            string reason = $"Reading the account identity failed: {error.Message}";
+            if (error.Code is RunPublishingErrors.RejectedCode)
+            {
+                await FailRejectedPublishAsync(run, reason, cancellationToken);
+                return false;
+            }
+
+            await FailPublishAsync(run, reason, RunPublishingErrors.IsTransient(error), cancellationToken);
             return false;
         }
 
@@ -251,6 +254,12 @@ internal sealed class WorkerRunPublisher(
         if (step is Result.Failure { Error.Code: RunPublishingErrors.RefusedCode } refused)
         {
             await FailRefusedPublishAsync(run, refused.Error.Message, cancellationToken);
+            return false;
+        }
+
+        if (step is Result.Failure { Error.Code: RunPublishingErrors.RejectedCode } rejected)
+        {
+            await FailRejectedPublishAsync(run, rejected.Error.Message, cancellationToken);
             return false;
         }
 

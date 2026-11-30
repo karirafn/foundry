@@ -98,9 +98,12 @@ public sealed class GetAuthenticatedIdentityAsync
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, RunPublishingErrors.TransientCode)]
     [InlineData(HttpStatusCode.BadGateway, RunPublishingErrors.TransientCode)]
     [InlineData(HttpStatusCode.TooManyRequests, RunPublishingErrors.TransientCode)]
-    [InlineData(HttpStatusCode.Unauthorized, RunPublishingErrors.PermanentCode)]
+    [InlineData(HttpStatusCode.Unauthorized, RunPublishingErrors.RejectedCode)]
+    [InlineData(HttpStatusCode.Forbidden, RunPublishingErrors.PermanentCode)]
+    [InlineData(HttpStatusCode.NotFound, RunPublishingErrors.PermanentCode)]
     public async Task WhenTheProviderFails_ClassifiesTheFailure(HttpStatusCode statusCode, string expectedCode)
     {
         // Arrange
