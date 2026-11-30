@@ -68,6 +68,25 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task AReviewWithScanFacts_PostsASummaryCarryingTheDependencyScanBlock()
+    {
+        // Arrange
+        DependencyScanFacts scan = new([new ToolScanStatus(DependencyScanTool.Dotnet, ScanStatus.Unchanged)], [], 2);
+        CompletedRun run = await SeedCompletedReviewAsync(suppliedFacts: Facts().WithDependencyScan(scan));
+        RecordingRunPublishingCommands publishing = new();
+
+        // Act
+        await Sut(publishing).HandleAsync(Completed(run), TestContext.Current.CancellationToken);
+
+        // Assert
+        (_, string body) = publishing.Summaries.ShouldHaveSingleItem();
+        body.ShouldSatisfyAllConditions(
+            () => body.ShouldContain("<details><summary>Dependency scan</summary>"),
+            () => body.ShouldContain("- dotnet: dependencies unchanged"),
+            () => body.ShouldContain("- 2 pre-existing findings, not caused by this change"));
+    }
+
+    [Fact]
     public async Task APostedComment_LeavesNoFailureOnTheRun()
     {
         // Arrange

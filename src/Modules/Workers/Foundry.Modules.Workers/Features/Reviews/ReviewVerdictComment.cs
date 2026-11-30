@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text;
 
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Verdicts;
 using Foundry.Shared.Markdown;
 
@@ -23,7 +25,17 @@ internal static class ReviewVerdictComment
     /// The comment for a review whose <paramref name="postedInline"/> findings were already posted on their lines: the
     /// headline still counts every finding, and the lists hold only the rest.
     /// </summary>
-    public static string Compose(RecordedReviewVerdict verdict, IReadOnlyCollection<ReviewFinding> postedInline)
+    public static string Compose(RecordedReviewVerdict verdict, IReadOnlyCollection<ReviewFinding> postedInline) =>
+        Compose(verdict, postedInline, null);
+
+    /// <summary>
+    /// The comment for a review that also ran a dependency scan: blocking scan answers join the Blocking list, which
+    /// is never shed, and the scan's facts and answers go in a collapsed block shed with the other details.
+    /// </summary>
+    public static string Compose(
+        RecordedReviewVerdict verdict,
+        IReadOnlyCollection<ReviewFinding> postedInline,
+        DependencyScanFacts? dependencyScan)
     {
         ArgumentNullException.ThrowIfNull(verdict);
         ArgumentNullException.ThrowIfNull(postedInline);
@@ -41,24 +53,25 @@ internal static class ReviewVerdictComment
         ReviewFinding[] remaining = [.. verdict.Findings.Where(finding => !postedInline.Contains(finding))];
         ReviewFinding[] blocking = [.. remaining.Where(finding => finding.Severity == ReviewSeverity.Blocking)];
         ReviewFinding[] advisory = [.. remaining.Where(finding => finding.Severity == ReviewSeverity.Advisory)];
+        ScanBlocking[] scanBlocking = BlockingScanAnswers(verdict, dependencyScan);
 
         // Shed what a reader needs least first: advisory findings, then the collapsed evidence and tests, then blocking
         // findings from the end of the list. The alert, the adjustments and the criteria-not-met list are always
         // kept.
-        string comment = Render(verdict, counts, blocking, advisory, blocking.Length, advisory.Length, includeDetails: true);
+        string comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, blocking.Length, advisory.Length, includeDetails: true);
         for (int shown = advisory.Length - 1; comment.Length > MaxLength && shown >= 0; shown--)
         {
-            comment = Render(verdict, counts, blocking, advisory, blocking.Length, shown, includeDetails: true);
+            comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, blocking.Length, shown, includeDetails: true);
         }
 
         if (comment.Length > MaxLength)
         {
-            comment = Render(verdict, counts, blocking, advisory, blocking.Length, 0, includeDetails: false);
+            comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, blocking.Length, 0, includeDetails: false);
         }
 
         for (int shown = blocking.Length - 1; comment.Length > MaxLength && shown >= 0; shown--)
         {
-            comment = Render(verdict, counts, blocking, advisory, shown, 0, includeDetails: false);
+            comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, shown, 0, includeDetails: false);
         }
 
         return comment;
@@ -80,6 +93,8 @@ internal static class ReviewVerdictComment
 
     private static string Render(
         RecordedReviewVerdict verdict,
+        DependencyScanFacts? dependencyScan,
+        ScanBlocking[] scanBlocking,
         Counts counts,
         ReviewFinding[] blocking,
         ReviewFinding[] advisory,
@@ -97,10 +112,15 @@ internal static class ReviewVerdictComment
                 .Append(counts.Inline == 1 ? " is" : " are").Append(" posted inline on the changed lines._\n");
         }
 
-        if (blocking.Length > 0)
+        if (blocking.Length > 0 || scanBlocking.Length > 0)
         {
             body.Append('\n').Append("**Blocking**\n");
             AppendFindings(body, blocking, blockingShown);
+            foreach (ScanBlocking line in scanBlocking)
+            {
+                body.Append("- ").Append(line.Finding.Id).Append(' ').Append(PackageVersionsUrl(line.Finding)).Append(": ")
+                    .Append(ModelMarkdown.Inline(OneLine(line.Answer.Evidence))).Append('\n');
+            }
         }
 
         ReviewCriterionAnswer[] notMet =
@@ -126,7 +146,7 @@ internal static class ReviewVerdictComment
 
         if (includeDetails)
         {
-            AppendDetails(body, verdict);
+            AppendDetails(body, verdict, dependencyScan);
         }
         else
         {
@@ -184,7 +204,7 @@ internal static class ReviewVerdictComment
     }
 
     // GitLab renders Markdown inside <details> only when blank lines surround its body.
-    private static void AppendDetails(StringBuilder body, RecordedReviewVerdict verdict)
+    private static void AppendDetails(StringBuilder body, RecordedReviewVerdict verdict, DependencyScanFacts? dependencyScan)
     {
         if (verdict.Criteria.Count > 0)
         {
@@ -203,6 +223,11 @@ internal static class ReviewVerdictComment
             body.Append("\n</details>\n");
         }
 
+        if (dependencyScan is not null)
+        {
+            AppendDependencyScan(body, verdict, dependencyScan);
+        }
+
         body.Append('\n').Append("<details><summary>Tests: ").Append(AssessmentText(verdict.Tests.Assessment)).Append("</summary>\n\n");
         if (!string.IsNullOrWhiteSpace(verdict.Tests.Reason))
         {
@@ -211,6 +236,88 @@ internal static class ReviewVerdictComment
 
         body.Append("\n</details>\n");
     }
+
+    private static void AppendDependencyScan(StringBuilder body, RecordedReviewVerdict verdict, DependencyScanFacts scan)
+    {
+        body.Append('\n').Append("<details><summary>Dependency scan</summary>\n\n");
+        foreach (ToolScanStatus tool in scan.Tools)
+        {
+            body.Append("- ").Append(ScanToolToken(tool.Tool)).Append(": ").Append(ScanStatusText(tool.Status)).Append('\n');
+        }
+
+        foreach (IntroducedFinding finding in scan.Introduced)
+        {
+            ReviewScanFindingAnswer? answer = verdict.ScanFindings.FirstOrDefault(candidate => candidate.Id == finding.Id);
+            string severity = finding.Severity.ToString().ToLowerInvariant();
+            body.Append("- ").Append(finding.Id).Append(" (").Append(severity).Append(", ")
+                .Append(answer is null ? "not answered" : DispositionText(answer.Disposition)).Append(") ")
+                .Append(PackageVersionsUrl(finding));
+            if (answer is not null && !string.IsNullOrWhiteSpace(answer.Evidence))
+            {
+                body.Append(": ").Append(ModelMarkdown.Inline(OneLine(answer.Evidence)));
+            }
+
+            body.Append('\n');
+        }
+
+        body.Append(CultureInfo.InvariantCulture, $"- {scan.PreExistingCount} pre-existing findings, not caused by this change\n");
+        body.Append("\n</details>\n");
+    }
+
+    private static ScanBlocking[] BlockingScanAnswers(RecordedReviewVerdict verdict, DependencyScanFacts? dependencyScan)
+    {
+        if (dependencyScan is null)
+        {
+            return [];
+        }
+
+        List<ScanBlocking> lines = [];
+        foreach (ReviewScanFindingAnswer answer in verdict.ScanFindings.Where(a => a.Disposition == ScanFindingDisposition.Blocking))
+        {
+            if (dependencyScan.Introduced.FirstOrDefault(finding => finding.Id == answer.Id) is { } introduced)
+            {
+                lines.Add(new ScanBlocking(answer, introduced));
+            }
+        }
+
+        return [.. lines.OrderBy(line => line.Finding.Number)];
+    }
+
+    private static string PackageVersionsUrl(IntroducedFinding finding) =>
+        ModelMarkdown.Inline(OneLine($"{finding.PackageId} {string.Join(", ", finding.ResolvedVersions)} {finding.AdvisoryUrl}"));
+
+    private static string ScanToolToken(DependencyScanTool tool) => tool switch
+    {
+        DependencyScanTool.Dotnet => "dotnet",
+        DependencyScanTool.Npm => "npm",
+        _ => throw new ArgumentOutOfRangeException(nameof(tool), tool, "Unknown scan tool."),
+    };
+
+    private static string ScanStatusText(ScanStatus status) => status switch
+    {
+        ScanStatus.ScannedStatus => "scanned",
+        ScanStatus.UnchangedStatus => "dependencies unchanged",
+        ScanStatus.NotApplicableStatus => "not applicable",
+        ScanStatus.FailedStatus failed => $"failed ({FailureReasonToken(failed.Reason)})",
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown scan status."),
+    };
+
+    private static string FailureReasonToken(ScanFailureReason reason) => reason switch
+    {
+        ScanFailureReason.Restore => "restore",
+        ScanFailureReason.ToolError => "tool_error",
+        ScanFailureReason.MalformedOutput => "malformed_output",
+        ScanFailureReason.Timeout => "timeout",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Unknown scan failure reason."),
+    };
+
+    private static string DispositionText(ScanFindingDisposition disposition) => disposition switch
+    {
+        ScanFindingDisposition.Blocking => "blocking",
+        ScanFindingDisposition.Advisory => "advisory",
+        ScanFindingDisposition.NotExploitable => "not_exploitable",
+        _ => throw new ArgumentOutOfRangeException(nameof(disposition), disposition, "Unknown scan finding disposition."),
+    };
 
     /// <summary>A finding as one line: its location, its body, and its category with the rule it cites.</summary>
     /// <remarks>
@@ -259,6 +366,8 @@ internal static class ReviewVerdictComment
     private static string OneLine(string text) => text.Trim().ReplaceLineEndings(" ");
 
     private static string ShortSha(string commit) => commit.Length > ShortShaLength ? commit[..ShortShaLength] : commit;
+
+    private sealed record ScanBlocking(ReviewScanFindingAnswer Answer, IntroducedFinding Finding);
 
     private sealed record Counts(int Blocking, int Advisory, int Inline);
 }
