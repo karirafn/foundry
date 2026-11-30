@@ -6,7 +6,7 @@ reaches: structure
 
 ## Context
 
-The post-run rebase ([ADR 0087](0087-foundry-rebases-worker-branches-through-the-provider-after-each-run.md)) runs before the checks gate and the review, so a pull request whose default branch moved during that window reaches a person already behind and, on a fast-forward or semi-linear repository, unmergeable. [ADR 0087](0087-foundry-rebases-worker-branches-through-the-provider-after-each-run.md) leaves pull requests waiting in review un-synced, and the catch-up queue ([ADR 0111](0111-foundry-serializes-catch-up-rebases-for-pull-requests-it-merges.md)) serves only pull requests Foundry merges itself. Rejected: re-syncing pull requests while they wait in review (a pipeline per sibling merge per waiting pull request, and the person chooses the merge order); entering review first and re-syncing from the review pass (it marks a behind pull request ready); rebasing only when the provider or the repository's merge policy demands it (GitLab's merge status is computed asynchronously and reads `unchecked`, and a cached policy is a second reader that can drift).
+The post-run rebase ([ADR 0087](0087-foundry-rebases-worker-branches-through-the-publisher.md)) runs before the checks gate and the review, so a pull request whose default branch moved during that window reaches a person already behind and, on a fast-forward or semi-linear repository, unmergeable. [ADR 0087](0087-foundry-rebases-worker-branches-through-the-publisher.md) leaves pull requests waiting in review un-synced, and the catch-up queue ([ADR 0111](0111-foundry-serializes-catch-up-rebases-for-pull-requests-it-merges.md)) serves only pull requests Foundry merges itself. Rejected: re-syncing pull requests while they wait in review (a pipeline per sibling merge per waiting pull request, and the person chooses the merge order); entering review first and re-syncing from the review pass (it marks a behind pull request ready); rebasing only when the provider or the repository's merge policy demands it (GitLab's merge status is computed asynchronously and reads `unchecked`, and a cached policy is a second reader that can drift).
 
 ## Decision
 
@@ -16,4 +16,7 @@ A pull request about to enter review that a person can merge as it stands — a 
 
 - One extra pipeline per behind handoff, at most three per episode; a repository that merges behind branches pays it with no mergeability gain.
 - Pull requests that fall behind while waiting in review are still not re-synced.
-- A replacement for the provider rebase (#825) must keep the `BeforeReady` path beside `CatchUp`.
+- The Publisher rebase (ADR 0087) serves `BeforeReady` beside `AfterRun` and `CatchUp`; a check-only pass reads only whether the branch is behind and runs no Publisher.
+
+## Revisions
+- 2026-11-30 — The rebase step rebases through the Publisher instead of the provider, and a check-only pass reads the branch with `IsAncestorAsync` (ADR 0087)

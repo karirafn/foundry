@@ -806,12 +806,6 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("next_attempt_at");
 
-                    b.Property<string>("PreRebaseHeadSha")
-                        .HasMaxLength(64)
-                        .IsUnicode(false)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("pre_rebase_head_sha");
-
                     b.Property<DateTimeOffset?>("RequestedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("requested_at");
@@ -819,6 +813,12 @@ namespace Foundry.WebApi.Migrations
                     b.Property<DateTimeOffset?>("ResolvedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("resolved_at");
+
+                    b.Property<int>("StaleHeadAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0)
+                        .HasColumnName("stale_head_attempts");
 
                     b.Property<int>("TransientFailures")
                         .HasColumnType("INTEGER")

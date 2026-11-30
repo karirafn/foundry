@@ -6,7 +6,7 @@ reaches: external-contract
 
 ## Context
 
-[ADR 0087](0087-foundry-rebases-worker-branches-through-the-provider-after-each-run.md) had the agent resolve a post-run rebase conflict in a merge commit, because a rebase needs a force push and the agent must not hold one. This replaces 0087's **Conflicts** clause, and the fast-forward-only push and `<base>..HEAD` range clauses of [ADR 0100](0100-workers-hold-no-provider-credential-and-foundry-publishes.md).
+[ADR 0087](0087-foundry-rebases-worker-branches-through-the-publisher.md) had the agent resolve a post-run rebase conflict in a merge commit, because a rebase needs a force push and the agent must not hold one. This replaces 0087's **Conflicts** clause, and the fast-forward-only push and `<base>..HEAD` range clauses of [ADR 0100](0100-workers-hold-no-provider-credential-and-foundry-publishes.md).
 
 On 2026-11-10 a reviewer asked a worker to "fix conflicts and rebase" (`karirafn/ruvarr` PR #450). The agent merged `origin/main` instead, citing the force-push rule. The repository allows rebase merges only (`allow_merge_commit: false`). A rebase merge replays the branch's commits without the merge commit, so the conflict came back while the provider still reported the PR `MERGEABLE`, a verdict computed for a merge. The post-run rebase step saw the branch zero commits behind and recorded `UpToDate`, so it never linearised the branch. A merge commit therefore leaves the PR unmergeable on any repository that allows only rebase merges or requires linear history.
 
@@ -30,4 +30,7 @@ A worker catches its branch up with the default branch only by `git rebase origi
 ## Consequences
 
 - This decision depends on ADR 0100: only because the agent holds no credential can a rebased branch be pushed without breaking ADR 0087's guardrail.
-- The post-run provider rebase in ADR 0087 still handles the clean catch-up after every run. A rebase-conflict run that rebases leaves the branch zero commits behind, which the rebase step records as `UpToDate` and which resets the conflict counter.
+- The Publisher rebase in ADR 0087 still handles the clean catch-up after every run. A rebase-conflict run that rebases leaves the branch containing the default-branch head, which the rebase step records as `UpToDate` with no Publisher run and which resets the conflict counter.
+
+## Revisions
+- 2026-11-30 — The clean post-run catch-up is the Publisher's git rebase, no longer the provider's server-side rebase (ADR 0087)

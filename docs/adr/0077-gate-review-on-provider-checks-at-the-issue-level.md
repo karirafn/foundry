@@ -12,7 +12,7 @@ A worker exits once it has pushed and opened a PR, and `WorkerOutcomeResolver` m
 
 Foundry verifies the provider's checks itself, as an issue-lifecycle gate after the worker run has ended. The worker does not watch checks: it holds no provider credential and Foundry publishes its branch ([ADR 0100](0100-workers-hold-no-provider-credential-and-foundry-publishes.md)).
 
-- An open PR moves the issue to `ChecksPendingIssue` (lifecycle group: Waiting), after the rebase step of [ADR 0087](0087-foundry-rebases-worker-branches-through-the-provider-after-each-run.md), not straight to `ReviewIssue`. `RepositoryPoller` reads the overall verdict — GitHub `statusCheckRollup.state`, GitLab `head_pipeline.status` — on each poll.
+- An open PR moves the issue to `ChecksPendingIssue` (lifecycle group: Waiting), after the rebase step of [ADR 0087](0087-foundry-rebases-worker-branches-through-the-publisher.md), not straight to `ReviewIssue`. `RepositoryPoller` reads the overall verdict — GitHub `statusCheckRollup.state`, GitLab `head_pipeline.status` — on each poll.
 - Green, no checks after a fixed grace window, checks unfinished after a fixed upper bound, checks unreadable (401/403), and checks still red after a bounded number of fix runs all lead to `ReviewIssue`, which records which one as a `ChecksOutcome` variant together with the head commit the verdict was read against. A `review` issue whose pull request head moves returns to `checks_pending` ([ADR 0106](0106-a-checks-verdict-is-bound-to-the-head-commit-it-was-read-against.md)).
 - Red within the fix budget re-queues the issue through the existing revision states, with a `FailedChecks` trigger variant alongside `ReviewFeedback`.
 

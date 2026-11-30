@@ -9,8 +9,6 @@ namespace Foundry.Modules.Monitoring.Infrastructure.Configurations;
 
 internal sealed class PendingRebaseConfiguration : IEntityTypeConfiguration<PendingRebase>
 {
-    private const int ShaMaxLength = 64;
-
     public void Configure(EntityTypeBuilder<PendingRebase> builder)
     {
         builder.ToTable("pending_rebases");
@@ -27,16 +25,15 @@ internal sealed class PendingRebaseConfiguration : IEntityTypeConfiguration<Pend
         builder.Property(r => r.EnteredRebasePendingAt)
             .HasColumnName("entered_rebase_pending_at");
 
-        builder.Property(r => r.PreRebaseHeadSha)
-            .HasMaxLength(ShaMaxLength)
-            .IsUnicode(false)
-            .HasColumnName("pre_rebase_head_sha");
-
         builder.Property(r => r.RequestedAt)
             .HasColumnName("requested_at");
 
         builder.Property(r => r.TransientFailures)
             .HasColumnName("transient_failures");
+
+        builder.Property(r => r.StaleHeadAttempts)
+            .HasColumnName("stale_head_attempts")
+            .HasDefaultValue(0);
 
         builder.Property(r => r.NextAttemptAt)
             .HasColumnName("next_attempt_at");
@@ -45,7 +42,6 @@ internal sealed class PendingRebaseConfiguration : IEntityTypeConfiguration<Pend
             .HasColumnName("resolved_at");
 
         builder.Ignore(r => r.IsResolved);
-        builder.Ignore(r => r.IsAwaitingLanding);
 
         builder.HasOne<MonitoredRepository>()
             .WithMany()

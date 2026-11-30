@@ -6,7 +6,7 @@ reaches: structure
 
 ## Context
 
-Foundry is adding pipeline steps (triage, implementation, review) and each one could be built as an agent that decides its own next move. An agent-driven pipeline is quick to build. But its behaviour changes between runs, it can't be unit-tested, and a prompt injection in issue or repository content can steer it. Foundry's existing guardrails (the managed settings of [ADR 0086](0086-worker-policy-in-root-rendered-managed-settings.md), the provider-side rebase of [ADR 0087](0087-foundry-rebases-worker-branches-through-the-provider-after-each-run.md)) already move decisions from the agent to code one at a time. No rule said so in general.
+Foundry is adding pipeline steps (triage, implementation, review) and each one could be built as an agent that decides its own next move. An agent-driven pipeline is quick to build. But its behaviour changes between runs, it can't be unit-tested, and a prompt injection in issue or repository content can steer it. Foundry's existing guardrails (the managed settings of [ADR 0086](0086-worker-policy-in-root-rendered-managed-settings.md), the provider-side rebase of [ADR 0087](0087-foundry-rebases-worker-branches-through-the-publisher.md)) already move decisions from the agent to code one at a time. No rule said so in general.
 
 ## Decision
 

@@ -2,11 +2,12 @@ using System.Diagnostics;
 
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Features.Providers;
-using Foundry.Modules.Monitoring.Features.Providers.Rebase;
 using Foundry.Modules.Monitoring.Features.PullRequestWatch;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
+using Foundry.Modules.Workers.Contracts.Commands;
 using Foundry.Shared;
 
 using Microsoft.EntityFrameworkCore;
@@ -17,24 +18,29 @@ using Watch = Foundry.Modules.Monitoring.Features.PullRequestWatch.PullRequestWa
 namespace Foundry.Modules.Monitoring.Features.Rebase;
 
 /// <summary>
-/// The post-run rebase step (ADR 0087): for every rebase-pending issue, rebases the pull request branch onto
-/// its base through the provider and records a <see cref="RebaseResolved"/> outcome once it lands, fails or is
-/// skipped. It runs on every scheduled poll (the backstop) and on <see cref="NudgePass.Rebase"/> nudges; its
-/// progress is persisted in <see cref="PendingRebase"/>, so a host restart resumes where it left off.
-/// Every failure fails open: the issue moves on to the checks gate with a <c>skipped</c> outcome.
+/// The rebase step (ADR 0087): for every rebase-pending issue, reads whether the pull request branch already holds
+/// the default-branch head and, when it does not, asks the Branch Rebaser to rebase it through the Publisher. An
+/// up-to-date branch, a check-only pass, a disabled toggle or an exhausted retry budget resolve here; a requested
+/// rebase resolves in <see cref="BranchRebaseCompletedHandler"/>. The step runs on every scheduled poll (the backstop,
+/// which re-sends a request lost to a restart) and on <see cref="NudgePass.Rebase"/> nudges; its progress is
+/// persisted in <see cref="PendingRebase"/>.
 /// </summary>
 internal sealed class RebaseStep(
     IIssueQueries issueQueries,
     DbContext dbContext,
     IIntegrationEventDispatcher integrationEventDispatcher,
+    IBranchRebaser branchRebaser,
     WebhookNudgeQueue nudgeQueue,
     ILogger<RebaseStep> logger)
 {
     /// <summary>
-    /// How many times one step re-reads the head and retries after a stale <c>expectedHeadOid</c> — a push
-    /// landed between the read and the rebase call — before skipping with <c>stale-head</c>.
+    /// How many rebases of one episode the lease may refuse because the branch moved before the episode resolves
+    /// <c>skipped(stale-head)</c>.
     /// </summary>
     internal const int MaxStaleHeadAttempts = 3;
+
+    /// <summary>The ref <see cref="IIssueProvider.IsAncestorAsync"/> resolves to the default-branch head.</summary>
+    private const string DefaultBranchHead = "HEAD";
 
     /// <summary>
     /// Runs the step for every rebase-pending issue of <paramref name="repository"/>, or only
@@ -86,8 +92,8 @@ internal sealed class RebaseStep(
                 continue;
             }
 
-            StepResult result = await StepSafelyAsync(repository, provider, pending, rebase, now, cancellationToken);
-            Apply(repository, pending, rebase, result, now, events);
+            StepResult result = await StepSafelyAsync(repository, provider, pending, cancellationToken);
+            await ApplyAsync(repository, pending, rebase, result, now, events, cancellationToken);
         }
 
         await integrationEventDispatcher.DispatchAsync(events, cancellationToken);
@@ -115,25 +121,19 @@ internal sealed class RebaseStep(
         return rebase;
     }
 
-    private void Apply(
+    private async Task ApplyAsync(
         MonitoredRepository repository,
         RebasePendingIssueInfo pending,
         PendingRebase rebase,
         StepResult result,
         DateTimeOffset now,
-        List<IIntegrationEvent> events)
+        List<IIntegrationEvent> events,
+        CancellationToken cancellationToken)
     {
         switch (result)
         {
             case StepResult.Resolved resolved:
-                events.Add(new RebaseResolved(repository.Id, pending.IssueNumber, resolved.Outcome, resolved.Reason));
-                rebase.MarkResolved(now);
-                logger.LogInformation(
-                    "Rebase of issue #{IssueNumber} in '{Slug}' resolved {Outcome} {Reason}.",
-                    pending.IssueNumber,
-                    repository.Slug,
-                    resolved.Outcome,
-                    resolved.Reason);
+                Resolve(repository, pending.IssueNumber, rebase, resolved.Outcome, resolved.Reason, now, events);
                 break;
 
             case StepResult.Closed closed:
@@ -141,7 +141,21 @@ internal sealed class RebaseStep(
                 rebase.MarkResolved(now);
                 break;
 
-            case StepResult.Waiting:
+            case StepResult.Behind:
+                // A request already queued or running for this episode makes this a no-op, so re-sending one the
+                // Branch Rebaser still holds (a paused host, Docker down) spends no budget.
+                await branchRebaser.RequestAsync(
+                    repository.Id,
+                    pending.IssueNumber,
+                    pending.EnteredRebasePendingAt,
+                    pending.BranchName,
+                    cancellationToken);
+                rebase.RecordRequested(now);
+                logger.LogInformation(
+                    "Requested a rebase of issue #{IssueNumber}'s branch '{Branch}' in '{Slug}'.",
+                    pending.IssueNumber,
+                    pending.BranchName,
+                    repository.Slug);
                 ScheduleNudge(repository, pending.IssueNumber, rebase.NextAttemptAt);
                 break;
 
@@ -149,16 +163,9 @@ internal sealed class RebaseStep(
                 break;
 
             case StepResult.Transient transient:
-                if (rebase.HasLandingTimedOut(now))
-                {
-                    // The landing bound outranks the retry budget: a rebase still unobserved after it is skipped.
-                    Apply(repository, pending, rebase, Skipped(RebaseSkipReasons.Timeout), now, events);
-                    return;
-                }
-
                 bool exhausted = rebase.RecordTransientFailure(now);
                 logger.LogWarning(
-                    "Rebase of issue #{IssueNumber} in '{Slug}' hit a transient provider failure ({Attempt}/{Max}): {Error}",
+                    "Rebase of issue #{IssueNumber} in '{Slug}' hit a transient failure ({Attempt}/{Max}): {Error}",
                     pending.IssueNumber,
                     repository.Slug,
                     rebase.TransientFailures,
@@ -167,7 +174,14 @@ internal sealed class RebaseStep(
 
                 if (exhausted)
                 {
-                    Apply(repository, pending, rebase, Skipped(RebaseSkipReasons.ProviderError), now, events);
+                    Resolve(
+                        repository,
+                        pending.IssueNumber,
+                        rebase,
+                        RebaseOutcomes.Skipped,
+                        RebaseSkipReasons.ProviderError,
+                        now,
+                        events);
                     return;
                 }
 
@@ -176,17 +190,34 @@ internal sealed class RebaseStep(
         }
     }
 
+    private void Resolve(
+        MonitoredRepository repository,
+        int issueNumber,
+        PendingRebase rebase,
+        string outcome,
+        string? reason,
+        DateTimeOffset now,
+        List<IIntegrationEvent> events)
+    {
+        events.Add(new RebaseResolved(repository.Id, issueNumber, outcome, reason));
+        rebase.MarkResolved(now);
+        logger.LogInformation(
+            "Rebase of issue #{IssueNumber} in '{Slug}' resolved {Outcome} {Reason}.",
+            issueNumber,
+            repository.Slug,
+            outcome,
+            reason);
+    }
+
     private static async Task<StepResult> StepSafelyAsync(
         MonitoredRepository repository,
         IIssueProvider provider,
         RebasePendingIssueInfo pending,
-        PendingRebase rebase,
-        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await StepAsync(repository, provider, pending, rebase, now, cancellationToken);
+            return await StepAsync(repository, provider, pending, cancellationToken);
         }
         catch (HttpRequestException ex)
         {
@@ -203,8 +234,6 @@ internal sealed class RebaseStep(
         MonitoredRepository repository,
         IIssueProvider provider,
         RebasePendingIssueInfo pending,
-        PendingRebase rebase,
-        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         // The toggle is read at rebase time, not snapshotted when the issue entered rebase-pending.
@@ -219,14 +248,24 @@ internal sealed class RebaseStep(
             return closed;
         }
 
-        if (pending.CheckOnly)
-        {
-            return await CheckFellBehindAsync(repository, provider, pending, cancellationToken);
-        }
+        Result<bool> upToDate = await provider.IsAncestorAsync(
+            repository.Slug,
+            DefaultBranchHead,
+            pending.BranchName,
+            cancellationToken);
 
-        return rebase.IsAwaitingLanding
-            ? await AwaitLandingAsync(repository, provider, pending, rebase, now, cancellationToken)
-            : await RequestRebaseAsync(repository, provider, pending, rebase, now, cancellationToken);
+        return upToDate switch
+        {
+            Result<bool>.Success { Value: true } => new StepResult.Resolved(RebaseOutcomes.UpToDate),
+
+            // A Before Ready rebase that spent its rounds (ADR 0128) only reads the branch: behind, it enters review
+            // as skipped(fell-behind).
+            Result<bool>.Success when pending.CheckOnly => Skipped(RebaseSkipReasons.FellBehind),
+            Result<bool>.Success => new StepResult.Behind(),
+            Result<bool>.Failure { Error.Code: RunPublishingErrors.RefNotFoundCode } => Skipped(RebaseSkipReasons.NotFound),
+            Result<bool>.Failure failure => new StepResult.Transient(failure.Error.Message),
+            _ => throw new UnreachableException($"Unhandled ancestry result: {upToDate}"),
+        };
     }
 
     /// <summary>
@@ -260,171 +299,6 @@ internal sealed class RebaseStep(
         };
     }
 
-    /// <summary>
-    /// A Before Ready rebase that spent its rounds (ADR 0128) only reads the branch: it never asks the provider to
-    /// rebase, and a branch behind the default branch enters review as <c>skipped(fell-behind)</c>.
-    /// </summary>
-    private static async Task<StepResult> CheckFellBehindAsync(
-        MonitoredRepository repository,
-        IIssueProvider provider,
-        RebasePendingIssueInfo pending,
-        CancellationToken cancellationToken)
-    {
-        Result<PullRequestRebaseState> stateResult = await provider.GetRebaseStateAsync(
-            repository.Slug,
-            pending.PullRequestUrl,
-            cancellationToken);
-
-        if (stateResult is Result<PullRequestRebaseState>.Failure stateFailure)
-        {
-            return new StepResult.Transient(stateFailure.Error.Message);
-        }
-
-        return ((Result<PullRequestRebaseState>.Success)stateResult).Value switch
-        {
-            PullRequestRebaseState.Unsupported => Skipped(RebaseSkipReasons.Unsupported),
-            PullRequestRebaseState.Refused refused => Skipped(refused.Reason),
-            PullRequestRebaseState.UpToDate => new StepResult.Resolved(RebaseOutcomes.UpToDate),
-            PullRequestRebaseState.Behind => Skipped(RebaseSkipReasons.FellBehind),
-            PullRequestRebaseState unknown => throw new UnreachableException($"Unhandled rebase state: {unknown}"),
-        };
-    }
-
-    private static async Task<StepResult> RequestRebaseAsync(
-        MonitoredRepository repository,
-        IIssueProvider provider,
-        RebasePendingIssueInfo pending,
-        PendingRebase rebase,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        for (int attempt = 0; attempt < MaxStaleHeadAttempts; attempt++)
-        {
-            Result<PullRequestRebaseState> stateResult = await provider.GetRebaseStateAsync(
-                repository.Slug,
-                pending.PullRequestUrl,
-                cancellationToken);
-
-            if (stateResult is Result<PullRequestRebaseState>.Failure stateFailure)
-            {
-                return new StepResult.Transient(stateFailure.Error.Message);
-            }
-
-            PullRequestRebaseState state = ((Result<PullRequestRebaseState>.Success)stateResult).Value;
-            switch (state)
-            {
-                case PullRequestRebaseState.Unsupported:
-                    return Skipped(RebaseSkipReasons.Unsupported);
-                case PullRequestRebaseState.Refused refused:
-                    return Skipped(refused.Reason);
-                case PullRequestRebaseState.UpToDate:
-                    // Compare first: a branch with nothing to catch up is never rebased.
-                    return new StepResult.Resolved(RebaseOutcomes.UpToDate);
-            }
-
-            PullRequestRebaseState.Behind behind = (PullRequestRebaseState.Behind)state;
-
-            if (behind.Progress is ProviderRebaseProgress.InProgress)
-            {
-                // A rebase is already running (e.g. requested before a restart lost the progress): await it
-                // rather than ask again, which the provider would refuse while it runs.
-                rebase.RecordRequested(behind.HeadSha, now);
-                return new StepResult.Waiting();
-            }
-
-            Result<RebaseRequestOutcome> requestResult = await provider.RequestRebaseAsync(
-                repository.Slug,
-                behind.PullRequestId,
-                behind.HeadSha,
-                cancellationToken);
-
-            if (requestResult is Result<RebaseRequestOutcome>.Failure requestFailure)
-            {
-                return new StepResult.Transient(requestFailure.Error.Message);
-            }
-
-            switch (((Result<RebaseRequestOutcome>.Success)requestResult).Value)
-            {
-                case RebaseRequestOutcome.Requested:
-                    // The provider rebases asynchronously: wait for a head other than the pre-rebase one.
-                    rebase.RecordRequested(behind.HeadSha, now);
-                    return new StepResult.Waiting();
-                case RebaseRequestOutcome.UpToDate:
-                    return new StepResult.Resolved(RebaseOutcomes.UpToDate);
-                case RebaseRequestOutcome.Conflict:
-                    return new StepResult.Resolved(RebaseOutcomes.Conflict);
-                case RebaseRequestOutcome.Refused refused:
-                    return Skipped(refused.Reason);
-                case RebaseRequestOutcome.Unsupported:
-                    return Skipped(RebaseSkipReasons.Unsupported);
-                case RebaseRequestOutcome.StaleHead:
-                    // A push landed between the read and the call: re-read the head and retry.
-                    continue;
-            }
-        }
-
-        return Skipped(RebaseSkipReasons.StaleHead);
-    }
-
-    private static async Task<StepResult> AwaitLandingAsync(
-        MonitoredRepository repository,
-        IIssueProvider provider,
-        RebasePendingIssueInfo pending,
-        PendingRebase rebase,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        Result<PullRequestRebaseState> stateResult = await provider.GetRebaseStateAsync(
-            repository.Slug,
-            pending.PullRequestUrl,
-            cancellationToken);
-
-        if (stateResult is Result<PullRequestRebaseState>.Failure stateFailure)
-        {
-            return new StepResult.Transient(stateFailure.Error.Message);
-        }
-
-        PullRequestRebaseState state = ((Result<PullRequestRebaseState>.Success)stateResult).Value;
-        string? headSha = state switch
-        {
-            PullRequestRebaseState.UpToDate upToDate => upToDate.HeadSha,
-            PullRequestRebaseState.Behind behind => behind.HeadSha,
-            _ => null,
-        };
-
-        if (headSha is not null && !string.Equals(headSha, rebase.PreRebaseHeadSha, StringComparison.OrdinalIgnoreCase))
-        {
-            return new StepResult.Resolved(RebaseOutcomes.Rebased);
-        }
-
-        // Providers that report their own rebase progress (GitLab) resolve from it once the rebase finishes.
-        switch (state.Progress)
-        {
-            case ProviderRebaseProgress.Completed:
-                return new StepResult.Resolved(RebaseOutcomes.Rebased);
-            case ProviderRebaseProgress.Conflicted:
-                return new StepResult.Resolved(RebaseOutcomes.Conflict);
-            case ProviderRebaseProgress.Failed failed:
-                return Skipped(failed.Reason);
-        }
-
-        if (rebase.HasLandingTimedOut(now))
-        {
-            return Skipped(RebaseSkipReasons.Timeout);
-        }
-
-        if (headSha is null)
-        {
-            // The provider stopped answering with a head (refused or unsupported): skip rather than wait it out.
-            return state is PullRequestRebaseState.Refused refused
-                ? Skipped(refused.Reason)
-                : Skipped(RebaseSkipReasons.Unsupported);
-        }
-
-        rebase.RecordAwaitingLanding(now);
-        return new StepResult.Waiting();
-    }
-
     private void ScheduleNudge(MonitoredRepository repository, int issueNumber, DateTimeOffset? notBefore)
     {
         nudgeQueue.TryEnqueue(new Nudge(new NudgeKey(repository.Id, NudgePass.Rebase, issueNumber), notBefore));
@@ -448,7 +322,7 @@ internal sealed class RebaseStep(
 
         public sealed record Closed(IIntegrationEvent Event) : StepResult;
 
-        public sealed record Waiting : StepResult;
+        public sealed record Behind : StepResult;
 
         public sealed record Idle : StepResult;
 

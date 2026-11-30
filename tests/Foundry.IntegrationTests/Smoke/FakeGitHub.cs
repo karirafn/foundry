@@ -134,6 +134,15 @@ internal sealed class FakeGitHub : IIssueProviderFactory, IIssueProvider, IGitHu
             new OpenIssue(IssueNumber, Issue.Title),
             new OpenIssue(RelatedOpenIssueNumber, "Smoke: a related open issue")]));
 
+    // The run's branch already holds the default-branch head, so the rebase step resolves up to date without a
+    // Publisher rebase.
+    public Task<Result<bool>> IsAncestorAsync(
+        RepositorySlug slug,
+        string ancestorRef,
+        string branchName,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<bool>.Ok(true));
+
     // Checks stay pending so the issue rests in checks-pending once the run is tracked.
     public Task<Result<ProviderChecks>> GetChecksAsync(RepositorySlug slug, string pullRequestUrl, CancellationToken cancellationToken)
         => Task.FromResult(Result<ProviderChecks>.Ok(new ProviderChecks.Pending()));
