@@ -117,6 +117,18 @@ public sealed class Members
     }
 
     [Fact]
+    public void TokenRejected_ValueIsTokenRejected()
+    {
+        // Arrange
+
+        // Act
+        FailureCategory category = FailureCategory.TokenRejected;
+
+        // Assert
+        category.Value.ShouldBe("token_rejected");
+    }
+
+    [Fact]
     public void FetchFailed_ValueIsFetchFailed()
     {
         // Arrange

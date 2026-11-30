@@ -209,6 +209,38 @@ public sealed class Parse
     }
 
     [Fact]
+    public void WhenNonZeroWithTheRejectedSentinel_FailsAsTokenRejectedWithTheStepAndGitsError()
+    {
+        // Act
+        PrepareOutcome outcome = PrepareOutputParser.Parse(
+            1,
+            "2026-11-30T10:00:00Z FOUNDRY_BOOTSTRAP_FAILED stage=rejected detail=could not reach the repository: "
+            + "fatal: Authentication failed for 'https://gitlab.com/o/r.git/'\n",
+            expectsRunBranch: false);
+
+        // Assert
+        outcome.ShouldBe(new PrepareOutcome.Failed(new FailureReason.TokenRejected(
+            "could not reach the repository: fatal: Authentication failed for 'https://gitlab.com/o/r.git/'")));
+    }
+
+    [Fact]
+    public void WhenTheRejectedSentinelCarriesASecret_ItIsRedacted()
+    {
+        // Arrange
+        string token = "ghp" + "_abcdefghijklmnopqrstuvwxyz0123456789";
+
+        // Act
+        PrepareOutcome outcome = PrepareOutputParser.Parse(
+            1,
+            $"FOUNDRY_BOOTSTRAP_FAILED stage=rejected detail=fetching the repository failed: remote: {token} rejected\n",
+            expectsRunBranch: false);
+
+        // Assert
+        FailureReason reason = outcome.ShouldBeOfType<PrepareOutcome.Failed>().Reason;
+        reason.ShouldBeOfType<FailureReason.TokenRejected>().Detail.ShouldNotContain(token);
+    }
+
+    [Fact]
     public void WhenTheCloneSentinelNamesAFetchFailure_StillFailsTheBootstrap()
     {
         // Act

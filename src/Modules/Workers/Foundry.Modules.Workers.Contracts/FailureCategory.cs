@@ -18,6 +18,7 @@ public sealed record FailureCategory
     public const string ProviderUnreachableToken = "provider_unreachable";
     public const string FetchFailedToken = "fetch_failed";
     public const string AccessRefusedToken = "access_refused";
+    public const string TokenRejectedToken = "token_rejected";
     public const string PackageSourceUnreachableToken = "package_source_unreachable";
     public const string PackageRestoreFailedToken = "package_restore_failed";
     public const string TransientApiErrorToken = "transient_api_error";
@@ -80,6 +81,24 @@ public sealed record FailureCategory
     /// </remarks>
     public static readonly FailureCategory AccessRefused = new(
         AccessRefusedToken,
+        AutomaticRetrySchedule.Create(
+            TimeSpan.FromMinutes(2),
+            TimeSpan.FromMinutes(4),
+            TimeSpan.FromMinutes(8),
+            TimeSpan.FromMinutes(16),
+            TimeSpan.FromMinutes(32)));
+
+    /// <summary>
+    /// The git provider rejected the account token during Prepare (HTTP 401, or git finding no credentials), so the
+    /// run did no work.
+    /// </summary>
+    /// <remarks>
+    /// It shares the access refusal's schedule: the rejection has Monitoring confirm the token, and a retried issue
+    /// waits in the dispatch queue while the account's token is Invalid, so a token the operator replaces, or a
+    /// rejection the confirmation overturns, lets a later retry pass without anyone pressing Retry.
+    /// </remarks>
+    public static readonly FailureCategory TokenRejected = new(
+        TokenRejectedToken,
         AutomaticRetrySchedule.Create(
             TimeSpan.FromMinutes(2),
             TimeSpan.FromMinutes(4),
@@ -158,6 +177,7 @@ public sealed record FailureCategory
             { ProviderUnreachableToken, ProviderUnreachable },
             { FetchFailedToken, FetchFailed },
             { AccessRefusedToken, AccessRefused },
+            { TokenRejectedToken, TokenRejected },
             { PackageSourceUnreachableToken, PackageSourceUnreachable },
             { PackageRestoreFailedToken, PackageRestoreFailed },
             { TransientApiErrorToken, TransientApiError },

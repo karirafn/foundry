@@ -360,8 +360,8 @@ bundle_heads() {
     prepare_fails_without_retry refused "$GIT_HTTP_403"
 }
 
-@test "git finding no credentials is not retried and fails at stage=clone" {
-    prepare_fails_without_retry clone "$GIT_NO_CREDENTIALS"
+@test "git finding no credentials is not retried and fails at stage=rejected" {
+    prepare_fails_without_retry rejected "$GIT_NO_CREDENTIALS"
 }
 
 @test "GitHub refusing the token with 403 is not retried and fails at stage=refused" {
@@ -380,8 +380,8 @@ bundle_heads() {
     prepare_fails_on_failure_without_retry refused "fatal: repository '$AUTH_URL/' not found" "$GITLAB_NOT_FOUND"
 }
 
-@test "GitLab rejecting the token with 401 is not retried and fails at stage=clone" {
-    prepare_fails_on_failure_without_retry clone "fatal: Authentication failed for '$AUTH_URL/'" "$GITLAB_AUTHENTICATION_FAILED"
+@test "GitLab rejecting the token with 401 is not retried and fails at stage=rejected" {
+    prepare_fails_on_failure_without_retry rejected "fatal: Authentication failed for '$AUTH_URL/'" "$GITLAB_AUTHENTICATION_FAILED"
 }
 
 @test "a rate limit without git's transport prefix is retried, then fails at stage=fetch" {
@@ -396,13 +396,25 @@ bundle_heads() {
     [ "$(sleeps)" = "$(printf '5\n15\n40')" ]
 }
 
-@test "an authentication failure is not retried and fails at stage=clone" {
+@test "an HTTP 401 is not retried and fails at stage=rejected with exit status 1" {
+    local error="fatal: unable to access '$AUTH_URL/': The requested URL returned error: 401"
+    provider_errors "$error"
+
+    run sh "$PUBLISHER" prepare
+
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=rejected detail=could not reach the repository: $error"* ]]
+    [ "$(ls_remote_count)" -eq 1 ]
+    [ -z "$(sleeps)" ]
+}
+
+@test "an authentication failure is not retried and fails at stage=rejected" {
     export FAKE_GIT_AUTH_FAILED=1
 
     run sh "$PUBLISHER" prepare
 
     [ "$status" -ne 0 ]
-    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=could not reach the repository: fatal: Authentication failed"* ]]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=rejected detail=could not reach the repository: fatal: Authentication failed"* ]]
     [ "$(ls_remote_count)" -eq 1 ]
     [ -z "$(sleeps)" ]
 }

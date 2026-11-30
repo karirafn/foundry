@@ -176,11 +176,19 @@ internal sealed class WorkerRunStart(
                 ? await StageHostPauseAsync(dispatchInfo.Host, cancellationToken)
                 : null;
 
-            // Dispatched before the transition so Monitoring's re-probe commits in the run's failure save (ADR 0054).
+            // Dispatched before the transition so Monitoring's re-probe, or its token confirmation, commits in the
+            // run's failure save (ADR 0054).
             if (prepareFailure.Reason is FailureReason.AccessRefused)
             {
                 await integrationEventDispatcher.DispatchAsync(
                     [new WorkerRunAccessRefused(startingRun.Id, claimed.MonitoredRepositoryId.Value)],
+                    cancellationToken);
+            }
+
+            if (prepareFailure.Reason is FailureReason.TokenRejected)
+            {
+                await integrationEventDispatcher.DispatchAsync(
+                    [new WorkerRunTokenRejected(startingRun.Id, claimed.MonitoredRepositoryId.Value)],
                     cancellationToken);
             }
 

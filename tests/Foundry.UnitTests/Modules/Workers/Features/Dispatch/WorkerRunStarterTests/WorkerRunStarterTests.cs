@@ -2406,10 +2406,38 @@ public sealed partial class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenPrepareIsRejected_TellsMonitoringTheRunsTokenWasRejectedAndPausesNoHost()
+    {
+        // Arrange
+        await SeedDispatchPauseAsync();
+        CapturingSystemNotificationBroadcaster broadcaster = new();
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        FailureReason reason = new FailureReason.TokenRejected(
+            "could not reach the repository: fatal: unable to access 'x': The requested URL returned error: 401");
+        ClaimedRunPipeline sut = BuildHandler(
+            publisher: new FakePublisher(new PrepareOutcome.Failed(reason)),
+            broadcaster: broadcaster);
+
+        // Act
+        await sut.HandleAsync(BuildEvent(monitoredRepositoryId: repositoryId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        WorkerRun run = await _dbContext.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken);
+        DispatchPause settings = await _dbContext.Set<DispatchPause>().SingleAsync(TestContext.Current.CancellationToken);
+        run.ShouldBeOfType<FailedRun>().Reason.ShouldBe(reason);
+        _integrationEvents.DispatchedEvents.OfType<WorkerRunTokenRejected>().ShouldHaveSingleItem()
+            .ShouldBe(new WorkerRunTokenRejected(run.Id, repositoryId.Value));
+        _integrationEvents.DispatchedEvents.OfType<WorkerRunAccessRefused>().ShouldBeEmpty();
+        settings.HostPauses.ShouldBeEmpty();
+        broadcaster.SentNotifications.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task WhenPrepareFailsForAnotherReason_DoesNotTellMonitoring()
     {
         // Arrange
-        FailureReason reason = new FailureReason.WorkerBootstrapFailed("FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=401");
+        FailureReason reason = new FailureReason.WorkerBootstrapFailed("FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=invalid RUN_BRANCH characters");
         ClaimedRunPipeline sut = BuildHandler(publisher: new FakePublisher(new PrepareOutcome.Failed(reason)));
 
         // Act
@@ -2417,6 +2445,7 @@ public sealed partial class HandleAsync : IAsyncDisposable
 
         // Assert
         _integrationEvents.DispatchedEvents.OfType<WorkerRunAccessRefused>().ShouldBeEmpty();
+        _integrationEvents.DispatchedEvents.OfType<WorkerRunTokenRejected>().ShouldBeEmpty();
     }
 
     [Fact]

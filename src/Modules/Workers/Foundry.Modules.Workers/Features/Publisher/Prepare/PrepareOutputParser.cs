@@ -60,8 +60,8 @@ internal static partial class PrepareOutputParser
 
     /// <summary>
     /// The Publisher retried its provider phase itself before printing <c>stage=unreachable</c> or <c>stage=fetch</c>, and
-    /// <c>stage=refused</c> means the provider refused the token, so each of those sentinels is its own reason; every
-    /// other sentinel is a bootstrap failure.
+    /// <c>stage=refused</c> means the provider refused the token and <c>stage=rejected</c> that it rejected the token, so
+    /// each of those sentinels is its own reason; every other sentinel is a bootstrap failure.
     /// </summary>
     private static FailureReason BootstrapFailure(string sentinel)
     {
@@ -81,8 +81,15 @@ internal static partial class PrepareOutputParser
 
         Match refused = RefusedSentinelPattern().Match(sentinel);
 
-        return refused.Success
-            ? new FailureReason.AccessRefused(refused.Groups["detail"].Value)
+        if (refused.Success)
+        {
+            return new FailureReason.AccessRefused(refused.Groups["detail"].Value);
+        }
+
+        Match rejected = RejectedSentinelPattern().Match(sentinel);
+
+        return rejected.Success
+            ? new FailureReason.TokenRejected(rejected.Groups["detail"].Value)
             : new FailureReason.WorkerBootstrapFailed(sentinel);
     }
 
@@ -258,4 +265,10 @@ internal static partial class PrepareOutputParser
         RegexOptions.ExplicitCapture,
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex RefusedSentinelPattern();
+
+    [GeneratedRegex(
+        @"^FOUNDRY_BOOTSTRAP_FAILED stage=rejected detail=(?<detail>.*)$",
+        RegexOptions.ExplicitCapture,
+        matchTimeoutMilliseconds: 1000)]
+    private static partial Regex RejectedSentinelPattern();
 }
