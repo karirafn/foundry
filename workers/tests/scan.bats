@@ -9,8 +9,8 @@
 # (the clone root), so the scan's relative project paths are exercised.
 #
 # The fixtures in fixtures/scan/ are real `dotnet list <solution> package --vulnerable
-# --include-transitive --format json` output, captured 2026-11-30 with the local .NET SDK
-# 11.0.100 (not inside the worker image) against nuget.org:
+# --include-transitive --format json` output, captured 2026-11-30 inside the worker image
+# (foundry-worker built from workers/Dockerfile, SDK 11.0.100 selected) against nuget.org:
 #   clean.json           — Fixture.slnx with one classlib (src/App, net11.0) using central
 #                          package management, Newtonsoft.Json 13.0.3.
 #   vulnerable.json      — the same with Newtonsoft.Json 12.0.1 plus src/Lib (net11.0 and
