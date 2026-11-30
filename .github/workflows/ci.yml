@@ -411,11 +411,11 @@ jobs:
             foundry-worker:ci bash -s <<'SCRIPT'
           set -euo pipefail
           [ "$(id -u)" = "0" ] || { echo "FAIL: the worker image does not start as root (uid $(id -u))"; exit 1; }
-          for f in fail_bootstrap render_managed_settings; do
-            src="$(sed -n "/^${f}()/,/^}/p" /entrypoint.sh)"
-            [ -n "$src" ] || { echo "FAIL: could not extract $f from /entrypoint.sh"; exit 1; }
-            eval "$src"
-          done
+          # fail_bootstrap lives in the package-sources helper the entrypoint sources.
+          source /opt/foundry/package-sources.sh
+          src="$(sed -n "/^render_managed_settings()/,/^}/p" /entrypoint.sh)"
+          [ -n "$src" ] || { echo "FAIL: could not extract render_managed_settings from /entrypoint.sh"; exit 1; }
+          eval "$src"
           render_managed_settings /etc/claude-code/managed-settings.json
 
           dir_meta="$(stat -c '%U:%G %a' /etc/claude-code)"
