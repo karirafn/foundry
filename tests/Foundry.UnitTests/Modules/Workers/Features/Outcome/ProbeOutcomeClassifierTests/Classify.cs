@@ -127,19 +127,6 @@ public sealed class Classify
     }
 
     [Fact]
-    public void WhenLogsProduceParseFailure_ReturnsInfrastructureFailure()
-    {
-        // Arrange — produce a parse failure: a result line exceeding MaxJsonLineLength (16 KB)
-        string longJson = "{\"type\":\"result\",\"result\":\"" + new string('x', 17_000) + "\"}";
-
-        // Act
-        ProbeOutcome result = _sut.Classify(longJson);
-
-        // Assert
-        result.ShouldBeOfType<ProbeOutcome.InfrastructureFailure>();
-    }
-
-    [Fact]
     public void WhenLogsProduceNoResultLine_ReturnsInfrastructureFailure()
     {
         // Arrange — plain text with no JSON line

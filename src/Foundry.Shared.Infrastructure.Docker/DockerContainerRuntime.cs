@@ -17,6 +17,8 @@ internal sealed class DockerContainerRuntime(
     // The Docker logs API's tail value for "no tail limit".
     private const string AllLines = "all";
 
+    private const int ReadBufferSize = 81_920;
+
     public async Task<string> CreateAndStartAsync(
         CreateContainerParameters createParams,
         CancellationToken cancellationToken)
@@ -127,17 +129,20 @@ internal sealed class DockerContainerRuntime(
 
         using CancellationTokenSource pumpCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
+        // Rebuilt lines are re-encoded into the pipe so the reader below still splits them as before.
+        async ValueTask WriteLineAsync(string line)
+        {
+            await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(line), pumpCts.Token);
+        }
+
         Task copyTask = Task.Run(
             async () =>
             {
                 Exception? pumpFault = null;
+                PartialLogMessageReassembler reassembler = new();
                 try
                 {
-                    await multiplexedStream.CopyOutputToAsync(
-                        Stream.Null,
-                        pipe.Writer.AsStream(),
-                        pipe.Writer.AsStream(),
-                        pumpCts.Token);
+                    await ReadLinesAsync(multiplexedStream, reassembler, WriteLineAsync, pumpCts.Token);
                 }
                 catch (Exception ex) when (
                     ex is EndOfStreamException
@@ -145,6 +150,10 @@ internal sealed class DockerContainerRuntime(
                         && ioEx.Message.Contains("Unexpected end of stream", StringComparison.Ordinal)))
                 {
                     // The Docker log stream terminates when the container exits.
+                    foreach (string line in reassembler.Complete())
+                    {
+                        await WriteLineAsync(line);
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -225,16 +234,18 @@ internal sealed class DockerContainerRuntime(
                 logsParams,
                 cancellationToken);
 
-            using MemoryStream outputStream = new();
-            await multiplexedStream.CopyOutputToAsync(
-                Stream.Null,
-                outputStream,
-                outputStream,
+            StringBuilder log = new();
+            await ReadLinesAsync(
+                multiplexedStream,
+                new PartialLogMessageReassembler(),
+                line =>
+                {
+                    log.Append(line);
+                    return ValueTask.CompletedTask;
+                },
                 cancellationToken);
 
-            outputStream.Seek(0, SeekOrigin.Begin);
-            using StreamReader reader = new(outputStream);
-            return await reader.ReadToEndAsync(cancellationToken);
+            return log.ToString();
         }
         catch (DockerContainerNotFoundException)
         {
@@ -401,6 +412,40 @@ internal sealed class DockerContainerRuntime(
         await stream.CopyOutputToAsync(Stream.Null, Stream.Null, Stream.Null, cancellationToken);
     }
 
+
+    // Reads each output stream's bytes separately (ReadOutputAsync reports which stream every read came
+    // from), so the reassembler can rejoin partial log messages per stream.
+    private static async Task ReadLinesAsync(
+        MultiplexedStream multiplexedStream,
+        PartialLogMessageReassembler reassembler,
+        Func<string, ValueTask> onLine,
+        CancellationToken cancellationToken)
+    {
+        byte[] buffer = new byte[ReadBufferSize];
+        while (true)
+        {
+            MultiplexedStream.ReadResult read = await multiplexedStream.ReadOutputAsync(
+                buffer,
+                0,
+                buffer.Length,
+                cancellationToken);
+
+            if (read.EOF)
+            {
+                break;
+            }
+
+            foreach (string line in reassembler.Append(read.Target, buffer.AsSpan(0, read.Count)))
+            {
+                await onLine(line);
+            }
+        }
+
+        foreach (string line in reassembler.Complete())
+        {
+            await onLine(line);
+        }
+    }
     /// <summary>
     /// Reads the next line from <paramref name="reader"/>, passing <paramref name="cancellationToken"/>
     /// for prompt cancellation. When the consumer cancels (OperationCanceledException), returns

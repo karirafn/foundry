@@ -31,6 +31,21 @@ public sealed class GetAllLogsAsync
             () => stub.LastParameters!.Timestamps.ShouldBe(true));
     }
 
+    [Fact]
+    public async Task WhenDockerSplitALineIntoPartialLogMessages_ReturnsEachLineWhole()
+    {
+        // Arrange
+        DockerContainerRuntime sut = new(new SplitLogLineStub(), new NullVolumeOperations(), new NullExecOperations());
+
+        // Act
+        string? result = await sut.GetAllLogsAsync("container-2", CancellationToken.None);
+
+        // Assert
+        result.ShouldBe(
+            SplitLogLineStub.StderrTimestamp + SplitLogLineStub.StderrLine + "\n"
+            + SplitLogLineStub.StdoutTimestamp + SplitLogLineStub.StdoutLine + "\n");
+    }
+
     private sealed class RecordingLogsStub(string logContent) : StubContainerOpsBase
     {
         public ContainerLogsParameters? LastParameters { get; private set; }
