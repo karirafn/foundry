@@ -1611,6 +1611,7 @@ Outcome classification and the Run Result Summary read the **last line whose `ty
 The `result` event is a superset of the former `--output-format json` object (it adds `model_usage_since_last_result`) and maps identically.
 One log can hold several `result` events — a transient-retry resume (`claude -c`), or a background subagent's notification re-waking the session — and the last one wins.
 Because the stream is far larger than the single result line it replaced, the captured tail (500 lines, capped at 64 KB) is truncated from the **head**, keeping the tail so the final `result` is never cut off.
+The `result` line has no length cap of its own: any result line within that 64 KB tail is read, however long its summary or verdict.
 Output with no `result` event is classified by the no-result-line rules above: any other stream-json event means the agent started (see Container Output Parser); otherwise the bootstrap lines and `FOUNDRY_BOOTSTRAP_FAILED` / `FOUNDRY_DOCKER_UNAVAILABLE` sentinels decide.
 
 **Side-effect applier.**
@@ -1676,7 +1677,11 @@ This phase is covered by the same daemon-unreachable defer: when `ListByLabelAsy
 The captured tail of a finished worker container's stdout/stderr, stored on both `CompletedRun` and `FailedRun` as a nullable string.
 Captured by Foundry (not the worker) from the Docker API after the container stops but before removal; when the tail exceeds the 64 KB cap the head is dropped so the final `result` event survives (see Worker Outcome Detection).
 Best-effort — null when the container is already gone, never started, or the Docker API call fails.
-Docker timestamps are enabled (`--timestamps` flag) so each output line carries an RFC 3339 prefix, providing a unified timeline.
+Docker timestamps are enabled (`--timestamps` flag) so every line Foundry reads back starts with one RFC 3339 prefix, providing a unified timeline.
+A **partial log message** (Docker's term, moby `PartialLogMetaData`) is one piece of a container log line longer than Docker's log buffer (16 KiB by default): Docker stores each piece as its own message, and every piece carries the timestamp of the first.
+Foundry reassembles partial log messages per stream before any reader sees the line: stdout and stderr each keep their own unfinished line in bytes, every repeat of the line's own leading timestamp is cut out, and the line is decoded as UTF-8 only once whole, so a multi-byte character across a boundary survives.
+Lines are emitted in completion order — a stderr line written between two partial messages of a stdout line comes first — and a line left unterminated by a container killed mid-line is emitted at end of stream.
+All three reads (the outcome tail, the full log behind the Run Transcript, and the live stream) go through this reassembly.
 
 Stored output of a completed or failed run is served by `GET /api/workers/runs/{workerRunId}/log` (200 with the run's Run Transcript when one is stored, else the stored output rendered as an Agent Transcript; 204 when neither exists; 404 when the run is unknown) and rendered in the dashboard by the shared `fd-log-view` component (static source mode) in the issue detail panel.
 
@@ -1832,7 +1837,7 @@ Ephemeral — broadcast directly, never through the transactional outbox, since 
 ## Container Output Parser
 
 An infrastructure service (`IContainerOutputParser`) that classifies a worker container's JSON output.
-Takes the captured `--output-format stream-json` output, selects the last `type: "result"` event (see Worker Outcome Detection), and returns a discriminated result: `NormalExit`, `UsageLimited(DateTimeOffset ResetsAt)`, `CreditsExhausted`, `AuthInvalid`, `TransientApiError`, `ParseFailure(string RawOutput)`, `NoResultLine`, `AgentStartedNoResultLine`, or `WorkerBootstrapFailed(string Detail)`.
+Takes the captured `--output-format stream-json` output, selects the last `type: "result"` event (see Worker Outcome Detection), and returns a discriminated result: `NormalExit`, `UsageLimited(DateTimeOffset ResetsAt)`, `CreditsExhausted`, `AuthInvalid`, `TransientApiError`, `NoResultLine`, `AgentStartedNoResultLine`, or `WorkerBootstrapFailed(string Detail)`.
 Inspects `ResultMessage.api_error_status` (429) as the primary limit signal, with the `terminal_reason` allowlist as a secondary signal. When a limit signal is present, reset-time parse **success** is the discriminator (see ADR 0014): if a reset time is extracted from the result text via best-effort regex (wall-clock or ISO-8601) the result is `UsageLimited(resetsAt)`; if none parses the result is `CreditsExhausted`. `Parse` takes no cooldown fallback parameter — the former fabricated `DefaultCooldownMinutes` reset time is removed.
 Auth failures are detected from `api_error_status == 401`, with `error.type == "authentication_error"` as a secondary guard.
 Transient API faults are detected from `api_error_status` in the 5xx range (the durable signal), or — when `api_error_status` is null and `is_error: true` — from a narrow frozen allow-list of transient `result` phrases (`"API Error: Connection closed mid-response"`, `"API Error: 529 Overloaded"`) matched case-sensitively as a substring. The predicate is status-5xx-or-allow-list, never a bare `is_error: true`, so genuine task failures are never laundered into a retryable category. When `is_error: true` matches no known category (usage-limit, auth, transient), the parser logs a warning naming the unclassified `result` text — a tripwire for a reworded transient phrase that the brittle allow-list would otherwise miss silently.
