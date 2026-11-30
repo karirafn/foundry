@@ -131,7 +131,10 @@ public sealed class SuppliedFacts
 
         // Assert
         read.DependencyScan.ShouldNotBeNull().Tools.ShouldBe(
-            [new ToolScanStatus(DependencyScanTool.Dotnet, ScanStatus.Failed(reason))]);
+        [
+            new ToolScanStatus(DependencyScanTool.Dotnet, ScanStatus.Failed(reason)),
+            new ToolScanStatus(DependencyScanTool.Npm, ScanStatus.Failed(reason)),
+        ]);
     }
 
     [Fact]
@@ -147,7 +150,7 @@ public sealed class SuppliedFacts
         // Assert
         read.ShouldSatisfyAllConditions(
             () => read.DependencyScan.ShouldBe(DependencyScanFacts.Unchanged()),
-            () => json.ShouldContain("\"tools\":[{\"tool\":\"dotnet\",\"status\":\"unchanged\",\"reason\":null}]"));
+            () => json.ShouldContain("\"tools\":[{\"tool\":\"dotnet\",\"status\":\"unchanged\",\"reason\":null},{\"tool\":\"npm\",\"status\":\"unchanged\",\"reason\":null}]"));
     }
 
     [Fact]

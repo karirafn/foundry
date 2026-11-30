@@ -118,6 +118,9 @@ internal static class DependencyScanOutputParser
             case "dotnet":
                 tool = DependencyScanTool.Dotnet;
                 return true;
+            case "npm":
+                tool = DependencyScanTool.Npm;
+                return true;
             default:
                 tool = default;
                 return false;

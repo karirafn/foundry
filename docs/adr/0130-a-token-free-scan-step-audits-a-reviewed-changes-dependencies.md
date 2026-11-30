@@ -14,6 +14,7 @@ A .NET audit that reaches transitive packages needs a restore, which evaluates r
 
 When a review's changed paths include a dependency manifest, Foundry runs a **scan step** after Prepare and before the review container: a container from the worker image with worker hardening, the Hand-off volume read-only, the run's Run Source Token and proxy `nuget.config`, and no provider token or Claude.
 It checks out the merge base and the reviewed commit from the base bundle and, for each, runs `dotnet list package --vulnerable --include-transitive --format json` after a restore.
+For each of the two commits it also runs `npm audit --package-lock-only --json` in the directory of every tracked `package-lock.json`, outside `node_modules`; npm posts only the lockfile's package names and versions to the npm registry, and the scan reads the findings from the audit JSON whatever npm's exit code.
 It prints raw findings and a per-tool status on stdout; C# computes the findings the change introduced, keyed by ecosystem, package and advisory, and supplies them to the reviewer with the review facts.
 A scan failure never blocks the review; it routes an otherwise approved review to a person.
 
@@ -23,10 +24,15 @@ A scan failure never blocks the review; it routes an otherwise approved review t
 - **The Publisher's prepare step**: rejected by ADR 0100; the token holder would run repository-controlled restore and carry a toolchain.
 - **osv-scanner with a Foundry-refreshed offline database**: rejected because the database, refresher and volume existed only to keep package names from osv.dev, while NuGet's VulnerabilityInfo resource is downloaded whole and matched on the client.
 - **trivy or grype**: rejected because neither reads `.csproj`.
+- **osv-scanner for JS lockfiles**: rejected because `npm audit` posts names and versions only to the npm registry that already serves those packages, and every monitored repository uses npm.
 - **Static analysis (Semgrep, Opengrep)**: rejected for now because no maintained, cleanly licensed rule set exists to pin.
 
 ## Consequences
 
 - Repository MSBuild runs in the scan container and can suppress its findings; the container holds no credential beyond the run's Run Source Token, and the diff that would do so is itself reviewed.
 - A Carried Approval does not re-scan.
-- Under worker egress isolation (#61) the scan container needs nuget.org and the Package Source Proxy.
+- Under worker egress isolation (#61) the scan container needs nuget.org, the npm registry and the Package Source Proxy.
+- A repository `.npmrc` can redirect the audit endpoint, and pnpm and yarn lockfiles are not audited.
+
+## Revisions
+- 2026-11-30 — The scan also runs npm audit --package-lock-only on every tracked package-lock.json (#1398)

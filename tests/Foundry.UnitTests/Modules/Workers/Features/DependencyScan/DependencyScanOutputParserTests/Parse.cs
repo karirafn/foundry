@@ -10,12 +10,18 @@ namespace Foundry.UnitTests.Modules.Workers.Features.DependencyScan.DependencySc
 public sealed class Parse
 {
     private const string Advisory = "https://github.com/advisories/GHSA-5crp-9r3c-p9vr";
+    private const string NpmAdvisory = "https://github.com/advisories/GHSA-xvch-5gv4-984h";
 
     private static string Finding(string commit, string package = "Newtonsoft.Json", string version = "12.0.1") =>
         $"FOUNDRY_SCAN_FINDING dotnet {commit}\t{package}\t{version}\tHigh\t{Advisory}\tsrc/App/App.csproj";
 
-    private static ScanStatus DotnetStatus(DependencyScanFacts scan) =>
-        scan.Tools.ShouldHaveSingleItem().Status;
+    private static ScanStatus DotnetStatus(DependencyScanFacts scan) => StatusOf(scan, DependencyScanTool.Dotnet);
+
+    private static ScanStatus StatusOf(DependencyScanFacts scan, DependencyScanTool tool) =>
+        scan.Tools.Single(status => status.Tool == tool).Status;
+
+    private static string NpmFinding(string commit, string version, string lockfile) =>
+        $"FOUNDRY_SCAN_FINDING npm {commit}\tminimist\t{version}\tcritical\t{NpmAdvisory}\t{lockfile}";
 
     [Fact]
     public void WhenBothCommitsScanClean_TheToolScannedWithNoFindings()
@@ -152,5 +158,97 @@ public sealed class Parse
 
         // Assert
         scan.Introduced.ShouldHaveSingleItem().Severity.ShouldBe(ScanSeverity.Unknown);
+    }
+
+    [Fact]
+    public void WhenNpmScansBothCommits_TheNpmToolScannedBesideDotnet()
+    {
+        // Act
+        DependencyScanFacts scan = DependencyScanOutputParser.Parse(string.Join('\n',
+            "FOUNDRY_SCAN_STATUS dotnet base not_applicable",
+            "FOUNDRY_SCAN_STATUS npm base scanned",
+            "FOUNDRY_SCAN_STATUS dotnet head not_applicable",
+            "FOUNDRY_SCAN_STATUS npm head scanned"));
+
+        // Assert
+        scan.Tools.ShouldBe(
+        [
+            new ToolScanStatus(DependencyScanTool.Dotnet, ScanStatus.NotApplicable),
+            new ToolScanStatus(DependencyScanTool.Npm, ScanStatus.Scanned),
+        ]);
+    }
+
+    [Fact]
+    public void WhenNpmStatusLinesAreMissing_OnlyNpmFailedWithMalformedOutput()
+    {
+        // Act
+        DependencyScanFacts scan = DependencyScanOutputParser.Parse(
+            "FOUNDRY_SCAN_STATUS dotnet base scanned\nFOUNDRY_SCAN_STATUS dotnet head scanned\n");
+
+        // Assert
+        scan.ShouldSatisfyAllConditions(
+            () => StatusOf(scan, DependencyScanTool.Dotnet).ShouldBe(ScanStatus.Scanned),
+            () => StatusOf(scan, DependencyScanTool.Npm).ShouldBe(ScanStatus.Failed(ScanFailureReason.MalformedOutput)));
+    }
+
+    [Fact]
+    public void WhenAnNpmAdvisoryIsInTwoLockfilesAtTheHeadOnly_ItIsOneIntroducedFindingListingBoth()
+    {
+        // Act
+        DependencyScanFacts scan = DependencyScanOutputParser.Parse(string.Join('\n',
+            "FOUNDRY_SCAN_STATUS dotnet base not_applicable",
+            "FOUNDRY_SCAN_STATUS npm base not_applicable",
+            "FOUNDRY_SCAN_STATUS dotnet head not_applicable",
+            NpmFinding("head", "0.0.8", "api/package-lock.json"),
+            NpmFinding("head", "1.2.0", "web/package-lock.json"),
+            "FOUNDRY_SCAN_STATUS npm head scanned"));
+
+        // Assert
+        scan.Introduced.ShouldHaveSingleItem().ShouldBe(new IntroducedFinding(
+            1,
+            DependencyScanTool.Npm,
+            "minimist",
+            ["0.0.8", "1.2.0"],
+            ScanSeverity.Critical,
+            NpmAdvisory,
+            ["api/package-lock.json", "web/package-lock.json"]));
+    }
+
+    [Fact]
+    public void WhenAnNpmAdvisoryIsAtBothCommits_ItIsPreExisting()
+    {
+        // Act
+        DependencyScanFacts scan = DependencyScanOutputParser.Parse(string.Join('\n',
+            "FOUNDRY_SCAN_STATUS dotnet base not_applicable",
+            NpmFinding("base", "1.2.0", "package-lock.json"),
+            "FOUNDRY_SCAN_STATUS npm base scanned",
+            "FOUNDRY_SCAN_STATUS dotnet head not_applicable",
+            NpmFinding("head", "1.2.5", "package-lock.json"),
+            "FOUNDRY_SCAN_STATUS npm head scanned"));
+
+        // Assert
+        scan.ShouldSatisfyAllConditions(
+            () => scan.Introduced.ShouldBeEmpty(),
+            () => scan.PreExistingCount.ShouldBe(1));
+    }
+
+    [Fact]
+    public void WhenDotnetAndNpmBothIntroduceFindings_DotnetFindingsAreNumberedFirst()
+    {
+        // Act
+        DependencyScanFacts scan = DependencyScanOutputParser.Parse(string.Join('\n',
+            "FOUNDRY_SCAN_STATUS dotnet base scanned",
+            "FOUNDRY_SCAN_STATUS npm base scanned",
+            NpmFinding("head", "1.2.0", "package-lock.json"),
+            Finding("head"),
+            "FOUNDRY_SCAN_STATUS dotnet head scanned",
+            "FOUNDRY_SCAN_STATUS npm head scanned"));
+
+        // Assert
+        scan.Introduced.Select(finding => (finding.Id, finding.Ecosystem, finding.PackageId)).ShouldBe(
+        [
+            ("SF1", DependencyScanTool.Dotnet, "Newtonsoft.Json"),
+            ("SF2", DependencyScanTool.Npm, "minimist"),
+        ]);
     }
 }
