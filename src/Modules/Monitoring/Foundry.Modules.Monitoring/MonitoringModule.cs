@@ -43,6 +43,7 @@ using Foundry.Modules.Monitoring.Infrastructure.GitLab;
 using Foundry.Modules.Monitoring.Infrastructure.RateBudget;
 using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Events;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
 using Foundry.Shared.Infrastructure.Http.Ingress;
@@ -206,6 +207,7 @@ public static class MonitoringModule
         services.AddIntegrationEventHandler<TriageBlockersFound, TriageBlockersFoundHandler>();
         services.AddIntegrationEventHandler<TriageDecisionsRecorded, TriageDecisionsRecordedHandler>();
         services.AddIntegrationEventHandler<WorkerRunAccessRefused, WorkerRunAccessRefusedHandler>();
+        services.AddIntegrationEventHandler<BranchRebaseCompleted, BranchRebaseCompletedHandler>();
 
         services.AddHostedService(sp => new MonitoringService(
             sp.GetRequiredService<IServiceScopeFactory>(),

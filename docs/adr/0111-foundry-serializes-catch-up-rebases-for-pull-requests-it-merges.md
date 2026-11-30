@@ -11,7 +11,7 @@ A repository that requires up-to-date branches (GitHub `strict_required_status_c
 When several Foundry pull requests finish together, every merge after the first is refused, and each needs a person.
 Catching each one up independently would rerun CI on every remaining pull request after every merge: N(N−1)/2 extra pipelines for N pull requests finishing together.
 This replaces 0105's Consequences clause that a pull request falling behind goes to `review` as `Skipped`.
-It also partly covers the re-sync [ADR 0087](0087-foundry-rebases-worker-branches-through-the-provider-after-each-run.md) left out.
+It also partly covers the re-sync [ADR 0087](0087-foundry-rebases-worker-branches-through-the-publisher.md) left out.
 
 ## Decision
 

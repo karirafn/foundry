@@ -250,14 +250,14 @@ public sealed class TakeDue
     }
 
     [Fact]
-    public void WhenRebaseStepSchedulesLandingRecheck_RunsAfterLandingPollDelay()
+    public void WhenRebaseStepSchedulesTheLostRequestBackstop_RunsAfterTheLostRequestTimeout()
     {
         // Arrange — the rebase pass ran at T0 and requested the rebase
         NudgeKey rebaseKey = new(RepoId, NudgePass.Rebase, 7);
         NudgeScheduler scheduler = new();
         scheduler.Add(new Nudge(rebaseKey), T0);
         scheduler.TakeDue(T0, _ => true);
-        DateTimeOffset recheckAt = T0 + PendingRebase.LandingPollDelay;
+        DateTimeOffset recheckAt = T0 + PendingRebase.LostRequestTimeout;
         scheduler.Add(new Nudge(rebaseKey, recheckAt), T0);
 
         // Act

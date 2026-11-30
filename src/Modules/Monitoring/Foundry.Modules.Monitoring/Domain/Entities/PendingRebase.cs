@@ -3,21 +3,21 @@ using Foundry.Modules.Monitoring.Contracts;
 namespace Foundry.Modules.Monitoring.Domain.Entities;
 
 /// <summary>
-/// The persisted progress of one post-run rebase (ADR 0087), keyed by repository and issue number and
-/// scoped to one rebase-pending episode (<see cref="EnteredRebasePendingAt"/>). Persisting it lets the rebase
-/// step resume after a host restart: the pre-rebase head it waits to see replaced, when it asked the provider
-/// to rebase, and its transient-failure backoff.
+/// The persisted progress of one Foundry rebase (ADR 0087), keyed by repository and issue number and scoped to one
+/// rebase-pending episode (<see cref="EnteredRebasePendingAt"/>). Persisting it lets the rebase step and the Branch
+/// Rebaser's completion handler share the episode across a host restart: when the rebase was requested, the
+/// stale-head and transient-failure budgets, and the backoff.
 /// </summary>
 public sealed class PendingRebase
 {
-    /// <summary>Transient provider failures tolerated before the rebase resolves <c>Skipped(provider-error)</c>.</summary>
+    /// <summary>Transient failures tolerated before the rebase resolves <c>Skipped(provider-error)</c>.</summary>
     public const int MaxTransientFailures = 5;
 
-    /// <summary>How long Foundry waits for a requested rebase to land as a new head before skipping it.</summary>
-    public static readonly TimeSpan LandingTimeout = TimeSpan.FromMinutes(5);
-
-    /// <summary>Delay between reads of the head while waiting for a requested rebase to land.</summary>
-    public static readonly TimeSpan LandingPollDelay = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// How long the step waits for a requested rebase to complete before it sends the request again: the Publisher's
+    /// own run timeout, so a request still running is never re-sent, and one lost to a restart is.
+    /// </summary>
+    public static readonly TimeSpan LostRequestTimeout = TimeSpan.FromMinutes(15);
 
     private static readonly TimeSpan BaseBackoff = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(10);
@@ -34,23 +34,21 @@ public sealed class PendingRebase
     /// <summary>When the issue entered rebase-pending; a different value means a new episode.</summary>
     public DateTimeOffset EnteredRebasePendingAt { get; private set; }
 
-    /// <summary>The branch head the rebase was requested against; set once the provider accepted the request.</summary>
-    public string? PreRebaseHeadSha { get; private set; }
-
-    /// <summary>When the provider accepted the rebase request.</summary>
+    /// <summary>When the step last asked the Branch Rebaser to rebase the branch.</summary>
     public DateTimeOffset? RequestedAt { get; private set; }
 
     public int TransientFailures { get; private set; }
 
-    /// <summary>Not before this time does the step retry after a transient failure.</summary>
+    /// <summary>How many rebases of this episode the lease refused because the branch moved.</summary>
+    public int StaleHeadAttempts { get; private set; }
+
+    /// <summary>Not before this time does the step run again for this episode.</summary>
     public DateTimeOffset? NextAttemptAt { get; private set; }
 
-    /// <summary>When the step resolved an outcome (or saw the pull request close) for this episode.</summary>
+    /// <summary>When the episode resolved an outcome (or saw the pull request close).</summary>
     public DateTimeOffset? ResolvedAt { get; private set; }
 
     public bool IsResolved => ResolvedAt is not null;
-
-    public bool IsAwaitingLanding => RequestedAt is not null;
 
     public static PendingRebase Start(
         MonitoredRepositoryId repositoryId,
@@ -70,37 +68,41 @@ public sealed class PendingRebase
     public void Restart(DateTimeOffset enteredRebasePendingAt)
     {
         EnteredRebasePendingAt = enteredRebasePendingAt;
-        PreRebaseHeadSha = null;
         RequestedAt = null;
         TransientFailures = 0;
+        StaleHeadAttempts = 0;
         NextAttemptAt = null;
         ResolvedAt = null;
     }
 
     public bool IsDue(DateTimeOffset now) => NextAttemptAt is not { } next || next <= now;
 
-    public void RecordRequested(string preRebaseHeadSha, DateTimeOffset requestedAt)
+    /// <summary>Waits <see cref="LostRequestTimeout"/> for the requested rebase's outcome before asking again.</summary>
+    public void RecordRequested(DateTimeOffset requestedAt)
     {
-        PreRebaseHeadSha = preRebaseHeadSha;
         RequestedAt = requestedAt;
-        NextAttemptAt = requestedAt + LandingPollDelay;
+        NextAttemptAt = requestedAt + LostRequestTimeout;
     }
-
-    /// <summary>Waits <see cref="LandingPollDelay"/> before reading the head again.</summary>
-    public void RecordAwaitingLanding(DateTimeOffset now)
-    {
-        NextAttemptAt = now + LandingPollDelay;
-    }
-
-    public bool HasLandingTimedOut(DateTimeOffset now) =>
-        RequestedAt is { } requestedAt && now - requestedAt >= LandingTimeout;
 
     /// <summary>
-    /// Records a transient provider failure and backs off exponentially. Returns <see langword="true"/> when the
-    /// retry budget is exhausted.
+    /// Records a rebase whose lease push was refused because the branch moved, so the next due pass asks again.
+    /// Returns <see langword="true"/> when <paramref name="maxAttempts"/> stale heads are used up.
+    /// </summary>
+    public bool RecordStaleHead(int maxAttempts)
+    {
+        StaleHeadAttempts++;
+        RequestedAt = null;
+        NextAttemptAt = null;
+        return StaleHeadAttempts >= maxAttempts;
+    }
+
+    /// <summary>
+    /// Records a transient failure and backs off exponentially; a request in flight is forgotten, so the next due
+    /// pass asks again. Returns <see langword="true"/> when the retry budget is exhausted.
     /// </summary>
     public bool RecordTransientFailure(DateTimeOffset now)
     {
+        RequestedAt = null;
         TransientFailures++;
         if (TransientFailures >= MaxTransientFailures)
         {

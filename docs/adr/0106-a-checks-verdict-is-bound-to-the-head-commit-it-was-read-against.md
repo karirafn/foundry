@@ -22,7 +22,7 @@ Every checks verdict carries the head commit it was read against, and a `review`
 - **A null stored commit counts as moved.** Rows that predate the field re-check once. A current head that cannot be read is a failed status read, which skips that poll's review pass for the issue.
 - **Feedback first.** The head check runs only when the same review pass found no new or held-back feedback, because a fix run moves the feedback cutoff to its own start.
 - **Fresh fix budget.** The return to `checks_pending` starts `ChecksFixAttempts` at 0, matching every other person-triggered round.
-- **No rebase.** The issue goes straight to `checks_pending`; Foundry still rebases only after its own runs ([ADR 0087](0087-foundry-rebases-worker-branches-through-the-provider-after-each-run.md)).
+- **No rebase.** The issue goes straight to `checks_pending`; Foundry still rebases only after its own runs ([ADR 0087](0087-foundry-rebases-worker-branches-through-the-publisher.md)).
 
 ## Considered Options
 

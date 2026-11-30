@@ -233,7 +233,8 @@ internal sealed class IssueQueries(
                 i.IssueNumber,
                 i.PullRequestUrl,
                 i.EnteredRebasePendingAt,
-                i.Reason is RebasePendingReason.BeforeReady { CheckOnly: true })),
+                i.Reason is RebasePendingReason.BeforeReady { CheckOnly: true },
+                i.BranchName)),
         ];
     }
 

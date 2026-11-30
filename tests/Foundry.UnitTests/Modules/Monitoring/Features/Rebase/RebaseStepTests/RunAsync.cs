@@ -1,14 +1,15 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.Providers;
 using Foundry.Modules.Monitoring.Features.Providers.Checks;
 using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
-using Foundry.Modules.Monitoring.Features.Providers.Rebase;
 using Foundry.Modules.Monitoring.Features.Rebase;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
+using Foundry.Modules.Workers.Contracts.Commands;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.WebApi.Persistence;
@@ -24,15 +25,14 @@ using Xunit;
 namespace Foundry.UnitTests.Modules.Monitoring.Features.Rebase.RebaseStepTests;
 
 /// <summary>
-/// Tests for the post-run rebase step (ADR 0087): each test drives one path from a rebase-pending issue to a
-/// <see cref="RebaseResolved"/> outcome, a wait, or a retry.
+/// Tests for the rebase step (ADR 0087): each test drives one path from a rebase-pending issue to a
+/// <see cref="RebaseResolved"/> outcome, a Branch Rebaser request, or a retry.
 /// </summary>
 public sealed class RunAsync : IAsyncDisposable
 {
     private const string PrUrl = "https://github.com/owner/repo/pull/99";
-    private const string PrId = "PR_kwDOabc";
+    private const string Branch = "feat/42-thing";
     private const string OldHead = "1111111111111111111111111111111111111111";
-    private const string NewHead = "2222222222222222222222222222222222222222";
     private const int IssueNumber = 42;
 
     private static readonly DateTimeOffset EnteredAt = new(2026, 11, 4, 12, 0, 0, TimeSpan.Zero);
@@ -43,6 +43,7 @@ public sealed class RunAsync : IAsyncDisposable
     private readonly CapturingIntegrationEventDispatcher _dispatcher = new();
     private readonly WebhookNudgeQueue _nudgeQueue = new(NullLogger<WebhookNudgeQueue>.Instance);
     private readonly ScriptedProvider _provider = new();
+    private readonly RecordingBranchRebaser _rebaser = new();
 
     public RunAsync()
     {
@@ -75,11 +76,15 @@ public sealed class RunAsync : IAsyncDisposable
         return repository;
     }
 
+    private static RebasePendingIssueInfo Pending(bool checkOnly = false, DateTimeOffset? enteredAt = null) =>
+        new(IssueNumber, PrUrl, enteredAt ?? EnteredAt, checkOnly, Branch);
+
     private RebaseStep BuildSut(params RebasePendingIssueInfo[] pending) =>
         new(
-            new StubIssueQueries(pending.Length == 0 ? [new RebasePendingIssueInfo(IssueNumber, PrUrl, EnteredAt, CheckOnly: false)] : pending),
+            new StubIssueQueries(pending.Length == 0 ? [Pending()] : pending),
             _dbContext,
             _dispatcher,
+            _rebaser,
             _nudgeQueue,
             NullLogger<RebaseStep>.Instance);
 
@@ -103,6 +108,10 @@ public sealed class RunAsync : IAsyncDisposable
         return nudges;
     }
 
+    private static Result<bool> Behind() => Result<bool>.Ok(false);
+
+    private static Result<bool> UpToDate() => Result<bool>.Ok(true);
+
     [Fact]
     public async Task WhenRebaseAfterRunIsOff_ResolvesDisabledWithoutProviderCalls()
     {
@@ -119,147 +128,164 @@ public sealed class RunAsync : IAsyncDisposable
             () => resolved.IssueNumber.ShouldBe(IssueNumber),
             () => resolved.Outcome.ShouldBe("disabled"),
             () => resolved.Reason.ShouldBeNull());
-        _provider.StateCalls.ShouldBe(0);
+        _provider.AncestryCalls.ShouldBeEmpty();
         _provider.IsClosedCalls.ShouldBe(0);
+        _rebaser.Requests.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task WhenBranchIsNotBehind_ResolvesUpToDateWithoutRebaseCall()
+    public async Task WhenBranchHoldsTheDefaultBranchHead_ResolvesUpToDateWithoutARebaseRequest()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.UpToDate(OldHead)));
+        _provider.Ancestry.Enqueue(UpToDate());
 
         // Act
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Assert
         SingleResolved().Outcome.ShouldBe("up_to_date");
-        _provider.RebaseCalls.ShouldBeEmpty();
+        _provider.AncestryCalls.ShouldHaveSingleItem().ShouldBe(("HEAD", Branch));
+        _rebaser.Requests.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task WhenBehind_RequestsRebaseWithExpectedHeadAndWaitsForNewHead()
+    public async Task WhenBehind_RequestsARebaseOfTheBranchForTheEpisodeAndWaits()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.Requested()));
+        _provider.Ancestry.Enqueue(Behind());
 
         // Act
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Assert
-        _provider.RebaseCalls.ShouldHaveSingleItem().ShouldBe((PrId, OldHead));
+        _rebaser.Requests.ShouldHaveSingleItem().ShouldBe((repository.Id, IssueNumber, EnteredAt, Branch));
         _dispatcher.DispatchedEvents.OfType<RebaseResolved>().ShouldBeEmpty();
         PendingRebase progress = LoadProgress();
         progress.ShouldSatisfyAllConditions(
-            () => progress.PreRebaseHeadSha.ShouldBe(OldHead),
             () => progress.RequestedAt.ShouldBe(Now),
             () => progress.IsResolved.ShouldBeFalse());
-        Nudge followUp = DrainNudges().ShouldHaveSingleItem();
-        followUp.ShouldSatisfyAllConditions(
-            () => followUp.Key.Pass.ShouldBe(NudgePass.Rebase),
-            () => followUp.Key.IssueNumber.ShouldBe(IssueNumber),
-            () => followUp.NotBefore.ShouldBe(Now + PendingRebase.LandingPollDelay));
+        Nudge backstop = DrainNudges().ShouldHaveSingleItem();
+        backstop.ShouldSatisfyAllConditions(
+            () => backstop.Key.Pass.ShouldBe(NudgePass.Rebase),
+            () => backstop.Key.IssueNumber.ShouldBe(IssueNumber),
+            () => backstop.NotBefore.ShouldBe(Now + PendingRebase.LostRequestTimeout));
     }
 
     [Fact]
-    public async Task WhenHeadIsStillThePreRebaseHead_StaysPending()
+    public async Task WhenARequestIsOutstanding_DoesNotReadOrRequestAgainBeforeTheLostRequestTimeout()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.Requested()));
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
+        _provider.Ancestry.Enqueue(Behind());
         RebaseStep sut = BuildSut();
         await sut.RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Act
-        await sut.RunAsync(repository, _provider, null, Now.AddSeconds(30), TestContext.Current.CancellationToken);
+        await sut.RunAsync(
+            repository,
+            _provider,
+            null,
+            Now + PendingRebase.LostRequestTimeout - TimeSpan.FromSeconds(1),
+            TestContext.Current.CancellationToken);
 
         // Assert
+        _rebaser.Requests.Count.ShouldBe(1);
+        _provider.AncestryCalls.Count.ShouldBe(1);
         _dispatcher.DispatchedEvents.OfType<RebaseResolved>().ShouldBeEmpty();
-        _provider.RebaseCalls.Count.ShouldBe(1);
     }
 
     [Fact]
-    public async Task WhenNewHeadAppears_ResolvesRebased()
+    public async Task WhenNoOutcomeArrivesWithinTheLostRequestTimeout_RequestsAgainWithoutSpendingABudget()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.Requested()));
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.UpToDate(NewHead)));
+        _provider.Ancestry.Enqueue(Behind());
+        _provider.Ancestry.Enqueue(Behind());
+        RebaseStep sut = BuildSut();
+        await sut.RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+        DateTimeOffset later = Now + PendingRebase.LostRequestTimeout;
+
+        // Act
+        await sut.RunAsync(repository, _provider, null, later, TestContext.Current.CancellationToken);
+
+        // Assert
+        _rebaser.Requests.Count.ShouldBe(2);
+        PendingRebase progress = LoadProgress();
+        progress.ShouldSatisfyAllConditions(
+            () => progress.RequestedAt.ShouldBe(later),
+            () => progress.TransientFailures.ShouldBe(0),
+            () => progress.StaleHeadAttempts.ShouldBe(0));
+    }
+
+    [Fact]
+    public async Task WhenTheBranchCaughtUpBeforeTheLostRequestTimeout_ResolvesUpToDateOnTheNextPass()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        _provider.Ancestry.Enqueue(Behind());
+        _provider.Ancestry.Enqueue(UpToDate());
         RebaseStep sut = BuildSut();
         await sut.RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Act
-        await sut.RunAsync(repository, _provider, null, Now.AddSeconds(30), TestContext.Current.CancellationToken);
-
-        // Assert
-        SingleResolved().Outcome.ShouldBe("rebased");
-        LoadProgress().IsResolved.ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task WhenNewHeadNotSeenWithinTheBound_ResolvesSkippedTimeout()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.Requested()));
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        RebaseStep sut = BuildSut();
-        await sut.RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-
-        // Act
-        await sut.RunAsync(repository, _provider, null, Now + PendingRebase.LandingTimeout, TestContext.Current.CancellationToken);
-
-        // Assert
-        RebaseResolved resolved = SingleResolved();
-        resolved.Outcome.ShouldBe("skipped");
-        resolved.Reason.ShouldBe(RebaseSkipReasons.Timeout);
-    }
-
-    [Fact]
-    public async Task WhenProviderReportsConflict_ResolvesConflict()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.Conflict()));
-
-        // Act
-        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-
-        // Assert
-        SingleResolved().Outcome.ShouldBe("conflict");
-    }
-
-    [Fact]
-    public async Task WhenProviderSaysNoNewCommits_ResolvesUpToDate()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.UpToDate()));
-
-        // Act
-        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+        await sut.RunAsync(
+            repository,
+            _provider,
+            null,
+            Now + PendingRebase.LostRequestTimeout,
+            TestContext.Current.CancellationToken);
 
         // Assert
         SingleResolved().Outcome.ShouldBe("up_to_date");
+        _rebaser.Requests.Count.ShouldBe(1);
     }
 
     [Fact]
-    public async Task WhenProviderRefuses_ResolvesSkippedWithTheReason()
+    public async Task WhenProgressSurvivesARestart_DoesNotRequestAgainBeforeTheLostRequestTimeout()
+    {
+        // Arrange — the first step requested the rebase; a new step instance (a restarted host) picks it up.
+        MonitoredRepository repository = SeedRepository();
+        _provider.Ancestry.Enqueue(Behind());
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now.AddMinutes(1), TestContext.Current.CancellationToken);
+
+        // Assert
+        _rebaser.Requests.Count.ShouldBe(1);
+        DrainNudges().Last().NotBefore.ShouldBe(Now + PendingRebase.LostRequestTimeout);
+    }
+
+    [Fact]
+    public async Task WhenAStaleHeadOrTransientOutcomeClearedTheRequest_RequestsAgainOnTheNextPass()
+    {
+        // Arrange — the completion handler cleared the request after a stale head.
+        MonitoredRepository repository = SeedRepository();
+        _provider.Ancestry.Enqueue(Behind());
+        _provider.Ancestry.Enqueue(Behind());
+        RebaseStep sut = BuildSut();
+        await sut.RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+        PendingRebase tracked = _dbContext.Set<PendingRebase>().Single();
+        tracked.RecordStaleHead(RebaseStep.MaxStaleHeadAttempts);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        await sut.RunAsync(repository, _provider, null, Now.AddSeconds(10), TestContext.Current.CancellationToken);
+
+        // Assert
+        _rebaser.Requests.Count.ShouldBe(2);
+        LoadProgress().StaleHeadAttempts.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task WhenTheBranchIsGone_ResolvesSkippedNotFound()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(
-            new RebaseRequestOutcome.Refused(RebaseSkipReasons.PermissionDenied)));
+        _provider.Ancestry.Enqueue(Result<bool>.Fail(RunPublishingErrors.RefNotFound("compare: a ref does not exist.")));
 
         // Act
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
@@ -267,73 +293,23 @@ public sealed class RunAsync : IAsyncDisposable
         // Assert
         RebaseResolved resolved = SingleResolved();
         resolved.Outcome.ShouldBe("skipped");
-        resolved.Reason.ShouldBe(RebaseSkipReasons.PermissionDenied);
+        resolved.Reason.ShouldBe(RebaseSkipReasons.NotFound);
+        _rebaser.Requests.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task WhenProviderIsUnsupported_ResolvesSkippedUnsupported()
-    {
-        // Arrange — the default IIssueProvider rebase methods answer Unsupported.
-        MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Unsupported()));
-
-        // Act
-        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-
-        // Assert
-        RebaseResolved resolved = SingleResolved();
-        resolved.Outcome.ShouldBe("skipped");
-        resolved.Reason.ShouldBe(RebaseSkipReasons.Unsupported);
-    }
-
-    [Fact]
-    public async Task WhenHeadIsStale_RereadsTheHeadAndRetries()
+    public async Task WhenTheAncestryReadFailsTransiently_BacksOffAndNudgesLater()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.StaleHead()));
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, NewHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.Requested()));
-
-        // Act
-        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-
-        // Assert
-        _provider.RebaseCalls.ShouldBe([(PrId, OldHead), (PrId, NewHead)]);
-        LoadProgress().PreRebaseHeadSha.ShouldBe(NewHead);
-    }
-
-    [Fact]
-    public async Task WhenHeadStaysStale_ResolvesSkippedStaleHead()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        for (int i = 0; i < RebaseStep.MaxStaleHeadAttempts; i++)
-        {
-            _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-            _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.StaleHead()));
-        }
-
-        // Act
-        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-
-        // Assert
-        SingleResolved().Reason.ShouldBe(RebaseSkipReasons.StaleHead);
-    }
-
-    [Fact]
-    public async Task WhenProviderFailsTransiently_BacksOffAndNudgesLater()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Fail(new Error("GitHub.UnexpectedStatusCode", "502")));
+        _provider.Ancestry.Enqueue(Result<bool>.Fail(RunPublishingErrors.Transient("502")));
 
         // Act
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Assert
         _dispatcher.DispatchedEvents.OfType<RebaseResolved>().ShouldBeEmpty();
+        _rebaser.Requests.ShouldBeEmpty();
         PendingRebase progress = LoadProgress();
         progress.TransientFailures.ShouldBe(1);
         progress.NextAttemptAt.ShouldNotBeNull().ShouldBeGreaterThan(Now);
@@ -341,11 +317,26 @@ public sealed class RunAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenTheAncestryReadFailsPermanently_FollowsTheTransientBackoff()
+    {
+        // Arrange — a provider without an ancestry read keeps the default, which fails permanently.
+        MonitoredRepository repository = SeedRepository();
+        _provider.Ancestry.Enqueue(Result<bool>.Fail(RunPublishingErrors.Permanent("This provider does not support comparing refs.")));
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        _dispatcher.DispatchedEvents.OfType<RebaseResolved>().ShouldBeEmpty();
+        LoadProgress().TransientFailures.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task WhenBackingOff_DoesNotCallTheProviderBeforeTheNextAttempt()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Fail(new Error("GitHub.UnexpectedStatusCode", "502")));
+        _provider.Ancestry.Enqueue(Result<bool>.Fail(RunPublishingErrors.Transient("502")));
         RebaseStep sut = BuildSut();
         await sut.RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
@@ -353,7 +344,7 @@ public sealed class RunAsync : IAsyncDisposable
         await sut.RunAsync(repository, _provider, null, Now.AddSeconds(1), TestContext.Current.CancellationToken);
 
         // Assert
-        _provider.StateCalls.ShouldBe(1);
+        _provider.AncestryCalls.Count.ShouldBe(1);
     }
 
     [Fact]
@@ -367,7 +358,7 @@ public sealed class RunAsync : IAsyncDisposable
         // Act
         for (int attempt = 0; attempt < PendingRebase.MaxTransientFailures; attempt++)
         {
-            _provider.States.Enqueue(Result<PullRequestRebaseState>.Fail(new Error("GitHub.RateLimitExhausted", "rate limited")));
+            _provider.Ancestry.Enqueue(Result<bool>.Fail(RunPublishingErrors.Transient("rate limited")));
             await sut.RunAsync(repository, _provider, null, now, TestContext.Current.CancellationToken);
             now = now.AddHours(1);
         }
@@ -383,7 +374,7 @@ public sealed class RunAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.ThrowOnState = new HttpRequestException("connection reset");
+        _provider.ThrowOnAncestry = new HttpRequestException("connection reset");
 
         // Act
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
@@ -394,180 +385,11 @@ public sealed class RunAsync : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WhenProviderReportsRebaseInProgress_StaysPending()
-    {
-        // Arrange — GitLab: the head is unchanged and rebase_in_progress is still true.
-        MonitoredRepository repository = SeedRepository();
-        RebaseStep sut = await RequestRebaseAsync(repository);
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(
-            new PullRequestRebaseState.Behind(PrId, OldHead, 3) { Progress = new ProviderRebaseProgress.InProgress() }));
-
-        // Act
-        await sut.RunAsync(repository, _provider, null, Now.AddSeconds(30), TestContext.Current.CancellationToken);
-
-        // Assert
-        _dispatcher.DispatchedEvents.OfType<RebaseResolved>().ShouldBeEmpty();
-        LoadProgress().IsResolved.ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task WhenProviderReportsRebaseCompletedWithoutError_ResolvesRebased()
-    {
-        // Arrange — GitLab: rebase_in_progress false, merge_error null.
-        MonitoredRepository repository = SeedRepository();
-        RebaseStep sut = await RequestRebaseAsync(repository);
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(
-            new PullRequestRebaseState.Behind(PrId, OldHead, 3) { Progress = new ProviderRebaseProgress.Completed() }));
-
-        // Act
-        await sut.RunAsync(repository, _provider, null, Now.AddSeconds(30), TestContext.Current.CancellationToken);
-
-        // Assert
-        SingleResolved().Outcome.ShouldBe("rebased");
-    }
-
-    [Fact]
-    public async Task WhenProviderReportsRebaseConflicted_ResolvesConflict()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        RebaseStep sut = await RequestRebaseAsync(repository);
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(
-            new PullRequestRebaseState.Behind(PrId, OldHead, 3) { Progress = new ProviderRebaseProgress.Conflicted() }));
-
-        // Act
-        await sut.RunAsync(repository, _provider, null, Now.AddSeconds(30), TestContext.Current.CancellationToken);
-
-        // Assert
-        SingleResolved().Outcome.ShouldBe("conflict");
-    }
-
-    [Fact]
-    public async Task WhenProviderReportsRebaseFailed_ResolvesSkippedWithTheReason()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        RebaseStep sut = await RequestRebaseAsync(repository);
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(
-            new PullRequestRebaseState.Behind(PrId, OldHead, 3)
-            {
-                Progress = new ProviderRebaseProgress.Failed(RebaseSkipReasons.RebaseFailed),
-            }));
-
-        // Act
-        await sut.RunAsync(repository, _provider, null, Now.AddSeconds(30), TestContext.Current.CancellationToken);
-
-        // Assert
-        RebaseResolved resolved = SingleResolved();
-        resolved.Outcome.ShouldBe("skipped");
-        resolved.Reason.ShouldBe(RebaseSkipReasons.RebaseFailed);
-    }
-
-    [Fact]
-    public async Task WhenRebaseStillInProgressAfterTheBound_ResolvesSkippedTimeout()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        RebaseStep sut = await RequestRebaseAsync(repository);
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(
-            new PullRequestRebaseState.Behind(PrId, OldHead, 3) { Progress = new ProviderRebaseProgress.InProgress() }));
-
-        // Act
-        await sut.RunAsync(repository, _provider, null, Now + PendingRebase.LandingTimeout, TestContext.Current.CancellationToken);
-
-        // Assert
-        RebaseResolved resolved = SingleResolved();
-        resolved.Outcome.ShouldBe("skipped");
-        resolved.Reason.ShouldBe(RebaseSkipReasons.Timeout);
-    }
-
-    [Fact]
-    public async Task WhenNewHeadAppearsDespiteAStaleMergeError_ResolvesRebased()
-    {
-        // Arrange — a merge_error left over from an earlier rebase never outranks an observed new head.
-        MonitoredRepository repository = SeedRepository();
-        RebaseStep sut = await RequestRebaseAsync(repository);
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(
-            new PullRequestRebaseState.UpToDate(NewHead) { Progress = new ProviderRebaseProgress.Conflicted() }));
-
-        // Act
-        await sut.RunAsync(repository, _provider, null, Now.AddSeconds(30), TestContext.Current.CancellationToken);
-
-        // Assert
-        SingleResolved().Outcome.ShouldBe("rebased");
-    }
-
-    [Fact]
-    public async Task WhenARebaseIsAlreadyRunning_AwaitsItWithoutRequestingAnother()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(
-            new PullRequestRebaseState.Behind(PrId, OldHead, 3) { Progress = new ProviderRebaseProgress.InProgress() }));
-
-        // Act
-        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-
-        // Assert
-        _provider.RebaseCalls.ShouldBeEmpty();
-        _dispatcher.DispatchedEvents.OfType<RebaseResolved>().ShouldBeEmpty();
-        PendingRebase progress = LoadProgress();
-        progress.ShouldSatisfyAllConditions(
-            () => progress.PreRebaseHeadSha.ShouldBe(OldHead),
-            () => progress.RequestedAt.ShouldBe(Now));
-    }
-
-    [Fact]
-    public async Task WhenBehindWithAStaleMergeErrorBeforeRequesting_StillRequestsTheRebase()
-    {
-        // Arrange — before the request, a failure report is left over from an earlier rebase and is ignored.
-        MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(
-            new PullRequestRebaseState.Behind(PrId, OldHead, 3) { Progress = new ProviderRebaseProgress.Conflicted() }));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.Requested()));
-
-        // Act
-        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-
-        // Assert
-        _provider.RebaseCalls.ShouldHaveSingleItem().ShouldBe((PrId, OldHead));
-        _dispatcher.DispatchedEvents.OfType<RebaseResolved>().ShouldBeEmpty();
-    }
-
-    private async Task<RebaseStep> RequestRebaseAsync(MonitoredRepository repository)
-    {
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.Requested()));
-        RebaseStep sut = BuildSut();
-        await sut.RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-        return sut;
-    }
-
-    [Fact]
-    public async Task WhenProgressSurvivesARestart_ResumesWaitingForTheNewHead()
-    {
-        // Arrange — the first step requested the rebase; a new step instance (a restarted host) picks it up.
-        MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
-        _provider.Requests.Enqueue(Result<RebaseRequestOutcome>.Ok(new RebaseRequestOutcome.Requested()));
-        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-        _dbContext.ChangeTracker.Clear();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.UpToDate(NewHead)));
-
-        // Act
-        await BuildSut().RunAsync(repository, _provider, null, Now.AddMinutes(1), TestContext.Current.CancellationToken);
-
-        // Assert
-        SingleResolved().Outcome.ShouldBe("rebased");
-        _provider.RebaseCalls.Count.ShouldBe(1);
-    }
-
-    [Fact]
     public async Task WhenAlreadyResolved_DoesNotRunAgainForTheSameEpisode()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.UpToDate(OldHead)));
+        _provider.Ancestry.Enqueue(UpToDate());
         RebaseStep sut = BuildSut();
         await sut.RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
@@ -576,7 +398,7 @@ public sealed class RunAsync : IAsyncDisposable
 
         // Assert
         SingleResolved();
-        _provider.StateCalls.ShouldBe(1);
+        _provider.AncestryCalls.Count.ShouldBe(1);
     }
 
     [Fact]
@@ -584,12 +406,12 @@ public sealed class RunAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.UpToDate(OldHead)));
+        _provider.Ancestry.Enqueue(UpToDate());
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.UpToDate(NewHead)));
+        _provider.Ancestry.Enqueue(UpToDate());
 
         // Act
-        await BuildSut(new RebasePendingIssueInfo(IssueNumber, PrUrl, EnteredAt.AddHours(1), CheckOnly: false))
+        await BuildSut(Pending(enteredAt: EnteredAt.AddHours(1)))
             .RunAsync(repository, _provider, null, Now.AddHours(1), TestContext.Current.CancellationToken);
 
         // Assert
@@ -610,7 +432,7 @@ public sealed class RunAsync : IAsyncDisposable
         ProviderPullRequestClosed closed = _dispatcher.DispatchedEvents.OfType<ProviderPullRequestClosed>().ShouldHaveSingleItem();
         closed.IssueNumber.ShouldBe(IssueNumber);
         _dispatcher.DispatchedEvents.OfType<RebaseResolved>().ShouldBeEmpty();
-        _provider.StateCalls.ShouldBe(0);
+        _provider.AncestryCalls.ShouldBeEmpty();
     }
 
     [Fact]
@@ -639,7 +461,7 @@ public sealed class RunAsync : IAsyncDisposable
 
         // Assert
         _dispatcher.DispatchedEvents.ShouldBeEmpty();
-        _provider.StateCalls.ShouldBe(0);
+        _provider.AncestryCalls.ShouldBeEmpty();
     }
 
     [Fact]
@@ -653,13 +475,13 @@ public sealed class RunAsync : IAsyncDisposable
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Assert
-        _provider.RebaseCalls.ShouldBeEmpty();
-        _provider.StateCalls.ShouldBe(0);
+        _rebaser.Requests.ShouldBeEmpty();
+        _provider.AncestryCalls.ShouldBeEmpty();
         _dispatcher.DispatchedEvents.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task WhenPullRequestReadFails_BacksOffWithoutReadingTheRebaseState()
+    public async Task WhenPullRequestReadFails_BacksOffWithoutReadingAncestry()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
@@ -670,7 +492,7 @@ public sealed class RunAsync : IAsyncDisposable
 
         // Assert
         _dispatcher.DispatchedEvents.ShouldBeEmpty();
-        _provider.StateCalls.ShouldBe(0);
+        _provider.AncestryCalls.ShouldBeEmpty();
         LoadProgress().TransientFailures.ShouldBe(1);
     }
 
@@ -693,11 +515,17 @@ public sealed class RunAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.UpToDate(OldHead)));
+        _provider.Ancestry.Enqueue(UpToDate());
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Act
-        await new RebaseStep(new StubIssueQueries([]), _dbContext, _dispatcher, _nudgeQueue, NullLogger<RebaseStep>.Instance)
+        await new RebaseStep(
+                new StubIssueQueries([]),
+                _dbContext,
+                _dispatcher,
+                _rebaser,
+                _nudgeQueue,
+                NullLogger<RebaseStep>.Instance)
             .RunAsync(repository, _provider, null, Now.AddMinutes(1), TestContext.Current.CancellationToken);
 
         // Assert
@@ -706,14 +534,14 @@ public sealed class RunAsync : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WhenCheckOnlyAndTheBranchIsUpToDate_ResolvesUpToDateWithoutRebaseCall()
+    public async Task WhenCheckOnlyAndTheBranchIsUpToDate_ResolvesUpToDateWithoutARebaseRequest()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.UpToDate(OldHead)));
+        _provider.Ancestry.Enqueue(UpToDate());
 
         // Act
-        await BuildSut(new RebasePendingIssueInfo(IssueNumber, PrUrl, EnteredAt, CheckOnly: true))
+        await BuildSut(Pending(checkOnly: true))
             .RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Assert
@@ -721,19 +549,19 @@ public sealed class RunAsync : IAsyncDisposable
         resolved.ShouldSatisfyAllConditions(
             () => resolved.Outcome.ShouldBe("up_to_date"),
             () => resolved.Reason.ShouldBeNull());
-        _provider.StateCalls.ShouldBe(1);
-        _provider.RebaseCalls.ShouldBeEmpty();
+        _provider.AncestryCalls.Count.ShouldBe(1);
+        _rebaser.Requests.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task WhenCheckOnlyAndTheBranchIsBehind_ResolvesSkippedFellBehindWithoutRebaseCall()
+    public async Task WhenCheckOnlyAndTheBranchIsBehind_ResolvesSkippedFellBehindWithoutARebaseRequest()
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Behind(PrId, OldHead, 3)));
+        _provider.Ancestry.Enqueue(Behind());
 
         // Act
-        await BuildSut(new RebasePendingIssueInfo(IssueNumber, PrUrl, EnteredAt, CheckOnly: true))
+        await BuildSut(Pending(checkOnly: true))
             .RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Assert
@@ -741,40 +569,8 @@ public sealed class RunAsync : IAsyncDisposable
         resolved.ShouldSatisfyAllConditions(
             () => resolved.Outcome.ShouldBe("skipped"),
             () => resolved.Reason.ShouldBe(RebaseSkipReasons.FellBehind));
-        _provider.StateCalls.ShouldBe(1);
-        _provider.RebaseCalls.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task WhenCheckOnlyAndTheBranchIsBehindWithARebaseRunning_ResolvesSkippedFellBehindWithoutWaiting()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(
-            new PullRequestRebaseState.Behind(PrId, OldHead, 3) { Progress = new ProviderRebaseProgress.InProgress() }));
-
-        // Act
-        await BuildSut(new RebasePendingIssueInfo(IssueNumber, PrUrl, EnteredAt, CheckOnly: true))
-            .RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-
-        // Assert
-        SingleResolved().Reason.ShouldBe(RebaseSkipReasons.FellBehind);
-        _provider.RebaseCalls.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task WhenCheckOnlyAndTheProviderIsUnsupported_ResolvesSkippedUnsupported()
-    {
-        // Arrange
-        MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Ok(new PullRequestRebaseState.Unsupported()));
-
-        // Act
-        await BuildSut(new RebasePendingIssueInfo(IssueNumber, PrUrl, EnteredAt, CheckOnly: true))
-            .RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
-
-        // Assert
-        SingleResolved().Reason.ShouldBe(RebaseSkipReasons.Unsupported);
+        _provider.AncestryCalls.Count.ShouldBe(1);
+        _rebaser.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -782,16 +578,16 @@ public sealed class RunAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepository repository = SeedRepository();
-        _provider.States.Enqueue(Result<PullRequestRebaseState>.Fail(new Error("GitHub.UnexpectedStatusCode", "502")));
+        _provider.Ancestry.Enqueue(Result<bool>.Fail(RunPublishingErrors.Transient("502")));
 
         // Act
-        await BuildSut(new RebasePendingIssueInfo(IssueNumber, PrUrl, EnteredAt, CheckOnly: true))
+        await BuildSut(Pending(checkOnly: true))
             .RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Assert
         _dispatcher.DispatchedEvents.OfType<RebaseResolved>().ShouldBeEmpty();
         LoadProgress().TransientFailures.ShouldBe(1);
-        _provider.RebaseCalls.ShouldBeEmpty();
+        _rebaser.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -801,12 +597,12 @@ public sealed class RunAsync : IAsyncDisposable
         MonitoredRepository repository = SeedRepository(rebaseAfterRun: false);
 
         // Act
-        await BuildSut(new RebasePendingIssueInfo(IssueNumber, PrUrl, EnteredAt, CheckOnly: true))
+        await BuildSut(Pending(checkOnly: true))
             .RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
 
         // Assert
         SingleResolved().Outcome.ShouldBe("disabled");
-        _provider.StateCalls.ShouldBe(0);
+        _provider.AncestryCalls.ShouldBeEmpty();
     }
 
     private sealed class StubIssueQueries(
@@ -912,16 +708,27 @@ public sealed class RunAsync : IAsyncDisposable
             => throw new NotImplementedException();
     }
 
+    private sealed class RecordingBranchRebaser : IBranchRebaser
+    {
+        public List<(MonitoredRepositoryId RepositoryId, int IssueNumber, DateTimeOffset EnteredAt, string Branch)> Requests { get; } = [];
+
+        public Task RequestAsync(
+            MonitoredRepositoryId repositoryId,
+            int issueNumber,
+            DateTimeOffset enteredRebasePendingAt,
+            string branchName,
+            CancellationToken cancellationToken)
+        {
+            Requests.Add((repositoryId, issueNumber, enteredRebasePendingAt, branchName));
+            return Task.CompletedTask;
+        }
+    }
 
     private sealed class ScriptedProvider : IIssueProvider
     {
-        public Queue<Result<PullRequestRebaseState>> States { get; } = new();
+        public Queue<Result<bool>> Ancestry { get; } = new();
 
-        public Queue<Result<RebaseRequestOutcome>> Requests { get; } = new();
-
-        public List<(string PullRequestId, string ExpectedHeadSha)> RebaseCalls { get; } = [];
-
-        public int StateCalls { get; private set; }
+        public List<(string AncestorRef, string BranchName)> AncestryCalls { get; } = [];
 
         public int IsClosedCalls { get; private set; }
 
@@ -930,30 +737,21 @@ public sealed class RunAsync : IAsyncDisposable
         public Result<PullRequestState> PullRequestState { get; set; } =
             Result<PullRequestState>.Ok(new PullRequestState.Open(CommitSha.From(OldHead), IsDraft: false));
 
-        public Exception? ThrowOnState { get; set; }
+        public Exception? ThrowOnAncestry { get; set; }
 
-        public Task<Result<PullRequestRebaseState>> GetRebaseStateAsync(
+        public Task<Result<bool>> IsAncestorAsync(
             RepositorySlug slug,
-            string pullRequestUrl,
+            string ancestorRef,
+            string branchName,
             CancellationToken cancellationToken)
         {
-            StateCalls++;
-            if (ThrowOnState is { } exception)
+            AncestryCalls.Add((ancestorRef, branchName));
+            if (ThrowOnAncestry is { } exception)
             {
                 throw exception;
             }
 
-            return Task.FromResult(States.Dequeue());
-        }
-
-        public Task<Result<RebaseRequestOutcome>> RequestRebaseAsync(
-            RepositorySlug slug,
-            string pullRequestId,
-            string expectedHeadSha,
-            CancellationToken cancellationToken)
-        {
-            RebaseCalls.Add((pullRequestId, expectedHeadSha));
-            return Task.FromResult(Requests.Dequeue());
+            return Task.FromResult(Ancestry.Dequeue());
         }
 
         public Task<Result<bool>> IsIssueClosedAsync(
@@ -1018,18 +816,5 @@ public sealed class RunAsync : IAsyncDisposable
 
         public Task<Result<Checks>> GetChecksAsync(RepositorySlug slug, string pullRequestUrl, CancellationToken cancellationToken)
             => throw new NotSupportedException();
-    }
-
-    private sealed class CapturingIntegrationEventDispatcher : IIntegrationEventDispatcher
-    {
-        private readonly List<IIntegrationEvent> _events = [];
-
-        public IReadOnlyList<IIntegrationEvent> DispatchedEvents => _events;
-
-        public Task DispatchAsync(IEnumerable<IIntegrationEvent> events, CancellationToken cancellationToken)
-        {
-            _events.AddRange(events);
-            return Task.CompletedTask;
-        }
     }
 }

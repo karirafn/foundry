@@ -33,7 +33,10 @@ public static class RebaseSkipReasons
     /// <summary>The pull request or its branch could not be found.</summary>
     public const string NotFound = "not-found";
 
-    /// <summary>The branch head kept moving between the read and the rebase call.</summary>
+    /// <summary>Every commit on the branch was already on the default branch, so the rebase left nothing to push.</summary>
+    public const string AlreadyUpstream = "already-upstream";
+
+    /// <summary>The branch head kept moving between the Publisher's fetch and its lease push.</summary>
     public const string StaleHead = "stale-head";
 
     /// <summary>The provider refused the rebase with an error the classifier does not recognise.</summary>

@@ -3,8 +3,9 @@ using System.Diagnostics;
 namespace Foundry.Modules.Issues.Domain.ValueObjects;
 
 /// <summary>
-/// Closed union recording how the post-run rebase of the worker branch onto the default branch resolved
-/// before the issue left the rebase-pending state (ADR 0087). Persisted on checks-pending and review issues.
+/// Closed union recording how Foundry's rebase of the worker branch onto the default branch resolved before the
+/// issue left the rebase-pending state (ADR 0087). The rebase is the Publisher's, run by the Branch Rebaser, not the
+/// provider's. Persisted on checks-pending and review issues.
 /// </summary>
 public abstract record RebaseOutcome
 {
@@ -49,7 +50,7 @@ public abstract record RebaseOutcome
     /// <summary>The branch had no commits to catch up; no rebase was attempted.</summary>
     public sealed record UpToDate : RebaseOutcome;
 
-    /// <summary>The provider rebased the branch and the new head was observed.</summary>
+    /// <summary>The Publisher rebased the branch and pushed the new head.</summary>
     public sealed record Rebased : RebaseOutcome;
 
     /// <summary>The repository's Rebase After Run toggle was off when the rebase step ran.</summary>
@@ -58,6 +59,6 @@ public abstract record RebaseOutcome
     /// <summary>The rebase did not happen for <see cref="Reason"/> (fail open).</summary>
     public sealed record Skipped(string Reason) : RebaseOutcome;
 
-    /// <summary>The provider refused the rebase because it conflicts with the default branch.</summary>
+    /// <summary>The rebase conflicted with the default branch and was aborted.</summary>
     public sealed record Conflict : RebaseOutcome;
 }

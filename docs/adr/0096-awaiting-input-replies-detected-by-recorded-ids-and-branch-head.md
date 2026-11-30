@@ -36,7 +36,7 @@ A run whose verdict is `needs_input` moves the issue to `AwaitingInputIssue` (`a
 
 ## Consequences
 
-- Nothing in Foundry writes to a branch while its issue is in `awaiting_input`, which is what makes a head change mean "a human pushed". If a Foundry write to waiting branches is ever added (for example, extending the [ADR 0087](0087-foundry-rebases-worker-branches-through-the-provider-after-each-run.md) rebase to idle states), it would set off this trigger itself.
+- Nothing in Foundry writes to a branch while its issue is in `awaiting_input`, which is what makes a head change mean "a human pushed". If a Foundry write to waiting branches is ever added (for example, extending the [ADR 0087](0087-foundry-rebases-worker-branches-through-the-publisher.md) rebase to idle states), it would set off this trigger itself.
 - Posting comments is a new provider write capability on GitHub and GitLab, made with the account PAT.
 - The implement role gains a verdict schema, so `verdict.schema.json` is no longer limited to judgment roles.
 
