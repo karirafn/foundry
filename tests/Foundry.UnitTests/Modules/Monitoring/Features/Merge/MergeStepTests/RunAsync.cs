@@ -772,12 +772,11 @@ public sealed class RunAsync : IAsyncDisposable
     [Theory]
     [MemberData(nameof(NonHoldingIssues))]
     public async Task WhenNoOtherIssueIsConfirmedUpToDate_TheHeadStartsItsCatchUp(
-        string scenario,
+        string _,
         bool hasPersonFeedback,
         Result<bool> ancestry)
     {
         // Arrange
-        _ = scenario;
         MonitoredRepository repository = SeedRepository();
         RefuseBehind();
         await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
