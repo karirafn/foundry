@@ -54,6 +54,24 @@ internal sealed class ClaimSkippedHandler(
             ? await dbContext.Set<PendingPostmortem>().ToListAsync(cancellationToken)
             : [];
 
+        // An audit runs before waiting postmortems: at most one is open, and it ends its audit either way.
+        if (await settingsQueries.GetSelfImprovementEnabledAsync(cancellationToken)
+            && await dbContext.Set<PendingRetrospective>().OrderBy(p => p.AuditId).FirstOrDefaultAsync(cancellationToken) is { } retrospective)
+        {
+            dbContext.Set<PendingRetrospective>().Remove(retrospective);
+
+            // The reservation delete, the pending row delete and the run insert commit in one save.
+            dbContext.Set<WorkerRun>().Add(await BeginRetrospectiveAsync(retrospective.AuditId, @event.WorkerRunId, cancellationToken));
+            await dbContext.SaveChangesAsync(cancellationToken);
+            startSignal.Signal();
+
+            logger.LogInformation(
+                "Started retrospective run {WorkerRunId} for audit {AuditId}.",
+                @event.WorkerRunId,
+                retrospective.AuditId);
+            return;
+        }
+
         DispatchPauseState? pauseState = null;
 
         while (pending.Count > 0)
@@ -124,24 +142,48 @@ internal sealed class ClaimSkippedHandler(
         return onPausedHost || (pauseState.PackageProxyPause is not null && repository.DeclaresPackageSources);
     }
 
+    private async Task<StartingRun> BeginRetrospectiveAsync(
+        Guid auditId,
+        Contracts.WorkerRunId workerRunId,
+        CancellationToken cancellationToken)
+    {
+        WorkerRole role = WorkerRole.Retrospective;
+
+        return StartingRun.BeginWithoutIssue(
+            auditId,
+            workerRunId,
+            role,
+            await ImageAsync(cancellationToken),
+            await RoleModelAsync(role, cancellationToken),
+            FoundryCommit.Value);
+    }
+
+    private async Task<string> ImageAsync(CancellationToken cancellationToken) =>
+        roleCatalog.Current?.Image.Reference ?? await settingsQueries.GetWorkerImageTagAsync(cancellationToken);
+
     // The model comes from the role's setting, keyed by role, with no demand or effort (ADR 0095).
+    private async Task<RunModel> RoleModelAsync(WorkerRole role, CancellationToken cancellationToken)
+    {
+        WorkerRoleSettings? settings = await dbContext.Set<WorkerRoleSettings>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.Role == role, cancellationToken);
+
+        return new RunModel(demand: null, settings?.Model ?? string.Empty, string.Empty);
+    }
+
     private async Task<StartingRun> BeginPostmortemAsync(
         FinishedIssueDispatch finished,
         Contracts.WorkerRunId workerRunId,
         CancellationToken cancellationToken)
     {
         WorkerRole role = WorkerRole.Postmortem;
-        string image = roleCatalog.Current?.Image.Reference ?? await settingsQueries.GetWorkerImageTagAsync(cancellationToken);
-        WorkerRoleSettings? settings = await dbContext.Set<WorkerRoleSettings>()
-            .AsNoTracking()
-            .FirstOrDefaultAsync(candidate => candidate.Role == role, cancellationToken);
 
         return StartingRun.BeginForFinishedIssue(
             finished,
             workerRunId,
             role,
-            image,
-            new RunModel(demand: null, settings?.Model ?? string.Empty, string.Empty),
+            await ImageAsync(cancellationToken),
+            await RoleModelAsync(role, cancellationToken),
             FoundryCommit.Value);
     }
 }

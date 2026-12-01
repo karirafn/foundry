@@ -129,7 +129,7 @@ public sealed class AuthInvalidDetection : WorkerDispatchServiceTestBase
             .OfType<WorkerAuthenticationFailed>()
             .ShouldHaveSingleItem();
         authFailedEvent.WorkerRunId.ShouldBe(activeRun.Id);
-        authFailedEvent.IssueId.ShouldBe(activeRun.IssueId.Value);
+        authFailedEvent.IssueId.ShouldBe(activeRun.SubjectIssueId.Value);
     }
 
     [Fact]

@@ -114,7 +114,7 @@ setup() {
     # The operator switch (ADR 0110); tests that need the nested daemon set it themselves.
     unset FOUNDRY_NESTED_DOCKER
     export WORKER_CAPABILITY="full"
-    unset REVIEW_COMMIT
+    unset REVIEW_COMMIT RUN_SUBJECT SOURCE_COMMIT
 
     # The suite also runs inside a live worker, whose /workspace is the agent's own
     # checkout (and whose image restores any solution found there).  Redirect the
@@ -213,6 +213,10 @@ teardown() {
     # Use the same passwd-derived home as production so the correct dir is
     # removed even when $HOME differs from the passwd entry on the runner.
     rm -rf "${EXPECTED_RUNTIME_HOME}/.runtime"
+    # A run with no subject leaves its source checkout read-only; make it removable again.
+    if [ -d "${FOUNDRY_WORKSPACE_DIR:-}" ]; then
+        chmod -R u+w "$FOUNDRY_WORKSPACE_DIR" 2>/dev/null || true
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -4170,5 +4174,173 @@ prepare_review_test() {
 
     [ "$status" -ne 0 ]
     [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=review"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
+# ---------------------------------------------------------------------------
+# No-subject run tests (RUN_SUBJECT=none, e.g. the retrospective)
+#
+# A run with no issue needs no CLONE_URL, ISSUE_NUMBER or base bundle.  It reads
+# its input from /handoff/in/audit, and nothing else on the Hand-off volume, and
+# gets a read-only checkout of SOURCE_COMMIT when the Publisher left a source
+# bundle, else an empty workspace.
+# ---------------------------------------------------------------------------
+
+prepare_no_subject_test() {
+    set_required_env
+    unset CLONE_URL ISSUE_NUMBER
+    export RUN_SUBJECT="none"
+    export WORKER_CAPABILITY="restricted"
+    rm -f "$FOUNDRY_HANDOFF_DIR/in/base.bundle"
+    /bin/mkdir -p "$FOUNDRY_HANDOFF_DIR/in/audit"
+    printf '{}\n' > "$FOUNDRY_HANDOFF_DIR/in/audit/packet.json"
+}
+
+# make_source_bundle — writes in/source.bundle the way the Publisher's audit mode
+# does: one commit holding src/App.cs, as refs/foundry/source.  Exports SOURCE_COMMIT.
+make_source_bundle() {
+    local seed="$BATS_TEST_TMPDIR/seed"
+    command git init --quiet -b main "$seed"
+    /bin/mkdir -p "$seed/src"
+    printf 'class App {}\n' > "$seed/src/App.cs"
+    command git -C "$seed" add src/App.cs
+    command git -C "$seed" -c user.name=t -c user.email=t@t commit --quiet -m source
+    command git -C "$seed" update-ref refs/foundry/source HEAD
+    command git -C "$seed" bundle create "$FOUNDRY_HANDOFF_DIR/in/source.bundle" refs/foundry/source > /dev/null 2>&1
+    SOURCE_COMMIT="$(seed_sha HEAD)"
+    export SOURCE_COMMIT
+}
+
+# make_fake_claude_record_cwd — a fake claude that records its working directory.
+make_fake_claude_record_cwd() {
+    cat > "$FAKE_BIN_DIR/claude" <<FAKE
+#!/bin/bash
+pwd > "$BATS_TEST_TMPDIR/claude_cwd"
+printf '%s\n' '{"is_error":false,"result":"Completed","subtype":"success","type":"result"}'
+exit 0
+FAKE
+    chmod +x "$FAKE_BIN_DIR/claude"
+}
+
+@test "no subject: a run without CLONE_URL, ISSUE_NUMBER or a base bundle reaches claude in an empty workspace" {
+    prepare_no_subject_test
+    make_fake_claude_record_cwd
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/claude_cwd")" = "$FOUNDRY_WORKSPACE_DIR" ]
+    [ -z "$(ls -A "$FOUNDRY_WORKSPACE_DIR")" ]
+    [[ "$output" == *"Source: none (the workspace is empty)"* ]]
+    [[ "$output" == *"C# LSP: disabled (read-only workspace)"* ]]
+}
+
+@test "no subject: both claude invocations get --add-dir on the audit input only" {
+    prepare_no_subject_test
+    make_source_bundle
+    make_fake_claude_record_args_and_env_transient_then_success
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$BATS_TEST_TMPDIR/claude_args")" -eq 2 ]
+    [[ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args")" == *"--add-dir $FOUNDRY_HANDOFF_DIR/in/audit"* ]]
+    [[ "$(sed -n 2p "$BATS_TEST_TMPDIR/claude_args")" == *"--add-dir $FOUNDRY_HANDOFF_DIR/in/audit"* ]]
+    [ "$(grep -o -- '--add-dir [^ ]*' "$BATS_TEST_TMPDIR/claude_args" | sort -u)" = "--add-dir $FOUNDRY_HANDOFF_DIR/in/audit" ]
+    [[ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args")" == *"--restricted --strict-mcp-config"* ]]
+    [ "$(sort -u "$BATS_TEST_TMPDIR/claude_env")" = "GH_TOKEN=unset GITLAB_TOKEN=unset GIT_PAT=unset BRANCH_NAME=unset" ]
+}
+
+@test "no subject: a source bundle is checked out detached at SOURCE_COMMIT and made read-only" {
+    prepare_no_subject_test
+    make_source_bundle
+    make_fake_claude_record_cwd
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/claude_cwd")" = "$FOUNDRY_WORKSPACE_DIR" ]
+    [ "$(workspace_git rev-parse HEAD)" = "$SOURCE_COMMIT" ]
+    ! workspace_git symbolic-ref --quiet HEAD
+    [ "$(cat "$FOUNDRY_WORKSPACE_DIR/src/App.cs")" = "class App {}" ]
+    [ -z "$(find "$FOUNDRY_WORKSPACE_DIR" -perm /222)" ]
+    [ "$(git config --global user.name)" = "Foundry Worker" ]
+    [ ! -e "$(run_bundle)" ]
+}
+
+@test "no subject: a source bundle without a 40-hex SOURCE_COMMIT fails bootstrap at stage=role before claude" {
+    prepare_no_subject_test
+    make_source_bundle
+    export SOURCE_COMMIT="main"
+    make_fake_claude
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=role detail=SOURCE_COMMIT is not a 40-hex commit SHA"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
+@test "no subject: a SOURCE_COMMIT missing from the source bundle fails bootstrap at stage=source before claude" {
+    prepare_no_subject_test
+    make_source_bundle
+    export SOURCE_COMMIT="0123456789abcdef0123456789abcdef01234567"
+    make_fake_claude
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=source"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
+@test "no subject: a missing audit input fails bootstrap at stage=clone before claude" {
+    prepare_no_subject_test
+    rm -rf "$FOUNDRY_HANDOFF_DIR/in/audit"
+    make_fake_claude
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=the audit input $FOUNDRY_HANDOFF_DIR/in/audit is missing"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
+@test "no subject: a full run fails bootstrap at stage=role before any git work" {
+    prepare_no_subject_test
+    export WORKER_CAPABILITY="full"
+    make_fake_git_record_args
+    make_fake_claude
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=role detail=RUN_SUBJECT=none needs WORKER_CAPABILITY=restricted"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/git_args" ]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
+@test "no subject: REVIEW_COMMIT fails bootstrap at stage=role" {
+    prepare_no_subject_test
+    export REVIEW_COMMIT="0123456789abcdef0123456789abcdef01234567"
+    make_fake_claude
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=role detail=REVIEW_COMMIT cannot be set on a run with no subject"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
+@test "subject: any RUN_SUBJECT other than none still needs ISSUE_NUMBER" {
+    set_required_env
+    export RUN_SUBJECT="issue"
+    unset ISSUE_NUMBER
+    make_fake_claude
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"ISSUE_NUMBER is required"* ]]
     [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
 }

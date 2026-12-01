@@ -5,4 +5,4 @@ using Foundry.Shared;
 
 namespace Foundry.Modules.Workers.Domain.Events;
 
-internal sealed record WorkerRunStarted(WorkerRunId WorkerRunId, IssueId IssueId) : IDomainEvent;
+internal sealed record WorkerRunStarted(WorkerRunId WorkerRunId, IssueId? IssueId) : IDomainEvent;

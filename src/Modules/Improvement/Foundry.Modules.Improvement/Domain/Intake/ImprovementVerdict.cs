@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Contracts;
 
 namespace Foundry.Modules.Improvement.Domain.Intake;
@@ -11,7 +12,11 @@ internal sealed record ImprovementVerdict(
     IReadOnlyList<SuggestionCitation> Citations,
     IReadOnlyList<SuggestionWithdrawalRequest> Withdrawals);
 
-/// <summary>A new suggestion as the role proposed it. <see cref="TargetRepositoryId"/> is <see langword="null"/> for Foundry.</summary>
+/// <summary>
+/// A new suggestion as the role proposed it. <see cref="TargetRepositoryId"/> is <see langword="null"/> for Foundry.
+/// <see cref="RevertOf"/> names the merged or measured suggestion a revert proposal undoes. <see cref="Files"/> are the
+/// repository paths the change touches, as the role named them.
+/// </summary>
 internal sealed record SuggestionProposal(
     MonitoredRepositoryId? TargetRepositoryId,
     string? Title,
@@ -22,7 +27,9 @@ internal sealed record SuggestionProposal(
     int Benefit,
     string? Effort,
     string? Confidence,
-    IReadOnlyList<string>? EntryIds);
+    IReadOnlyList<string>? EntryIds,
+    SuggestionId? RevertOf = null,
+    IReadOnlyList<string>? Files = null);
 
 /// <summary>
 /// The role naming an existing suggestion again, with the entries that back it. <see cref="ReRaiseReason"/> is the one

@@ -33,6 +33,7 @@ setup() {
     export CLONE_URL="https://git.example.test/owner/repo"
     export GIT_PAT="ghp_publisher_token"
     unset RUN_BRANCH RUN_ID BASE_DEFAULT_SHA BASE_BRANCH_SHA AUTHOR_NAME AUTHOR_EMAIL REVIEW_BRANCH REVIEW_COMMIT
+    unset AUDIT_PACKET AUDIT_SUGGESTIONS AUDIT_REPOSITORIES AUDIT_TRACK_RECORD SOURCE_COMMIT
 
     REMOTE="$BATS_TEST_TMPDIR/remote.git"
     make_remote main
@@ -3106,4 +3107,175 @@ HOOK
     publish
 
     [[ "$(result_line)" == "FOUNDRY_PUBLISH result=failed kind=rejected "* ]]
+}
+
+# ---------------------------------------------------------------------------
+# Audit mode (a run with no issue, e.g. the retrospective)
+#
+# The input files arrive base64-encoded in the environment; the optional source
+# commit is fetched from the provider and bundled as refs/foundry/source.
+# ---------------------------------------------------------------------------
+
+AUDIT_DIR_REL="in/audit"
+
+# set_audit_input — the three required audit inputs, base64-encoded.
+set_audit_input() {
+    AUDIT_PACKET="$(printf '%s' '{"entries":[{"id":"m1"}]}' | base64 -w0)"
+    AUDIT_SUGGESTIONS="$(printf '%s' '{"open":[],"closed":[],"merged":[]}' | base64 -w0)"
+    AUDIT_REPOSITORIES="$(printf '%s' '[{"id":"r1","slug":"owner/repo"}]' | base64 -w0)"
+    export AUDIT_PACKET AUDIT_SUGGESTIONS AUDIT_REPOSITORIES
+}
+
+# add_remote_file <path> <content> — a commit on the remote's default branch adding <path>.
+add_remote_file() {
+    local seed="$BATS_TEST_TMPDIR/seed"
+    mkdir -p "$seed/$(dirname "$1")"
+    printf '%s\n' "$2" > "$seed/$1"
+    "$REAL_GIT" -C "$seed" add "$1"
+    "$REAL_GIT" -C "$seed" -c user.name=t -c user.email=t@t commit --quiet -m "add $1"
+    "$REAL_GIT" -C "$seed" push --quiet "$REMOTE" HEAD
+}
+
+@test "audit: writes every input file, world-readable, and ends with FOUNDRY_AUDIT_READY" {
+    set_audit_input
+    AUDIT_TRACK_RECORD="$(printf '%s' '{"merged":[]}' | base64 -w0)"
+    export AUDIT_TRACK_RECORD
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    local dir="$FOUNDRY_HANDOFF_DIR/$AUDIT_DIR_REL"
+    [ "$(cat "$dir/packet.json")" = '{"entries":[{"id":"m1"}]}' ]
+    [ "$(cat "$dir/suggestions.json")" = '{"open":[],"closed":[],"merged":[]}' ]
+    [ "$(cat "$dir/repositories.json")" = '[{"id":"r1","slug":"owner/repo"}]' ]
+    [ "$(cat "$dir/track-record.json")" = '{"merged":[]}' ]
+    [ "$(stat -c '%a' "$dir")" = "755" ]
+    [ "$(stat -c '%a' "$dir/packet.json")" = "644" ]
+    [ -z "$(find "$dir" -name '.*.tmp')" ]
+    [ "$(tail -n 1 <<< "$output")" = "FOUNDRY_AUDIT_READY" ]
+}
+
+@test "audit: without SOURCE_COMMIT writes the input only and makes no git transfer" {
+    set_audit_input
+    unset CLONE_URL GIT_PAT
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "FOUNDRY_AUDIT_READY" ]
+    [ ! -e "$FOUNDRY_HANDOFF_DIR/$AUDIT_DIR_REL/track-record.json" ]
+    [ ! -e "$FOUNDRY_HANDOFF_DIR/in/source.bundle" ]
+    [ ! -f "$BATS_TEST_TMPDIR/git_args" ]
+}
+
+@test "audit: a missing required input fails at stage=clone" {
+    set_audit_input
+    unset AUDIT_SUGGESTIONS
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=the audit input suggestions.json is empty or not valid base64"* ]]
+    [[ "$output" != *"FOUNDRY_AUDIT_READY"* ]]
+}
+
+@test "audit: SOURCE_COMMIT bundles the commit as refs/foundry/source and lists its blob paths" {
+    set_audit_input
+    add_remote_file src/App.cs "class App {}"
+    add_remote_file "docs/a file.md" "doc"
+    export SOURCE_COMMIT
+    SOURCE_COMMIT="$("$REAL_GIT" -C "$REMOTE" rev-parse refs/heads/main)"
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    "$REAL_GIT" bundle list-heads "$FOUNDRY_HANDOFF_DIR/in/source.bundle" | grep -qx "$SOURCE_COMMIT refs/foundry/source"
+    [ "$(stat -c '%a' "$FOUNDRY_HANDOFF_DIR/in/source.bundle")" = "644" ]
+    [ "$(grep '^FOUNDRY_' <<< "$output")" = "$(printf '%s\n' \
+        'FOUNDRY_SOURCE_PATH docs/a file.md' \
+        'FOUNDRY_SOURCE_PATH src/App.cs' \
+        'FOUNDRY_SOURCE_READY' \
+        'FOUNDRY_AUDIT_READY')" ]
+    [ -f "$FOUNDRY_HANDOFF_DIR/$AUDIT_DIR_REL/packet.json" ]
+    [ "$(cat "$BATS_TEST_TMPDIR/askpass_answer")" = "ghp_publisher_token" ]
+    ! grep -q "ghp_publisher_token" "$BATS_TEST_TMPDIR/git_args"
+}
+
+@test "audit: an older commit of the default branch can be the source" {
+    set_audit_input
+    add_remote_file a.txt a
+    local older
+    older="$("$REAL_GIT" -C "$REMOTE" rev-parse refs/heads/main)"
+    add_remote_file b.txt b
+    export SOURCE_COMMIT="$older"
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    "$REAL_GIT" bundle list-heads "$FOUNDRY_HANDOFF_DIR/in/source.bundle" | grep -qx "$older refs/foundry/source"
+    grep -qx 'FOUNDRY_SOURCE_PATH a.txt' <<< "$output"
+    ! grep -q 'b.txt' <<< "$output"
+}
+
+@test "audit: a commit not on the remote prints FOUNDRY_SOURCE_UNAVAILABLE, writes the input and exits 0" {
+    set_audit_input
+    export SOURCE_COMMIT="0123456789abcdef0123456789abcdef01234567"
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    [ "$(grep '^FOUNDRY_' <<< "$output")" = "$(printf '%s\n' \
+        'FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote' \
+        'FOUNDRY_AUDIT_READY')" ]
+    [ ! -e "$FOUNDRY_HANDOFF_DIR/in/source.bundle" ]
+    [ -f "$FOUNDRY_HANDOFF_DIR/$AUDIT_DIR_REL/packet.json" ]
+    [ -z "$(sleeps)" ]
+}
+
+@test "audit: a source fetch that finds the provider unreachable is retried, then fails at stage=unreachable" {
+    set_audit_input
+    export SOURCE_COMMIT="0123456789abcdef0123456789abcdef01234567"
+    provider_errors "$GIT_DNS_FAILURE" "$GIT_DNS_FAILURE" "$GIT_DNS_FAILURE" "$GIT_DNS_FAILURE"
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=unreachable detail=could not reach the repository: $GIT_DNS_FAILURE"* ]]
+    [ "$(sleeps)" = "$(printf '5\n15\n40')" ]
+    [[ "$output" != *"FOUNDRY_AUDIT_READY"* ]]
+}
+
+@test "audit: a refused source fetch is not retried and fails at stage=refused" {
+    set_audit_input
+    export SOURCE_COMMIT="0123456789abcdef0123456789abcdef01234567"
+    provider_failure "$GITHUB_NOT_FOUND"
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=refused detail=fetching the source commit failed: "* ]]
+    [ -z "$(sleeps)" ]
+}
+
+@test "audit: a rejected source fetch is not retried and fails at stage=rejected" {
+    set_audit_input
+    export SOURCE_COMMIT="0123456789abcdef0123456789abcdef01234567"
+    export FAKE_GIT_AUTH_FAILED=1
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=rejected detail=fetching the source commit failed: "* ]]
+    [ -z "$(sleeps)" ]
+}
+
+@test "audit: a SOURCE_COMMIT that is not a 40-hex SHA fails before any git transfer" {
+    set_audit_input
+    export SOURCE_COMMIT="main"
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=SOURCE_COMMIT must be a 40-hex commit SHA"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/git_args" ]
 }

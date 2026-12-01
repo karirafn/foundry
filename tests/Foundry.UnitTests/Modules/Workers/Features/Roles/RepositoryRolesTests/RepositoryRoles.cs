@@ -72,7 +72,7 @@ public sealed class RepositoryRoles
 
     [Theory]
     [MemberData(nameof(RoleNames))]
-    public void RoleTaskPrompt_UsesOnlyPlaceholdersFoundryFillsAndRequiresTheIssueNumber(string roleName)
+    public void RoleTaskPrompt_UsesOnlyPlaceholdersFoundryFillsAndRequiresTheIssueNumberWhenItHasAnIssue(string roleName)
     {
         // Arrange
         string template = File.ReadAllText(Path.Combine(RolesDirectory, roleName, WorkerRoleCatalogReader.TaskPromptPath));
@@ -83,7 +83,8 @@ public sealed class RepositoryRoles
         // Assert
         placeholders.ShouldSatisfyAllConditions(
             () => placeholders.ShouldAllBe(placeholder => RolePromptPlaceholders.TaskPrompt.Contains(placeholder)),
-            () => placeholders.ShouldContain(RolePromptPlaceholders.IssueNumber));
+            () => placeholders.Contains(RolePromptPlaceholders.IssueNumber)
+                .ShouldBe(WorkerRole.FromStored(roleName).SubjectKind != RunSubjectKind.None));
     }
 
     [Fact]

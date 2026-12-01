@@ -16,3 +16,7 @@ A run request event other than `IssueClaimed` can start a run for a finished iss
 The run holds the issue's id and never changes the issue's state.
 The run uses the same dispatch gates as any run: pause, session check, usage limits and slot limits.
 A role declares in code whether its run claims its issue.
+A run for a role with no issue, the `retrospective`, holds no issue id and records its subject kind.
+
+## Revisions
+- 2026-12-01 — A role may run with no issue (#1433)

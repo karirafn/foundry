@@ -276,7 +276,9 @@ internal static class WorkerRoleCatalogReader
             return Fail<WorkerRoleDefinition>(placeholderError);
         }
 
-        if (!taskPrompt.Contains(RolePromptPlaceholders.IssueNumber, StringComparison.Ordinal))
+        // A run with no issue has no issue number to fill in.
+        if (role.SubjectKind != RunSubjectKind.None
+            && !taskPrompt.Contains(RolePromptPlaceholders.IssueNumber, StringComparison.Ordinal))
         {
             return Fail<WorkerRoleDefinition>(
                 $"Role '{role.Name}' task prompt must contain the {RolePromptPlaceholders.IssueNumber} placeholder.");

@@ -15,7 +15,7 @@ public sealed class FailedRun : WorkerRun
 
     private FailedRun(
         WorkerRunId id,
-        IssueId issueId,
+        IssueId? issueId,
         DateTimeOffset createdAt,
         FailureReason reason,
         DateTimeOffset failedAt,

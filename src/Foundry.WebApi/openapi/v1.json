@@ -40,6 +40,47 @@
         }
       }
     },
+    "/api/retrospective/run": {
+      "post": {
+        "tags": [
+          "Retrospective"
+        ],
+        "summary": "Opens an audit and requests its retrospective; 409 while one runs or Self-improvement is off",
+        "operationId": "RunRetrospective",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRetrospectiveResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/credentials": {
       "get": {
         "tags": [
@@ -6560,6 +6601,18 @@
           }
         }
       },
+      "RunRetrospectiveResponse": {
+        "required": [
+          "auditId"
+        ],
+        "type": "object",
+        "properties": {
+          "auditId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "RunStats": {
         "required": [
           "runCount",
@@ -8503,6 +8556,9 @@
   "tags": [
     {
       "name": "Issues"
+    },
+    {
+      "name": "Retrospective"
     },
     {
       "name": "Credentials"

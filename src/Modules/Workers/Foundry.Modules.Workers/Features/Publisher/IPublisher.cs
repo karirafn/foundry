@@ -1,4 +1,5 @@
 using Foundry.Modules.Workers.Features.Publisher.HostProbe;
+using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Domain.ValueObjects;
@@ -17,6 +18,12 @@ internal interface IPublisher
     /// to clone. Never throws for a Docker or provider failure; it returns <see cref="PrepareOutcome.Failed"/>.
     /// </summary>
     Task<PrepareOutcome> PrepareAsync(PrepareRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Audit mode: creates a retrospective's Hand-off volume, writes its input there and, when asked, bundles the Foundry
+    /// source at one commit. Never throws for a Docker or provider failure; it returns <see cref="AuditPrepareOutcome.Failed"/>.
+    /// </summary>
+    Task<AuditPrepareOutcome> PrepareAuditAsync(AuditPrepareRequest request, CancellationToken cancellationToken);
 
     /// <summary>
     /// Publish mode: pushes the run's Run bundle from the Hand-off volume to the run's branch. Never throws for a Docker or

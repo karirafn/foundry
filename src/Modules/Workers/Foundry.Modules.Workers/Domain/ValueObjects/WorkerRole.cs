@@ -49,23 +49,34 @@ public sealed record WorkerRole
         WorkerCapability.Restricted,
         PrincipleSectionSet.None,
         carriesDecisionRule: false,
-        claimsIssue: false);
+        RunSubjectKind.FinishedIssue);
+
+    /// <summary>
+    /// Audits the whole of Foundry from the Metrics Packet, the current suggestions and, when available, a read-only
+    /// checkout of Foundry's source at the running commit. Its run belongs to no issue. Returns a verdict only.
+    /// </summary>
+    public static readonly WorkerRole Retrospective = new(
+        "retrospective",
+        WorkerCapability.Restricted,
+        PrincipleSectionSet.None,
+        carriesDecisionRule: false,
+        RunSubjectKind.None);
 
     /// <summary>Every role Foundry can dispatch, in display order.</summary>
-    public static readonly IReadOnlyList<WorkerRole> All = [Triage, Implement, Review, Postmortem];
+    public static readonly IReadOnlyList<WorkerRole> All = [Triage, Implement, Review, Postmortem, Retrospective];
 
     private WorkerRole(
         string name,
         WorkerCapability capability,
         PrincipleSectionSet principleSections,
         bool carriesDecisionRule,
-        bool claimsIssue = true)
+        RunSubjectKind subjectKind = RunSubjectKind.ClaimedIssue)
     {
         Name = name;
         Capability = capability;
         PrincipleSections = principleSections;
         CarriesDecisionRule = carriesDecisionRule;
-        ClaimsIssue = claimsIssue;
+        SubjectKind = subjectKind;
     }
 
     public string Name { get; }
@@ -85,7 +96,10 @@ public sealed record WorkerRole
     /// Whether a run of this role claims its issue and reports its outcome to it. A role that does not claim reads a
     /// finished issue and never moves it.
     /// </summary>
-    public bool ClaimsIssue { get; }
+    public bool ClaimsIssue => SubjectKind == RunSubjectKind.ClaimedIssue;
+
+    /// <summary>What a run of this role is for: a claimed issue, a finished issue it never claims, or no issue.</summary>
+    public RunSubjectKind SubjectKind { get; }
 
     /// <summary>
     /// Rehydrates a role recorded on a worker run. Unknown names are kept as recorded so history from a role

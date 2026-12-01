@@ -181,7 +181,7 @@ public sealed class GetWorkerRunDetailAsync : IAsyncDisposable
         WorkerRunDetail detail = result.ShouldBeOfType<Result<WorkerRunDetail>.Success>().Value;
         detail.ShouldSatisfyAllConditions(
             () => detail.WorkerRunId.ShouldBe(run.Id),
-            () => detail.IssueId.ShouldBe(run.IssueId.Value),
+            () => detail.IssueId.ShouldBe(run.SubjectIssueId.Value),
             () => detail.HasStoredLog.ShouldBeFalse());
     }
 

@@ -83,8 +83,8 @@ public sealed class HandleAsync : IAsyncDisposable
         // Assert
         _integrationEvents.DispatchedEvents.ShouldBe(
         [
-            new WorkerRunFalsePositivesConfirmed(blocked.Id, blocked.IssueId.Value),
-            new WorkerRunPublishPhaseChanged(blocked.Id, blocked.IssueId.Value, WorkerRunPublishPhase.Publishing),
+            new WorkerRunFalsePositivesConfirmed(blocked.Id, blocked.SubjectIssueId.Value),
+            new WorkerRunPublishPhaseChanged(blocked.Id, blocked.SubjectIssueId.Value, WorkerRunPublishPhase.Publishing),
         ]);
     }
 

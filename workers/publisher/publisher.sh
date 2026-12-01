@@ -37,8 +37,15 @@
 #             reached (the package-proxy pause's probe); see proxy_probe() below for its FOUNDRY_PROXY_PROBE line.
 #   rebase  — rebase a pull request's branch onto the default-branch head and push it with a lease, with no
 #             worker run and no Hand-off volume; see rebase() below for its FOUNDRY_REBASE line.
+#   audit   — for a run with no issue (the retrospective): write the run's input files to <handoff>/in/audit/ and,
+#             with SOURCE_COMMIT, bundle that commit to <handoff>/in/source.bundle as refs/foundry/source, with
+#             Prepare's retries and FOUNDRY_BOOTSTRAP_FAILED sentinels. Prints one line per blob path, then:
+#               FOUNDRY_SOURCE_PATH <path>   (per blob path at SOURCE_COMMIT)
+#               FOUNDRY_SOURCE_READY         (or FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote, still exit 0)
+#               FOUNDRY_AUDIT_READY          (always last on success)
+#             See audit() below.
 #
-# Environment (prepare, publish, probe and rebase):
+# Environment (prepare, publish, probe and rebase; audit only with SOURCE_COMMIT):
 #   CLONE_URL   — the repository's https clone URL (required)
 #   GIT_PAT     — the provider token, delivered to git only through GIT_ASKPASS (required)
 #   RUN_BRANCH  — the run's branch (prepare: existing branches only; publish: required; probe: unused;
@@ -57,6 +64,11 @@
 #   CONFIRMED_FINDINGS — optional: the secret findings an operator confirmed as false positives (#899), one gitleaks
 #                    fingerprint per line, <commit>:<path>:<ruleId>:<line>. The scan suppresses exactly these; any
 #                    other finding still blocks the push. Unset or empty suppresses nothing.
+# Audit mode only:
+#   AUDIT_PACKET, AUDIT_SUGGESTIONS, AUDIT_REPOSITORIES — base64-encoded JSON, written to in/audit/packet.json,
+#                    suggestions.json and repositories.json (required)
+#   AUDIT_TRACK_RECORD — base64-encoded JSON, written to in/audit/track-record.json (optional)
+#   SOURCE_COMMIT    — optional: the source commit to bundle, 40 lowercase hex digits (needs CLONE_URL and GIT_PAT)
 # FOUNDRY_HANDOFF_DIR and FOUNDRY_WORK_DIR redirect /handoff and /work for the bats suite only.
 set -eu
 
@@ -215,18 +227,20 @@ provider_attempt() {
     provider_git fetch --quiet --no-tags "$auth_url" $refspecs 2> "$git_err"
 }
 
-# fetch_from_provider — runs provider_attempt until it succeeds, retrying an unreachable or transient failure (see
+# fetch_from_provider [attempt] — runs <attempt> (default provider_attempt; audit passes source_attempt, which keeps
+# the same contract) until it succeeds, retrying an unreachable or transient failure (see
 # classify_error) after each of PROVIDER_RETRY_DELAYS. A permanent failure ends Prepare at stage=clone at once, a
 # rejected one at stage=rejected, and a refused one at stage=refused. When
 # every attempt failed, the last attempt's classification chooses the stage: unreachable, or fetch for transient.
 fetch_from_provider() {
+    attempt_fn="${1:-provider_attempt}"
     # shellcheck disable=SC2086 # split the schedule into its delays, to count them.
     set -- $PROVIDER_RETRY_DELAYS
     attempts=$(($# + 1))
 
     attempt=1
     for delay in $PROVIDER_RETRY_DELAYS ""; do
-        if provider_attempt; then
+        if "$attempt_fn"; then
             return 0
         fi
         kind="$(classify_error "$(cat "$git_err")")"
@@ -399,6 +413,119 @@ write_review_packet() {
     if [ -n "$patch_id" ]; then
         printf 'FOUNDRY_REVIEW_PATCH_ID %s\n' "$patch_id"
     fi
+}
+
+# ===========================================================================
+# Audit mode (a run with no issue, e.g. the retrospective)
+#
+# Writes the run's input files and, when SOURCE_COMMIT is set, a read-only source bundle; see audit() below.
+# ===========================================================================
+
+# write_audit_input <name> <base64> — decodes <base64> into in/audit/<name>, world-readable, beside its final name
+# and renamed like the base bundle. An empty value or one that does not decode fails at stage=clone.
+write_audit_input() {
+    input_tmp="$HANDOFF_DIR/in/audit/.$1.tmp"
+    if [ -z "$2" ] || ! printf '%s' "$2" | base64 -d > "$input_tmp" 2> "$git_err" || [ ! -s "$input_tmp" ]; then
+        rm -f "$input_tmp"
+        fail "the audit input $1 is empty or not valid base64"
+    fi
+    chmod 0644 "$input_tmp"
+    mv -f "$input_tmp" "$HANDOFF_DIR/in/audit/$1"
+}
+
+# source_attempt — one attempt at fetching SOURCE_COMMIT as refs/foundry/source, with provider_attempt's contract.
+# A server without the commit ("not our ref", "couldn't find remote ref") is not a failure here: it sets
+# $source_missing and returns 0, so the run goes on without the source.
+source_attempt() {
+    failed_step="fetching the source commit failed"
+    if provider_git fetch --quiet --no-tags "$auth_url" "+$source_commit:refs/foundry/source" 2> "$git_err"; then
+        return 0
+    fi
+    case "$(tr '[:upper:]' '[:lower:]' < "$git_err")" in
+        *"not our ref"*|*"couldn't find remote ref"*|*"no such remote ref"*)
+            source_missing=1
+            return 0
+            ;;
+    esac
+    return 1
+}
+
+# audit — writes the input files of a run with no issue to <handoff>/in/audit/ (directory 0755, files 0644):
+#   packet.json        from AUDIT_PACKET (required)
+#   suggestions.json   from AUDIT_SUGGESTIONS (required)
+#   repositories.json  from AUDIT_REPOSITORIES (required)
+#   track-record.json  from AUDIT_TRACK_RECORD (optional; written only when set and non-empty)
+# each value base64-encoded JSON, written as decoded. With SOURCE_COMMIT (40 lowercase hex; needs CLONE_URL and GIT_PAT)
+# it then fetches that commit into a fresh repository, with Prepare's token handling, retries and failure sentinels,
+# writes <handoff>/in/source.bundle holding it as refs/foundry/source, and prints one stdout line per blob path at the
+# commit (as git prints it with core.quotePath=false), then the ready line:
+#   FOUNDRY_SOURCE_PATH <path>
+#   FOUNDRY_SOURCE_READY
+# When the provider does not have the commit it writes no bundle and prints, still exiting 0:
+#   FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote
+# Without SOURCE_COMMIT it writes the input only. On success the last stdout line is:
+#   FOUNDRY_AUDIT_READY
+audit() {
+    source_commit="${SOURCE_COMMIT:-}"
+    if [ -n "$source_commit" ]; then
+        printf '%s' "$source_commit" | grep -Eqx '[0-9a-f]{40}' || fail "SOURCE_COMMIT must be a 40-hex commit SHA"
+        : "${CLONE_URL:?CLONE_URL is required with SOURCE_COMMIT}"
+        : "${GIT_PAT:?GIT_PAT is required with SOURCE_COMMIT}"
+        auth_url="$(make_clone_url "$CLONE_URL")" || fail "CLONE_URL must be an https:// URL"
+    fi
+
+    ASKPASS_FILE="$(mktemp)"
+    git_err="$(mktemp)"
+    trap 'rm -f "$ASKPASS_FILE" "$git_err"' EXIT
+
+    { mkdir -p "$HANDOFF_DIR/in/audit" && chmod 0755 "$HANDOFF_DIR/in/audit"; } 2> "$git_err" \
+        || fail "could not create the audit input directory: $(last_error)"
+    write_audit_input packet.json "${AUDIT_PACKET:-}"
+    write_audit_input suggestions.json "${AUDIT_SUGGESTIONS:-}"
+    write_audit_input repositories.json "${AUDIT_REPOSITORIES:-}"
+    if [ -n "${AUDIT_TRACK_RECORD:-}" ]; then
+        write_audit_input track-record.json "$AUDIT_TRACK_RECORD"
+    fi
+
+    if [ -n "$source_commit" ]; then
+        audit_source
+    fi
+    printf 'FOUNDRY_AUDIT_READY\n'
+}
+
+# audit_source — fetches SOURCE_COMMIT, writes in/source.bundle and prints the source lines (see audit).
+audit_source() {
+    printf '%s\n' "#!/bin/sh" "$(make_askpass_script)" > "$ASKPASS_FILE"
+    chmod 700 "$ASKPASS_FILE"
+
+    REPO_DIR="$WORK_DIR/repo"
+    rm -rf "$REPO_DIR"
+    git init --quiet --bare --template= "$REPO_DIR" 2> "$git_err" \
+        || fail "could not create the scratch repository: $(last_error)"
+    git -C "$REPO_DIR" config core.hooksPath /dev/null
+
+    source_missing=""
+    fetch_from_provider source_attempt
+    if [ -n "$source_missing" ]; then
+        echo "The source commit $source_commit is not on the remote: $(last_error)" >&2
+        printf 'FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote\n'
+        return 0
+    fi
+    git -C "$REPO_DIR" cat-file -e "$source_commit^{commit}" 2> /dev/null \
+        || fail "the fetched source $source_commit (SOURCE_COMMIT) is not a commit"
+
+    bundle_tmp="$HANDOFF_DIR/in/.source.bundle.tmp"
+    git -C "$REPO_DIR" bundle create "$bundle_tmp" refs/foundry/source > /dev/null 2> "$git_err" \
+        || fail "writing the source bundle failed: $(last_error)"
+    chmod 0644 "$bundle_tmp"
+    mv -f "$bundle_tmp" "$HANDOFF_DIR/in/source.bundle"
+
+    git -C "$REPO_DIR" -c core.quotePath=false ls-tree -r "$source_commit" > "$WORK_DIR/source.tree" 2> "$git_err" \
+        || fail "listing the source paths failed: $(last_error)"
+    # "<mode> <type> <object><TAB><path>": only blobs, so a submodule's commit entry is left out.
+    awk '{ tab = index($0, "\t"); split(substr($0, 1, tab - 1), meta, " ") }
+        meta[2] == "blob" { printf "FOUNDRY_SOURCE_PATH %s\n", substr($0, tab + 1) }' "$WORK_DIR/source.tree"
+    printf 'FOUNDRY_SOURCE_READY\n'
 }
 
 # ===========================================================================
@@ -1319,8 +1446,9 @@ case "${1:-}" in
     probe) probe ;;
     proxy-probe) proxy_probe ;;
     rebase) rebase ;;
+    audit) audit ;;
     *)
-        echo "usage: publisher.sh prepare|publish|probe|proxy-probe|rebase" >&2
+        echo "usage: publisher.sh prepare|publish|probe|proxy-probe|rebase|audit" >&2
         exit 64
         ;;
 esac

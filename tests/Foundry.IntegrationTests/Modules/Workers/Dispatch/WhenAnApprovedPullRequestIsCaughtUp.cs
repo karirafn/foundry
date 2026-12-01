@@ -19,6 +19,7 @@ using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.HostProbe;
+using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Features.Roles;
@@ -315,6 +316,9 @@ public sealed class WhenAnApprovedPullRequestIsCaughtUp : IAsyncDisposable
         private static readonly CommitSha DefaultBranchHead = CommitSha.From("0123456789abcdef0123456789abcdef01234567");
 
         public string PatchId { get; set; } = ApprovedPatchId;
+
+        public Task<AuditPrepareOutcome> PrepareAuditAsync(AuditPrepareRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<PrepareOutcome> PrepareAsync(PrepareRequest request, CancellationToken cancellationToken)
         {

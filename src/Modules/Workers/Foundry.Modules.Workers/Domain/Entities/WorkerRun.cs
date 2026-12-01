@@ -23,15 +23,38 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     {
     }
 
-    protected WorkerRun(WorkerRunId id, IssueId issueId, DateTimeOffset createdAt, WorkerRole role, string? image) : base(id)
+    protected WorkerRun(WorkerRunId id, IssueId? issueId, DateTimeOffset createdAt, WorkerRole role, string? image) : base(id)
     {
+        ArgumentNullException.ThrowIfNull(role);
+        if ((issueId is null) != (role.SubjectKind == RunSubjectKind.None))
+        {
+            throw new ArgumentException(
+                $"A '{role.Name}' run's subject is {role.SubjectKind}; it holds an issue id exactly when its subject is an issue.",
+                nameof(issueId));
+        }
+
         IssueId = issueId;
+        SubjectKind = role.SubjectKind;
         CreatedAt = createdAt;
         Role = role;
         Image = image;
     }
 
-    public IssueId IssueId { get; private set; }
+    /// <summary>
+    /// The issue the run works on or reads; <see langword="null"/> exactly when <see cref="SubjectKind"/> is
+    /// <see cref="RunSubjectKind.None"/>.
+    /// </summary>
+    public IssueId? IssueId { get; private set; }
+
+    /// <summary>
+    /// The issue of a run that has one. Only code reached by an issue's run reads it: a run with no issue never
+    /// publishes, never reports to an issue and is never listed for one.
+    /// </summary>
+    public IssueId SubjectIssueId =>
+        IssueId ?? throw new InvalidOperationException($"Worker run {Id} is a '{Role.Name}' run and belongs to no issue.");
+
+    /// <summary>What the run is for: a claimed issue, a finished issue it never claimed, or no issue at all.</summary>
+    public RunSubjectKind SubjectKind { get; private set; } = RunSubjectKind.ClaimedIssue;
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -212,6 +235,25 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         SuppliedPostmortemFacts = facts;
     }
 
+    /// <summary>The audit a retrospective run was begun for; <see langword="null"/> for any other run.</summary>
+    public Guid? AuditId { get; private set; }
+
+    protected void StoreAuditId(Guid auditId)
+    {
+        AuditId = auditId;
+    }
+
+    /// <summary>
+    /// The Foundry source a retrospective run read: the commit and the paths of its tree, against which the verdict's
+    /// <c>files</c> are checked. <see langword="null"/> for any other run and for a retrospective that read the packet only.
+    /// </summary>
+    public RetrospectiveSourceFacts? SuppliedSource { get; private set; }
+
+    protected void StoreSuppliedSource(RetrospectiveSourceFacts? source)
+    {
+        SuppliedSource = source;
+    }
+
     protected void RecordReviewVerdict(RecordedReviewVerdict? reviewVerdict)
     {
         ReviewVerdict = reviewVerdict;
@@ -369,6 +411,8 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         StoreSuppliedOpenIssueNumbers(source.SuppliedOpenIssueNumbers);
         StoreSuppliedReviewFacts(source.SuppliedReviewFacts);
         StoreSuppliedPostmortemFacts(source.SuppliedPostmortemFacts);
+        AuditId = source.AuditId;
+        SuppliedSource = source.SuppliedSource;
         StoreSuppliedSpecHash(source.SuppliedSpecHash);
         SourceTokenHash = source.SourceTokenHash;
         StoreToolchain(source.Toolchain);

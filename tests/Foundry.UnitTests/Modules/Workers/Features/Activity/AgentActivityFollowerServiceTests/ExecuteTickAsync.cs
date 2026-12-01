@@ -60,7 +60,7 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         // Assert
         AgentActivity activity = _store.GetCurrent().ShouldHaveSingleItem();
         activity.WorkerRunId.ShouldBe(run.Id);
-        activity.IssueId.ShouldBe(run.IssueId.Value);
+        activity.IssueId.ShouldBe(run.SubjectIssueId.Value);
         activity.InFlightTool.ShouldNotBeNull().Name.ShouldBe("Bash");
         _broadcaster.Activities.ShouldContain(activity);
 
@@ -108,7 +108,7 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
 
         // Assert
         _store.GetCurrent().ShouldBeEmpty();
-        _broadcaster.Ended.ShouldHaveSingleItem().ShouldBe(new AgentActivityEnded(run.Id, run.IssueId.Value));
+        _broadcaster.Ended.ShouldHaveSingleItem().ShouldBe(new AgentActivityEnded(run.Id, run.SubjectIssueId.Value));
     }
 
     [Fact]

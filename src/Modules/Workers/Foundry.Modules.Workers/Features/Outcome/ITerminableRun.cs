@@ -9,7 +9,10 @@ namespace Foundry.Modules.Workers.Features.Outcome;
 /// <summary>A run the outcome applier can move to its terminal state: a running run, or a publishing one (ADR 0100).</summary>
 internal interface ITerminableRun : IResolvableRun
 {
-    IssueId IssueId { get; }
+    IssueId? IssueId { get; }
+
+    /// <summary>The issue of a run that has one; see <see cref="Domain.Entities.WorkerRun.SubjectIssueId"/>.</summary>
+    IssueId SubjectIssueId { get; }
 
     DateTimeOffset StartedAt { get; }
 

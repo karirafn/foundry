@@ -36,7 +36,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -56,7 +56,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         WorkerRunId workerRunId = WorkerRunId.New();
         DomainWorkerRunFailed domainEvent = new(
             workerRunId,
@@ -80,7 +80,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         IssueId issueId = IssueId.New();
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
@@ -104,7 +104,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -127,7 +127,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -150,7 +150,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -173,7 +173,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -196,7 +196,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         StartingRun starting = StartingRun.BeginForFinishedIssue(
             new FinishedIssueDispatch(
                 IssueId.New(),

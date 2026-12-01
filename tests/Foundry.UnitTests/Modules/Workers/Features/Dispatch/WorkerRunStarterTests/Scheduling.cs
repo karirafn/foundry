@@ -7,6 +7,7 @@ using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.HostProbe;
+using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
@@ -261,6 +262,9 @@ public sealed class Scheduling
 
     private abstract class PublisherBase : IPublisher
     {
+        public Task<AuditPrepareOutcome> PrepareAuditAsync(AuditPrepareRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public abstract Task<PrepareOutcome> PrepareAsync(PrepareRequest request, CancellationToken cancellationToken);
 
         public Task<PublishResult> PublishAsync(PublishRequest request, CancellationToken cancellationToken) =>

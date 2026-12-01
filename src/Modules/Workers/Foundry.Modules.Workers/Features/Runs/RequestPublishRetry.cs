@@ -48,8 +48,8 @@ internal static class RequestPublishRetry
             // Enqueued before the transition so the outbox harvests them atomically with the state change.
             await integrationEventDispatcher.DispatchAsync(
                 [
-                    new WorkerRunPublishRetryRequested(failed.Id, failed.IssueId.Value),
-                    new WorkerRunPublishPhaseChanged(failed.Id, failed.IssueId.Value, WorkerRunPublishPhase.Publishing),
+                    new WorkerRunPublishRetryRequested(failed.Id, failed.SubjectIssueId.Value),
+                    new WorkerRunPublishPhaseChanged(failed.Id, failed.SubjectIssueId.Value, WorkerRunPublishPhase.Publishing),
                 ],
                 cancellationToken);
             await db.TransitionAsync(failed, publishing, domainEventDispatcher, cancellationToken);

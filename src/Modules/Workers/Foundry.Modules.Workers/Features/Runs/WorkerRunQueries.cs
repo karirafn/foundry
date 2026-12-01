@@ -23,9 +23,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             return new Dictionary<Guid, RunAggregate>();
         }
 
-        List<IssueId> issueIdValues = issueIds
-            .Select(IssueId.From)
-            .ToList();
+        List<IssueId?> issueIdValues = [.. issueIds.Select(id => (IssueId?)IssueId.From(id))];
 
         // The telemetry columns live on the RunResultSummary owned entity, configured via
         // OwnsOne on CompletedRun and FailedRun only. EF cannot project OwnsOne properties
@@ -222,7 +220,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
         // The result summary is parsed when the outcome is resolved; until then the run shows no telemetry.
         return new(
             WorkerRunId: run.Id,
-            IssueId: run.IssueId.Value,
+            IssueId: run.SubjectIssueId.Value,
             Role: run.Role.Name,
             State: state,
             FailureCategory: null,
@@ -274,7 +272,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
     private static WorkerRunDetail MapActive(ActiveRun run) =>
         new(
             WorkerRunId: run.Id,
-            IssueId: run.IssueId.Value,
+            IssueId: run.SubjectIssueId.Value,
             Role: run.Role.Name,
             State: "running",
             FailureCategory: null,
@@ -294,7 +292,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
     private static WorkerRunDetail MapCompleted(CompletedRun run) =>
         new(
             WorkerRunId: run.Id,
-            IssueId: run.IssueId.Value,
+            IssueId: run.SubjectIssueId.Value,
             Role: run.Role.Name,
             State: "completed",
             FailureCategory: null,
@@ -314,7 +312,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
     private static WorkerRunDetail MapFailed(FailedRun run) =>
         new(
             WorkerRunId: run.Id,
-            IssueId: run.IssueId.Value,
+            IssueId: run.SubjectIssueId.Value,
             Role: run.Role.Name,
             State: "failed",
             FailureCategory: run.Reason.CategoryToken,
@@ -334,7 +332,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
     private static WorkerRunDetail MapStarting(StartingRun run) =>
         new(
             WorkerRunId: run.Id,
-            IssueId: run.IssueId.Value,
+            IssueId: run.SubjectIssueId.Value,
             Role: run.Role.Name,
             State: "starting",
             FailureCategory: null,
@@ -360,7 +358,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             return new Dictionary<Guid, WorkerRunPhase>();
         }
 
-        List<IssueId> ids = issueIds.Select(IssueId.From).ToList();
+        List<IssueId?> ids = [.. issueIds.Select(id => (IssueId?)IssueId.From(id))];
 
         List<WorkerRun> runs = await db.Set<WorkerRun>()
             .AsNoTracking()
@@ -382,7 +380,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
 
             if (phase is { } known)
             {
-                phases[run.IssueId.Value] = known;
+                phases[run.SubjectIssueId.Value] = known;
             }
         }
 
@@ -398,15 +396,15 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             return new HashSet<Guid>();
         }
 
-        List<IssueId> ids = issueIds.Select(IssueId.From).ToList();
+        List<IssueId?> ids = [.. issueIds.Select(id => (IssueId?)IssueId.From(id))];
 
-        List<IssueId> unpublished = await db.Set<UnpublishedRun>()
+        List<IssueId?> unpublished = await db.Set<UnpublishedRun>()
             .AsNoTracking()
             .Where(r => ids.Contains(r.IssueId))
             .Select(r => r.IssueId)
             .ToListAsync(cancellationToken);
 
-        return unpublished.Select(id => id.Value).ToHashSet();
+        return unpublished.Select(id => id!.Value.Value).ToHashSet();
     }
 
     public async Task<IReadOnlySet<Guid>> GetIssueIdsWaitingForPublishRetryAsync(
@@ -418,15 +416,15 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             return new HashSet<Guid>();
         }
 
-        List<IssueId> ids = issueIds.Select(IssueId.From).ToList();
+        List<IssueId?> ids = [.. issueIds.Select(id => (IssueId?)IssueId.From(id))];
 
-        List<IssueId> waiting = await db.Set<PublishFailedRun>()
+        List<IssueId?> waiting = await db.Set<PublishFailedRun>()
             .AsNoTracking()
             .Where(r => ids.Contains(r.IssueId))
             .Select(r => r.IssueId)
             .ToListAsync(cancellationToken);
 
-        return waiting.Select(id => id.Value).ToHashSet();
+        return waiting.Select(id => id!.Value.Value).ToHashSet();
     }
 
     public async Task<IReadOnlyCollection<WorkerActivity>> GetActiveRunActivityAsync(
@@ -436,7 +434,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             .AsNoTracking()
             .Select(r => new WorkerActivity(
                 r.Id,
-                r.IssueId.Value,
+                r.IssueId!.Value.Value,
                 r.LastActivityAt ?? r.StartedAt))
             .ToListAsync(cancellationToken);
 
@@ -611,14 +609,14 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
     // is applied to keep the result set small; per-row telemetry is extracted from the typed subtypes
     // because EF cannot project OwnsOne navigation properties from the base Set<WorkerRun>() in TPH.
     private async Task<List<WorkerRunTelemetryRow>> FetchTelemetryRowsAsync(
-        List<IssueId> issueIds,
+        List<IssueId?> issueIds,
         CancellationToken cancellationToken)
     {
         List<WorkerRunTelemetryRow> completed = await db.Set<CompletedRun>()
             .AsNoTracking()
             .Where(r => issueIds.Contains(r.IssueId))
             .Select(r => new WorkerRunTelemetryRow(
-                IssueId: r.IssueId.Value,
+                IssueId: r.IssueId!.Value.Value,
                 DurationMs: r.ResultSummary != null ? (long?)r.ResultSummary.DurationMs : null,
                 NumTurns: r.ResultSummary != null ? (int?)r.ResultSummary.NumTurns : null,
                 TotalCostUsd: r.ResultSummary != null ? r.ResultSummary.TotalCostUsd : null,
@@ -633,7 +631,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             .AsNoTracking()
             .Where(r => issueIds.Contains(r.IssueId))
             .Select(r => new WorkerRunTelemetryRow(
-                IssueId: r.IssueId.Value,
+                IssueId: r.IssueId!.Value.Value,
                 DurationMs: r.ResultSummary != null ? (long?)r.ResultSummary.DurationMs : null,
                 NumTurns: r.ResultSummary != null ? (int?)r.ResultSummary.NumTurns : null,
                 TotalCostUsd: r.ResultSummary != null ? r.ResultSummary.TotalCostUsd : null,
@@ -650,7 +648,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             .Where(r => issueIds.Contains(r.IssueId))
             .Where(r => r is StartingRun || r is ActiveRun)
             .Select(r => new WorkerRunTelemetryRow(
-                IssueId: r.IssueId.Value,
+                IssueId: r.IssueId!.Value.Value,
                 DurationMs: null,
                 NumTurns: null,
                 TotalCostUsd: null,

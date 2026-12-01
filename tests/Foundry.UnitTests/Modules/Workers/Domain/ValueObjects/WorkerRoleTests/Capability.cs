@@ -37,10 +37,10 @@ public sealed class Capability
     }
 
     [Fact]
-    public void EveryDispatchableRole_ListsTriageThenImplementThenReviewThenPostmortem()
+    public void EveryDispatchableRole_ListsTriageThenImplementThenReviewThenPostmortemThenRetrospective()
     {
         // Assert
-        WorkerRole.All.ShouldBe([WorkerRole.Triage, WorkerRole.Implement, WorkerRole.Review, WorkerRole.Postmortem]);
+        WorkerRole.All.ShouldBe([WorkerRole.Triage, WorkerRole.Implement, WorkerRole.Review, WorkerRole.Postmortem, WorkerRole.Retrospective]);
     }
 
     [Fact]
@@ -57,10 +57,33 @@ public sealed class Capability
     [InlineData("implement", true)]
     [InlineData("review", true)]
     [InlineData("postmortem", false)]
+    [InlineData("retrospective", false)]
     public void EachRole_DeclaresWhetherItsRunClaimsItsIssue(string roleName, bool expected)
     {
         // Assert
         WorkerRole.FromStored(roleName).ClaimsIssue.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void TheRetrospectiveRole_RunsRestrictedWithNoPrincipleSectionsAndNoDecisionRule()
+    {
+        // Assert
+        WorkerRole.Retrospective.Name.ShouldBe("retrospective");
+        WorkerRole.Retrospective.Capability.ShouldBe(WorkerCapability.Restricted);
+        WorkerRole.Retrospective.PrincipleSections.ShouldBe(PrincipleSectionSet.None);
+        WorkerRole.Retrospective.CarriesDecisionRule.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("triage", RunSubjectKind.ClaimedIssue)]
+    [InlineData("implement", RunSubjectKind.ClaimedIssue)]
+    [InlineData("review", RunSubjectKind.ClaimedIssue)]
+    [InlineData("postmortem", RunSubjectKind.FinishedIssue)]
+    [InlineData("retrospective", RunSubjectKind.None)]
+    public void EachRole_DeclaresItsRunSubjectKind(string roleName, RunSubjectKind expected)
+    {
+        // Assert
+        WorkerRole.FromStored(roleName).SubjectKind.ShouldBe(expected);
     }
 
     [Theory]

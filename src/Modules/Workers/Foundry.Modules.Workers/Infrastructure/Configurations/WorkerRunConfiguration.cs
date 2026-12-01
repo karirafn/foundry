@@ -114,6 +114,10 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
         builder.ToTable("worker_runs", t =>
         {
             t.HasCheckConstraint(
+                "ck_worker_runs_subject_issue_id",
+                "(subject_kind = 'none' AND issue_id IS NULL) OR (subject_kind <> 'none' AND issue_id IS NOT NULL)");
+
+            t.HasCheckConstraint(
                 "ck_worker_runs_active_container_id",
                 "state <> 'active' OR container_id IS NOT NULL");
 
@@ -147,6 +151,25 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
         builder.Property(r => r.IssueId)
             .HasConversion(new StronglyTypedIdValueConverter<IssueId>())
             .HasColumnName("issue_id");
+
+        builder.Property(r => r.SubjectKind)
+            .HasConversion(new ValueConverter<RunSubjectKind, string>(
+                kind => RunSubjectKindTokens.ToToken(kind),
+                token => RunSubjectKindTokens.FromToken(token)))
+            .HasMaxLength(KindMaxLength)
+            .IsUnicode(false)
+            .IsRequired()
+            .HasColumnName("subject_kind");
+
+        builder.Property(r => r.AuditId)
+            .HasColumnName("audit_id");
+
+        builder.Property(r => r.SuppliedSource)
+            .HasConversion(new ValueConverter<RetrospectiveSourceFacts?, string?>(
+                source => source == null ? null : JsonSerializer.Serialize(source, OutboxSerializerOptions.Default),
+                value => value == null ? null : JsonSerializer.Deserialize<RetrospectiveSourceFacts>(value, OutboxSerializerOptions.Default)))
+            .HasColumnType("TEXT")
+            .HasColumnName("supplied_source");
 
         builder.Property(r => r.CreatedAt)
             .HasColumnName("created_at");

@@ -18,7 +18,7 @@ public sealed class StartingRun : WorkerRun
     {
     }
 
-    private StartingRun(WorkerRunId id, IssueId issueId, DateTimeOffset createdAt, WorkerRole role, string? image)
+    private StartingRun(WorkerRunId id, IssueId? issueId, DateTimeOffset createdAt, WorkerRole role, string? image)
         : base(id, issueId, createdAt, role, image)
     {
     }
@@ -99,6 +99,46 @@ public sealed class StartingRun : WorkerRun
     }
 
     /// <summary>
+    /// Begins a run that belongs to no issue, for a role whose subject is <see cref="RunSubjectKind.None"/> (the
+    /// retrospective). The run holds no issue id and records the audit it runs for.
+    /// </summary>
+    public static StartingRun BeginWithoutIssue(
+        Guid auditId,
+        WorkerRunId workerRunId,
+        WorkerRole role,
+        string image,
+        RunModel runModel,
+        string? foundryCommit)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        ArgumentNullException.ThrowIfNull(runModel);
+
+        if (role.SubjectKind != RunSubjectKind.None)
+        {
+            throw new InvalidOperationException($"The '{role.Name}' role runs for an issue, so its run holds one.");
+        }
+
+        RunSourceToken sourceToken = RunSourceToken.Mint();
+        StartingRun starting = new(workerRunId, issueId: null, DateTimeOffset.UtcNow, role, image)
+        {
+            SourceToken = sourceToken,
+        };
+        starting.StoreSourceTokenHash(sourceToken.Hash);
+        starting.StoreAuditId(auditId);
+        starting.RecordClaimOrigin(null, foundryCommit);
+        starting.StoreRunModel(runModel);
+
+        return starting;
+    }
+
+    /// <summary>Records the Foundry source the retrospective read; its completion checks the verdict's files against it.</summary>
+    public void RecordSuppliedSource(RetrospectiveSourceFacts source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        StoreSuppliedSource(source);
+    }
+
+    /// <summary>
     /// The finished issue the run was begun for without a claim; <see langword="null"/> for a run begun from a claim.
     /// </summary>
     public FinishedIssueDispatch? FinishedIssue { get; private init; }
@@ -127,9 +167,9 @@ public sealed class StartingRun : WorkerRun
     /// </summary>
     public RunSourceToken BeginStartAttempt(DateTimeOffset attemptedAt)
     {
-        if (Claim is null && FinishedIssue is null)
+        if (Claim is null && FinishedIssue is null && AuditId is null)
         {
-            throw new InvalidOperationException($"Worker run {Id} has no claim or finished issue to start from.");
+            throw new InvalidOperationException($"Worker run {Id} has no claim, finished issue or audit to start from.");
         }
 
         if (StartAttemptedAt is not null)
@@ -195,7 +235,7 @@ public sealed class StartingRun : WorkerRun
     public ActiveRun Activate(
         ContainerId containerId,
         BranchName? branchName,
-        MonitoredRepositoryId monitoredRepositoryId)
+        MonitoredRepositoryId? monitoredRepositoryId)
     {
         ActiveRun active = ActiveRun.FromStarting(this, containerId, branchName, monitoredRepositoryId);
         AddDomainEvent(new WorkerRunStartedEvent(Id, IssueId));
@@ -222,7 +262,7 @@ public sealed class StartingRun : WorkerRun
     public FailedRun Fail(FailureReason reason)
     {
         FailedRun failed = FailedRun.FromStarting(this, reason);
-        AddDomainEvent(new WorkerRunFailedEvent(Id, IssueId, reason.Summary, reason.CategoryToken, BranchName: null, Role.ClaimsIssue));
+        AddDomainEvent(new WorkerRunFailedEvent(Id, IssueId, reason.Summary, reason.CategoryToken, BranchName: null, Role.ClaimsIssue, AuditId));
         return failed;
     }
 }

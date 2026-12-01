@@ -7,6 +7,7 @@ using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.HostProbe;
 using Foundry.Modules.Workers.Features.Publisher.PackageProxyProbe;
+using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
@@ -59,6 +60,41 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
         catch (DockerApiException ex)
         {
             return new PrepareOutcome.Failed(new FailureReason.ContainerError(
+                $"The Publisher could not run: {DockerWorkerOrchestrator.RedactDockerError(ex.Message)}"));
+        }
+        finally
+        {
+            if (containerId is not null)
+            {
+                await TryRemoveAsync(containerId);
+            }
+        }
+    }
+
+    public async Task<AuditPrepareOutcome> PrepareAuditAsync(AuditPrepareRequest request, CancellationToken cancellationToken)
+    {
+        WorkerContainerSpec spec = PublisherContainerSpec.ForAudit(request);
+        string? containerId = null;
+
+        try
+        {
+            await CreateHandOffVolumeAsync(request.RunId, cancellationToken);
+            containerId = await runtime.CreateAndStartAsync(DockerWorkerOrchestrator.ToCreateParameters(spec), cancellationToken);
+
+            long? exitCode = await WaitWithinTimeoutAsync(containerId, PrepareTimeout, cancellationToken);
+
+            if (exitCode is null)
+            {
+                return new AuditPrepareOutcome.Failed(new FailureReason.ContainerError(
+                    $"The Publisher did not prepare the audit input within {PrepareTimeout.TotalMinutes:0} minutes."));
+            }
+
+            string? log = await runtime.GetAllLogsAsync(containerId, cancellationToken);
+            return AuditOutputParser.Parse(exitCode.Value, log, request.Source?.Commit);
+        }
+        catch (DockerApiException ex)
+        {
+            return new AuditPrepareOutcome.Failed(new FailureReason.ContainerError(
                 $"The Publisher could not run: {DockerWorkerOrchestrator.RedactDockerError(ex.Message)}"));
         }
         finally

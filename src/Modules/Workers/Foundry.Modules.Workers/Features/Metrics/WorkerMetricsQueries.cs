@@ -230,7 +230,8 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
     /// the caller decides which issues it divides by.
     /// </remarks>
     private static IEnumerable<WorkerMetric> SpendByIssue(IReadOnlyList<RunRow> rows) =>
-        rows.GroupBy(row => row.IssueId)
+        rows.Where(row => row.IssueId is not null)
+            .GroupBy(row => row.IssueId!.Value)
             .Select(group => Sum(WorkerMetricIds.SpendByIssue, [.. group], row => row.TotalCostUsd, group.Key.Value));
 
     /// <summary>
@@ -364,7 +365,7 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
 
     private sealed record RunRow(
         WorkerRunId Id,
-        IssueId IssueId,
+        IssueId? IssueId,
         WorkerRole Role,
         DateTimeOffset EndedAt,
         FailureReason? Reason,

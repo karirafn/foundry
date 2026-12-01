@@ -106,7 +106,7 @@ internal sealed class AgentActivityFollowerService(
 
             _followers[run.Id] = RunFollower.Start(
                 run.Id,
-                run.IssueId.Value,
+                run.SubjectIssueId.Value,
                 run.Role.Name,
                 run.ContainerId.Value,
                 orchestrator,

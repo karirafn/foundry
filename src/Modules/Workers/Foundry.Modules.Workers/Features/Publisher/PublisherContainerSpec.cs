@@ -1,4 +1,5 @@
 using Foundry.Modules.Workers.Features.Publisher.HostProbe;
+using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using System.Globalization;
@@ -47,6 +48,33 @@ internal static class PublisherContainerSpec
 
         return Build(request.RunId, environment, "prepare", request.Limits);
     }
+
+    public static WorkerContainerSpec ForAudit(AuditPrepareRequest request)
+    {
+        // The input travels base64-encoded so each JSON document is one environment line.
+        Dictionary<string, string> environment = new()
+        {
+            ["AUDIT_PACKET"] = Base64(request.PacketJson),
+            ["AUDIT_SUGGESTIONS"] = Base64(request.SuggestionsJson),
+            ["AUDIT_REPOSITORIES"] = Base64(request.RepositoriesJson),
+        };
+
+        if (request.TrackRecordJson is { } trackRecord)
+        {
+            environment["AUDIT_TRACK_RECORD"] = Base64(trackRecord);
+        }
+
+        if (request.Source is { } source)
+        {
+            environment["CLONE_URL"] = source.CloneUrl.ToString();
+            environment["GIT_PAT"] = source.GitPat;
+            environment["SOURCE_COMMIT"] = source.Commit.Value;
+        }
+
+        return Build(request.RunId, environment, "audit", request.Limits);
+    }
+
+    private static string Base64(string text) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text));
 
     public static WorkerContainerSpec ForPublish(PublishRequest request)
     {

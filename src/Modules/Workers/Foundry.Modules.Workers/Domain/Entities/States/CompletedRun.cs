@@ -17,7 +17,7 @@ public sealed class CompletedRun : WorkerRun
 
     private CompletedRun(
         WorkerRunId id,
-        IssueId issueId,
+        IssueId? issueId,
         DateTimeOffset createdAt,
         int exitCode,
         DateTimeOffset completedAt,

@@ -321,7 +321,7 @@ public sealed class HandleAsync : IAsyncDisposable
 
     private static ReviewRunCompleted Completed(WorkerRun run) =>
         new(
-            run.IssueId.Value,
+            run.SubjectIssueId.Value,
             run.Id,
             ReviewVerdictOutcome.Approved,
             "0123456789abcdef0123456789abcdef01234567",

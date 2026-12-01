@@ -21,11 +21,11 @@ public sealed class ActiveRun : WorkerRun, ITerminableRun
 
     private ActiveRun(
         WorkerRunId id,
-        IssueId issueId,
+        IssueId? issueId,
         DateTimeOffset createdAt,
         ContainerId containerId,
         BranchName? branchName,
-        MonitoredRepositoryId monitoredRepositoryId,
+        MonitoredRepositoryId? monitoredRepositoryId,
         DateTimeOffset startedAt,
         WorkerRole role,
         string? image)
@@ -44,7 +44,15 @@ public sealed class ActiveRun : WorkerRun, ITerminableRun
     /// <summary>The branch the run works on, or <see langword="null"/> for a run that gets none (a restricted role).</summary>
     public BranchName? BranchName { get; private set; }
 
-    public MonitoredRepositoryId MonitoredRepositoryId { get; private set; }
+    /// <summary>
+    /// The repository the run works on; <see langword="null"/> only for a run with no issue that reads no repository (a
+    /// retrospective on the packet only).
+    /// </summary>
+    public MonitoredRepositoryId? MonitoredRepositoryId { get; private set; }
+
+    /// <summary>The repository of a run that has one: every run of an issue does.</summary>
+    public MonitoredRepositoryId SubjectRepositoryId =>
+        MonitoredRepositoryId ?? throw new InvalidOperationException($"Worker run {Id} works on no repository.");
 
     public DateTimeOffset? LastActivityAt { get; private set; }
 
@@ -102,7 +110,7 @@ public sealed class ActiveRun : WorkerRun, ITerminableRun
         StartingRun starting,
         ContainerId containerId,
         BranchName? branchName,
-        MonitoredRepositoryId monitoredRepositoryId)
+        MonitoredRepositoryId? monitoredRepositoryId)
     {
         ActiveRun active = new(
             starting.Id,
@@ -169,7 +177,7 @@ public sealed class ActiveRun : WorkerRun, ITerminableRun
         RunVerdict? verdict = null)
     {
         FailedRun failed = FailedRun.FromActive(this, reason, containerOutput, resultSummary, verdict);
-        AddDomainEvent(new WorkerRunFailedEvent(Id, IssueId, reason.Summary, reason.CategoryToken, branchNameOrNull?.Value, Role.ClaimsIssue));
+        AddDomainEvent(new WorkerRunFailedEvent(Id, IssueId, reason.Summary, reason.CategoryToken, branchNameOrNull?.Value, Role.ClaimsIssue, AuditId));
         return failed;
     }
 }

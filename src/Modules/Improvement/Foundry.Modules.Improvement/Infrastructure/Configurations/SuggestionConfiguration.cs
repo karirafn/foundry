@@ -64,6 +64,17 @@ internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggest
             .HasConversion(ImprovementValueConverters.Tokens(ConfidenceTokens.Table))
             .HasColumnName("confidence");
 
+        builder.Property(s => s.Files)
+            .HasConversion(ImprovementValueConverters.Strings, ImprovementValueConverters.StringsComparer)
+            .HasColumnType("TEXT")
+            // Suggestions stored before files existed name none.
+            .HasDefaultValueSql("'[]'")
+            .HasColumnName("files");
+
+        builder.Property(s => s.RevertOf)
+            .HasConversion(new StronglyTypedIdValueConverter<SuggestionId>())
+            .HasColumnName("revert_of");
+
         builder.Property(s => s.State)
             .HasConversion(ImprovementValueConverters.Tokens(SuggestionStateTokens.Table))
             .HasColumnName("state");

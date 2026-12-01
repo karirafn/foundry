@@ -7,7 +7,7 @@ here is one role, baked into the worker image at `/opt/foundry/roles/<role>/`:
   purpose on the dashboard's role card.
 - `prompts/system.md`: the role's system prompt template, appended after Foundry's safety preamble and the Worker Principles.
   Placeholders: `{issueNumber}`, `{issueContent}` (the issue's content followed by its Tracker Context, see `DOMAIN.md`).
-- `prompts/task.md`: the role's task prompt template. It must contain `{issueNumber}`.
+- `prompts/task.md`: the role's task prompt template. It must contain `{issueNumber}`, except for a role whose run has no issue (`retrospective`).
 - `skills/<skill>/SKILL.md`, `agents/<agent>.md` (optional): the plugin's skills and agents.
 - `verdict.schema.json` (optional, for any role): the JSON schema of the verdict the role returns (ADR 0094).
 
@@ -59,7 +59,7 @@ Each role declares the `WorkerCapability` it runs under in Foundry's code (`Work
   Foundry also reads the Referenced Issues and the Open-Issue Index (the Tracker Context) and renders them after the
   issue content as XML-encoded untrusted data; when the prompt does not fit, Referenced Issue bodies and then the
   open-issue list are shed before the issue's own content.
-- `restricted` (`triage`, `review`, `postmortem`): `--restricted --strict-mcp-config` and never the permission skip, no provider token, no
+- `restricted` (`triage`, `review`, `postmortem`, `retrospective`): `--restricted --strict-mcp-config` and never the permission skip, no provider token, no
   branch, and a clone of a Publisher base bundle holding only the default branch. Foundry reads the issue title, body and comments and renders them
   into `{issueContent}` as XML-encoded untrusted data. Foundry also reads the Referenced Issues and the Open-Issue
   Index and renders them after the issue content as XML-encoded untrusted data; when the prompt does not fit,
@@ -152,3 +152,17 @@ row and at most 3 failed tool lines of each run's transcript, XML-encoded as unt
 (excerpts are shed first). Each fact carries a short id (`i1`, `i2`, ...), and the verdict cites only those ids. Its
 verdict holds a `diagnosis`, the shared `friction`, and at most one `suggestion` that goes through the Improvement
 intake rules.
+
+## Retrospective
+
+`retrospective` audits the whole of Foundry rather than one issue: its run has no subject (`RUN_SUBJECT=none`), so it
+needs no issue, no clone URL and no base bundle, and its task prompt carries no `{issueNumber}`. The Publisher's
+`audit` mode writes its input to `in/audit/` on the Hand-off volume, which the entrypoint passes to `claude` with
+`--add-dir`, and nothing else of the volume: `packet.json` (the Metrics Packet; each entry's `id` is citable evidence),
+`suggestions.json` (open, closed and merged suggestions), `repositories.json` (the monitored repositories' ids and
+slugs) and, when present, `track-record.json`. When the Publisher could fetch Foundry's source commit, the workspace
+holds a read-only checkout of it (`SOURCE_COMMIT`, from `in/source.bundle`); otherwise the workspace is empty. It
+carries no principle sections and no decision rule. Its verdict holds a `summary`, the shared `friction`, at most 5
+new `suggestions`, `sightings` of existing suggestions, `withdrawals` (`resolved` or `superseded`) and at most 5
+`reverts` of merged suggestions; every `evidence` list cites only supplied entry ids, and each item goes through the
+Improvement intake rules. Zero suggestions is a good result.
