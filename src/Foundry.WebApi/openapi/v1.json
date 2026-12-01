@@ -3090,6 +3090,57 @@
         }
       }
     },
+    "/api/settings/self-improvement": {
+      "put": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Turns the requesting of improvement-role runs on or off",
+        "operationId": "UpdateSelfImprovement",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSelfImprovementRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalSettingsSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings/worker-environment": {
       "put": {
         "tags": [
@@ -4304,6 +4355,10 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "selfImprovementEnabled": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -7043,6 +7098,17 @@
               "null",
               "boolean"
             ]
+          }
+        }
+      },
+      "UpdateSelfImprovementRequestBody": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },

@@ -17,7 +17,7 @@ Each Worker Role's configuration lives in the Foundry repository under `workers/
 - **Versioned with the build**: the image is rebuilt from the checkout at every Foundry startup, the same checkout the API's verdict schemas are compiled from. Prompts, skills and schemas therefore always come from one commit. A merged role change takes effect at the next restart, and a run records which role and image it used and the Foundry commit it ran under.
 - **Prompts leave settings**: `WorkerPrompts` is removed from `GlobalSettings`. Prompt changes go through pull-request review like any other change. The safety preamble stays in code (`SystemPromptBuilder`).
 - **Model is a per-role setting, and implement's is per demand tier**: triage's and review's models are operator settings stored in the database and keyed by role name. The implement model is two operator settings, one per Implement Demand (`routine`, `demanding`), each with an optional effort level written to the managed settings `effortLevel`. Dispatch picks the setting matching the issue's effective demand, which triage's verdict sets and a review-findings or failed-checks revision escalates to `demanding`. The verdict carries a demand, never a model, so the mapping stays an operational cost and plan choice, not instruction content. A model is chosen from the documented Claude Code aliases plus the model IDs returned by `GET /v1/models`, which works with the workers' OAuth token. An empty model means the CLI's account default and an empty effort leaves the model's default. There is no global model and no fallback chain between settings.
-- **Improvements are pull requests**: an agent never edits role configuration at runtime. A proposed improvement is a pull request against the Foundry repository, which the operator merges.
+- **Improvements are Suggestions the operator files as issues**: an agent never edits role configuration at runtime. A proposed improvement is a Suggestion the operator files as an issue, and the change reaches Foundry through a pull request ([ADR 0131](0131-foundry-improves-itself-through-judgment-roles-whose-verdicts-become-suggestions.md)).
 
 ## Considered Options
 
@@ -33,3 +33,4 @@ Each Worker Role's configuration lives in the Foundry repository under `workers/
 ## Revisions
 - 2026-11-25 — The implement model is set per Implement Demand, with an optional effort, instead of one per-role setting (#1305).
 - 2026-12-01 — A run records the Foundry commit it ran under (#1423).
+- 2026-12-01 — Improvements are Suggestions the operator files as issues, not pull requests a role opens (#1430).

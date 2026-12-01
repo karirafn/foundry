@@ -1925,3 +1925,25 @@ Transient API faults are detected from `api_error_status` in the 5xx range (the 
 Bootstrap failures are detected via a sentinel line (`FOUNDRY_BOOTSTRAP_FAILED stage=… detail=…`) emitted by `entrypoint.sh` when the container dies before `claude` runs (clone, auth, branch, managed-settings, role, package-sources or package-restore stage — the last two parse to `PackageSourceUnreachable` and `PackageRestoreFailed` instead of `WorkerBootstrapFailed`; the [Publisher](#publisher)'s Prepare also prints it, with stage `clone` or `unreachable`); the parser scans for the sentinel only when no Claude JSON result line is present, so a genuine result always wins. When there is no result line but at least one line parses as a stream-json event (a JSON object with a string `type`), the agent demonstrably started — bootstrap output goes to stderr and `claude` is the last thing the entrypoint runs — so the parser returns `AgentStartedNoResultLine` and never `WorkerBootstrapFailed`, whatever sentinel text the output (e.g. a tool result) contains; the resolver maps it to `NonZeroExit(exitCode)` after the external-kill checks. Otherwise the sentinel counts only at the start of a line (after the optional Docker timestamp), so a mid-line quote is ignored, and when the 64 KB tail cut lands mid-line the partial first line is dropped before matching. A non-zero exit with no result line, no stream-json event and no sentinel falls back to `WorkerBootstrapFailed` heuristically.
 Domain types remain JSON-unaware — all parsing is in infrastructure.
 `IContainerOutputParser` and `ContainerOutputParseResult` are `internal` to the Workers module; the Credentials credit probe (which runs outside Workers) reaches the same classification through `IProbeOutcomeClassifier`/`ProbeOutcome` in `Workers.Contracts`, a public wrapper that maps each parse result to the coarser probe outcome (`Available`, `CreditsStillBlocked`, `UsageLimited`, `InfrastructureFailure`) so there is one source of truth for the money-vs-time-vs-infrastructure discrimination.
+
+## Suggestion
+
+A proposed improvement to Foundry or one monitored repository, owned by the Improvement module ([ADR 0131](docs/adr/0131-foundry-improves-itself-through-judgment-roles-whose-verdicts-become-suggestions.md), [ADR 0132](docs/adr/0132-the-improvement-module-owns-suggestions-and-sources-answer-for-their-own-metrics.md)).
+It carries a target, title, summary, change, acceptance criteria, type (`feature`, `bug`, `refactor`, `documentation`), benefit (1 to 5), effort (`S`, `M`, `L`), confidence (`low`, `medium`, `high`; shown only) and the metric entries it cites.
+Its states are `open`, `dismissed`, `issue_created`, `merged`, `measured`, `closed_unmerged` (counts like a dismissal with the reason "issue closed"), `withdrawn` and `stale`; every change is kept in its state history with the previous state, the new state, the time and the reason.
+Suggestions rank by benefit, then sightings, then effort (`S` first), then age.
+Intake (`SuggestionIntake`) keeps a proposed suggestion only when every cited entry was supplied to the role (and, for a repository target, is not another repository's), its benefit is at least 3, and it is within the per-verdict limit (1 for `postmortem`, 5 for `retrospective`); the thresholds live in `ImprovementThresholds`.
+A closed suggestion (dismissed, closed unmerged, withdrawn or stale) reopens as re-raised only when every new cited run ended after it closed and the verdict says why its reason no longer holds.
+An open suggestion that 4 accepted `retrospective` verdicts in a row do not cite goes stale.
+
+### Sighting
+
+One role run raising or re-raising a Suggestion, with a snapshot of the cited entries (value, denominator, run ids). It counts towards the sighting count only when it brings a run id no earlier sighting cited.
+
+### Metric Entry
+
+One code-computed figure a verdict may cite: a stable id, a definition, a value over a denominator (unknown is never zero), up to 20 run ids and an optional monitored repository id.
+
+### Self-improvement switch
+
+`GlobalSettings.SelfImprovementEnabled` (column `self_improvement_enabled`, default on; `PUT /api/settings/self-improvement`, read through `IGlobalSettingsQueries.GetSelfImprovementEnabledAsync`). Off stops new `postmortem` and `retrospective` requests; running runs finish and stored suggestions stay readable.

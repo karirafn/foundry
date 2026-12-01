@@ -313,6 +313,9 @@ public sealed class WhenRelayedBacklogExceedsMaxConcurrent : IAsyncDisposable
         public Task<bool> GetWorkerImageBuildEnabledAsync(CancellationToken cancellationToken)
             => Task.FromResult(false);
 
+        public Task<bool> GetSelfImprovementEnabledAsync(CancellationToken cancellationToken)
+            => Task.FromResult(true);
+
         public Task<bool> GetNestedDockerEnabledAsync(CancellationToken cancellationToken)
             => Task.FromResult(false);
 

@@ -29,4 +29,5 @@ public sealed record GlobalSettingsSummary(
     int BackstopIntervalMinutes = 15,
     int AwaitingInputReminderDelayHours = 72,
     PausedPackageProxy? PackageProxyPause = null,
-    DateTimeOffset? LastImageBuiltAt = null);
+    DateTimeOffset? LastImageBuiltAt = null,
+    bool SelfImprovementEnabled = true);

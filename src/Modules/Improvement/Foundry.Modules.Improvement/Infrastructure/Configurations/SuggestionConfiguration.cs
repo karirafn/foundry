@@ -1,0 +1,156 @@
+using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Shared.Infrastructure;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Foundry.Modules.Improvement.Infrastructure.Configurations;
+
+internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggestion>
+{
+    private const string SuggestionIdColumn = "suggestion_id";
+
+    public void Configure(EntityTypeBuilder<Suggestion> builder)
+    {
+        builder.ToTable("suggestions");
+
+        builder.HasKey(s => s.Id);
+
+        builder.Property(s => s.Id)
+            .HasConversion(new StronglyTypedIdValueConverter<SuggestionId>())
+            .ValueGeneratedNever()
+            .HasColumnName("id");
+
+        builder.Ignore(s => s.Target);
+        builder.Ignore(s => s.SightingCount);
+        builder.Ignore(s => s.DomainEvents);
+        builder.Ignore(s => s.IntegrationEvents);
+
+        builder.Property(s => s.TargetRepositoryId)
+            .HasConversion(new StronglyTypedIdValueConverter<MonitoredRepositoryId>())
+            .HasColumnName("target_repository_id");
+
+        builder.Property(s => s.Title)
+            .HasConversion(ImprovementValueConverters.Text)
+            .HasColumnName("title");
+
+        builder.Property(s => s.Summary)
+            .HasConversion(ImprovementValueConverters.Text)
+            .HasColumnName("summary");
+
+        builder.Property(s => s.Change)
+            .HasConversion(ImprovementValueConverters.Text)
+            .HasColumnName("change");
+
+        builder.Property(s => s.AcceptanceCriteria)
+            .HasConversion(ImprovementValueConverters.AcceptanceCriteria, ImprovementValueConverters.AcceptanceCriteriaComparer)
+            .HasColumnName("acceptance_criteria");
+
+        builder.Property(s => s.Type)
+            .HasConversion(ImprovementValueConverters.Tokens(SuggestionTypeTokens.Table))
+            .HasColumnName("type");
+
+        builder.Property(s => s.Benefit)
+            .HasConversion(ImprovementValueConverters.BenefitValue)
+            .HasColumnName("benefit");
+
+        builder.Property(s => s.Effort)
+            .HasConversion(ImprovementValueConverters.Tokens(EffortTokens.Table))
+            .HasColumnName("effort");
+
+        builder.Property(s => s.Confidence)
+            .HasConversion(ImprovementValueConverters.Tokens(ConfidenceTokens.Table))
+            .HasColumnName("confidence");
+
+        builder.Property(s => s.State)
+            .HasConversion(ImprovementValueConverters.Tokens(SuggestionStateTokens.Table))
+            .HasColumnName("state");
+
+        builder.Property(s => s.StateChangedAt)
+            .HasConversion(ImprovementValueConverters.Timestamp)
+            .HasColumnType("TEXT")
+            .HasColumnName("state_changed_at");
+
+        builder.Property(s => s.ReRaised)
+            .HasColumnName("re_raised");
+
+        builder.Property(s => s.UncitedRetrospectiveVerdicts)
+            .HasColumnName("uncited_retrospective_verdicts");
+
+        builder.Property(s => s.CreatedAt)
+            .HasConversion(ImprovementValueConverters.Timestamp)
+            .HasColumnType("TEXT")
+            .HasColumnName("created_at");
+
+        builder.HasIndex(s => s.State);
+
+        builder.OwnsMany(s => s.Sightings, sighting =>
+        {
+            sighting.ToTable("suggestion_sightings");
+            sighting.WithOwner().HasForeignKey(SuggestionIdColumn);
+            sighting.HasKey(s => s.Id);
+
+            sighting.Property(s => s.Id)
+                .ValueGeneratedNever()
+                .HasColumnName("id");
+
+            sighting.Property<SuggestionId>(SuggestionIdColumn)
+                .HasConversion(new StronglyTypedIdValueConverter<SuggestionId>())
+                .HasColumnName(SuggestionIdColumn);
+
+            sighting.Ignore(s => s.RunIds);
+
+            sighting.Property(s => s.Role)
+                .HasConversion(ImprovementValueConverters.Tokens(ImprovementRoleTokens.Table))
+                .HasColumnName("role");
+
+            sighting.Property(s => s.RecordedAt)
+                .HasConversion(ImprovementValueConverters.Timestamp)
+                .HasColumnType("TEXT")
+                .HasColumnName("recorded_at");
+
+            sighting.Property(s => s.Counted)
+                .HasColumnName("counted");
+
+            sighting.Property(s => s.Evidence)
+                .HasConversion(ImprovementValueConverters.Evidence, ImprovementValueConverters.EvidenceComparer)
+                .HasColumnName("evidence");
+
+            sighting.Property(s => s.ReRaiseReason)
+                .HasColumnName("re_raise_reason");
+        });
+
+        builder.OwnsMany(s => s.StateHistory, change =>
+        {
+            change.ToTable("suggestion_state_changes");
+            change.WithOwner().HasForeignKey(SuggestionIdColumn);
+            change.HasKey(c => c.Id);
+
+            change.Property(c => c.Id)
+                .ValueGeneratedNever()
+                .HasColumnName("id");
+
+            change.Property<SuggestionId>(SuggestionIdColumn)
+                .HasConversion(new StronglyTypedIdValueConverter<SuggestionId>())
+                .HasColumnName(SuggestionIdColumn);
+
+            change.Property(c => c.From)
+                .HasConversion(ImprovementValueConverters.Tokens(SuggestionStateTokens.Table))
+                .HasColumnName("from_state");
+
+            change.Property(c => c.To)
+                .HasConversion(ImprovementValueConverters.Tokens(SuggestionStateTokens.Table))
+                .HasColumnName("to_state");
+
+            change.Property(c => c.ChangedAt)
+                .HasConversion(ImprovementValueConverters.Timestamp)
+                .HasColumnType("TEXT")
+                .HasColumnName("changed_at");
+
+            change.Property(c => c.Reason)
+                .HasColumnName("reason");
+        });
+    }
+}

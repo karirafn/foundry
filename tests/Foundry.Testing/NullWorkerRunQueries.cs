@@ -33,6 +33,11 @@ public sealed class NullWorkerRunQueries(int consecutiveTransientRuns = 0) : IWo
         CancellationToken cancellationToken)
         => Task.FromResult(consecutiveTransientRuns);
 
+    public Task<IReadOnlyDictionary<Guid, DateTimeOffset>> GetRunEndTimesAsync(
+        IReadOnlyCollection<Guid> workerRunIds,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyDictionary<Guid, DateTimeOffset>>(new Dictionary<Guid, DateTimeOffset>());
+
     public Task<IReadOnlyCollection<WorkerActivity>> GetActiveRunActivityAsync(
         CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlyCollection<WorkerActivity>>([]);

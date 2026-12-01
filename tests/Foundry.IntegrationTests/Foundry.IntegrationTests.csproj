@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\src\Modules\Monitoring\Foundry.Modules.Monitoring.Contracts\Foundry.Modules.Monitoring.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Modules\Settings\Foundry.Modules.Settings\Foundry.Modules.Settings.csproj" />
     <ProjectReference Include="..\..\src\Modules\Settings\Foundry.Modules.Settings.Contracts\Foundry.Modules.Settings.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Improvement\Foundry.Modules.Improvement\Foundry.Modules.Improvement.csproj" />
     <ProjectReference Include="..\..\src\Modules\Workers\Foundry.Modules.Workers\Foundry.Modules.Workers.csproj" />
     <ProjectReference Include="..\..\src\Modules\Workers\Foundry.Modules.Workers.Contracts\Foundry.Modules.Workers.Contracts.csproj" />
     <ProjectReference Include="..\Foundry.Testing\Foundry.Testing.csproj" />
