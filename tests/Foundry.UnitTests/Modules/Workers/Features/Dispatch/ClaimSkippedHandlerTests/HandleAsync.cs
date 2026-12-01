@@ -1,6 +1,8 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
@@ -43,11 +45,24 @@ public sealed class HandleAsync : IAsyncDisposable
         await _connection.DisposeAsync();
     }
 
-    private ClaimSkippedHandler BuildHandler(FinishedIssueDispatch? finished = null, bool selfImprovementEnabled = true)
+    private ClaimSkippedHandler BuildHandler(
+        FinishedIssueDispatch? finished = null,
+        bool selfImprovementEnabled = true,
+        IDispatchPauseQueries? dispatchPauseQueries = null,
+        IRepositoryEligibilityQuery? eligibilityQuery = null)
+        => BuildHandler(new StubFinishedIssueQueries(finished), selfImprovementEnabled, dispatchPauseQueries, eligibilityQuery);
+
+    private ClaimSkippedHandler BuildHandler(
+        IFinishedIssueQueries finishedIssueQueries,
+        bool selfImprovementEnabled = true,
+        IDispatchPauseQueries? dispatchPauseQueries = null,
+        IRepositoryEligibilityQuery? eligibilityQuery = null)
         => new(
             _dbContext,
-            new StubFinishedIssueQueries(finished),
+            finishedIssueQueries,
             new NullGlobalSettingsQueries(selfImprovementEnabled),
+            dispatchPauseQueries ?? new NullDispatchPauseQueries(),
+            eligibilityQuery ?? new EveryRepositoryEligibleQuery(),
             StubWorkerRoleCatalogStore.Empty(),
             new WorkerRunStartSignal(),
             NullLogger<ClaimSkippedHandler>.Instance);
@@ -162,6 +177,122 @@ public sealed class HandleAsync : IAsyncDisposable
         _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task WhenThePostmortemsHostIsPaused_KeepsItWaitingAndReleasesTheReservation()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch finished = Finished();
+        await SeedAsync(workerRunId, PendingPostmortem.Request(Guid.NewGuid(), finished.IssueId, DateTimeOffset.UtcNow));
+        PausedHostsDispatchPauseQueries pauses = new(new PausedHost("github.com", DateTimeOffset.UtcNow, 1, DateTimeOffset.UtcNow.AddMinutes(1)));
+
+        // Act
+        await BuildHandler(finished, dispatchPauseQueries: pauses).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
+        _dbContext.Set<PendingPostmortem>().Any().ShouldBeTrue();
+        _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenThePackageProxyIsPausedAndTheRepositoryDeclaresPackageSources_KeepsThePostmortemWaiting()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch finished = Finished();
+        await SeedAsync(workerRunId, PendingPostmortem.Request(Guid.NewGuid(), finished.IssueId, DateTimeOffset.UtcNow));
+        PausedHostsDispatchPauseQueries pauses = new()
+        {
+            PackageProxyPause = new PausedPackageProxy(DateTimeOffset.UtcNow, 1, DateTimeOffset.UtcNow.AddMinutes(1)),
+        };
+
+        // Act
+        await BuildHandler(finished, dispatchPauseQueries: pauses, eligibilityQuery: new EveryRepositoryEligibleQuery(declaresPackageSources: true))
+            .HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
+        _dbContext.Set<PendingPostmortem>().Any().ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WhenThePackageProxyIsPausedAndTheRepositoryDeclaresNoPackageSources_StartsThePostmortem()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch finished = Finished();
+        await SeedAsync(workerRunId, PendingPostmortem.Request(Guid.NewGuid(), finished.IssueId, DateTimeOffset.UtcNow));
+        PausedHostsDispatchPauseQueries pauses = new()
+        {
+            PackageProxyPause = new PausedPackageProxy(DateTimeOffset.UtcNow, 1, DateTimeOffset.UtcNow.AddMinutes(1)),
+        };
+
+        // Act
+        await BuildHandler(finished, dispatchPauseQueries: pauses).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        (await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken)).Id.ShouldBe(workerRunId);
+    }
+
+    [Fact]
+    public async Task WhenThePostmortemsRepositoryIsNotEligible_KeepsItWaiting()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch finished = Finished();
+        await SeedAsync(workerRunId, PendingPostmortem.Request(Guid.NewGuid(), finished.IssueId, DateTimeOffset.UtcNow));
+
+        // Act
+        await BuildHandler(finished, eligibilityQuery: new NullRepositoryEligibilityQuery())
+            .HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
+        _dbContext.Set<PendingPostmortem>().Any().ShouldBeTrue();
+        _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenTheOldestPostmortemIsHeldByAHostPause_StartsTheNextOneOnAnotherHost()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch held = Finished();
+        FinishedIssueDispatch free = Finished();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        await SeedAsync(
+            workerRunId,
+            PendingPostmortem.Request(Guid.NewGuid(), held.IssueId, now.AddMinutes(-2)),
+            PendingPostmortem.Request(Guid.NewGuid(), free.IssueId, now.AddMinutes(-1)));
+        PausedHostsDispatchPauseQueries pauses = new(new PausedHost("paused.example", now, 1, now.AddMinutes(1)));
+        EveryRepositoryEligibleQuery eligibility = new(hostByRepository: new Dictionary<Guid, string>
+        {
+            [held.MonitoredRepositoryId.Value] = "paused.example",
+        });
+
+        // Act
+        await BuildHandler(new MapFinishedIssueQueries(held, free), dispatchPauseQueries: pauses, eligibilityQuery: eligibility)
+            .HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        (await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken)).IssueId.ShouldBe(free.IssueId);
+        (await _dbContext.Set<PendingPostmortem>().SingleAsync(TestContext.Current.CancellationToken)).IssueId.ShouldBe(held.IssueId);
+    }
+
+    private async Task SeedAsync(WorkerRunId workerRunId, params PendingPostmortem[] pending)
+    {
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingPostmortem>().AddRange(pending);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+    }
+
     private static FinishedIssueDispatch Finished() =>
         new(
             IssueId.From(Guid.NewGuid()),
@@ -180,5 +311,11 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         public Task<FinishedIssueDispatch?> GetFinishedIssueAsync(IssueId issueId, CancellationToken cancellationToken) =>
             Task.FromResult(finished);
+    }
+
+    private sealed class MapFinishedIssueQueries(params FinishedIssueDispatch[] finished) : IFinishedIssueQueries
+    {
+        public Task<FinishedIssueDispatch?> GetFinishedIssueAsync(IssueId issueId, CancellationToken cancellationToken) =>
+            Task.FromResult(finished.FirstOrDefault(f => f.IssueId == issueId));
     }
 }

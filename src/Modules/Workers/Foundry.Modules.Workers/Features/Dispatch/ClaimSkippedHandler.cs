@@ -1,5 +1,9 @@
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Contracts.Queries;
+using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
@@ -14,7 +18,8 @@ namespace Foundry.Modules.Workers.Features.Dispatch;
 /// <summary>
 /// Handles an authorization that produced no claim (the Issues module published <see cref="ClaimSkipped"/>): the slot
 /// goes to the oldest <see cref="PendingPostmortem"/>, so customer work keeps priority and a quiet queue drains
-/// postmortems. With none waiting, the <see cref="DispatchReservation"/> is released. Idempotent: when no reservation
+/// postmortems. A postmortem whose repository a dispatch gate holds keeps waiting. With none startable, the
+/// <see cref="DispatchReservation"/> is released. Idempotent: when no reservation
 /// exists the handler is a no-op, covering redelivery and the case where the sweep already released it.
 /// </summary>
 [IntegrationEventHandlerIdentity("Workers.ClaimSkipped")]
@@ -22,6 +27,8 @@ internal sealed class ClaimSkippedHandler(
     DbContext dbContext,
     IFinishedIssueQueries finishedIssueQueries,
     IGlobalSettingsQueries settingsQueries,
+    IDispatchPauseQueries dispatchPauseQueries,
+    IRepositoryEligibilityQuery repositoryEligibilityQuery,
     IWorkerRoleCatalogStore roleCatalog,
     WorkerRunStartSignal startSignal,
     ILogger<ClaimSkippedHandler> logger) : IIntegrationEventHandler<ClaimSkipped>
@@ -47,19 +54,33 @@ internal sealed class ClaimSkippedHandler(
             ? await dbContext.Set<PendingPostmortem>().ToListAsync(cancellationToken)
             : [];
 
+        DispatchPauseState? pauseState = null;
+
         while (pending.Count > 0)
         {
             PendingPostmortem oldest = pending.MinBy(p => p.RequestedAt)!;
             pending.Remove(oldest);
-            dbContext.Set<PendingPostmortem>().Remove(oldest);
 
             if (await finishedIssueQueries.GetFinishedIssueAsync(oldest.IssueId, cancellationToken) is not { } finished)
             {
+                dbContext.Set<PendingPostmortem>().Remove(oldest);
                 logger.LogInformation(
                     "Dropped the postmortem for issue {IssueId}: the issue or its repository no longer exists.",
                     oldest.IssueId.Value);
                 continue;
             }
+
+            pauseState ??= await dispatchPauseQueries.GetDispatchPauseStateAsync(cancellationToken);
+
+            if (await IsHeldAsync(finished.MonitoredRepositoryId, pauseState, cancellationToken))
+            {
+                logger.LogDebug(
+                    "Postmortem for issue {IssueId} keeps waiting: its repository is not eligible or is held by a dispatch pause.",
+                    oldest.IssueId.Value);
+                continue;
+            }
+
+            dbContext.Set<PendingPostmortem>().Remove(oldest);
 
             // The reservation delete, the pending row delete and the run insert commit in one save.
             dbContext.Set<WorkerRun>().Add(await BeginPostmortemAsync(finished, @event.WorkerRunId, cancellationToken));
@@ -78,6 +99,29 @@ internal sealed class ClaimSkippedHandler(
         logger.LogDebug(
             "Released dispatch reservation for worker run {WorkerRunId} after ClaimSkipped.",
             @event.WorkerRunId);
+    }
+
+    // The same repository gates Issues applies to queued work (DispatchCandidateSelector): an ineligible repository, a
+    // paused provider host, or a package-proxy pause for a repository that declares Package Sources holds the run, which
+    // would otherwise fail Prepare after its waiting request was already spent.
+    private async Task<bool> IsHeldAsync(
+        MonitoredRepositoryId repositoryId,
+        DispatchPauseState pauseState,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<EligibleRepository> eligible = await repositoryEligibilityQuery.GetEligibleRepositoriesAsync(
+            [repositoryId.Value],
+            cancellationToken);
+
+        if (eligible is not [EligibleRepository repository])
+        {
+            return true;
+        }
+
+        bool onPausedHost = pauseState.PausedHosts.Any(
+            paused => string.Equals(paused.Host, repository.Host, StringComparison.OrdinalIgnoreCase));
+
+        return onPausedHost || (pauseState.PackageProxyPause is not null && repository.DeclaresPackageSources);
     }
 
     // The model comes from the role's setting, keyed by role, with no demand or effort (ADR 0095).

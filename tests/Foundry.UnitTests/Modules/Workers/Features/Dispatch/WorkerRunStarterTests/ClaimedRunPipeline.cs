@@ -116,6 +116,8 @@ internal sealed class ClaimedRunPipeline
             _dbContext,
             new StubFinishedIssueQueries(finished),
             _settingsQueries,
+            new NullDispatchPauseQueries(),
+            new EveryRepositoryEligibleQuery(),
             _roleCatalog,
             signal,
             NullLogger<ClaimSkippedHandler>.Instance);
