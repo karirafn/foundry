@@ -235,6 +235,19 @@ public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
             .HasDefaultValue(false)
             .HasColumnName("demand_escalated");
 
+        builder.Property(i => i.DemandEscalatedAt)
+            .HasConversion(new ValueConverter<DateTimeOffset, string>(
+                dto => dto.UtcDateTime.ToString("O"),
+                s => DateTimeOffset.Parse(s, null, DateTimeStyles.RoundtripKind)))
+            .HasColumnType("TEXT")
+            .HasColumnName("demand_escalated_at");
+
+        builder.Property(i => i.DemandEscalationCause)
+            .HasMaxLength(DiscriminatorMaxLength)
+            .HasColumnName("demand_escalation_cause");
+
+        builder.Ignore(i => i.TransitionOrigin);
+
         builder.Ignore(i => i.ImplementDemand);
 
         builder.Property(i => i.LatestReview)

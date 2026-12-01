@@ -129,7 +129,7 @@ public sealed class AwaitingInputIssue : Issue
         ResumeTarget = resumeTarget;
         QuestionPost = new QuestionPost.Pending();
         Reminder = new QuestionReminder.Unsent();
-        AskClarification(questions, decisions, askedAt);
+        AskClarification(questions, decisions, askedAt, workerRunId);
     }
 
     /// <summary>Records the posted question comment; a question already posted keeps its first comment.</summary>

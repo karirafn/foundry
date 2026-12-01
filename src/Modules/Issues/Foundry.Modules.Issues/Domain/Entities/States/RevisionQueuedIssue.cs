@@ -134,7 +134,7 @@ public sealed class RevisionQueuedIssue : QueuedIssue
         revisionQueued.PullRequestUrl = source.PullRequestUrl;
         revisionQueued.Trigger = findings;
         revisionQueued.RecordReviewFix();
-        revisionQueued.EscalateDemand();
+        revisionQueued.EscalateDemand(revisionQueued.Trigger, transitionedAt);
         revisionQueued.StartRound();
         revisionQueued.ResetChecksFixAttempts();
         revisionQueued.ResetBeforeReadyRounds();
@@ -156,7 +156,7 @@ public sealed class RevisionQueuedIssue : QueuedIssue
         revisionQueued.Trigger = new RevisionTrigger.FailedChecks(failingChecks, headSha);
         revisionQueued.RecordChecksFix();
         revisionQueued.ResetBeforeReadyRounds();
-        revisionQueued.EscalateDemand();
+        revisionQueued.EscalateDemand(revisionQueued.Trigger, transitionedAt);
         revisionQueued.StartRound();
         revisionQueued.PriorFeedbackCutoffAt = source.FeedbackCutoffAt;
         revisionQueued.RebaseConflictAttempts = source.RebaseConflictAttempts;
@@ -177,7 +177,7 @@ public sealed class RevisionQueuedIssue : QueuedIssue
         revisionQueued.ResetChecksFixAttempts();
         revisionQueued.RecordChecksFix();
         revisionQueued.ResetBeforeReadyRounds();
-        revisionQueued.EscalateDemand();
+        revisionQueued.EscalateDemand(revisionQueued.Trigger, transitionedAt);
         revisionQueued.StartRound();
         revisionQueued.PriorFeedbackCutoffAt = source.FeedbackCutoffAt;
         revisionQueued.RebaseConflictAttempts = source.RebaseConflictAttempts;

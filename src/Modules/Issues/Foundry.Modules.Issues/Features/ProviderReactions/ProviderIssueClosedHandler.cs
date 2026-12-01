@@ -1,5 +1,7 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -28,70 +30,70 @@ internal sealed class ProviderIssueClosedHandler(
             case ReviewIssue reviewIssue:
             {
                 CompletedIssue completed = reviewIssue.Complete(now);
-                await db.TransitionAsync(reviewIssue, completed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(reviewIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ChecksPendingIssue checksPendingIssue:
             {
                 CompletedIssue completed = checksPendingIssue.Complete(now);
-                await db.TransitionAsync(checksPendingIssue, completed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(checksPendingIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case RebasePendingIssue rebasePendingIssue:
             {
                 CompletedIssue completed = rebasePendingIssue.Complete(now);
-                await db.TransitionAsync(rebasePendingIssue, completed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(rebasePendingIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case MergePendingIssue mergePendingIssue:
             {
                 CompletedIssue completed = mergePendingIssue.Complete(now);
-                await db.TransitionAsync(mergePendingIssue, completed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(mergePendingIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case AwaitingInputIssue awaitingInputIssue:
             {
                 CompletedIssue completed = awaitingInputIssue.Complete(now);
-                await db.TransitionAsync(awaitingInputIssue, completed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(awaitingInputIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case PublishBlockedIssue publishBlockedIssue:
             {
                 CompletedIssue completed = publishBlockedIssue.Complete(now);
-                await db.TransitionAsync(publishBlockedIssue, completed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(publishBlockedIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ReviewQueuedIssue reviewQueuedIssue:
             {
                 CompletedIssue completed = reviewQueuedIssue.Complete(now);
-                await db.TransitionAsync(reviewQueuedIssue, completed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(reviewQueuedIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ReviewInProgressIssue reviewInProgressIssue:
             {
                 CompletedIssue completed = reviewInProgressIssue.Complete(now);
-                await db.TransitionAsync(reviewInProgressIssue, completed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(reviewInProgressIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ReviewFailedIssue reviewFailedIssue:
             {
                 CompletedIssue completed = reviewFailedIssue.Complete(now);
-                await db.TransitionAsync(reviewFailedIssue, completed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(reviewFailedIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case PublishFailedIssue publishFailedIssue:
             {
                 CompletedIssue completed = publishFailedIssue.Complete(now);
-                await db.TransitionAsync(publishFailedIssue, completed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(publishFailedIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 

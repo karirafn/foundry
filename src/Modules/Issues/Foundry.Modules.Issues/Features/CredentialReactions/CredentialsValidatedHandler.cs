@@ -1,5 +1,7 @@
 using Foundry.Modules.Credentials.Contracts;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -29,7 +31,7 @@ internal sealed class CredentialsValidatedHandler(
         foreach (FailedIssue failed in failedIssues)
         {
             FreshQueuedIssue queued = failed.Retry(timeProvider.GetUtcNow());
-            await db.TransitionAsync(failed, queued, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(failed, queued, TransitionOrigin.System, domainEventDispatcher, cancellationToken);
 
             logger.LogInformation(
                 "Credentials validated: re-queued issue #{IssueNumber} (was FailedIssue, auth-invalid).",
@@ -42,6 +44,7 @@ internal sealed class CredentialsValidatedHandler(
             await db.TransitionAsync(
                 continuableFailed,
                 continuationQueued,
+                TransitionOrigin.System,
                 domainEventDispatcher,
                 cancellationToken);
 

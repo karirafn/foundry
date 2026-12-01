@@ -1,4 +1,6 @@
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
 
@@ -18,6 +20,6 @@ internal sealed class FreshBranchAdopter(
     public async Task AdoptAsync(FreshQueuedIssue queued, CancellationToken cancellationToken)
     {
         ContinuationQueuedIssue continuation = queued.AdoptBranch(timeProvider.GetUtcNow());
-        await db.TransitionAsync(queued, continuation, dispatcher, cancellationToken);
+        await db.TransitionAsync(queued, continuation, TransitionOrigin.System, dispatcher, cancellationToken);
     }
 }

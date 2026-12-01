@@ -238,4 +238,26 @@ public sealed class HandleAsync : IAsyncDisposable
         // Assert
         (await ReloadAsync(reviewing)).ShouldNotBeNull().LatestReview.ShouldNotBeNull().PatchId.ShouldBeNull();
     }
+
+    [Fact]
+    public async Task WhenChangesRequested_TheFindingsAndTheTransitionRowRecordTheReviewRun()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        ReviewInProgressIssue reviewing = SeedReviewInProgress(workerRunId, autoMerge: true);
+        ReviewRunCompleted @event = Completed(reviewing, workerRunId, ReviewVerdictOutcome.ChangesRequested) with
+        {
+            BlockingFindings = [new ReviewFinding("src/a.cs", 3, ReviewSeverity.Blocking, ReviewCategory.Correctness, null, "Off by one.")],
+        };
+
+        // Act
+        await _sut.HandleAsync(@event, TestContext.Current.CancellationToken);
+
+        // Assert
+        RevisionQueuedIssue queued = (await ReloadAsync(reviewing)).ShouldBeOfType<RevisionQueuedIssue>();
+        IssueStepTransition row = await TransitionLogReader.LastAsync(_dbContext, reviewing.Id);
+        queued.ShouldSatisfyAllConditions(
+            () => queued.Trigger.ShouldBeOfType<RevisionTrigger.ReviewFindings>().ReviewRunId.ShouldBe(workerRunId),
+            () => (row.State, row.Actor, row.WorkerRunId).ShouldBe(("revision_queued", TransitionActor.System, (WorkerRunId?)workerRunId)));
+    }
 }

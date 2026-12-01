@@ -1,10 +1,11 @@
 using Foundry.Modules.Issues.Contracts;
-using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.Events;
+using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Issues.Features.ProviderReactions;
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.WebApi.Persistence;
@@ -320,5 +321,26 @@ public sealed class HandleAsync : IAsyncDisposable
         _dispatcher.DispatchedEvents
             .OfType<IssueCompleted>()
             .ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task WhenAPersonClosesTheIssue_TheTransitionRowRecordsAPersonAndNoRun()
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        RebasePendingIssue rebasePending = new IssueBuilder()
+            .WithMonitoredRepositoryId(repositoryId)
+            .WithIssueNumber(7)
+            .RebasePending();
+        _dbContext.Set<Issue>().Add(rebasePending);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await _sut.HandleAsync(new ProviderIssueClosed(RepositoryId: repositoryId, IssueNumber: 7), CancellationToken.None);
+
+        // Assert
+        IssueStepTransition row = await TransitionLogReader.LastAsync(_dbContext, rebasePending.Id);
+        (row.State, row.Actor, row.WorkerRunId).ShouldBe(("completed", TransitionActor.Person, (WorkerRunId?)null));
     }
 }

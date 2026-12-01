@@ -1,6 +1,8 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
 using Foundry.Shared.Infrastructure.Http;
@@ -51,7 +53,7 @@ internal static class RetryIssue
                 return Result<IssueDetail>.Fail(IssueErrors.WrongState(command.IssueId, "failed, continuable_failed, revision_failed, unchanged, or branch_diverged"));
             }
 
-            await db.TransitionAsync(issue, next, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(issue, next, TransitionOrigin.Operator, domainEventDispatcher, cancellationToken);
 
             return await issueQueries.GetIssueDetailAsync(command.IssueId, cancellationToken);
         }

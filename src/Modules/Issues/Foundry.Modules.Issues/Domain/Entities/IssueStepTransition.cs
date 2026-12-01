@@ -1,11 +1,13 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Workers.Contracts;
 
 namespace Foundry.Modules.Issues.Domain.Entities;
 
 /// <summary>
 /// One entry of an issue's step transition log: the issue entered <see cref="State"/> at <see cref="EnteredAt"/>, on
-/// <see cref="LifecycleStep"/> in <see cref="Round"/>, because of <see cref="Cause"/>. Written for every added
+/// <see cref="LifecycleStep"/> in <see cref="Round"/>, because of <see cref="Cause"/>, by <see cref="Actor"/> and
+/// <see cref="WorkerRunId"/>. Written for every added
 /// <see cref="Issue"/> in the save that adds it, kept for the issue's lifetime and deleted with it.
 /// </summary>
 public sealed class IssueStepTransition
@@ -32,6 +34,12 @@ public sealed class IssueStepTransition
     /// <summary>The state's <see cref="Issue.TransitionCause"/>, or <see langword="null"/> for plain progress.</summary>
     public string? Cause { get; private set; }
 
+    /// <summary>The worker run whose event caused the transition, or <see langword="null"/> when no run did or the row predates the field.</summary>
+    public WorkerRunId? WorkerRunId { get; private set; }
+
+    /// <summary>Who caused the transition, or <see langword="null"/> for a row written before the actor was recorded.</summary>
+    public TransitionActor? Actor { get; private set; }
+
     internal static IssueStepTransition Entered(Issue issue, string state)
     {
         ArgumentNullException.ThrowIfNull(issue);
@@ -45,6 +53,8 @@ public sealed class IssueStepTransition
             Round = issue.Round,
             EnteredAt = issue.EnteredStateAt,
             Cause = issue.TransitionCause,
+            WorkerRunId = issue.TransitionOrigin.WorkerRunId,
+            Actor = issue.TransitionOrigin.Actor,
         };
     }
 }

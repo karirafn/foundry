@@ -3,6 +3,7 @@ using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Issues.Features;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
@@ -158,5 +159,40 @@ public sealed class WhenIssueTransitions : IAsyncDisposable
         using IServiceScope scope = _factory.Services.CreateScope();
         IssueStepTransitionQueries queries = scope.ServiceProvider.GetRequiredService<IssueStepTransitionQueries>();
         return await queries.GetForIssueAsync(issueId, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task TheRowRecordsTheRunAndActorThatCausedTheTransition()
+    {
+        // Arrange
+        FreshQueuedIssue queued = new IssueBuilder().WithTransitionedAt(Start).FreshQueued();
+        await AddAsync(queued);
+        WorkerRunId workerRunId = WorkerRunId.New();
+        InProgressIssue inProgress = queued.Claim(workerRunId, Start.AddMinutes(1));
+        await TransitionAsync(queued, inProgress, TransitionOrigin.Run(workerRunId));
+        FailedIssue failed = inProgress.MarkFailed("boom", Start.AddMinutes(2), FailureCategory.NonZeroExit);
+        await TransitionAsync(inProgress, failed, TransitionOrigin.Run(workerRunId));
+
+        // Act
+        await TransitionAsync(failed, failed.Retry(Start.AddMinutes(3)), TransitionOrigin.Operator);
+
+        // Assert
+        IReadOnlyList<IssueStepTransition> log = await ReadLogAsync(queued.Id);
+        log.Select(t => (t.State, t.Actor, t.WorkerRunId)).ShouldBe(
+        [
+            ("queued", TransitionActor.System, null),
+            ("in_progress", TransitionActor.System, workerRunId),
+            ("failed", TransitionActor.System, workerRunId),
+            ("queued", TransitionActor.Operator, null),
+        ]);
+    }
+
+    private async Task TransitionAsync(Issue old, Issue next, TransitionOrigin origin)
+    {
+        using IServiceScope scope = _factory.Services.CreateScope();
+        DbContext db = scope.ServiceProvider.GetRequiredService<DbContext>();
+        IDomainEventDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDomainEventDispatcher>();
+        db.Attach(old);
+        await db.TransitionAsync(old, next, origin, dispatcher, TestContext.Current.CancellationToken);
     }
 }

@@ -120,6 +120,15 @@ namespace Foundry.WebApi.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("demand_escalated");
 
+                    b.Property<string>("DemandEscalatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_escalated_at");
+
+                    b.Property<string>("DemandEscalationCause")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_escalation_cause");
+
                     b.Property<string>("DetectedAt")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -288,6 +297,11 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("sequence");
 
+                    b.Property<string>("Actor")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("actor");
+
                     b.Property<string>("Cause")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT")
@@ -317,6 +331,10 @@ namespace Foundry.WebApi.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("TEXT")
                         .HasColumnName("state");
+
+                    b.Property<Guid?>("WorkerRunId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("worker_run_id");
 
                     b.HasKey("Sequence");
 

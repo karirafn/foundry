@@ -2,6 +2,8 @@ using System.Diagnostics;
 
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Shared;
@@ -157,7 +159,7 @@ internal sealed class TransientRetryService : PeriodicBackgroundService
                 _ => throw new UnreachableException($"Unexpected issue state after guard: {live.GetType().Name}"),
             };
 
-            await db.TransitionAsync(live, next, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(live, next, TransitionOrigin.System, domainEventDispatcher, cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {

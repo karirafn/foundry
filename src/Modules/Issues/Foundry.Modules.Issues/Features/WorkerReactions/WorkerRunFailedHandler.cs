@@ -1,6 +1,8 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Shared;
@@ -74,7 +76,7 @@ internal sealed class WorkerRunFailedHandler(
                     @event.BranchName,
                     @event.ReasonDescription,
                     failedAt);
-                await db.TransitionAsync(inProgress, publishFailed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(inProgress, publishFailed, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                 return;
             }
 
@@ -85,7 +87,7 @@ internal sealed class WorkerRunFailedHandler(
                     @event.ReasonDescription,
                     category,
                     failedAt);
-                await db.TransitionAsync(inProgress, continuableFailed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(inProgress, continuableFailed, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
             }
             else
             {
@@ -93,7 +95,7 @@ internal sealed class WorkerRunFailedHandler(
                     @event.ReasonDescription,
                     failedAt,
                     category);
-                await db.TransitionAsync(inProgress, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(inProgress, failed, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
             }
             return;
         }
@@ -117,7 +119,7 @@ internal sealed class WorkerRunFailedHandler(
                 PublishFailedIssue revisionPublishFailed = revisionInProgress.MarkPublishFailed(
                     @event.ReasonDescription,
                     failedAt);
-                await db.TransitionAsync(revisionInProgress, revisionPublishFailed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(revisionInProgress, revisionPublishFailed, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                 return;
             }
 
@@ -125,7 +127,7 @@ internal sealed class WorkerRunFailedHandler(
                 @event.ReasonDescription,
                 category,
                 failedAt);
-            await db.TransitionAsync(revisionInProgress, revisionFailed, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(revisionInProgress, revisionFailed, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
             return;
         }
 
@@ -145,7 +147,7 @@ internal sealed class WorkerRunFailedHandler(
             }
 
             Issue failed = publishFailedIssue.Fail(@event.ReasonDescription, category, failedAt);
-            await db.TransitionAsync(publishFailedIssue, failed, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(publishFailedIssue, failed, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
             return;
         }
 
@@ -164,7 +166,7 @@ internal sealed class WorkerRunFailedHandler(
             }
 
             Issue discarded = publishBlockedIssue.Fail(@event.ReasonDescription, category, failedAt);
-            await db.TransitionAsync(publishBlockedIssue, discarded, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(publishBlockedIssue, discarded, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
             return;
         }
 
@@ -182,7 +184,7 @@ internal sealed class WorkerRunFailedHandler(
             }
 
             TriageFailedIssue triageFailed = triaging.MarkFailed(@event.ReasonDescription, category, failedAt);
-            await db.TransitionAsync(triaging, triageFailed, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(triaging, triageFailed, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
             return;
         }
 
@@ -208,7 +210,7 @@ internal sealed class WorkerRunFailedHandler(
                 : 0;
 
             Issue next = reviewing.MarkRunFailed(@event.ReasonDescription, category, streak, failedAt);
-            await db.TransitionAsync(reviewing, next, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(reviewing, next, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
             return;
         }
 

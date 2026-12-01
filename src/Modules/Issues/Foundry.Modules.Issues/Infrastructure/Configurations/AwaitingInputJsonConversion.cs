@@ -191,7 +191,10 @@ internal static class AwaitingInputJsonConversion
             asked.AskedAt,
             asked.AnsweredAt,
             SerializeDecisions(asked.Decisions),
-            DecidedAt: null),
+            DecidedAt: null)
+        {
+            AskedByRunId = asked.AskedByRunId,
+        },
         Clarification.Decided decided => new ClarificationDto(
             DecidedKind,
             Questions: null,
@@ -224,7 +227,8 @@ internal static class AwaitingInputJsonConversion
                     DeserializeInput(dto.Input),
                     Required(dto.AskedAt),
                     dto.AnsweredAt,
-                    DeserializeDecisions(dto.Decisions)),
+                    DeserializeDecisions(dto.Decisions),
+                    dto.AskedByRunId),
                 DecidedKind => new Clarification.Decided(DeserializeDecisions(dto.Decisions), Required(dto.DecidedAt)),
                 RequestedKind => new Clarification.Requested(
                     [.. (dto.Comments ?? []).Select(comment => new ReviewComment(comment.Body, comment.FilePath, comment.Line))],
@@ -339,7 +343,13 @@ internal static class AwaitingInputJsonConversion
         IReadOnlyList<ReviewCommentDto>? Comments = null,
         [property: JsonPropertyName("omittedCommentCount"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         int? OmittedCommentCount = null,
-        [property: JsonPropertyName("receivedAt"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ReceivedAt = null);
+        [property: JsonPropertyName("receivedAt"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ReceivedAt = null)
+    {
+        // Written only for an asked round whose run was recorded; a round stored earlier reads null.
+        [JsonPropertyName("askedByRunId")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public WorkerRunId? AskedByRunId { get; init; }
+    }
 
     private sealed record ReviewCommentDto(
         [property: JsonPropertyName("body")] string Body,

@@ -1,5 +1,7 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -37,7 +39,7 @@ internal sealed class IssueSpecRewrittenHandler(
             return;
         }
 
-        await db.TransitionAsync(issue, queued, domainEventDispatcher, cancellationToken);
+        await db.TransitionAsync(issue, queued, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
 
         logger.LogInformation(
             "The spec of issue #{IssueNumber} in repository {RepositoryId} was rewritten since its last triage; queued for triage holding its open work.",

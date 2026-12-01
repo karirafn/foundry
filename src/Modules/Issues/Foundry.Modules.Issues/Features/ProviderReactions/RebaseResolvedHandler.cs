@@ -1,6 +1,7 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -43,6 +44,6 @@ internal sealed class RebaseResolvedHandler(
             ?? new RebaseOutcome.Skipped($"unknown-outcome:{@event.Outcome}");
 
         Issue next = rebasePendingIssue.ResolveRebase(outcome, timeProvider.GetUtcNow());
-        await db.TransitionAsync(rebasePendingIssue, next, domainEventDispatcher, cancellationToken);
+        await db.TransitionAsync(rebasePendingIssue, next, TransitionOrigin.System, domainEventDispatcher, cancellationToken);
     }
 }

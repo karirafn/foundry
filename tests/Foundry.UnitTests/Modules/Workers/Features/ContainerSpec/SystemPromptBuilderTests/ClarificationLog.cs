@@ -21,7 +21,7 @@ public sealed class ClarificationLog
     private static readonly DateTimeOffset AskedAt = new(2026, 11, 11, 10, 0, 0, TimeSpan.Zero);
 
     private static readonly Clarification Answered =
-        Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", "Use <sqlite>.")], AskedAt)
+        Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", "Use <sqlite>.")], AskedAt, WorkerRunId.New())
             .Answer(ClarificationInput.FromComments("Use <postgres>."), AskedAt.AddHours(1));
 
     public static TheoryData<DispatchContext> Contexts() =>
@@ -86,7 +86,7 @@ public sealed class ClarificationLog
     {
         // Arrange
         Clarification answeredByEdit =
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(
                     new ClarificationInput([new InputPart.Comments("See the description."), new InputPart.DescriptionEdited()]),
                     AskedAt.AddHours(1));
@@ -103,7 +103,7 @@ public sealed class ClarificationLog
     {
         // Arrange
         Clarification answeredByPush =
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(new ClarificationInput([new InputPart.BranchUpdated("aaa111", "bbb222")]), AskedAt.AddHours(1));
 
         // Act
@@ -119,7 +119,7 @@ public sealed class ClarificationLog
     {
         // Arrange
         Clarification answeredByRecreation =
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(new ClarificationInput([new InputPart.BranchUpdated(null, "bbb222")]), AskedAt.AddHours(1));
 
         // Act
@@ -134,7 +134,7 @@ public sealed class ClarificationLog
     {
         // Arrange
         Clarification continued =
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(new ClarificationInput([new InputPart.ContinuedWithoutAnswer()]), AskedAt.AddDays(3));
 
         // Act
@@ -150,7 +150,7 @@ public sealed class ClarificationLog
         // Act
         string prompt = BuildPrompt(
             new DispatchContext.Fresh("feat/1-fix"),
-            [Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)]);
+            [Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())]);
 
         // Assert
         prompt.ShouldContain(SystemPromptBuilder.UnansweredClarificationNote);
@@ -181,7 +181,7 @@ public sealed class ClarificationLog
                 recommendedOption: "b",
                 recommendationReason: "Production runs it.",
                 evidence: ["src/Db.cs:12 opens SQLite"])],
-            AskedAt);
+            AskedAt, WorkerRunId.New());
 
         // Act
         string prompt = BuildPrompt(new DispatchContext.Fresh("feat/1-fix"), [round]).ReplaceLineEndings("\n");
@@ -213,7 +213,7 @@ public sealed class ClarificationLog
         // Act
         string prompt = BuildPrompt(
             new DispatchContext.Fresh("feat/1-fix"),
-            [Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)]);
+            [Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())]);
 
         // Assert
         prompt.ShouldNotContain("<recommendation>");

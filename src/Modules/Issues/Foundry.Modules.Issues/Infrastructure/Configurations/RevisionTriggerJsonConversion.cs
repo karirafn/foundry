@@ -39,6 +39,7 @@ internal static class RevisionTriggerJsonConversion
                 UnmetCriteria = [.. findings.UnmetCriteria.Select(c => new UnmetCriterionDto(c.Id, c.Text, c.Evidence))],
                 TestsAssessment = findings.TestsAssessment,
                 TestsReason = findings.TestsReason,
+                ReviewRunId = findings.ReviewRunId,
             },
             RevisionTrigger.FailedChecks fc => new RevisionTriggerDto(
                 trigger.Discriminator,
@@ -78,7 +79,8 @@ internal static class RevisionTriggerJsonConversion
                 [.. (dto.Findings ?? []).Select(f => f.ToFinding())],
                 [.. (dto.UnmetCriteria ?? []).Select(c => new ReviewUnmetCriterion(c.Id, c.Text, c.Evidence))],
                 dto.TestsAssessment ?? throw new UnreachableException("A review_findings trigger was stored without its tests assessment."),
-                dto.TestsReason ?? string.Empty),
+                dto.TestsReason ?? string.Empty,
+                dto.ReviewRunId),
             "failed_checks" => new RevisionTrigger.FailedChecks(
                 [.. (dto.FailingChecks ?? []).Select(c => new FailingCheck(c.Name, c.Conclusion, c.DetailsUrl, c.IsInfrastructureFailure))],
                 dto.HeadSha),
@@ -99,6 +101,7 @@ internal static class RevisionTriggerJsonConversion
             (RevisionTrigger.ReviewFindings findingsA, RevisionTrigger.ReviewFindings findingsB) =>
                 findingsA.TestsAssessment == findingsB.TestsAssessment
                 && findingsA.TestsReason == findingsB.TestsReason
+                && findingsA.ReviewRunId == findingsB.ReviewRunId
                 && findingsA.Findings.SequenceEqual(findingsB.Findings)
                 && findingsA.UnmetCriteria.SequenceEqual(findingsB.UnmetCriteria),
             (RevisionTrigger.FailedChecks fcA, RevisionTrigger.FailedChecks fcB) =>
@@ -134,6 +137,11 @@ internal static class RevisionTriggerJsonConversion
         [JsonPropertyName("testsReason")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? TestsReason { get; init; }
+
+        // Written only for a review_findings trigger whose review run was recorded.
+        [JsonPropertyName("reviewRunId")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public WorkerRunId? ReviewRunId { get; init; }
 
         // Written only for a failed_checks trigger whose red verdict named its head.
         [JsonPropertyName("headSha")]

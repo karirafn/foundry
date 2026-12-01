@@ -191,6 +191,19 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     public bool DemandEscalated { get; private set; }
 
     /// <summary>
+    /// When the demand first escalated, or <see langword="null"/> when it never did or escalated before the time was
+    /// recorded. A later escalation keeps the first.
+    /// </summary>
+    public DateTimeOffset? DemandEscalatedAt { get; private set; }
+
+    /// <summary>
+    /// The <see cref="RevisionTrigger.Discriminator"/> of the revision that first escalated the demand, or
+    /// <see langword="null"/> when it never did or escalated before the cause was recorded. A later escalation keeps
+    /// the first.
+    /// </summary>
+    public string? DemandEscalationCause { get; private set; }
+
+    /// <summary>
     /// The Implement Demand the issue's implement runs use: demanding once escalated, otherwise the latest ready
     /// verdict's demand. No verdict, or a needs-input or blocked one, is demanding: a missing judgment takes the
     /// demanding model.
@@ -241,6 +254,12 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     public abstract string? TransitionCause { get; }
 
     /// <summary>
+    /// Who caused the issue to enter this state, and the worker run that did, recorded on the step transition log.
+    /// Not persisted on the issue: a state carries it only from its transition to the save that adds it.
+    /// </summary>
+    public TransitionOrigin TransitionOrigin { get; private set; } = TransitionOrigin.System;
+
+    /// <summary>
     /// The issue's current step on its lifecycle path. A working issue whose run publishes sits on
     /// <see cref="IssueLifecycleStep.Publish"/> instead, read from the run by <see cref="IssueLifecyclePath"/>.
     /// </summary>
@@ -279,6 +298,13 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
             or RevisionFailedIssue
             or BranchDivergedIssue
             or UnchangedIssue;
+
+    internal void RecordTransitionOrigin(TransitionOrigin origin)
+    {
+        ArgumentNullException.ThrowIfNull(origin);
+
+        TransitionOrigin = origin;
+    }
 
     internal void SetBlockedBy(IReadOnlyList<int> blockers)
     {
@@ -337,6 +363,8 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
         BaseMovedFixBudgetGranted = source.BaseMovedFixBudgetGranted;
         BeforeReadyRounds = source.BeforeReadyRounds;
         DemandEscalated = source.DemandEscalated;
+        DemandEscalatedAt = source.DemandEscalatedAt;
+        DemandEscalationCause = source.DemandEscalationCause;
         LatestReview = source.LatestReview;
         TriagedSpecHash = source.TriagedSpecHash;
         _openWorkBranchName = source._openWorkBranchName;
@@ -429,9 +457,16 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     /// Review or checks found defects in the issue's code: its implement runs are demanding from here on, so a routine
     /// judgment that proved wrong exits to the demanding model on its own.
     /// </summary>
-    private protected void EscalateDemand()
+    private protected void EscalateDemand(RevisionTrigger cause, DateTimeOffset escalatedAt)
     {
+        if (DemandEscalated)
+        {
+            return;
+        }
+
         DemandEscalated = true;
+        DemandEscalatedAt = escalatedAt;
+        DemandEscalationCause = cause.Discriminator;
     }
 
     /// <summary>A person started a new round of review: the reviewer gets its full fix budget again.</summary>
@@ -564,11 +599,12 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     private protected void AskClarification(
         IReadOnlyList<InputQuestion> questions,
         IReadOnlyList<TriageDecision> decisions,
-        DateTimeOffset askedAt)
+        DateTimeOffset askedAt,
+        WorkerRunId askedByRunId)
     {
         // A round left open when its issue moved on without input (closed, or its pull request closed) stays open in
         // the log; the new round is appended after it.
-        Clarifications = [.. Clarifications, Clarification.Ask(questions, decisions, askedAt)];
+        Clarifications = [.. Clarifications, Clarification.Ask(questions, decisions, askedAt, askedByRunId)];
     }
 
     /// <summary>Records the details triage settled itself without asking (ADR 0123); none records nothing.</summary>

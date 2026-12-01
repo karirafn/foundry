@@ -1,6 +1,8 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -33,12 +35,12 @@ internal sealed class WorkerRunPublishBlockedHandler(
         {
             case InProgressIssue inProgress when inProgress.WorkerRunId == @event.WorkerRunId:
                 PublishBlockedIssue blocked = inProgress.MarkPublishBlocked(@event.BranchName, blockedAt);
-                await db.TransitionAsync(inProgress, blocked, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(inProgress, blocked, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                 return;
 
             case RevisionInProgressIssue revision when revision.WorkerRunId == @event.WorkerRunId:
                 PublishBlockedIssue revisionBlocked = revision.MarkPublishBlocked(blockedAt);
-                await db.TransitionAsync(revision, revisionBlocked, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(revision, revisionBlocked, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                 return;
 
             default:

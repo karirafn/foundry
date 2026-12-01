@@ -1,6 +1,8 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -39,6 +41,6 @@ internal sealed class WorkerRunFalsePositivesConfirmedHandler(
         }
 
         Issue next = blocked.ConfirmFalsePositives(timeProvider.GetUtcNow());
-        await db.TransitionAsync(blocked, next, domainEventDispatcher, cancellationToken);
+        await db.TransitionAsync(blocked, next, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
     }
 }

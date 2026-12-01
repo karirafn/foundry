@@ -1,5 +1,7 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -37,6 +39,6 @@ internal sealed class AwaitingInputArrivedHandler(
         }
 
         QueuedIssue queued = awaiting.ProvideInput(@event.Input, @event.ArrivedAt, timeProvider.GetUtcNow());
-        await db.TransitionAsync(awaiting, queued, domainEventDispatcher, cancellationToken);
+        await db.TransitionAsync(awaiting, queued, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
     }
 }

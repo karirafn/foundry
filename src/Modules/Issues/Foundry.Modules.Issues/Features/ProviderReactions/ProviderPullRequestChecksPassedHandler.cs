@@ -1,5 +1,7 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -43,6 +45,6 @@ internal sealed class ProviderPullRequestChecksPassedHandler(
             return;
         }
 
-        await db.TransitionAsync(reviewIssue, checksPending, domainEventDispatcher, cancellationToken);
+        await db.TransitionAsync(reviewIssue, checksPending, TransitionOrigin.System, domainEventDispatcher, cancellationToken);
     }
 }

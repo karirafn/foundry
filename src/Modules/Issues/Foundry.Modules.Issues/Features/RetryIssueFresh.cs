@@ -1,6 +1,8 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -79,7 +81,7 @@ internal static class RetryIssueFresh
             }
 
             FreshQueuedIssue next = continuableFailed.RetryFresh(timeProvider.GetUtcNow());
-            await db.TransitionAsync(issue, next, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(issue, next, TransitionOrigin.Operator, domainEventDispatcher, cancellationToken);
 
             logger.LogInformation(
                 "Retry fresh: discarded branch {BranchName} and re-queued issue #{IssueNumber} fresh.",

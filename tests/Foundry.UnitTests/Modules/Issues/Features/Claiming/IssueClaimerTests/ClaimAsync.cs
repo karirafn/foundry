@@ -583,4 +583,20 @@ public sealed class ClaimAsync : IAsyncDisposable
             return Task.CompletedTask;
         }
     }
+
+    [Fact]
+    public async Task WhenClaimed_TheTransitionRowRecordsTheClaimedRun()
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = await SeedRepositoryAsync(removed: false);
+        QueuedIssue queued = SeedQueuedIssue(repositoryId);
+        WorkerRunId workerRunId = WorkerRunId.New();
+
+        // Act
+        await BuildClaimer().ClaimAsync(new DispatchCandidate(queued, DefaultDispatchInfo), workerRunId, CancellationToken.None);
+
+        // Assert
+        IssueStepTransition row = await TransitionLogReader.LastAsync(_dbContext, queued.Id);
+        (row.State, row.Actor, row.WorkerRunId).ShouldBe(("in_progress", TransitionActor.System, (WorkerRunId?)workerRunId));
+    }
 }
