@@ -8011,6 +8011,18 @@
                 "$ref": "#/components/schemas/WorkerRunDependencyScan"
               }
             ]
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "foundryCommit": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

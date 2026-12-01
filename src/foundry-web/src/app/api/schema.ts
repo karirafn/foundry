@@ -2172,6 +2172,8 @@ export interface components {
             productionChangedWithoutTests?: null | boolean;
             reviewCriteria?: null | components["schemas"]["WorkerRunReviewCriterion"][];
             dependencyScan?: null | components["schemas"]["WorkerRunDependencyScan"];
+            kind?: null | string;
+            foundryCommit?: null | string;
         };
         WorkerRunIntroducedFinding: {
             id: string;

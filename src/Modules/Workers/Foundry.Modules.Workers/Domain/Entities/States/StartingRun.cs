@@ -27,7 +27,8 @@ public sealed class StartingRun : WorkerRun
     /// Begins a run. <paramref name="role"/> defaults to <see cref="WorkerRole.Implement"/>; <paramref name="image"/> is the
     /// worker image the run is dispatched on (see <see cref="WorkerRun.Image"/>). <paramref name="refusesNeedsInput"/> marks a run started
     /// by Continue without answer (see <see cref="WorkerRun.RefusesNeedsInput"/>). <paramref name="claim"/> is the claim the
-    /// run is started from, kept so the run starts outside the event that claimed it.
+    /// run is started from, kept so the run starts outside the event that claimed it; the run records the kind of its
+    /// dispatch context. <paramref name="foundryCommit"/> is the commit of the Foundry build that claims the run.
     /// </summary>
     /// <remarks>
     /// Every run mints a Run Source Token (ADR 0112): the run persists only its hash, and the token itself is readable
@@ -40,7 +41,8 @@ public sealed class StartingRun : WorkerRun
         string? image = null,
         bool refusesNeedsInput = false,
         RunModel? runModel = null,
-        ClaimedIssueDispatch? claim = null)
+        ClaimedIssueDispatch? claim = null,
+        string? foundryCommit = null)
     {
         RunSourceToken sourceToken = RunSourceToken.Mint();
         StartingRun starting = new(workerRunId, issueId, DateTimeOffset.UtcNow, role ?? WorkerRole.Implement, image)
@@ -49,6 +51,7 @@ public sealed class StartingRun : WorkerRun
             Claim = claim,
         };
         starting.StoreSourceTokenHash(sourceToken.Hash);
+        starting.RecordClaimOrigin(claim is null ? null : DispatchContextKind.Of(claim.Context), foundryCommit);
         if (runModel is not null)
         {
             starting.StoreRunModel(runModel);

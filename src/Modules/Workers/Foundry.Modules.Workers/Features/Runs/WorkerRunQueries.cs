@@ -156,6 +156,8 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             DependencyScan = run.SuppliedReviewFacts?.DependencyScan is { } scan
                 ? DependencyScanOf(scan, run.ReviewVerdict)
                 : null,
+            Kind = run.Kind?.Name,
+            FoundryCommit = run.FoundryCommit,
         };
     }
 

@@ -18,6 +18,8 @@ namespace Foundry.IntegrationTests.Modules.Workers.Persistence.WorkerRunRoleAndI
 
 public sealed class WhenRunTransitions : IAsyncDisposable
 {
+    private const string Commit = "4012a6df0123456789abcdef0123456789abcdef";
+
     private readonly FoundryWebAppFactory _factory = new();
 
     async ValueTask IAsyncDisposable.DisposeAsync()
@@ -58,6 +60,74 @@ public sealed class WhenRunTransitions : IAsyncDisposable
             () => persisted.ShouldBeOfType<CompletedRun>(),
             () => persisted.Role.ShouldBe(WorkerRole.Implement),
             () => persisted.Image.ShouldBe("foundry-worker:local@sha256:abc"));
+    }
+
+    [Fact]
+    public async Task TheKindAndCommitRecordedAtClaimArePersistedOnTheCompletedRun()
+    {
+        // Arrange
+        ClaimedIssueDispatch claim = Claim(new DispatchContext.Fresh("feat/44-test"));
+        CompletedRun completed = StartingRun.Begin(claim.IssueId, claim.WorkerRunId, claim: claim, foundryCommit: Commit)
+            .Activate(ContainerId.From("container-kind"), BranchName.From("feat/44-test"), MonitoredRepositoryId.New())
+            .Complete(0, BranchName.From("feat/44-test"), pullRequestUrl: null);
+
+        // Act
+        WorkerRun persisted = await RoundTripAsync(completed);
+
+        // Assert
+        persisted.ShouldSatisfyAllConditions(
+            () => persisted.ShouldBeOfType<CompletedRun>(),
+            () => persisted.Kind.ShouldBe(DispatchContextKind.Fresh),
+            () => persisted.FoundryCommit.ShouldBe(Commit));
+    }
+
+    [Fact]
+    public async Task TheKindAndCommitRecordedAtClaimArePersistedOnARunThatFailedBeforeActivation()
+    {
+        // Arrange
+        ClaimedIssueDispatch claim = Claim(new DispatchContext.Triage());
+        FailedRun failed = StartingRun.Begin(claim.IssueId, claim.WorkerRunId, claim: claim, foundryCommit: Commit)
+            .Fail(new FailureReason.ContainerError("docker unreachable"));
+
+        // Act
+        WorkerRun persisted = await RoundTripAsync(failed);
+
+        // Assert
+        persisted.ShouldSatisfyAllConditions(
+            () => persisted.ShouldBeOfType<FailedRun>(),
+            () => persisted.Kind.ShouldBe(DispatchContextKind.Triage),
+            () => persisted.FoundryCommit.ShouldBe(Commit));
+    }
+
+    private static ClaimedIssueDispatch Claim(DispatchContext context) =>
+        new(
+            IssueId.New(),
+            WorkerRunId.New(),
+            44,
+            "Test Issue",
+            "owner/repo",
+            new Uri("https://github.com/owner/repo.git"),
+            BranchName.From("feat/44-test"),
+            MonitoredRepositoryId.New(),
+            new WorkerProvider.GitHub(),
+            context,
+            "https://api.github.com/repos/owner/repo/issues/44");
+
+    private async Task<WorkerRun> RoundTripAsync(WorkerRun run)
+    {
+        using (IServiceScope scope = _factory.Services.CreateScope())
+        {
+            DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
+            dbContext.Set<WorkerRun>().Add(run);
+            await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        using (IServiceScope scope = _factory.Services.CreateScope())
+        {
+            DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
+            return await dbContext.Set<WorkerRun>()
+                .SingleAsync(persisted => persisted.Id == run.Id, TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]

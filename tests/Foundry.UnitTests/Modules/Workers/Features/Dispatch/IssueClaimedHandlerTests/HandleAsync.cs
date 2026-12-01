@@ -7,6 +7,7 @@ using Foundry.Modules.Settings.Contracts.Queries;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
+using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
@@ -97,6 +98,23 @@ public sealed class HandleAsync : IAsyncDisposable
         run.ShouldSatisfyAllConditions(
             () => run.Claim.ShouldBe(@event.Dispatch),
             () => run.StartAttemptedAt.ShouldBeNull());
+    }
+
+    [Fact]
+    public async Task WhenClaimed_TheRunRecordsTheClaimsKindAndTheFoundryCommitOfThisBuild()
+    {
+        // Arrange
+        IssueClaimed @event = BuildEvent();
+
+        // Act
+        await BuildHandler().HandleAsync(@event, TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        WorkerRun run = await _dbContext.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken);
+        run.ShouldSatisfyAllConditions(
+            () => run.Kind.ShouldBe(DispatchContextKind.Fresh),
+            () => run.FoundryCommit.ShouldBe(FoundryCommit.Value));
     }
 
     [Fact]
