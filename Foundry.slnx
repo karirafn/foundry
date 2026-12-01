@@ -17,6 +17,10 @@
     <Project Path="src/Modules/Credentials/Foundry.Modules.Credentials/Foundry.Modules.Credentials.csproj" />
     <Project Path="src/Modules/Credentials/Foundry.Modules.Credentials.Contracts/Foundry.Modules.Credentials.Contracts.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Improvement/">
+    <Project Path="src/Modules/Improvement/Foundry.Modules.Improvement/Foundry.Modules.Improvement.csproj" />
+    <Project Path="src/Modules/Improvement/Foundry.Modules.Improvement.Contracts/Foundry.Modules.Improvement.Contracts.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Issues/">
     <Project Path="src/Modules/Issues/Foundry.Modules.Issues/Foundry.Modules.Issues.csproj" />
     <Project Path="src/Modules/Issues/Foundry.Modules.Issues.Contracts/Foundry.Modules.Issues.Contracts.csproj" />

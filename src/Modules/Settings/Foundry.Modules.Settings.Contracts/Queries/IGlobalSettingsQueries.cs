@@ -27,6 +27,9 @@ public interface IGlobalSettingsQueries
     /// <summary>Whether full-capability runs get the nested rootless Docker daemon and its allowances (ADR 0110).</summary>
     Task<bool> GetNestedDockerEnabledAsync(CancellationToken cancellationToken);
 
+    /// <summary>Whether Foundry requests new `postmortem` and `retrospective` runs; on when no settings row exists.</summary>
+    Task<bool> GetSelfImprovementEnabledAsync(CancellationToken cancellationToken);
+
     Task<WorkerResourceLimitsSnapshot> GetWorkerResourceLimitsAsync(CancellationToken cancellationToken);
 
     Task<ClaudeCodeSettingsSnapshot> GetClaudeCodeSettingsAsync(CancellationToken cancellationToken);

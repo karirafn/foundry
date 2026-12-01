@@ -55,6 +55,7 @@ internal static class GlobalSettingsMapper
             settings.BackstopIntervalMinutes,
             settings.AwaitingInputReminderDelayHours,
             pauseState.PackageProxyPause,
-            settings.LastImageBuiltAt);
+            settings.LastImageBuiltAt,
+            settings.SelfImprovementEnabled);
     }
 }

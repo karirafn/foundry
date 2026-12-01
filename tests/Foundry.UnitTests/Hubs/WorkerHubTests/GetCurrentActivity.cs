@@ -136,6 +136,11 @@ public sealed class GetCurrentActivity
     private sealed class SpyWorkerRunQueries(IReadOnlyCollection<WorkerActivity> activities)
         : IWorkerRunQueries
     {
+        public Task<IReadOnlyDictionary<Guid, DateTimeOffset>> GetRunEndTimesAsync(
+            IReadOnlyCollection<Guid> workerRunIds,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyDictionary<Guid, DateTimeOffset>>(new Dictionary<Guid, DateTimeOffset>());
+
         public Task<IReadOnlyCollection<WorkerActivity>> GetActiveRunActivityAsync(
             CancellationToken cancellationToken)
             => Task.FromResult(activities);

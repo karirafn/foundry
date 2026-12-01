@@ -12,6 +12,12 @@ public sealed class StubWorkerRunQueries : IWorkerRunQueries
 {
     private readonly Dictionary<Guid, RunAggregate> _aggregates = [];
     private readonly Dictionary<Guid, WorkerRunPhase> _runPhases = [];
+    private readonly Dictionary<Guid, DateTimeOffset> _runEndTimes = [];
+
+    public void SetRunEndTime(Guid workerRunId, DateTimeOffset endedAt)
+    {
+        _runEndTimes[workerRunId] = endedAt;
+    }
 
     public void SetAggregate(Guid issueId, RunAggregate aggregate)
     {
@@ -47,6 +53,14 @@ public sealed class StubWorkerRunQueries : IWorkerRunQueries
         int maxAttempts,
         CancellationToken cancellationToken)
         => Task.FromResult(0);
+
+    public Task<IReadOnlyDictionary<Guid, DateTimeOffset>> GetRunEndTimesAsync(
+        IReadOnlyCollection<Guid> workerRunIds,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyDictionary<Guid, DateTimeOffset>>(
+            workerRunIds
+                .Where(_runEndTimes.ContainsKey)
+                .ToDictionary(id => id, id => _runEndTimes[id]));
 
     public Task<IReadOnlyCollection<WorkerActivity>> GetActiveRunActivityAsync(
         CancellationToken cancellationToken)

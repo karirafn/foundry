@@ -1,0 +1,17 @@
+namespace Foundry.Modules.Improvement.Domain.Intake;
+
+/// <summary>The tunable limits of suggestion intake, kept in one place.</summary>
+internal static class ImprovementThresholds
+{
+    /// <summary>A proposed suggestion below this benefit is dropped.</summary>
+    public const int MinimumBenefit = 3;
+
+    /// <summary>The most new suggestions one <c>postmortem</c> verdict may add.</summary>
+    public const int MaxNewPerPostmortem = 1;
+
+    /// <summary>The most new suggestions one <c>retrospective</c> verdict may add.</summary>
+    public const int MaxNewPerRetrospective = 5;
+
+    /// <summary>An open suggestion no accepted citation names in this many <c>retrospective</c> verdicts in a row goes stale.</summary>
+    public const int RetrospectivesUntilStale = 4;
+}

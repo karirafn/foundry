@@ -1,0 +1,247 @@
+using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Shared;
+
+namespace Foundry.Modules.Improvement.Domain.Intake;
+
+/// <summary>
+/// The facts intake checks a verdict against. <see cref="StoredSuggestions"/> holds every suggestion the role was given
+/// that still exists, plus every open suggestion, so an uncited open suggestion can go stale.
+/// </summary>
+internal sealed record IntakeContext(
+    ImprovementRole Role,
+    IReadOnlyList<MetricEntry> SuppliedEntries,
+    IReadOnlySet<SuggestionId> GivenSuggestionIds,
+    IReadOnlyCollection<Suggestion> StoredSuggestions,
+    IReadOnlyDictionary<Guid, DateTimeOffset> RunEndTimes,
+    DateTimeOffset At);
+
+/// <summary>The suggestions a verdict raised, to be stored, and everything it asked for that was dropped.</summary>
+internal sealed record IntakeResult(IReadOnlyList<Suggestion> Raised, IReadOnlyList<IntakeDrop> Drops);
+
+/// <summary>
+/// Turns an improvement role's verdict into suggestion changes. Code decides here what a verdict may do (ADR 0094):
+/// every suggestion needs cited entries the role was given, new suggestions are cut by benefit and a per-run limit, a
+/// citation counts only with new runs, and only a <c>retrospective</c> may withdraw. Stored suggestions change in place.
+/// </summary>
+internal static class SuggestionIntake
+{
+    public static IntakeResult TakeIn(ImprovementVerdict verdict, IntakeContext context)
+    {
+        ArgumentNullException.ThrowIfNull(verdict);
+        ArgumentNullException.ThrowIfNull(context);
+
+        Run run = new(context);
+        HashSet<SuggestionId> cited = run.TakeInCitations(verdict.Citations);
+        run.TakeInWithdrawals(verdict.Withdrawals);
+        List<Suggestion> raised = run.TakeInProposals(verdict.Proposals);
+
+        if (context.Role == ImprovementRole.Retrospective)
+        {
+            foreach (Suggestion suggestion in context.StoredSuggestions.Where(s => !cited.Contains(s.Id)))
+            {
+                suggestion.CountUncitedRetrospective(context.At);
+            }
+        }
+
+        return new IntakeResult(raised, run.Drops);
+    }
+
+    private sealed class Run(IntakeContext context)
+    {
+        private readonly Dictionary<string, MetricEntry> _entries = context.SuppliedEntries
+            .GroupBy(e => e.Id.Value, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        private readonly Dictionary<SuggestionId, Suggestion> _given = context.StoredSuggestions
+            .Where(s => context.GivenSuggestionIds.Contains(s.Id))
+            .ToDictionary(s => s.Id);
+
+        public List<IntakeDrop> Drops { get; } = [];
+
+        public HashSet<SuggestionId> TakeInCitations(IReadOnlyList<SuggestionCitation> citations)
+        {
+            HashSet<SuggestionId> accepted = [];
+
+            foreach (SuggestionCitation citation in citations)
+            {
+                string subject = $"citation of {citation.SuggestionId}";
+
+                if (!_given.TryGetValue(SuggestionId.From(citation.SuggestionId), out Suggestion? suggestion))
+                {
+                    Drop(IntakeDropReason.UnknownSuggestionId, subject, citation.SuggestionId.ToString());
+                    continue;
+                }
+
+                if (ResolveEvidence(citation.EntryIds, suggestion.Target, subject) is not { } evidence)
+                {
+                    continue;
+                }
+
+                SuggestionState stateBefore = suggestion.State;
+                CitationOutcome outcome = suggestion.Cite(
+                    context.Role,
+                    evidence,
+                    citation.ReRaiseReason,
+                    context.RunEndTimes,
+                    context.At);
+
+                switch (outcome)
+                {
+                    case CitationOutcome.EvidenceNotNewer:
+                        Drop(IntakeDropReason.EvidenceNotNewer, subject, SuggestionStateTokens.Table.ToToken(stateBefore));
+                        break;
+                    case CitationOutcome.ReRaiseReasonMissing:
+                        Drop(IntakeDropReason.ReRaiseReasonMissing, subject, SuggestionStateTokens.Table.ToToken(stateBefore));
+                        break;
+                    default:
+                        accepted.Add(suggestion.Id);
+                        break;
+                }
+            }
+
+            return accepted;
+        }
+
+        public void TakeInWithdrawals(IReadOnlyList<SuggestionWithdrawalRequest> withdrawals)
+        {
+            foreach (SuggestionWithdrawalRequest request in withdrawals)
+            {
+                string subject = $"withdrawal of {request.SuggestionId}";
+
+                if (context.Role != ImprovementRole.Retrospective)
+                {
+                    Drop(IntakeDropReason.WithdrawalRejected, subject, ImprovementRoleTokens.Table.ToToken(context.Role));
+                    continue;
+                }
+
+                if (!_given.TryGetValue(SuggestionId.From(request.SuggestionId), out Suggestion? suggestion))
+                {
+                    Drop(IntakeDropReason.UnknownSuggestionId, subject, request.SuggestionId.ToString());
+                    continue;
+                }
+
+                if (BuildWithdrawal(request, suggestion, subject) is not { } withdrawal)
+                {
+                    continue;
+                }
+
+                if (!suggestion.Withdraw(withdrawal, context.At))
+                {
+                    Drop(IntakeDropReason.WithdrawalRejected, subject, SuggestionStateTokens.Table.ToToken(suggestion.State));
+                }
+            }
+        }
+
+        public List<Suggestion> TakeInProposals(IReadOnlyList<SuggestionProposal> proposals)
+        {
+            List<Candidate> candidates = [];
+
+            for (int index = 0; index < proposals.Count; index++)
+            {
+                string subject = $"proposal {index + 1}";
+
+                Result<SuggestionDraft> parsed = SuggestionDraft.Parse(proposals[index]);
+
+                if (parsed is Result<SuggestionDraft>.Failure invalid)
+                {
+                    Drop(IntakeDropReason.SchemaInvalid, subject, invalid.Error.Message);
+                    continue;
+                }
+
+                SuggestionDraft draft = ((Result<SuggestionDraft>.Success)parsed).Value;
+
+                if (ResolveEvidence(draft.EntryIds.Select(id => id.Value), draft.Target, subject) is not { } evidence)
+                {
+                    continue;
+                }
+
+                if (draft.Benefit.Value < ImprovementThresholds.MinimumBenefit)
+                {
+                    Drop(IntakeDropReason.BenefitBelowMinimum, subject, $"benefit {draft.Benefit.Value}");
+                    continue;
+                }
+
+                candidates.Add(new Candidate(index, subject, draft, evidence));
+            }
+
+            int limit = context.Role == ImprovementRole.Postmortem
+                ? ImprovementThresholds.MaxNewPerPostmortem
+                : ImprovementThresholds.MaxNewPerRetrospective;
+
+            List<Candidate> ordered = [.. candidates
+                .OrderByDescending(c => c.Draft.Benefit.Value)
+                .ThenByDescending(c => c.Evidence.Count)
+                .ThenBy(c => c.Index)];
+
+            foreach (Candidate overLimit in ordered.Skip(limit))
+            {
+                Drop(IntakeDropReason.OverLimit, overLimit.Subject, $"limit {limit}");
+            }
+
+            return [.. ordered
+                .Take(limit)
+                .Select(c => Suggestion.Raise(c.Draft, context.Role, c.Evidence, context.At))];
+        }
+
+        private Withdrawal? BuildWithdrawal(SuggestionWithdrawalRequest request, Suggestion suggestion, string subject)
+        {
+            if (request.Kind == WithdrawalKind.Resolved)
+            {
+                if (request.EntryIds.Count == 0)
+                {
+                    Drop(IntakeDropReason.SchemaInvalid, subject, "entry_ids");
+                    return null;
+                }
+
+                return ResolveEvidence(request.EntryIds, suggestion.Target, subject) is { } evidence
+                    ? new Withdrawal.Resolved(evidence)
+                    : null;
+            }
+
+            if (request.SupersededBy is not { } supersededBy || supersededBy == request.SuggestionId)
+            {
+                Drop(IntakeDropReason.SchemaInvalid, subject, "superseded_by");
+                return null;
+            }
+
+            if (!_given.ContainsKey(SuggestionId.From(supersededBy)))
+            {
+                Drop(IntakeDropReason.UnknownSuggestionId, subject, supersededBy.ToString());
+                return null;
+            }
+
+            return new Withdrawal.Superseded(SuggestionId.From(supersededBy));
+        }
+
+        // Null, with the drop recorded, when an id names no supplied entry or an entry from a repository the target excludes.
+        private List<EvidenceSnapshot>? ResolveEvidence(IEnumerable<string> entryIds, SuggestionTarget target, string subject)
+        {
+            List<EvidenceSnapshot> evidence = [];
+
+            foreach (string entryId in entryIds.Distinct(StringComparer.Ordinal))
+            {
+                if (!_entries.TryGetValue(entryId.Trim(), out MetricEntry? entry))
+                {
+                    Drop(IntakeDropReason.UnknownEntry, subject, entryId);
+                    return null;
+                }
+
+                if (!target.Accepts(entry))
+                {
+                    Drop(IntakeDropReason.ForeignRepositoryEntry, subject, entryId);
+                    return null;
+                }
+
+                evidence.Add(EvidenceSnapshot.Of(entry, target));
+            }
+
+            return evidence;
+        }
+
+        private void Drop(IntakeDropReason reason, string subject, string detail) =>
+            Drops.Add(new IntakeDrop(reason, subject, detail));
+    }
+
+    private sealed record Candidate(int Index, string Subject, SuggestionDraft Draft, List<EvidenceSnapshot> Evidence);
+}

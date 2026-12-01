@@ -4,6 +4,7 @@ using Foundry.Modules.Settings.Features;
 using Foundry.Modules.Settings.Features.AwaitingInput;
 using Foundry.Modules.Settings.Features.Dispatch;
 using Foundry.Modules.Settings.Features.ProviderHosts;
+using Foundry.Modules.Settings.Features.SelfImprovement;
 using Foundry.Modules.Settings.Features.Webhooks;
 using Foundry.Modules.Settings.Features.WorkerConfig;
 using Foundry.Modules.Workers.Contracts;
@@ -29,6 +30,7 @@ public static class SettingsModule
         services.AddCommandHandler<UpdateDispatchSettings.Command, GlobalSettingsSummary, UpdateDispatchSettings.Handler, UpdateDispatchSettings.Validator>();
         services.AddCommandHandler<UpdateWorkerImageConfiguration.Command, GlobalSettingsSummary, UpdateWorkerImageConfiguration.Handler>();
         services.AddCommandHandler<UpdateNestedDocker.Command, GlobalSettingsSummary, UpdateNestedDocker.Handler>();
+        services.AddCommandHandler<UpdateSelfImprovement.Command, GlobalSettingsSummary, UpdateSelfImprovement.Handler>();
         services.AddCommandHandler<UpdateAwaitingInputSettings.Command, GlobalSettingsSummary, UpdateAwaitingInputSettings.Handler>();
         services.AddCommandHandler<UpdateWorkerEnvironment.Command, GlobalSettingsSummary, UpdateWorkerEnvironment.Handler>();
         services.AddCommandHandler<UpdateClaudeCodeSettings.Command, GlobalSettingsSummary, UpdateClaudeCodeSettings.Handler>();

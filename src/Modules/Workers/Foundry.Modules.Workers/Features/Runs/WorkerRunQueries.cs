@@ -443,6 +443,32 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
         return activities;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> GetRunEndTimesAsync(
+        IReadOnlyCollection<Guid> workerRunIds,
+        CancellationToken cancellationToken)
+    {
+        if (workerRunIds.Count == 0)
+        {
+            return new Dictionary<Guid, DateTimeOffset>();
+        }
+
+        List<WorkerRunId> ids = [.. workerRunIds.Select(WorkerRunId.From)];
+
+        List<KeyValuePair<WorkerRunId, DateTimeOffset>> completed = await db.Set<CompletedRun>()
+            .AsNoTracking()
+            .Where(r => ids.Contains(r.Id))
+            .Select(r => new KeyValuePair<WorkerRunId, DateTimeOffset>(r.Id, r.CompletedAt))
+            .ToListAsync(cancellationToken);
+
+        List<KeyValuePair<WorkerRunId, DateTimeOffset>> failed = await db.Set<FailedRun>()
+            .AsNoTracking()
+            .Where(r => ids.Contains(r.Id))
+            .Select(r => new KeyValuePair<WorkerRunId, DateTimeOffset>(r.Id, r.FailedAt))
+            .ToListAsync(cancellationToken);
+
+        return completed.Concat(failed).ToDictionary(pair => pair.Key.Value, pair => pair.Value);
+    }
+
     public async Task<int> CountConsecutiveTransientRunsAsync(
         Guid issueId,
         int maxAttempts,

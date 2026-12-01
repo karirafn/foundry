@@ -1,4 +1,5 @@
 using Foundry.Modules.Credentials.Infrastructure.Configurations;
+using Foundry.Modules.Improvement.Infrastructure.Configurations;
 using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Issues.Infrastructure.Configurations;
 using Foundry.Modules.Monitoring.Infrastructure.Configurations;
@@ -49,6 +50,7 @@ public sealed class FoundryDbContext(
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(IssueConfiguration).Assembly);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(WorkerRunConfiguration).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(SuggestionConfiguration).Assembly);
 
         modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new ProcessedEventConfiguration());

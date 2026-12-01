@@ -108,6 +108,33 @@ public sealed class ToSummary
     }
 
     [Fact]
+    public void WhenDefaultSettings_SelfImprovementIsOn()
+    {
+        // Arrange
+        GlobalSettings settings = CreateDefaultSettings();
+
+        // Act
+        GlobalSettingsSummary result = GlobalSettingsMapper.ToSummary(settings, Unpaused, StubWebhookIngressProbe.DefaultPort);
+
+        // Assert
+        result.SelfImprovementEnabled.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WhenSelfImprovementIsOff_SummaryReflectsIt()
+    {
+        // Arrange
+        GlobalSettings settings = CreateDefaultSettings();
+        settings.UpdateSelfImprovement(false);
+
+        // Act
+        GlobalSettingsSummary result = GlobalSettingsMapper.ToSummary(settings, Unpaused, StubWebhookIngressProbe.DefaultPort);
+
+        // Assert
+        result.SelfImprovementEnabled.ShouldBeFalse();
+    }
+
+    [Fact]
     public void WhenDefaultSettings_ImageBuildStatusIsIdle()
     {
         // Arrange

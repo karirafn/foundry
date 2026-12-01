@@ -1,0 +1,230 @@
+using Foundry.Modules.Improvement.Domain.Intake;
+using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Shared;
+
+namespace Foundry.Modules.Improvement.Domain.Entities;
+
+/// <summary>
+/// A proposed improvement to Foundry or one monitored repository, raised by an improvement role's verdict and backed by
+/// cited metric entries. Code ranks it; the operator decides whether it becomes an issue.
+/// </summary>
+internal sealed class Suggestion : AggregateRoot<SuggestionId>
+{
+    private const string IssueClosedReason = "issue closed";
+
+    private readonly List<Sighting> _sightings = [];
+    private readonly List<SuggestionStateChange> _stateHistory = [];
+
+    // Private parameterless constructor for EF Core materialization.
+    private Suggestion() : base(default)
+    {
+    }
+
+    private Suggestion(SuggestionId id, SuggestionDraft draft, DateTimeOffset raisedAt) : base(id)
+    {
+        TargetRepositoryId = draft.Target.RepositoryId;
+        Title = draft.Title;
+        Summary = draft.Summary;
+        Change = draft.Change;
+        AcceptanceCriteria = draft.AcceptanceCriteria;
+        Type = draft.Type;
+        Benefit = draft.Benefit;
+        Effort = draft.Effort;
+        Confidence = draft.Confidence;
+        State = SuggestionState.Open;
+        StateChangedAt = raisedAt;
+        CreatedAt = raisedAt;
+    }
+
+    public MonitoredRepositoryId? TargetRepositoryId { get; private set; }
+
+    public SuggestionTarget Target => SuggestionTarget.From(TargetRepositoryId);
+
+    public SuggestionText Title { get; private set; } = null!;
+
+    public SuggestionText Summary { get; private set; } = null!;
+
+    public SuggestionText Change { get; private set; } = null!;
+
+    public IReadOnlyList<SuggestionText> AcceptanceCriteria { get; private set; } = [];
+
+    public SuggestionType Type { get; private set; }
+
+    public Benefit Benefit { get; private set; }
+
+    public Effort Effort { get; private set; }
+
+    public Confidence Confidence { get; private set; }
+
+    public SuggestionState State { get; private set; }
+
+    /// <summary>When the suggestion entered its current state: the time a dismissal or withdrawal is measured from.</summary>
+    public DateTimeOffset StateChangedAt { get; private set; }
+
+    /// <summary>Whether a citation ever reopened it after a dismissal, withdrawal or going stale.</summary>
+    public bool ReRaised { get; private set; }
+
+    /// <summary>How many accepted <c>retrospective</c> verdicts in a row have not cited it while open.</summary>
+    public int UncitedRetrospectiveVerdicts { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public IReadOnlyList<Sighting> Sightings => _sightings;
+
+    public IReadOnlyList<SuggestionStateChange> StateHistory => _stateHistory;
+
+    public int SightingCount => _sightings.Count(s => s.Counted);
+
+    /// <exception cref="ArgumentException"><paramref name="evidence"/> is empty: a suggestion needs at least one cited entry.</exception>
+    public static Suggestion Raise(
+        SuggestionDraft draft,
+        ImprovementRole role,
+        IReadOnlyList<EvidenceSnapshot> evidence,
+        DateTimeOffset raisedAt)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(evidence);
+
+        if (evidence.Count == 0)
+        {
+            throw new ArgumentException("A suggestion needs at least one cited metric entry.", nameof(evidence));
+        }
+
+        Suggestion suggestion = new(SuggestionId.New(), draft, raisedAt);
+        suggestion._sightings.Add(Sighting.Record(role, evidence, counted: true, reRaiseReason: null, raisedAt));
+        suggestion._stateHistory.Add(SuggestionStateChange.Record(
+            from: null,
+            SuggestionState.Open,
+            raisedAt,
+            $"raised by {ImprovementRoleTokens.Table.ToToken(role)}"));
+        return suggestion;
+    }
+
+    /// <summary>
+    /// Records a verdict's citation of this suggestion. An open, filed, merged or measured suggestion records it as a
+    /// sighting, counted when it brings a run id no earlier sighting cited. A dismissed, closed-unmerged, withdrawn or stale
+    /// suggestion reopens only when every new run ended after it entered that state and <paramref name="reRaiseReason"/>
+    /// says why its reason no longer holds; a run with no end time in <paramref name="runEndTimes"/> has not ended.
+    /// </summary>
+    public CitationOutcome Cite(
+        ImprovementRole role,
+        IReadOnlyList<EvidenceSnapshot> evidence,
+        string? reRaiseReason,
+        IReadOnlyDictionary<Guid, DateTimeOffset> runEndTimes,
+        DateTimeOffset citedAt)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+        ArgumentNullException.ThrowIfNull(runEndTimes);
+
+        List<Guid> newRunIds = NewRunIds(evidence);
+
+        if (!IsClosed)
+        {
+            bool counted = newRunIds.Count > 0;
+            _sightings.Add(Sighting.Record(role, evidence, counted, reRaiseReason: null, citedAt));
+            UncitedRetrospectiveVerdicts = 0;
+            return counted ? CitationOutcome.Counted : CitationOutcome.Recorded;
+        }
+
+        bool everyNewRunEndedAfterClosing = newRunIds.Count > 0
+            && newRunIds.TrueForAll(runId => runEndTimes.TryGetValue(runId, out DateTimeOffset endedAt) && endedAt > StateChangedAt);
+
+        if (!everyNewRunEndedAfterClosing)
+        {
+            return CitationOutcome.EvidenceNotNewer;
+        }
+
+        if (string.IsNullOrWhiteSpace(reRaiseReason))
+        {
+            return CitationOutcome.ReRaiseReasonMissing;
+        }
+
+        string reason = reRaiseReason.Trim();
+        _sightings.Add(Sighting.Record(role, evidence, counted: true, reason, citedAt));
+        MoveTo(SuggestionState.Open, citedAt, $"re-raised: {reason}");
+        ReRaised = true;
+        UncitedRetrospectiveVerdicts = 0;
+        return CitationOutcome.Reopened;
+    }
+
+    /// <summary>Withdraws an open suggestion; returns <see langword="false"/> and changes nothing in any other state.</summary>
+    public bool Withdraw(Withdrawal withdrawal, DateTimeOffset withdrawnAt)
+    {
+        ArgumentNullException.ThrowIfNull(withdrawal);
+        return TryMove(SuggestionState.Open, SuggestionState.Withdrawn, withdrawnAt, withdrawal.Reason);
+    }
+
+    /// <summary>
+    /// Counts one accepted <c>retrospective</c> verdict that did not cite this open suggestion, and moves it to stale when
+    /// <see cref="ImprovementThresholds.RetrospectivesUntilStale"/> such verdicts came in a row. Returns whether it went stale.
+    /// </summary>
+    public bool CountUncitedRetrospective(DateTimeOffset verdictAt)
+    {
+        if (State != SuggestionState.Open)
+        {
+            return false;
+        }
+
+        UncitedRetrospectiveVerdicts++;
+
+        if (UncitedRetrospectiveVerdicts < ImprovementThresholds.RetrospectivesUntilStale)
+        {
+            return false;
+        }
+
+        MoveTo(
+            SuggestionState.Stale,
+            verdictAt,
+            $"not cited by {ImprovementThresholds.RetrospectivesUntilStale} retrospective verdicts in a row");
+        return true;
+    }
+
+    public bool Dismiss(SuggestionText reason, DateTimeOffset dismissedAt)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        return TryMove(SuggestionState.Open, SuggestionState.Dismissed, dismissedAt, reason.Value);
+    }
+
+    public bool MarkIssueCreated(DateTimeOffset createdAt) =>
+        TryMove(SuggestionState.Open, SuggestionState.IssueCreated, createdAt, "issue created");
+
+    public bool CloseUnmerged(DateTimeOffset closedAt) =>
+        TryMove(SuggestionState.IssueCreated, SuggestionState.ClosedUnmerged, closedAt, IssueClosedReason);
+
+    public bool MarkMerged(DateTimeOffset mergedAt) =>
+        TryMove(SuggestionState.IssueCreated, SuggestionState.Merged, mergedAt, "merged");
+
+    public bool MarkMeasured(DateTimeOffset measuredAt) =>
+        TryMove(SuggestionState.Merged, SuggestionState.Measured, measuredAt, "measured");
+
+    // Closed states are those a later citation must argue its way out of; a closed-unmerged issue counts as a dismissal.
+    private bool IsClosed => State is SuggestionState.Dismissed
+        or SuggestionState.ClosedUnmerged
+        or SuggestionState.Withdrawn
+        or SuggestionState.Stale;
+
+    private List<Guid> NewRunIds(IReadOnlyList<EvidenceSnapshot> evidence)
+    {
+        HashSet<Guid> earlier = [.. _sightings.SelectMany(s => s.RunIds)];
+        return [.. evidence.SelectMany(e => e.RunIds).Distinct().Where(runId => !earlier.Contains(runId))];
+    }
+
+    private bool TryMove(SuggestionState from, SuggestionState to, DateTimeOffset at, string reason)
+    {
+        if (State != from)
+        {
+            return false;
+        }
+
+        MoveTo(to, at, reason);
+        return true;
+    }
+
+    private void MoveTo(SuggestionState to, DateTimeOffset at, string reason)
+    {
+        _stateHistory.Add(SuggestionStateChange.Record(State, to, at, reason));
+        State = to;
+        StateChangedAt = at;
+    }
+}

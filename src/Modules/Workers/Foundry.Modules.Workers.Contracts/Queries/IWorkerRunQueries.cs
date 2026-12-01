@@ -30,6 +30,14 @@ public interface IWorkerRunQueries
         int maxAttempts,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// When each run in <paramref name="workerRunIds"/> ended, keyed by run ID: the completion time of a completed run or
+    /// the failure time of a failed run. A run that is unknown, still running or not yet published is absent.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, DateTimeOffset>> GetRunEndTimesAsync(
+        IReadOnlyCollection<Guid> workerRunIds,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyCollection<WorkerActivity>> GetActiveRunActivityAsync(
         CancellationToken cancellationToken);
 

@@ -58,6 +58,9 @@ internal sealed class GlobalSettingsConfiguration : IEntityTypeConfiguration<Glo
         builder.Property(s => s.AutoResumeOnUsageReset)
             .HasColumnName("auto_resume_on_usage_reset");
 
+        builder.Property(s => s.SelfImprovementEnabled)
+            .HasColumnName("self_improvement_enabled");
+
         builder.Property(s => s.NestedDockerEnabled)
             .HasColumnName("nested_docker_enabled");
 

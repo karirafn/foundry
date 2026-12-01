@@ -116,6 +116,15 @@ internal sealed class GlobalSettingsQueries(
         return value ?? false;
     }
 
+    public async Task<bool> GetSelfImprovementEnabledAsync(CancellationToken cancellationToken)
+    {
+        bool? value = await dbContext.QueryGlobalSettingsNoTracking()
+            .Select(s => (bool?)s.SelfImprovementEnabled)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return value ?? true;
+    }
+
     public async Task<WorkerResourceLimitsSnapshot> GetWorkerResourceLimitsAsync(CancellationToken cancellationToken)
     {
         // WorkerResourceLimits is stored as a JSON blob and cannot be projected

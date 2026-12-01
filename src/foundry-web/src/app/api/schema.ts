@@ -1029,6 +1029,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/self-improvement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turns the requesting of improvement-role runs on or off */
+        put: operations["UpdateSelfImprovement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/worker-environment": {
         parameters: {
             query?: never;
@@ -1345,6 +1362,8 @@ export interface components {
             packageProxyPause?: null | components["schemas"]["PausedPackageProxy"];
             /** Format: date-time */
             lastImageBuiltAt?: null | string;
+            /** @default true */
+            selfImprovementEnabled: boolean;
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -1969,6 +1988,9 @@ export interface components {
             rebaseAfterRun?: null | boolean;
             mergeWhenChecksPass?: null | boolean;
             reviewPullRequests?: null | boolean;
+        };
+        UpdateSelfImprovementRequestBody: {
+            enabled: boolean;
         };
         UpdateWebhookSettingsRequestBody: {
             webhookPublicBaseUrl: null | string;
@@ -4629,6 +4651,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateNestedDockerRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalSettingsSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateSelfImprovement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSelfImprovementRequestBody"];
             };
         };
         responses: {

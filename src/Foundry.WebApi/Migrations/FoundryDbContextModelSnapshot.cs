@@ -67,6 +67,85 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("claude_account", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Improvement.Domain.Entities.Suggestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AcceptanceCriteria")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("acceptance_criteria");
+
+                    b.Property<int>("Benefit")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("benefit");
+
+                    b.Property<string>("Change")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("change");
+
+                    b.Property<string>("Confidence")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("confidence");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Effort")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("effort");
+
+                    b.Property<bool>("ReRaised")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("re_raised");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("state");
+
+                    b.Property<string>("StateChangedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("state_changed_at");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("summary");
+
+                    b.Property<Guid?>("TargetRepositoryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("target_repository_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("type");
+
+                    b.Property<int>("UncitedRetrospectiveVerdicts")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("uncited_retrospective_verdicts");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("State");
+
+                    b.ToTable("suggestions", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Issues.Domain.Entities.Issue", b =>
                 {
                     b.Property<Guid>("Id")
@@ -960,6 +1039,10 @@ namespace Foundry.WebApi.Migrations
                     b.Property<int>("ProbeIntervalMinutes")
                         .HasColumnType("INTEGER")
                         .HasColumnName("probe_interval_minutes");
+
+                    b.Property<bool>("SelfImprovementEnabled")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("self_improvement_enabled");
 
                     b.Property<int>("TimeoutMinutes")
                         .HasColumnType("INTEGER")
@@ -4577,6 +4660,95 @@ namespace Foundry.WebApi.Migrations
                         });
 
                     b.HasDiscriminator().HasValue("publishing");
+                });
+
+            modelBuilder.Entity("Foundry.Modules.Improvement.Domain.Entities.Suggestion", b =>
+                {
+                    b.OwnsMany("Foundry.Modules.Improvement.Domain.Entities.Sighting", "Sightings", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("id");
+
+                            b1.Property<bool>("Counted")
+                                .HasColumnType("INTEGER")
+                                .HasColumnName("counted");
+
+                            b1.Property<string>("Evidence")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("evidence");
+
+                            b1.Property<string>("ReRaiseReason")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("re_raise_reason");
+
+                            b1.Property<string>("RecordedAt")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("recorded_at");
+
+                            b1.Property<string>("Role")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("role");
+
+                            b1.Property<Guid>("suggestion_id")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("suggestion_id");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("suggestion_id");
+
+                            b1.ToTable("suggestion_sightings", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("suggestion_id");
+                        });
+
+                    b.OwnsMany("Foundry.Modules.Improvement.Domain.Entities.SuggestionStateChange", "StateHistory", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("id");
+
+                            b1.Property<string>("ChangedAt")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("changed_at");
+
+                            b1.Property<string>("From")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("from_state");
+
+                            b1.Property<string>("Reason")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("reason");
+
+                            b1.Property<string>("To")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("to_state");
+
+                            b1.Property<Guid>("suggestion_id")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("suggestion_id");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("suggestion_id");
+
+                            b1.ToTable("suggestion_state_changes", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("suggestion_id");
+                        });
+
+                    b.Navigation("Sightings");
+
+                    b.Navigation("StateHistory");
                 });
 
             modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.CredentialNamespace", b =>

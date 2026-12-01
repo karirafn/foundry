@@ -5,6 +5,7 @@ using System.Text.Json.Serialization.Metadata;
 using Foundry.Modules.Credentials;
 using Foundry.Modules.Credentials.Contracts;
 using Foundry.Modules.Credentials.Features.Usage;
+using Foundry.Modules.Improvement;
 using Foundry.Modules.Issues;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring;
@@ -92,6 +93,7 @@ builder.Services.AddCredentialsModule();
 builder.Services.AddIssuesModule();
 builder.Services.AddMonitoringModule();
 builder.Services.AddWorkersModule();
+builder.Services.AddImprovementModule();
 builder.Services.AddOpenApi(options =>
 {
     // Qualifies nested schema types by their outermost declaring type (e.g. "OuterSimpleName").

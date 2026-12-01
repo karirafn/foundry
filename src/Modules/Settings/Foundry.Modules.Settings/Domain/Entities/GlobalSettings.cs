@@ -41,6 +41,7 @@ public sealed class GlobalSettings : AggregateRoot<GlobalSettingsId>
         BackstopIntervalMinutes = DefaultBackstopIntervalMinutes;
         AwaitingInputReminderDelayHours = DefaultAwaitingInputReminderDelayHours;
         AutoResumeOnUsageReset = true;
+        SelfImprovementEnabled = true;
         WorkerImageConfiguration = WorkerImageConfiguration.Default;
         WorkerResourceLimits = WorkerResourceLimits.Default;
         ClaudeCodeSettings = ClaudeCodeSettings.Default;
@@ -83,6 +84,12 @@ public sealed class GlobalSettings : AggregateRoot<GlobalSettingsId>
     /// allowances (ADR 0110). An operator switch about privileges, separate from the image: changing it rebuilds nothing.
     /// </summary>
     public bool NestedDockerEnabled { get; private set; }
+
+    /// <summary>
+    /// Whether Foundry requests new improvement-role runs (`postmortem`, `retrospective`). Off stops new requests only:
+    /// running runs finish and stored suggestions stay readable.
+    /// </summary>
+    public bool SelfImprovementEnabled { get; private set; }
 
     public WorkerResourceLimits WorkerResourceLimits { get; private set; } = null!;
 
@@ -205,6 +212,18 @@ public sealed class GlobalSettings : AggregateRoot<GlobalSettingsId>
         }
 
         NestedDockerEnabled = enabled;
+        UpdatedAt = DateTimeOffset.UtcNow;
+        return true;
+    }
+
+    public bool UpdateSelfImprovement(bool enabled)
+    {
+        if (SelfImprovementEnabled == enabled)
+        {
+            return false;
+        }
+
+        SelfImprovementEnabled = enabled;
         UpdatedAt = DateTimeOffset.UtcNow;
         return true;
     }
