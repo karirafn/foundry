@@ -1,0 +1,98 @@
+namespace Foundry.Modules.Issues.Contracts;
+
+/// <summary>
+/// The stable ids and one-line definitions of the lifecycle figures. An id never changes meaning once a role has cited
+/// it; each definition starts with the number of the improvement metric group it belongs to.
+/// </summary>
+public static class IssueMetricIds
+{
+    public static IssueMetricDefinition RevisionsByTrigger(string trigger) => new(
+        $"issues.revisions.by_trigger.{trigger}",
+        $"(2) Revisions a {trigger} trigger started in the window: an issue's first transition row of a round above 1; "
+        + "denominator: all revisions started in the window.");
+
+    public static IssueMetricDefinition RoundsMax { get; } = new(
+        "issues.rounds.max",
+        "(2) The highest round any issue reached on its transition rows in the window; "
+        + "denominator: issues with a transition row in the window.");
+
+    public static IssueMetricDefinition RoundsDistribution(int round) => new(
+        $"issues.rounds.distribution.{round}",
+        $"(2) Issues whose highest round on their transition rows in the window is {round}; "
+        + "denominator: issues with a transition row in the window.");
+
+    public static IssueMetricDefinition QuestionRounds { get; } = new(
+        "issues.questions.rounds",
+        "(4) Question rounds (asked clarification rounds) asked in the window; "
+        + "denominator: issues with a transition row in the window.");
+
+    public static IssueMetricDefinition BareReplies { get; } = new(
+        "issues.questions.bare_replies",
+        "(4) Question rounds answered in the window by a single comment of 10 characters or fewer; "
+        + "denominator: question rounds answered in the window.");
+
+    public static IssueMetricDefinition DemandEscalations { get; } = new(
+        "issues.demand.escalations",
+        "(5) Issues whose implement demand escalated to demanding in the window; unknown: escalated issues with no "
+        + "recorded escalation time or cause; denominator: issues with a transition row in the window.");
+
+    public static IssueMetricDefinition DemandEscalationsByCause(string cause) => new(
+        $"issues.demand.escalations.{cause}",
+        $"(5) Issues whose implement demand a {cause} revision escalated to demanding in the window; "
+        + "denominator: issues whose demand escalated in the window.");
+
+    public static IssueMetricDefinition DemandingWithoutRevision { get; } = new(
+        "issues.demand.demanding_without_revision",
+        "(5) Demanding issues that entered completed in the window still in round 1, so they needed no revision; "
+        + "denominator: demanding issues that entered completed in the window.");
+
+    public static IssueMetricDefinition TimeInStepP50(string step) => new(
+        $"issues.time_in_step.p50.{step}",
+        $"(11) Median seconds an issue stayed on the {step} step, nearest rank over stays that started and ended in the "
+        + "window; denominator: those finished stays.");
+
+    public static IssueMetricDefinition TimeInStepP90(string step) => new(
+        $"issues.time_in_step.p90.{step}",
+        $"(11) 90th percentile seconds an issue stayed on the {step} step, nearest rank over stays that started and "
+        + "ended in the window; denominator: those finished stays.");
+
+    public static IssueMetricDefinition OperatorInterventions { get; } = new(
+        "issues.interventions.operator",
+        "(12) Transition rows in the window an operator caused in the dashboard; unknown: rows with no recorded actor; "
+        + "denominator: rows in the window with a recorded actor.");
+
+    public static IssueMetricDefinition OperatorInterventionsByState(string state) => new(
+        $"issues.interventions.operator.{state}",
+        $"(12) Transition rows in the window by which an operator put an issue in {state}; unknown: rows with no "
+        + "recorded actor; denominator: rows in the window with a recorded actor.");
+
+    public static IssueMetricDefinition FlakyChecks { get; } = new(
+        "issues.flaky_checks",
+        "(13) Issues whose checks read passed after a checks_rerun with no revision between them in the window; "
+        + "denominator: issues with a checks_rerun row in the window.");
+
+    public static IssueMetricDefinition NeverUsedStatesInWindow { get; } = new(
+        "issues.never_used.states.window",
+        "(14) Declared lifecycle states no issue entered in the window; denominator: declared states.");
+
+    public static IssueMetricDefinition NeverUsedStatesEver { get; } = new(
+        "issues.never_used.states.ever",
+        "(14) Declared lifecycle states no issue ever entered; denominator: declared states.");
+
+    public static IssueMetricDefinition NeverUsedCausesInWindow { get; } = new(
+        "issues.never_used.causes.window",
+        "(14) Declared state:cause transition pairs no row recorded in the window; denominator: declared pairs.");
+
+    public static IssueMetricDefinition NeverUsedCausesEver { get; } = new(
+        "issues.never_used.causes.ever",
+        "(14) Declared state:cause transition pairs no row ever recorded; denominator: declared pairs.");
+
+    /// <summary>
+    /// The set <see cref="IIssueMetricsQueries.GetCompletedIssueIdsAsync"/> returns. Completed also covers an issue the
+    /// provider closed without a merge, so the set is issues that reached completed, not merged pull requests.
+    /// </summary>
+    public static IssueMetricDefinition CompletedIssues { get; } = new(
+        "issues.completed",
+        "(6) Issues that entered completed in the window; completed also covers issues closed without a merged pull "
+        + "request.");
+}
