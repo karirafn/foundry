@@ -1,0 +1,384 @@
+using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Modules.Workers.Domain.Entities.States;
+using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.Verdicts;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Foundry.Modules.Workers.Features.Metrics;
+
+/// <summary>
+/// Computes the run figures from the terminal runs of the window: a completed run by its completion time and a failed
+/// run by its failure time. Runs still in flight or awaiting publication are left out. A figure whose field a run did not
+/// record counts that run as unknown, never as zero.
+/// </summary>
+internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
+{
+    private static readonly (RunVerdictStatus? Status, string Token)[] VerdictStates =
+    [
+        (RunVerdictStatus.Done, "done"),
+        (RunVerdictStatus.NeedsInput, "needs_input"),
+        (RunVerdictStatus.Missing, "missing"),
+        (RunVerdictStatus.Invalid, "invalid"),
+        (null, WorkerMetricIds.NoVerdictKey),
+    ];
+
+    private static readonly (ReviewVerdictOutcome Outcome, string Token)[] ReviewOutcomes =
+    [
+        (ReviewVerdictOutcome.Approved, "approved"),
+        (ReviewVerdictOutcome.ApprovedForPerson, "approved_for_person"),
+        (ReviewVerdictOutcome.ChangesRequested, "changes_requested"),
+    ];
+
+    private static readonly (WorkerTokenKind Kind, Func<RunRow, decimal?> Read)[] TokenBuckets =
+    [
+        (WorkerTokenKind.Input, row => row.InputTokens),
+        (WorkerTokenKind.CacheRead, row => row.CacheReadInputTokens),
+        (WorkerTokenKind.CacheCreation, row => row.CacheCreationInputTokens),
+        (WorkerTokenKind.Output, row => row.OutputTokens),
+    ];
+
+    private static readonly (WorkerRunDimension Dimension, Func<RunRow, string> Key)[] Dimensions =
+    [
+        (WorkerRunDimension.Role, row => row.Role.Name),
+        (WorkerRunDimension.Demand, row => row.Demand switch
+        {
+            ImplementDemand.Routine => "routine",
+            ImplementDemand.Demanding => "demanding",
+            _ => WorkerMetricIds.UnknownKey,
+        }),
+        (WorkerRunDimension.Model, row => row.Model switch
+        {
+            null => WorkerMetricIds.UnknownKey,
+            "" => WorkerMetricIds.DefaultModelKey,
+            string model => model,
+        }),
+        (WorkerRunDimension.Kind, row => row.Kind?.Name ?? WorkerMetricIds.UnknownKey),
+    ];
+
+    public async Task<WorkerRunMetrics> GetRunMetricsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        if (to <= from)
+        {
+            throw new ArgumentException($"The window must end after it starts; it runs from {from:O} to {to:O}.", nameof(to));
+        }
+
+        List<RunRow> rows = await RowsInWindowAsync(from, to, cancellationToken);
+        List<FailureReason> reasonsEver = await db.Set<FailedRun>()
+            .AsNoTracking()
+            .Select(run => run.Reason)
+            .ToListAsync(cancellationToken);
+
+        List<WorkerMetric> metrics =
+        [
+            .. Failures(rows),
+            .. Verdicts(rows),
+            .. Spend(rows),
+            .. SpendByIssue(rows),
+            .. ToolErrors(rows),
+            .. Friction(rows),
+            .. ReviewFindings(rows),
+        ];
+
+        WorkerNeverUsedTokens[] neverUsed =
+        [
+            NeverRaised(
+                WorkerMetricIds.NeverUsedFailureCategoriesInWindow,
+                rows.Where(row => row.Reason is not null).Select(row => row.Reason!.CategoryToken)),
+            NeverRaised(WorkerMetricIds.NeverUsedFailureCategoriesEver, reasonsEver.Select(reason => reason.CategoryToken)),
+        ];
+
+        return new WorkerRunMetrics(from, to, metrics, neverUsed);
+    }
+
+    /// <summary>The window's terminal runs, newest first.</summary>
+    private async Task<List<RunRow>> RowsInWindowAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    {
+        // The SQLite provider cannot translate a DateTimeOffset comparison, so the window is applied to the terminal
+        // times alone and only the window's runs are read in full.
+        List<RunTime> completedTimes = await db.Set<CompletedRun>()
+            .AsNoTracking()
+            .Select(run => new RunTime(run.Id, run.CompletedAt))
+            .ToListAsync(cancellationToken);
+        List<RunTime> failedTimes = await db.Set<FailedRun>()
+            .AsNoTracking()
+            .Select(run => new RunTime(run.Id, run.FailedAt))
+            .ToListAsync(cancellationToken);
+
+        List<WorkerRunId> completedIds = [.. completedTimes.Where(run => InWindow(run.EndedAt, from, to)).Select(run => run.Id)];
+        List<WorkerRunId> failedIds = [.. failedTimes.Where(run => InWindow(run.EndedAt, from, to)).Select(run => run.Id)];
+
+        List<RunRow> completed = completedIds.Count == 0
+            ? []
+            : await db.Set<CompletedRun>()
+                .AsNoTracking()
+                .Where(run => completedIds.Contains(run.Id))
+                .Select(run => new RunRow(
+                    run.Id,
+                    run.IssueId,
+                    run.Role,
+                    run.CompletedAt,
+                    null,
+                    run.VerdictStatus,
+                    run.Demand,
+                    run.Model,
+                    run.Kind,
+                    run.ResultSummary != null ? run.ResultSummary.InputTokens : null,
+                    run.ResultSummary != null ? run.ResultSummary.CacheReadInputTokens : null,
+                    run.ResultSummary != null ? run.ResultSummary.CacheCreationInputTokens : null,
+                    run.ResultSummary != null ? run.ResultSummary.OutputTokens : null,
+                    run.ResultSummary != null ? run.ResultSummary.TotalCostUsd : null,
+                    run.ResultSummary != null ? (int?)run.ResultSummary.NumTurns : null,
+                    run.ToolErrors,
+                    run.Friction,
+                    run.ReviewVerdict))
+                .ToListAsync(cancellationToken);
+
+        List<RunRow> failed = failedIds.Count == 0
+            ? []
+            : await db.Set<FailedRun>()
+                .AsNoTracking()
+                .Where(run => failedIds.Contains(run.Id))
+                .Select(run => new RunRow(
+                    run.Id,
+                    run.IssueId,
+                    run.Role,
+                    run.FailedAt,
+                    run.Reason,
+                    run.VerdictStatus,
+                    run.Demand,
+                    run.Model,
+                    run.Kind,
+                    run.ResultSummary != null ? run.ResultSummary.InputTokens : null,
+                    run.ResultSummary != null ? run.ResultSummary.CacheReadInputTokens : null,
+                    run.ResultSummary != null ? run.ResultSummary.CacheCreationInputTokens : null,
+                    run.ResultSummary != null ? run.ResultSummary.OutputTokens : null,
+                    run.ResultSummary != null ? run.ResultSummary.TotalCostUsd : null,
+                    run.ResultSummary != null ? (int?)run.ResultSummary.NumTurns : null,
+                    run.ToolErrors,
+                    run.Friction,
+                    run.ReviewVerdict))
+                .ToListAsync(cancellationToken);
+
+        return [.. completed.Concat(failed).OrderByDescending(row => row.EndedAt)];
+    }
+
+    private static bool InWindow(DateTimeOffset at, DateTimeOffset from, DateTimeOffset to) => at >= from && at < to;
+
+    private static IEnumerable<IGrouping<string, RunRow>> ByRole(IReadOnlyList<RunRow> rows) =>
+        rows.GroupBy(row => row.Role.Name).OrderBy(group => group.Key, StringComparer.Ordinal);
+
+    private static IEnumerable<WorkerMetric> Failures(IReadOnlyList<RunRow> rows)
+    {
+        foreach (IGrouping<string, RunRow> role in ByRole(rows))
+        {
+            int roleRuns = role.Count();
+            IEnumerable<IGrouping<string, RunRow>> categories = role
+                .Where(row => row.Reason is not null)
+                .GroupBy(row => row.Reason!.CategoryToken)
+                .OrderBy(group => group.Key, StringComparer.Ordinal);
+
+            foreach (IGrouping<string, RunRow> category in categories)
+            {
+                yield return new WorkerMetric(
+                    WorkerMetricIds.Failures(role.Key, category.Key),
+                    category.Count(),
+                    roleRuns,
+                    RunIds(category));
+            }
+        }
+    }
+
+    private static IEnumerable<WorkerMetric> Verdicts(IReadOnlyList<RunRow> rows)
+    {
+        foreach (IGrouping<string, RunRow> role in ByRole(rows))
+        {
+            int roleRuns = role.Count();
+            foreach ((RunVerdictStatus? status, string token) in VerdictStates)
+            {
+                List<RunRow> inState = [.. role.Where(row => row.VerdictStatus == status)];
+                yield return new WorkerMetric(WorkerMetricIds.Verdicts(role.Key, token), inState.Count, roleRuns, RunIds(inState));
+            }
+        }
+    }
+
+    private static IEnumerable<WorkerMetric> Spend(IReadOnlyList<RunRow> rows)
+    {
+        foreach ((WorkerRunDimension dimension, Func<RunRow, string> key) in Dimensions)
+        {
+            foreach (IGrouping<string, RunRow> group in rows.GroupBy(key).OrderBy(group => group.Key, StringComparer.Ordinal))
+            {
+                List<RunRow> groupRows = [.. group];
+                foreach ((WorkerTokenKind kind, Func<RunRow, decimal?> read) in TokenBuckets)
+                {
+                    yield return Sum(WorkerMetricIds.Tokens(kind, dimension, group.Key), groupRows, read);
+                }
+
+                yield return Sum(WorkerMetricIds.Cost(dimension, group.Key), groupRows, row => row.TotalCostUsd);
+                yield return Sum(WorkerMetricIds.Turns(dimension, group.Key), groupRows, row => row.NumTurns);
+            }
+        }
+    }
+
+    /// <remarks>
+    /// A run keeps the issue id it was dispatched for after the issue is deleted, so its spend stays listed under that id;
+    /// the caller decides which issues it divides by.
+    /// </remarks>
+    private static IEnumerable<WorkerMetric> SpendByIssue(IReadOnlyList<RunRow> rows) =>
+        rows.GroupBy(row => row.IssueId)
+            .Select(group => Sum(WorkerMetricIds.SpendByIssue, [.. group], row => row.TotalCostUsd, group.Key.Value));
+
+    /// <summary>
+    /// The known runs' sum, with the runs that recorded no figure counted as unknown (<see cref="TokenTotal"/>): the value
+    /// is unknown when no run recorded it.
+    /// </summary>
+    private static WorkerMetric Sum(
+        WorkerMetricDefinition definition,
+        IReadOnlyList<RunRow> rows,
+        Func<RunRow, decimal?> read,
+        Guid? issueId = null)
+    {
+        List<decimal> known = [.. rows.Select(read).OfType<decimal>()];
+        int unknown = rows.Count - known.Count;
+        decimal? value = known.Count == 0 && unknown > 0 ? null : known.Sum();
+        return new WorkerMetric(definition, value, known.Count, RunIds(rows), issueId, unknown);
+    }
+
+    private static IEnumerable<WorkerMetric> ToolErrors(IReadOnlyList<RunRow> rows)
+    {
+        List<(RunRow Row, ToolErrorCounts Counts)> known = [.. rows.Where(row => row.ToolErrors is not null).Select(row => (row, row.ToolErrors!))];
+        int unknown = rows.Count - known.Count;
+
+        IEnumerable<WorkerMetric> Count(
+            Func<ToolErrorCounts, IReadOnlyDictionary<string, int>> select,
+            Func<string, WorkerMetricDefinition> occurrences,
+            Func<string, WorkerMetricDefinition> runsAffected)
+        {
+            IEnumerable<IGrouping<string, (RunRow Row, int Count)>> byName = known
+                .SelectMany(entry => select(entry.Counts).Select(pair => (pair.Key, (entry.Row, pair.Value))))
+                .GroupBy(entry => entry.Key, entry => entry.Item2, StringComparer.Ordinal)
+                .OrderBy(group => group.Key, StringComparer.Ordinal);
+
+            foreach (IGrouping<string, (RunRow Row, int Count)> name in byName)
+            {
+                List<RunRow> affected = [.. name.Select(entry => entry.Row)];
+                yield return new WorkerMetric(occurrences(name.Key), name.Sum(entry => entry.Count), known.Count, RunIds(affected), unknownCount: unknown);
+                yield return new WorkerMetric(runsAffected(name.Key), affected.Count, known.Count, RunIds(affected), unknownCount: unknown);
+            }
+        }
+
+        return Count(counts => counts.MissingBinaries, WorkerMetricIds.MissingBinaries, WorkerMetricIds.RunsWithMissingBinary)
+            .Concat(Count(counts => counts.FailedToolCalls, WorkerMetricIds.FailedToolCalls, WorkerMetricIds.RunsWithFailedCall));
+    }
+
+    private static IEnumerable<WorkerMetric> Friction(IReadOnlyList<RunRow> rows)
+    {
+        if (rows.Count == 0)
+        {
+            yield break;
+        }
+
+        List<RunRow> known = [.. rows.Where(row => row.Friction is not null)];
+        int unknown = rows.Count - known.Count;
+
+        foreach (string token in FrictionCategoryTokens.All)
+        {
+            FrictionCategory category = FrictionCategoryTokens.FromToken(token)!.Value;
+            List<RunRow> reporting = [.. known.Where(row => row.Friction!.Any(item => item.Category == category))];
+            int items = known.Sum(row => row.Friction!.Count(item => item.Category == category));
+            yield return new WorkerMetric(WorkerMetricIds.Friction(token), items, known.Count, RunIds(reporting), unknownCount: unknown);
+        }
+    }
+
+    /// <remarks>
+    /// A carried approval completes a review without a container and repeats the verdict of the review it names, so only
+    /// a verdict a review run returned itself is counted.
+    /// </remarks>
+    private static IEnumerable<WorkerMetric> ReviewFindings(IReadOnlyList<RunRow> rows)
+    {
+        List<(RunRow Row, RecordedReviewVerdict Verdict)> reviews =
+        [
+            .. rows
+                .Where(row => row.Role == WorkerRole.Review && row.ReviewVerdict is { CarriedFrom: null })
+                .Select(row => (row, row.ReviewVerdict!)),
+        ];
+        if (reviews.Count == 0)
+        {
+            yield break;
+        }
+
+        List<(RunRow Row, ReviewFinding Finding)> findings =
+            [.. reviews.SelectMany(review => review.Verdict.Findings.Select(finding => (review.Row, finding)))];
+
+        WorkerMetric Findings(WorkerMetricDefinition definition, Func<ReviewFinding, bool> matches)
+        {
+            List<(RunRow Row, ReviewFinding Finding)> matching = [.. findings.Where(entry => matches(entry.Finding))];
+            return new WorkerMetric(definition, matching.Count, reviews.Count, RunIds(matching.Select(entry => entry.Row).Distinct()));
+        }
+
+        foreach (KeyValuePair<string, ReviewCategory> category in ReviewVerdict.CategoryTokens)
+        {
+            yield return Findings(WorkerMetricIds.ReviewFindingsByCategory(category.Key), finding => finding.Category == category.Value);
+        }
+
+        IEnumerable<string> principles = findings
+            .Select(entry => PrincipleKey(entry.Finding))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
+        foreach (string principle in principles)
+        {
+            yield return Findings(WorkerMetricIds.ReviewFindingsByPrinciple(principle), finding => PrincipleKey(finding) == principle);
+        }
+
+        foreach (KeyValuePair<string, ReviewSeverity> severity in ReviewVerdict.SeverityTokens)
+        {
+            yield return Findings(WorkerMetricIds.ReviewFindingsBySeverity(severity.Key), finding => finding.Severity == severity.Value);
+        }
+
+        foreach ((ReviewVerdictOutcome outcome, string token) in ReviewOutcomes)
+        {
+            List<RunRow> withOutcome = [.. reviews.Where(review => review.Verdict.Outcome == outcome).Select(review => review.Row)];
+            yield return new WorkerMetric(WorkerMetricIds.ReviewOutcomes(token), withOutcome.Count, reviews.Count, RunIds(withOutcome));
+        }
+    }
+
+    private static string PrincipleKey(ReviewFinding finding) =>
+        string.IsNullOrEmpty(finding.Rule?.Principle) ? WorkerMetricIds.NoPrincipleKey : finding.Rule.Principle;
+
+    private static WorkerNeverUsedTokens NeverRaised(WorkerMetricDefinition definition, IEnumerable<string> raised)
+    {
+        HashSet<string> raisedTokens = new(raised, StringComparer.Ordinal);
+        List<string> declared = [.. FailureCategory.All.Select(category => category.Value)];
+        return new WorkerNeverUsedTokens(definition, [.. declared.Where(token => !raisedTokens.Contains(token))], declared.Count);
+    }
+
+    /// <summary>The runs' ids newest first; every row list here is already ordered newest first.</summary>
+    private static List<WorkerRunId> RunIds(IEnumerable<RunRow> rows) => [.. rows.Select(row => row.Id)];
+
+    private sealed record RunTime(WorkerRunId Id, DateTimeOffset EndedAt);
+
+    private sealed record RunRow(
+        WorkerRunId Id,
+        IssueId IssueId,
+        WorkerRole Role,
+        DateTimeOffset EndedAt,
+        FailureReason? Reason,
+        RunVerdictStatus? VerdictStatus,
+        ImplementDemand? Demand,
+        string? Model,
+        DispatchContextKind? Kind,
+        int? InputTokens,
+        int? CacheReadInputTokens,
+        int? CacheCreationInputTokens,
+        int? OutputTokens,
+        decimal? TotalCostUsd,
+        int? NumTurns,
+        ToolErrorCounts? ToolErrors,
+        IReadOnlyList<FrictionItem>? Friction,
+        RecordedReviewVerdict? ReviewVerdict);
+}

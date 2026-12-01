@@ -164,37 +164,40 @@ public sealed record FailureCategory
     /// <summary>The run's repository was removed from Foundry before its unpublished work was published, so the run was discarded.</summary>
     public static readonly FailureCategory RepositoryRemoved = new(RepositoryRemovedToken);
 
+    /// <summary>Every category Foundry declares, in declaration order.</summary>
+    public static readonly IReadOnlyCollection<FailureCategory> All =
+    [
+        NonZeroExit,
+        TimedOut,
+        ContainerError,
+        UsageLimited,
+        WorkerBootstrapFailed,
+        AuthInvalid,
+        ProviderError,
+        ProviderUnreachable,
+        FetchFailed,
+        AccessRefused,
+        TokenRejected,
+        PackageSourceUnreachable,
+        PackageRestoreFailed,
+        TransientApiError,
+        CreditsExhausted,
+        ModelUnavailable,
+        PrClosed,
+        Cancelled,
+        TurnLimit,
+        VerdictInvalid,
+        PublishFailed,
+        PublishExpired,
+        RunDiscarded,
+        BlockerCycle,
+        BlockerLinkFailed,
+        IssueClosed,
+        RepositoryRemoved,
+    ];
+
     private static readonly FrozenDictionary<string, FailureCategory> KnownCategories =
-        new Dictionary<string, FailureCategory>(StringComparer.Ordinal)
-        {
-            { NonZeroExitToken, NonZeroExit },
-            { TimedOutToken, TimedOut },
-            { ContainerErrorToken, ContainerError },
-            { UsageLimitedToken, UsageLimited },
-            { WorkerBootstrapFailedToken, WorkerBootstrapFailed },
-            { AuthInvalidToken, AuthInvalid },
-            { ProviderErrorToken, ProviderError },
-            { ProviderUnreachableToken, ProviderUnreachable },
-            { FetchFailedToken, FetchFailed },
-            { AccessRefusedToken, AccessRefused },
-            { TokenRejectedToken, TokenRejected },
-            { PackageSourceUnreachableToken, PackageSourceUnreachable },
-            { PackageRestoreFailedToken, PackageRestoreFailed },
-            { TransientApiErrorToken, TransientApiError },
-            { CreditsExhaustedToken, CreditsExhausted },
-            { ModelUnavailableToken, ModelUnavailable },
-            { PrClosedToken, PrClosed },
-            { CancelledToken, Cancelled },
-            { TurnLimitToken, TurnLimit },
-            { VerdictInvalidToken, VerdictInvalid },
-            { PublishFailedToken, PublishFailed },
-            { PublishExpiredToken, PublishExpired },
-            { RunDiscardedToken, RunDiscarded },
-            { BlockerCycleToken, BlockerCycle },
-            { BlockerLinkFailedToken, BlockerLinkFailed },
-            { IssueClosedToken, IssueClosed },
-            { RepositoryRemovedToken, RepositoryRemoved },
-        }.ToFrozenDictionary(StringComparer.Ordinal);
+        All.ToFrozenDictionary(category => category.Value, StringComparer.Ordinal);
 
     /// <summary>Every category that retries automatically: exactly those with an <see cref="AutomaticRetry"/> schedule.</summary>
     public static readonly IReadOnlyCollection<FailureCategory> AutoRetryable =

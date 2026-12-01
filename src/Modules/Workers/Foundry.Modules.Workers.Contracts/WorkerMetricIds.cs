@@ -1,0 +1,142 @@
+namespace Foundry.Modules.Workers.Contracts;
+
+/// <summary>A run field a spend figure is grouped by.</summary>
+public enum WorkerRunDimension
+{
+    Role,
+    Demand,
+    Model,
+    Kind,
+}
+
+/// <summary>A token bucket the API bills separately.</summary>
+public enum WorkerTokenKind
+{
+    /// <summary>Uncached input tokens.</summary>
+    Input,
+    CacheRead,
+    CacheCreation,
+    Output,
+}
+
+/// <summary>
+/// The stable ids and one-line definitions of the run figures. An id never changes meaning once a role has cited it;
+/// each definition starts with the number of the improvement metric group it belongs to. A run is in the window when it
+/// completed or failed in it.
+/// </summary>
+public static class WorkerMetricIds
+{
+    /// <summary>The key a grouped figure uses for runs whose grouping field was not recorded.</summary>
+    public const string UnknownKey = "unknown";
+
+    /// <summary>The verdict state of a terminal run that recorded no verdict.</summary>
+    public const string NoVerdictKey = "none";
+
+    /// <summary>The principle key of a review finding that cites no principle id.</summary>
+    public const string NoPrincipleKey = "none";
+
+    /// <summary>The model key of a run whose managed settings named no model, so the account default applied.</summary>
+    public const string DefaultModelKey = "default";
+
+    public static WorkerMetricDefinition Failures(string role, string category) => new(
+        $"workers.failures.{role}.{category}",
+        $"(1) {role} runs that failed in the window with category {category}; "
+        + $"denominator: {role} runs that completed or failed in the window.");
+
+    public static WorkerMetricDefinition Verdicts(string role, string status) => new(
+        $"workers.verdicts.{role}.{status}",
+        $"(3) {role} runs that ended in the window with verdict state {status} (none: no verdict recorded); "
+        + $"denominator: {role} runs that completed or failed in the window.");
+
+    public static WorkerMetricDefinition Tokens(WorkerTokenKind kind, WorkerRunDimension dimension, string key) => new(
+        $"workers.tokens.{ToToken(kind)}.by_{ToToken(dimension)}.{key}",
+        $"(6) {ToToken(kind)} tokens of the runs in the window whose {ToToken(dimension)} is {key}; unknown: those runs "
+        + "with no recorded count; denominator: those runs with a recorded count.");
+
+    public static WorkerMetricDefinition Cost(WorkerRunDimension dimension, string key) => new(
+        $"workers.cost.by_{ToToken(dimension)}.{key}",
+        $"(6) Cost in USD of the runs in the window whose {ToToken(dimension)} is {key}; unknown: those runs with no "
+        + "recorded cost; denominator: those runs with a recorded cost.");
+
+    public static WorkerMetricDefinition Turns(WorkerRunDimension dimension, string key) => new(
+        $"workers.turns.by_{ToToken(dimension)}.{key}",
+        $"(6) Turns of the runs in the window whose {ToToken(dimension)} is {key}; unknown: those runs with no result "
+        + "summary; denominator: those runs with a result summary.");
+
+    /// <summary>Returned once per issue with runs in the window, carrying that issue's id.</summary>
+    public static WorkerMetricDefinition SpendByIssue { get; } = new(
+        "workers.spend.by_issue",
+        "(6) Cost in USD of the issue's runs in the window; unknown: its runs with no recorded cost; "
+        + "denominator: its runs with a recorded cost.");
+
+    public static WorkerMetricDefinition MissingBinaries(string binary) => new(
+        $"workers.tool_errors.missing_binary.{binary}",
+        $"(7) Times a failed Bash call reported binary {binary} not found in runs in the window; unknown: runs with no "
+        + "captured transcript; denominator: runs with a captured transcript.");
+
+    public static WorkerMetricDefinition FailedToolCalls(string tool) => new(
+        $"workers.tool_errors.failed_call.{tool}",
+        $"(7) Failed {tool} tool calls in runs in the window; unknown: runs with no captured transcript; "
+        + "denominator: runs with a captured transcript.");
+
+    public static WorkerMetricDefinition RunsWithMissingBinary(string binary) => new(
+        $"workers.tool_errors.runs_with_missing_binary.{binary}",
+        $"(7) Runs in the window in which a failed Bash call reported binary {binary} not found; unknown: runs with no "
+        + "captured transcript; denominator: runs with a captured transcript.");
+
+    public static WorkerMetricDefinition RunsWithFailedCall(string tool) => new(
+        $"workers.tool_errors.runs_with_failed_call.{tool}",
+        $"(7) Runs in the window with at least one failed {tool} tool call; unknown: runs with no captured transcript; "
+        + "denominator: runs with a captured transcript.");
+
+    public static WorkerMetricDefinition Friction(string category) => new(
+        $"workers.friction.{category}",
+        $"(8) Friction items of category {category} the verdicts of runs in the window reported; unknown: runs with no "
+        + "recorded friction; denominator: runs with recorded friction.");
+
+    public static WorkerMetricDefinition ReviewFindingsByCategory(string category) => new(
+        $"workers.review.findings.by_category.{category}",
+        $"(9) Findings of category {category} in the review verdicts recorded by review runs in the window; "
+        + "denominator: review runs in the window that recorded a verdict of their own.");
+
+    public static WorkerMetricDefinition ReviewFindingsByPrinciple(string principle) => new(
+        $"workers.review.findings.by_principle.{principle}",
+        $"(9) Findings citing principle {principle} (none: no principle id) in the review verdicts recorded by review "
+        + "runs in the window; denominator: review runs in the window that recorded a verdict of their own.");
+
+    public static WorkerMetricDefinition ReviewFindingsBySeverity(string severity) => new(
+        $"workers.review.findings.by_severity.{severity}",
+        $"(9) {severity} findings in the review verdicts recorded by review runs in the window; "
+        + "denominator: review runs in the window that recorded a verdict of their own.");
+
+    public static WorkerMetricDefinition ReviewOutcomes(string outcome) => new(
+        $"workers.review.outcomes.{outcome}",
+        $"(9) Review runs in the window whose recorded verdict's outcome is {outcome}; "
+        + "denominator: review runs in the window that recorded a verdict of their own.");
+
+    public static WorkerMetricDefinition NeverUsedFailureCategoriesInWindow { get; } = new(
+        "workers.never_used.failure_categories.window",
+        "(14) Declared failure categories no run that failed in the window raised; denominator: declared categories.");
+
+    public static WorkerMetricDefinition NeverUsedFailureCategoriesEver { get; } = new(
+        "workers.never_used.failure_categories.ever",
+        "(14) Declared failure categories no failed run ever raised; denominator: declared categories.");
+
+    private static string ToToken(WorkerRunDimension dimension) => dimension switch
+    {
+        WorkerRunDimension.Role => "role",
+        WorkerRunDimension.Demand => "demand",
+        WorkerRunDimension.Model => "model",
+        WorkerRunDimension.Kind => "kind",
+        _ => throw new ArgumentOutOfRangeException(nameof(dimension), dimension, "Unknown run dimension."),
+    };
+
+    private static string ToToken(WorkerTokenKind kind) => kind switch
+    {
+        WorkerTokenKind.Input => "input",
+        WorkerTokenKind.CacheRead => "cache_read",
+        WorkerTokenKind.CacheCreation => "cache_creation",
+        WorkerTokenKind.Output => "output",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown token kind."),
+    };
+}
