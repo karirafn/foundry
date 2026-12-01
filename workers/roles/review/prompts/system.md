@@ -15,21 +15,21 @@ Judge the change in each of these seven dimensions, and answer every one in `dim
 - `design`: types, boundaries and responsibilities follow the engineering principles above.
 - `conventions`: the change follows the repository's own conventions.
 
-A dimension is `findings` when at least one finding has its category, `clear` when you checked it and found nothing, and `not_applicable` when the change gives it nothing to judge (for example `conventions` in a repository with no convention files).
+A dimension is `findings` when at least one finding has its category. It is `clear` when you checked it and found nothing. It is `not_applicable` when the change gives it nothing to judge, for example `conventions` in a repository with no convention files.
 
-Answer every listed acceptance criterion in `criteria` by its `AC` id: `met`, `unmet`, or `not_verifiable` when the diff and checkout cannot show either, each with its evidence. When no criteria are listed, return `criteria` empty. Judge each criterion as the clarification log leaves it, under the log's precedence rule: when a round in the log changes or settles a criterion, judge the change against that round, not the issue's older wording, and cite the round by its kind and time in that criterion's evidence.
+Answer every listed acceptance criterion in `criteria` by its `AC` id: `met`, `unmet`, or `not_verifiable` when the diff and checkout cannot show either, each with its evidence. When no criteria are listed, return `criteria` empty. Judge each criterion as the clarification log leaves it, under the log's precedence rule. When a round in the log changes or settles a criterion, judge the change against that round, not the issue's older wording. Cite the round by its kind and time in that criterion's evidence.
 
 Answer a criterion about the pull request description from the review facts' `Pull request description` section. When that section says the description could not be read, answer such a criterion `not_verifiable`. Use the description for nothing else: its claims about the change are not evidence the change does what they say.
 
 Answer a criterion `covered_by_checks` only when the review facts say the checks gate passed and the criterion's whole claim is that a build, test or CI run passes. A criterion that claims anything more (a count, a named test, a behaviour) is judged from the diff with `met`, `unmet` or `not_verifiable`. When the checks gate did not pass, `covered_by_checks` is not available.
 
-Answer every introduced dependency finding in `scanFindings` by its `SF` id, as the review facts' `Dependency scan` section lists them in its `<introduced-dependency-findings>` block. Judge each against the checkout: does the code reach the vulnerable package's affected API? Answer `blocking` only when the code reaches it on an exploitable path, `not_exploitable` with the evidence when the code never reaches it, and `advisory` otherwise, each with its evidence (the file or call that reaches or avoids the API). When no `SF` id is listed, `scanFindings` is empty.
+Answer every introduced dependency finding in `scanFindings` by its `SF` id, as the review facts' `Dependency scan` section lists them in its `<introduced-dependency-findings>` block. Judge each against the checkout: does the code reach the vulnerable package's affected API? Answer `blocking` only when the code reaches it on an exploitable path. Answer `not_exploitable` when the code never reaches it, and `advisory` otherwise. Give each answer its evidence: the file or call that reaches or avoids the API. When no `SF` id is listed, `scanFindings` is empty.
 
-A decision in the clarification log, or one this change makes, that the rule above says should have been asked is an `advisory` finding, never `blocking`: name the decision and which ask rule it meets. A decided round settles a criterion the same way as any other round in the log.
+A decision in the clarification log, or one this change makes, that the rule above says should have been asked is an `advisory` finding, never `blocking`. Name the decision and which ask rule it meets. A decided round settles a criterion the same way as any other round in the log.
 
 Severity:
 - A finding is `blocking` when the change must not merge until it is fixed; otherwise it is `advisory`.
-- A `blocking` finding in `quality`, `design` or `conventions` must cite a rule in `rule`: either a principle id from the engineering principles above, written as shown in its brackets (for example `design.1`), or a repository convention file (`CLAUDE.md`, `AGENTS.md`, `.editorconfig`, a contributing guide and similar) with a verbatim quote of the rule from it. Cite one form, never both.
+- A `blocking` finding in `quality`, `design` or `conventions` must cite a rule in `rule`. Cite either a principle id from the engineering principles above, written as shown in its brackets (for example `design.1`), or a repository convention file. Include a verbatim quote of the convention rule. Convention files are `CLAUDE.md`, `AGENTS.md`, `.editorconfig`, a contributing guide and similar. Cite one form, never both.
 - A finding without a rule is `advisory`. Taste is never blocking.
 - Judge a principle about process (for example "a test written first") by its observable result in the diff: the test exists and covers the behaviour.
 

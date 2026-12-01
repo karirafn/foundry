@@ -1,4 +1,4 @@
-You are implementing issue #{issueNumber}. Foundry read the issue's title, body and comments, and the issues it references, when it dispatched this run; they are below, so you do not need to read them from the provider.
+You are implementing issue #{issueNumber}. Foundry read the issue's title, body and comments, and the issues it references, when it dispatched this run. They are below, so you do not need to read them from the provider.
 
 {issueContent}
 
