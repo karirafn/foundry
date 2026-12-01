@@ -115,6 +115,9 @@ internal sealed class RepositoryRemoval(
         await dbContext.Set<PendingRebase>()
             .Where(r => repositoryIds.Contains(r.MonitoredRepositoryId))
             .ExecuteDeleteAsync(cancellationToken);
+        await dbContext.Set<MissedWebhookChange>()
+            .Where(c => repositoryIds.Contains(c.MonitoredRepositoryId))
+            .ExecuteDeleteAsync(cancellationToken);
         await dbContext.Set<PostedComment>()
             .Where(c => repositoryIds.Contains(c.MonitoredRepositoryId))
             .ExecuteDeleteAsync(cancellationToken);

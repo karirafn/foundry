@@ -33,6 +33,7 @@ using Foundry.Modules.Monitoring.Features.TriageFailed;
 using Foundry.Modules.Monitoring.Features.Webhooks;
 using Foundry.Modules.Monitoring.Features.Webhooks.Delivery;
 using Foundry.Modules.Monitoring.Features.Webhooks.Ingress;
+using Foundry.Modules.Monitoring.Features.Webhooks.MissedChanges;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Modules.Monitoring.Features.Webhooks.Registration;
 using Foundry.Modules.Monitoring.Features.WorkerReactions;
@@ -180,6 +181,8 @@ public static class MonitoringModule
         services.AddScoped<ReceiveGitHubWebhook.Handler>();
         services.AddScoped<ReceiveGitLabWebhook.Handler>();
         services.AddScoped<IWebhookStatusQueries, WebhookStatusQueries>();
+        services.AddScoped<IWebhookMetricsQueries, WebhookMetricsQueries>();
+        services.AddHostedService<MissedWebhookChangeRetentionService>();
         services.AddScoped<RepositoryWebhookEndpoints.Handler>();
         services.AddScoped<WebhookRegistrar>();
         services.AddScoped<RepositoryWebhookDeleter>();

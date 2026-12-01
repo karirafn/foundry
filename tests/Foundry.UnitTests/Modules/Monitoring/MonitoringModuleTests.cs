@@ -5,6 +5,7 @@ using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Merge;
 using Foundry.Modules.Monitoring.Features.Polling;
 using Foundry.Modules.Monitoring.Features.Providers;
+using Foundry.Modules.Monitoring.Features.Webhooks.MissedChanges;
 using Foundry.Modules.Monitoring.Infrastructure.GitHub;
 using Foundry.Modules.Monitoring.Infrastructure.GitLab;
 using Foundry.WebApi.Persistence;
@@ -170,6 +171,41 @@ public sealed class MonitoringModuleTests
         // Assert — MonitoringService is registered as a hosted service
         IEnumerable<IHostedService> hostedServices = provider.GetServices<IHostedService>();
         hostedServices.ShouldContain(s => s is MonitoringService);
+    }
+
+    [Fact]
+    public void AddMonitoringModule_RegistersMissedWebhookChangeRetentionServiceAsHostedService()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        services.AddHttpClient();
+        services.AddLogging();
+
+        // Act
+        services.AddMonitoringModule();
+        ServiceProvider provider = services.BuildServiceProvider();
+
+        // Assert
+        IEnumerable<IHostedService> hostedServices = provider.GetServices<IHostedService>();
+        hostedServices.ShouldContain(s => s is MissedWebhookChangeRetentionService);
+    }
+
+    [Fact]
+    public void AddMonitoringModule_RegistersIWebhookMetricsQueries()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        services.AddHttpClient();
+        services.AddDbContext<DbContext, FoundryDbContext>(opts =>
+            opts.UseSqlite(new SqliteConnectionStringBuilder { DataSource = ":memory:" }.ToString()));
+
+        // Act
+        services.AddMonitoringModule();
+        ServiceProvider provider = services.BuildServiceProvider();
+
+        // Assert
+        using IServiceScope scope = provider.CreateScope();
+        scope.ServiceProvider.GetRequiredService<IWebhookMetricsQueries>().ShouldBeOfType<WebhookMetricsQueries>();
     }
 
     [Fact]
