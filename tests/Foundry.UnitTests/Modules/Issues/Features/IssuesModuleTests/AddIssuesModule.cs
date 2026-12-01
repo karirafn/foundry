@@ -5,6 +5,7 @@ using Foundry.Modules.Issues.Features;
 using Foundry.Modules.Issues.Features.Claiming;
 using Foundry.Modules.Issues.Features.CredentialReactions;
 using Foundry.Modules.Issues.Features.DispatchReactions;
+using Foundry.Modules.Issues.Features.Metrics;
 using Foundry.Modules.Issues.Features.ProviderReactions;
 using Foundry.Modules.Issues.Features.StateChanges;
 using Foundry.Modules.Issues.Features.WorkerReactions;
@@ -84,6 +85,17 @@ public sealed class AddIssuesModule : IAsyncDisposable
         // Assert
         IIssueQueries queries = scope.ServiceProvider.GetRequiredService<IIssueQueries>();
         queries.ShouldBeOfType<IssueQueries>();
+    }
+
+    [Fact]
+    public void WhenServicesRegistered_IIssueMetricsQueriesResolvable()
+    {
+        // Arrange & Act
+        using IServiceScope scope = _serviceProvider.CreateScope();
+
+        // Assert
+        IIssueMetricsQueries queries = scope.ServiceProvider.GetRequiredService<IIssueMetricsQueries>();
+        queries.ShouldBeOfType<IssueMetricsQueries>();
     }
 
     [Fact]

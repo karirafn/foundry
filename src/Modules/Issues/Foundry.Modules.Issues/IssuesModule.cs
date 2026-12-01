@@ -8,6 +8,7 @@ using Foundry.Modules.Issues.Features.Claiming;
 using Foundry.Modules.Issues.Features.CredentialReactions;
 using Foundry.Modules.Issues.Features.Dependencies;
 using Foundry.Modules.Issues.Features.DispatchReactions;
+using Foundry.Modules.Issues.Features.Metrics;
 using Foundry.Modules.Issues.Features.ProviderReactions;
 using Foundry.Modules.Issues.Features.RepositoryReactions;
 using Foundry.Modules.Issues.Features.StateChanges;
@@ -32,6 +33,7 @@ public static class IssuesModule
         services.AddScoped<IIssueQueries, IssueQueries>();
         services.AddScoped<IssueStepTransitionQueries>();
         services.AddScoped<ITriageFailedIssueQueries, TriageFailedIssueQueries>();
+        services.AddScoped<IIssueMetricsQueries, IssueMetricsQueries>();
         services.AddScoped<ISpecWatchedIssueQueries, SpecWatchedIssueQueries>();
         services.AddScoped<IRepositoryRemovalBlockers, RepositoryRemovalBlockers>();
         services.AddScoped<InFlightWorkerCountQuery>();
