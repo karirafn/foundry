@@ -1250,6 +1250,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("supplied_spec_hash");
 
+                    b.Property<string>("ToolErrors")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tool_errors");
+
                     b.Property<string>("Toolchain")
                         .HasColumnType("TEXT")
                         .HasColumnName("toolchain");

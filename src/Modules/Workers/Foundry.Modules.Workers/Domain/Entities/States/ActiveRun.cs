@@ -84,6 +84,14 @@ public sealed class ActiveRun : WorkerRun, ITerminableRun
         StoreToolchain(toolchain);
     }
 
+    /// <summary>Keeps the tool errors counted from the run's captured transcript; every later state carries them.</summary>
+    public void RecordToolErrors(ToolErrorCounts toolErrors)
+    {
+        ArgumentNullException.ThrowIfNull(toolErrors);
+
+        StoreToolErrors(toolErrors);
+    }
+
     /// <summary>Keeps the plan usage the run's output reported at its start and end; every later state carries it.</summary>
     public void RecordPlanUsage(RunPlanUsage? planUsage)
     {

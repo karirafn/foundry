@@ -217,6 +217,13 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     public Toolchain? Toolchain { get; private set; }
 
     /// <summary>
+    /// The failed tool calls and missing binaries counted from the run's transcript when it was captured; kept after the
+    /// transcript is pruned. <see langword="null"/> when no transcript was captured (the container was gone, its log was
+    /// empty or unreadable, or the run never became active) and for runs recorded before runs kept them.
+    /// </summary>
+    public ToolErrorCounts? ToolErrors { get; private set; }
+
+    /// <summary>
     /// The Implement Demand an implement run was dispatched with, the effective demand at claim time;
     /// <see langword="null"/> for a triage or review run and for runs recorded before runs kept it.
     /// </summary>
@@ -271,6 +278,11 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     protected void StoreToolchain(Toolchain? toolchain)
     {
         Toolchain = toolchain;
+    }
+
+    protected void StoreToolErrors(ToolErrorCounts? toolErrors)
+    {
+        ToolErrors = toolErrors;
     }
 
     protected void RefuseNeedsInput()
@@ -340,6 +352,7 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         StoreSuppliedSpecHash(source.SuppliedSpecHash);
         SourceTokenHash = source.SourceTokenHash;
         StoreToolchain(source.Toolchain);
+        StoreToolErrors(source.ToolErrors);
         Demand = source.Demand;
         Model = source.Model;
         Effort = source.Effort;

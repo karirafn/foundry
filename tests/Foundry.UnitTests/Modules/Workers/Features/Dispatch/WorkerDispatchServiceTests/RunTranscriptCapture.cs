@@ -240,6 +240,118 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
         (run.PlanUsageAtStart, run.PlanUsageAtEnd).ShouldBe(((PlanUsage?)null, (PlanUsage?)null));
     }
 
+    // A Bash call that failed because the worker image has no python3, as Claude Code reports it.
+    private const string FullLogWithMissingPython =
+        """2026-11-10T10:00:01.000000000Z {"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"python3 -c 'print(1)'"}}]}}""" + "\n"
+        + """2026-11-10T10:00:02.000000000Z {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"Exit code 127\n/bin/bash: line 65: python3: command not found","is_error":true}]}}""";
+
+    [Fact]
+    public async Task WhenContainerExits_RecordsTheToolErrorCountsOnTheRun()
+    {
+        // Arrange
+        SeedActiveRun("container-tool-errors-exited");
+        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLogWithMissingPython);
+        DispatchAndPublishTicker sut = BuildService(orchestrator);
+
+        // Act
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRun run = await LoadRunAsync();
+        ToolErrorCounts toolErrors = run.ToolErrors.ShouldNotBeNull();
+        run.ShouldSatisfyAllConditions(
+            () => run.ShouldBeOfType<FailedRun>(),
+            () => toolErrors.FailedToolCalls.ShouldBe(new Dictionary<string, int> { ["Bash"] = 1 }),
+            () => toolErrors.MissingBinaries.ShouldBe(new Dictionary<string, int> { ["python3"] = 1 }));
+    }
+
+    [Fact]
+    public async Task WhenContainerExitsCleanly_TheRunKeepsTheToolErrorCountsThroughPublishing()
+    {
+        // Arrange
+        SeedActiveRun("container-tool-errors-publishing");
+        TranscriptStub orchestrator = new(ExitedCleanly, tail: "tail output", fullLog: FullLogWithMissingPython);
+        DispatchAndPublishTicker sut = BuildService(orchestrator);
+
+        // Act
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRun run = await LoadRunAsync();
+        run.ShouldSatisfyAllConditions(
+            () => run.ShouldBeOfType<CompletedRun>(),
+            () => run.ToolErrors.ShouldNotBeNull().MissingBinaries.ShouldBe(new Dictionary<string, int> { ["python3"] = 1 }));
+    }
+
+    [Fact]
+    public async Task WhenTheTranscriptHasNoFailedToolCall_RecordsZeroToolErrors()
+    {
+        // Arrange
+        SeedActiveRun("container-tool-errors-none");
+        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLog);
+        DispatchAndPublishTicker sut = BuildService(orchestrator);
+
+        // Act
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRun run = await LoadRunAsync();
+        run.ToolErrors.ShouldBe(ToolErrorCounts.None);
+    }
+
+    [Fact]
+    public async Task WhenTheTranscriptExceedsTheCap_CountsTheFailuresInItsDroppedMiddle()
+    {
+        // Arrange — the failed call sits between a head and a tail that each fill the kept transcript
+        string padding = string.Concat(Enumerable.Repeat("bootstrap: padding line\n", 12_000));
+        string fullLog = padding + FullLogWithMissingPython + "\n" + padding;
+        SeedActiveRun("container-tool-errors-capped");
+        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: fullLog);
+        DispatchAndPublishTicker sut = BuildService(orchestrator);
+
+        // Act
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRun run = await LoadRunAsync();
+        WorkerRunTranscript transcript = (await LoadTranscriptAsync()).ShouldNotBeNull();
+        run.ShouldSatisfyAllConditions(
+            () => transcript.Transcript.ShouldNotContain("python3"),
+            () => run.ToolErrors.ShouldNotBeNull().MissingBinaries.ShouldBe(new Dictionary<string, int> { ["python3"] = 1 }));
+    }
+
+    [Fact]
+    public async Task WhenFullLogFetchThrows_RecordsToolErrorsAsUnknown()
+    {
+        // Arrange
+        SeedActiveRun("container-tool-errors-throws");
+        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: null, fullLogThrows: true);
+        DispatchAndPublishTicker sut = BuildService(orchestrator);
+
+        // Act
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRun run = await LoadRunAsync();
+        run.ToolErrors.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenContainerIsGone_RecordsToolErrorsAsUnknown()
+    {
+        // Arrange
+        SeedActiveRun("container-tool-errors-gone");
+        TranscriptStub orchestrator = new(status: null, tail: null, fullLog: FullLogWithMissingPython);
+        DispatchAndPublishTicker sut = BuildService(orchestrator);
+
+        // Act
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRun run = await LoadRunAsync();
+        run.ToolErrors.ShouldBeNull();
+    }
+
     private static ContainerOutputParser RealParser() => new(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
 
     private async Task<WorkerRun> LoadRunAsync()

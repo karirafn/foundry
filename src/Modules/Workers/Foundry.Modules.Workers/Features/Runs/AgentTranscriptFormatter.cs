@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
+using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Shared.Infrastructure.Docker;
 
 namespace Foundry.Modules.Workers.Features.Runs;
@@ -32,14 +33,25 @@ internal sealed partial class AgentTranscriptFormatter
     private readonly Dictionary<string, string> _subagentLabels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _taskDescriptions = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<string, int> _failedToolCalls = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _missingBinaries = new(StringComparer.Ordinal);
+
     /// <summary>Formats a whole captured log (e.g. a stored failed-run log) as a transcript.</summary>
-    public static string FormatLog(string log)
+    public static string FormatLog(string log) => FormatLogWithToolErrors(log).Text;
+
+    /// <summary>
+    /// Formats a whole captured log as a transcript and counts the failed tool calls it renders, so the counts outlive
+    /// the transcript.
+    /// </summary>
+    public static FormattedTranscript FormatLogWithToolErrors(string log)
     {
         AgentTranscriptFormatter formatter = new();
 
-        return string.Join(
+        string text = string.Join(
             '\n',
             log.Split('\n').SelectMany(line => formatter.FormatLine(line.TrimEnd('\r'))));
+
+        return new FormattedTranscript(text, ToolErrorCounts.Create(formatter._failedToolCalls, formatter._missingBinaries));
     }
 
     /// <summary>
@@ -186,6 +198,7 @@ internal sealed partial class AgentTranscriptFormatter
             if (block["is_error"]?.GetValueKind() == JsonValueKind.True)
             {
                 string error = Collapse(ReadToolResultText(block["content"]), MaxErrorLength);
+                CountFailure(name, error);
                 lines.Add(error.Length > 0
                     ? $"✗ {name} failed{duration}: {error}"
                     : $"✗ {name} failed{duration}");
@@ -197,6 +210,34 @@ internal sealed partial class AgentTranscriptFormatter
         }
 
         return lines;
+    }
+
+    // Counts only failed tool results, from the error text the transcript renders, so prose in the model's own text
+    // can never count as a missing binary.
+    private void CountFailure(string toolName, string error)
+    {
+        Increment(_failedToolCalls, toolName);
+
+        if (!string.Equals(toolName, "Bash", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        foreach (Match match in MissingBinaryPattern().Matches(error))
+        {
+            string named = match.Groups["name"].Value;
+            string binary = named[(named.LastIndexOf('/') + 1)..];
+
+            if (binary.Length > 0)
+            {
+                Increment(_missingBinaries, binary);
+            }
+        }
+    }
+
+    private static void Increment(Dictionary<string, int> counts, string name)
+    {
+        counts[name] = counts.GetValueOrDefault(name) + 1;
     }
 
     private List<string> FormatSystem(JsonObject evt)
@@ -385,6 +426,14 @@ internal sealed partial class AgentTranscriptFormatter
 
     private readonly record struct PendingTool(string Name, DateTimeOffset? StartedAt);
 
+    // Case-sensitive: a shell prints "<name>: command not found" (bash) or "<name>: not found" (dash), while prose such
+    // as "HTTP 404: Not Found" does not match.
+    [GeneratedRegex(@"(?<name>[^\s:]+): (?:command )?not found", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex MissingBinaryPattern();
+
     [GeneratedRegex(@"\s+", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex WhitespaceRunPattern();
 }
+
+/// <summary>A rendered Agent Transcript with the tool errors counted while rendering it.</summary>
+internal sealed record FormattedTranscript(string Text, ToolErrorCounts ToolErrors);
