@@ -351,13 +351,10 @@ internal sealed class MonitoringService : PeriodicBackgroundService
             }
 
             dbContext.Set<MissedWebhookChange>().Add(MissedWebhookChange.Record(repo.Id, missed, now));
-            if (!repo.RecordMissedChange())
+            bool becameSilent = repo.RecordMissedChange();
+            await dbContext.SaveChangesAsync(cancellationToken);
+            if (becameSilent)
             {
-                await dbContext.SaveChangesAsync(cancellationToken);
-            }
-            else
-            {
-                await dbContext.SaveChangesAsync(cancellationToken);
                 _logger.LogWarning(
                     "Webhook for repository '{Slug}' missed a change; polling at the normal interval until the next delivery.",
                     repo.Slug);
