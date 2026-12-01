@@ -8,6 +8,7 @@ using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Settings.Contracts.Queries;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
@@ -15,7 +16,6 @@ using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.HostPauses;
 using Foundry.Modules.Workers.Features.ImageBuild;
-using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Postmortems;
 using Foundry.Modules.Workers.Features.Publisher;
@@ -180,44 +180,7 @@ internal sealed class WorkerRunStart(
 
         if (prepareOutcome is PrepareOutcome.Failed prepareFailure)
         {
-            // Staged before the transition so the host pause commits in the run's failure save.
-            string? pausedHost = prepareFailure.Reason is FailureReason.ProviderUnreachable && dispatchInfo is not null
-                ? await StageHostPauseAsync(dispatchInfo.Host, cancellationToken)
-                : null;
-
-            // Dispatched before the transition so Monitoring's re-probe, or its token confirmation, commits in the
-            // run's failure save (ADR 0054).
-            if (prepareFailure.Reason is FailureReason.AccessRefused)
-            {
-                await integrationEventDispatcher.DispatchAsync(
-                    [new WorkerRunAccessRefused(startingRun.Id, claimed.MonitoredRepositoryId.Value)],
-                    cancellationToken);
-            }
-
-            if (prepareFailure.Reason is FailureReason.TokenRejected)
-            {
-                await integrationEventDispatcher.DispatchAsync(
-                    [new WorkerRunTokenRejected(startingRun.Id, claimed.MonitoredRepositoryId.Value)],
-                    cancellationToken);
-            }
-
-            FailedRun failedRun = startingRun.Fail(prepareFailure.Reason);
-            await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
-
-            logger.LogWarning(
-                "Worker run {WorkerRunId} aborted for issue #{IssueNumber}: preparing the run's base failed: {Error}",
-                startingRun.Id,
-                claimed.IssueNumber,
-                prepareFailure.Reason.Summary);
-
-            if (pausedHost is not null)
-            {
-                logger.LogWarning(
-                    "Dispatch to {Host} is paused: its provider is unreachable. A probe re-checks it and resumes dispatch.",
-                    pausedHost);
-                await HostPauseBroadcast.SendAsync(broadcaster, hostPaused: true, logger, cancellationToken);
-            }
-
+            await FailPreparationAsync(startingRun, prepareFailure, dispatchInfo, claimed.MonitoredRepositoryId, claimed.IssueNumber, cancellationToken);
             return;
         }
 
@@ -291,30 +254,7 @@ internal sealed class WorkerRunStart(
             startingRun.RecordSuppliedReviewFacts(reviewFacts);
         }
 
-        Result<ContainerId> startResult = await orchestrator.StartAsync(spec, cancellationToken);
-
-        if (startResult is Result<ContainerId>.Success success)
-        {
-            ActiveRun activeRun = startingRun.Activate(success.Value, claimed.BranchName, claimed.MonitoredRepositoryId);
-            await dbContext.TransitionAsync(startingRun, activeRun, domainEventDispatcher, cancellationToken);
-
-            logger.LogDebug(
-                "Worker run {WorkerRunId} started for issue #{IssueNumber} (container: {ContainerId}).",
-                startingRun.Id,
-                claimed.IssueNumber,
-                success.Value.Value);
-        }
-        else if (startResult is Result<ContainerId>.Failure failure)
-        {
-            FailedRun failedRun = startingRun.Fail(new FailureReason.ContainerError(failure.Error.Message));
-            await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
-
-            logger.LogWarning(
-                "Worker run {WorkerRunId} failed to start for issue #{IssueNumber}: {Error}",
-                startingRun.Id,
-                claimed.IssueNumber,
-                failure.Error.Message);
-        }
+        await StartContainerAsync(startingRun, spec, claimed.BranchName, claimed.MonitoredRepositoryId, claimed.IssueNumber, cancellationToken);
     }
 
     /// <summary>
@@ -427,13 +367,7 @@ internal sealed class WorkerRunStart(
 
         if (prepareOutcome is PrepareOutcome.Failed prepareFailure)
         {
-            FailedRun failedRun = startingRun.Fail(prepareFailure.Reason);
-            await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
-            logger.LogWarning(
-                "Postmortem run {WorkerRunId} for issue #{IssueNumber} aborted: preparing the run's base failed: {Error}",
-                startingRun.Id,
-                finished.IssueNumber,
-                prepareFailure.Reason.Summary);
+            await FailPreparationAsync(startingRun, prepareFailure, dispatchInfo, finished.MonitoredRepositoryId, finished.IssueNumber, cancellationToken);
             return;
         }
 
@@ -466,23 +400,7 @@ internal sealed class WorkerRunStart(
         startingRun.RecordSuppliedSpecHash(issueContent.SpecHash);
         startingRun.RecordSuppliedPostmortemFacts(input.Facts);
 
-        Result<ContainerId> startResult = await orchestrator.StartAsync(spec, cancellationToken);
-
-        if (startResult is Result<ContainerId>.Success success)
-        {
-            ActiveRun activeRun = startingRun.Activate(success.Value, branchName: null, finished.MonitoredRepositoryId);
-            await dbContext.TransitionAsync(startingRun, activeRun, domainEventDispatcher, cancellationToken);
-            return;
-        }
-
-        Error startError = ((Result<ContainerId>.Failure)startResult).Error;
-        FailedRun startFailed = startingRun.Fail(new FailureReason.ContainerError(startError.Message));
-        await dbContext.TransitionAsync(startingRun, startFailed, domainEventDispatcher, cancellationToken);
-        logger.LogWarning(
-            "Postmortem run {WorkerRunId} failed to start for issue #{IssueNumber}: {Error}",
-            startingRun.Id,
-            finished.IssueNumber,
-            startError.Message);
+        await StartContainerAsync(startingRun, spec, branchName: null, finished.MonitoredRepositoryId, finished.IssueNumber, cancellationToken);
     }
 
     /// <summary>What a run's container spec reads about the issue it runs for, from its claim or its finished issue.</summary>
@@ -499,6 +417,91 @@ internal sealed class WorkerRunStart(
 
         public static SpecSubject Of(FinishedIssueDispatch finished) =>
             new(finished.IssueNumber, finished.CloneUrl, finished.MonitoredRepositoryId, BranchName: null, finished.Clarifications, Claim: null);
+    }
+
+    /// <summary>
+    /// Fails a run whose base could not be prepared, whatever its subject: an unreachable provider pauses dispatch to its
+    /// host, and a refused or rejected token is reported to Monitoring.
+    /// </summary>
+    private async Task FailPreparationAsync(
+        StartingRun startingRun,
+        PrepareOutcome.Failed prepareFailure,
+        RepositoryDispatchInfo? dispatchInfo,
+        MonitoredRepositoryId monitoredRepositoryId,
+        int issueNumber,
+        CancellationToken cancellationToken)
+    {
+        // Staged before the transition so the host pause commits in the run's failure save.
+        string? pausedHost = prepareFailure.Reason is FailureReason.ProviderUnreachable && dispatchInfo is not null
+            ? await StageHostPauseAsync(dispatchInfo.Host, cancellationToken)
+            : null;
+
+        // Dispatched before the transition so Monitoring's re-probe, or its token confirmation, commits in the
+        // run's failure save (ADR 0054).
+        if (prepareFailure.Reason is FailureReason.AccessRefused)
+        {
+            await integrationEventDispatcher.DispatchAsync(
+                [new WorkerRunAccessRefused(startingRun.Id, monitoredRepositoryId.Value)],
+                cancellationToken);
+        }
+
+        if (prepareFailure.Reason is FailureReason.TokenRejected)
+        {
+            await integrationEventDispatcher.DispatchAsync(
+                [new WorkerRunTokenRejected(startingRun.Id, monitoredRepositoryId.Value)],
+                cancellationToken);
+        }
+
+        FailedRun failedRun = startingRun.Fail(prepareFailure.Reason);
+        await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
+
+        logger.LogWarning(
+            "Worker run {WorkerRunId} aborted for issue #{IssueNumber}: preparing the run's base failed: {Error}",
+            startingRun.Id,
+            issueNumber,
+            prepareFailure.Reason.Summary);
+
+        if (pausedHost is not null)
+        {
+            logger.LogWarning(
+                "Dispatch to {Host} is paused: its provider is unreachable. A probe re-checks it and resumes dispatch.",
+                pausedHost);
+            await HostPauseBroadcast.SendAsync(broadcaster, hostPaused: true, logger, cancellationToken);
+        }
+    }
+
+    private async Task StartContainerAsync(
+        StartingRun startingRun,
+        WorkerContainerSpec spec,
+        BranchName? branchName,
+        MonitoredRepositoryId monitoredRepositoryId,
+        int issueNumber,
+        CancellationToken cancellationToken)
+    {
+        Result<ContainerId> startResult = await orchestrator.StartAsync(spec, cancellationToken);
+
+        if (startResult is Result<ContainerId>.Success success)
+        {
+            ActiveRun activeRun = startingRun.Activate(success.Value, branchName, monitoredRepositoryId);
+            await dbContext.TransitionAsync(startingRun, activeRun, domainEventDispatcher, cancellationToken);
+
+            logger.LogDebug(
+                "Worker run {WorkerRunId} started for issue #{IssueNumber} (container: {ContainerId}).",
+                startingRun.Id,
+                issueNumber,
+                success.Value.Value);
+            return;
+        }
+
+        Error startError = ((Result<ContainerId>.Failure)startResult).Error;
+        FailedRun failedRun = startingRun.Fail(new FailureReason.ContainerError(startError.Message));
+        await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
+
+        logger.LogWarning(
+            "Worker run {WorkerRunId} failed to start for issue #{IssueNumber}: {Error}",
+            startingRun.Id,
+            issueNumber,
+            startError.Message);
     }
 
     private async Task FailBeforeContainerAsync(

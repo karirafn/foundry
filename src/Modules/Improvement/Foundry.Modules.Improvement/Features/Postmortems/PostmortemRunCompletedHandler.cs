@@ -33,7 +33,7 @@ internal sealed partial class PostmortemRunCompletedHandler(
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.From(@event.RepositoryId);
         List<MetricEntry> entries = [.. @event.Facts.Select(fact => ToEntry(fact, repositoryId)).OfType<MetricEntry>()];
 
-        dbContext.Set<Diagnosis>().Add(Diagnosis.Record(
+        Result<Diagnosis> recorded = Diagnosis.Record(
             @event.IssueId,
             runId,
             @event.Diagnosis.Category,
@@ -41,7 +41,15 @@ internal sealed partial class PostmortemRunCompletedHandler(
             @event.Diagnosis.Evidence,
             entries,
             [.. @event.Diagnosis.Friction.Select(item => $"{item.Category}: {item.Note}")],
-            @event.CompletedAt));
+            @event.CompletedAt);
+
+        if (recorded is not Result<Diagnosis>.Success { Value: { } diagnosis })
+        {
+            LogVerdictRejected(runId, ((Result<Diagnosis>.Failure)recorded).Error.Message);
+            return;
+        }
+
+        dbContext.Set<Diagnosis>().Add(diagnosis);
 
         ImprovementVerdict verdict = new(
             @event.Suggestion is { } suggestion ? [ToProposal(suggestion, repositoryId)] : [],
@@ -77,6 +85,9 @@ internal sealed partial class PostmortemRunCompletedHandler(
             suggestion.Effort,
             suggestion.Confidence,
             suggestion.Evidence);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Postmortem run {WorkerRunId} stored no diagnosis: {Reason}")]
+    private partial void LogVerdictRejected(Guid workerRunId, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Postmortem fact {FactId} is not a valid metric entry; it cannot be cited")]
     private partial void LogFactSkipped(string factId);

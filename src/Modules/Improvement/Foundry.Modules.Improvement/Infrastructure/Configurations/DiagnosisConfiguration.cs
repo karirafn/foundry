@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.ValueObjects;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -28,6 +29,7 @@ internal sealed class DiagnosisConfiguration : IEntityTypeConfiguration<Diagnosi
             .HasColumnName("worker_run_id");
 
         builder.Property(d => d.Category)
+            .HasConversion(ImprovementValueConverters.Tokens(DiagnosisCategoryTokens.Table))
             .HasColumnName("category");
 
         builder.Property(d => d.Summary)

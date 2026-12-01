@@ -43,11 +43,11 @@ public sealed class HandleAsync : IAsyncDisposable
         await _connection.DisposeAsync();
     }
 
-    private ClaimSkippedHandler BuildHandler(FinishedIssueDispatch? finished = null)
+    private ClaimSkippedHandler BuildHandler(FinishedIssueDispatch? finished = null, bool selfImprovementEnabled = true)
         => new(
             _dbContext,
             new StubFinishedIssueQueries(finished),
-            new NullGlobalSettingsQueries(),
+            new NullGlobalSettingsQueries(selfImprovementEnabled),
             StubWorkerRoleCatalogStore.Empty(),
             new WorkerRunStartSignal(),
             NullLogger<ClaimSkippedHandler>.Instance);
@@ -138,6 +138,27 @@ public sealed class HandleAsync : IAsyncDisposable
         // Assert
         _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
         _dbContext.Set<PendingPostmortem>().Any().ShouldBeFalse();
+        _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenSelfImprovementIsOff_KeepsThePostmortemWaitingAndReleasesTheReservation()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch finished = Finished();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingPostmortem>().Add(PendingPostmortem.Request(Guid.NewGuid(), finished.IssueId, DateTimeOffset.UtcNow));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler(finished, selfImprovementEnabled: false).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
+        _dbContext.Set<PendingPostmortem>().Any().ShouldBeTrue();
         _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
     }
 

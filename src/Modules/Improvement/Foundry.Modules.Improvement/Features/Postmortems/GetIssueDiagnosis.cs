@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.ValueObjects;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -44,7 +45,7 @@ internal static class GetIssueDiagnosis
                 return TypedResults.Ok(new DiagnosisResponse(
                     newest.IssueId,
                     newest.WorkerRunId,
-                    newest.Category,
+                    DiagnosisCategoryTokens.Table.ToToken(newest.Category),
                     newest.Summary,
                     [.. newest.Evidence.Select(e => new DiagnosisEvidenceResponse(e.EntryId, e.Definition, e.Value, e.RunIds))],
                     newest.Friction,

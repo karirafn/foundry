@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Shared;
 
 namespace Foundry.Modules.Improvement.Domain.Entities;
 
@@ -21,7 +22,7 @@ internal sealed class Diagnosis
 
     public Guid WorkerRunId { get; private set; }
 
-    public string Category { get; private set; } = string.Empty;
+    public DiagnosisCategory Category { get; private set; }
 
     public string Summary { get; private set; } = string.Empty;
 
@@ -33,10 +34,10 @@ internal sealed class Diagnosis
     public DateTimeOffset DiagnosedAt { get; private set; }
 
     /// <summary>
-    /// Records a diagnosis, keeping a snapshot of each cited entry found in <paramref name="suppliedEntries"/>; an id the
-    /// run was not given is left out.
+    /// Records a diagnosis with a snapshot of each cited entry. Every cited id must be one of
+    /// <paramref name="suppliedEntries"/>, since a diagnosis rests only on facts code gave the run.
     /// </summary>
-    public static Diagnosis Record(
+    public static Result<Diagnosis> Record(
         Guid issueId,
         Guid workerRunId,
         string category,
@@ -46,31 +47,49 @@ internal sealed class Diagnosis
         IReadOnlyList<string> friction,
         DateTimeOffset diagnosedAt)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(category);
-        ArgumentException.ThrowIfNullOrWhiteSpace(summary);
         ArgumentNullException.ThrowIfNull(evidenceIds);
         ArgumentNullException.ThrowIfNull(suppliedEntries);
         ArgumentNullException.ThrowIfNull(friction);
 
-        if (summary.Length > SummaryMaxLength)
+        if (DiagnosisCategoryTokens.Table.FromToken(category) is not { } parsedCategory)
         {
-            throw new ArgumentException($"A diagnosis summary holds at most {SummaryMaxLength} characters.", nameof(summary));
+            return Result<Diagnosis>.Fail(new Error("Improvement.UnknownDiagnosisCategory", $"'{category}' is not a diagnosis category."));
+        }
+
+        if (string.IsNullOrWhiteSpace(summary) || summary.Length > SummaryMaxLength)
+        {
+            return Result<Diagnosis>.Fail(new Error(
+                "Improvement.InvalidDiagnosisSummary",
+                $"A diagnosis summary holds 1 to {SummaryMaxLength} characters."));
         }
 
         HashSet<string> cited = [.. evidenceIds.Select(id => id.Trim())];
+        HashSet<string> supplied = [.. suppliedEntries.Select(entry => entry.Id.Value)];
 
-        return new Diagnosis
+        if (cited.Count == 0)
+        {
+            return Result<Diagnosis>.Fail(new Error("Improvement.UncitedDiagnosis", "A diagnosis cites at least one supplied fact."));
+        }
+
+        if (cited.FirstOrDefault(id => !supplied.Contains(id)) is { } unknown)
+        {
+            return Result<Diagnosis>.Fail(new Error(
+                "Improvement.UnknownDiagnosisEvidence",
+                $"The diagnosis cites '{unknown}', a fact the run was not given."));
+        }
+
+        return Result<Diagnosis>.Ok(new Diagnosis
         {
             Id = Guid.CreateVersion7(),
             IssueId = issueId,
             WorkerRunId = workerRunId,
-            Category = category,
+            Category = parsedCategory,
             Summary = summary,
             Evidence = [.. suppliedEntries
                 .Where(entry => cited.Contains(entry.Id.Value))
                 .Select(entry => EvidenceSnapshot.Of(entry, SuggestionTarget.From(entry.RepositoryId)))],
             Friction = [.. friction],
             DiagnosedAt = diagnosedAt,
-        };
+        });
     }
 }

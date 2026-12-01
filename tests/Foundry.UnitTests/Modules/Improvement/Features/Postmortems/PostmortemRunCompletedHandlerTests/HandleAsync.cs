@@ -1,0 +1,155 @@
+using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Features.Intake;
+using Foundry.Modules.Improvement.Features.Postmortems;
+using Foundry.Modules.Workers.Contracts;
+using Foundry.Testing;
+using Foundry.WebApi.Persistence;
+
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+
+using Shouldly;
+
+using Xunit;
+
+namespace Foundry.UnitTests.Modules.Improvement.Features.Postmortems.PostmortemRunCompletedHandlerTests;
+
+public sealed class HandleAsync : IAsyncDisposable
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+
+    private readonly SqliteConnection _connection;
+
+    public HandleAsync()
+    {
+        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection.Open();
+
+        using FoundryDbContext setup = CreateDbContext();
+        setup.Database.EnsureCreated();
+    }
+
+    async ValueTask IAsyncDisposable.DisposeAsync()
+    {
+        await _connection.DisposeAsync();
+    }
+
+    private FoundryDbContext CreateDbContext() =>
+        new(new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite(_connection).Options);
+
+    private async Task TakeInAsync(PostmortemRunCompleted @event)
+    {
+        await using FoundryDbContext dbContext = CreateDbContext();
+        VerdictIntake intake = new(dbContext, new StubWorkerRunQueries(), new FixedTimeProvider(Now), NullLogger<VerdictIntake>.Instance);
+        PostmortemRunCompletedHandler sut = new(dbContext, intake, NullLogger<PostmortemRunCompletedHandler>.Instance);
+        await sut.HandleAsync(@event, TestContext.Current.CancellationToken);
+    }
+
+    private async Task<List<Diagnosis>> ReadDiagnosesAsync()
+    {
+        await using FoundryDbContext dbContext = CreateDbContext();
+        return await dbContext.Set<Diagnosis>().AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task<List<Suggestion>> ReadSuggestionsAsync()
+    {
+        await using FoundryDbContext dbContext = CreateDbContext();
+        return await dbContext.Set<Suggestion>().AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictIsValid_StoresTheDiagnosisWithASnapshotOfTheCitedFact()
+    {
+        // Arrange
+        Guid runBehindFact = Guid.NewGuid();
+        PostmortemRunCompleted @event = Completed(facts: [new PostmortemFact("i1", "Run timed out", 1m, [runBehindFact])]);
+
+        // Act
+        await TakeInAsync(@event);
+
+        // Assert
+        Diagnosis diagnosis = (await ReadDiagnosesAsync()).ShouldHaveSingleItem();
+        EvidenceSnapshot snapshot = diagnosis.Evidence.ShouldHaveSingleItem();
+        diagnosis.ShouldSatisfyAllConditions(
+            () => diagnosis.IssueId.ShouldBe(@event.IssueId),
+            () => diagnosis.WorkerRunId.ShouldBe(@event.WorkerRunId.Value),
+            () => diagnosis.Category.ShouldBe(DiagnosisCategory.MissingTool),
+            () => diagnosis.Friction.ShouldBe(["missing_tool: no linter"]),
+            () => snapshot.Definition.ShouldBe("Run timed out"),
+            () => snapshot.RunIds.ShouldBe([runBehindFact]));
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictProposesASuggestion_StoresItThroughTheIntake()
+    {
+        // Act
+        await TakeInAsync(Completed(suggestion: Suggestion()));
+
+        // Assert
+        Suggestion stored = (await ReadSuggestionsAsync()).ShouldHaveSingleItem();
+        stored.Title.Value.ShouldBe("Install the linter in the worker image");
+    }
+
+    [Fact]
+    public async Task WhenTheCompletionIsRedelivered_StoresOneDiagnosis()
+    {
+        // Arrange
+        PostmortemRunCompleted @event = Completed(suggestion: Suggestion());
+        await TakeInAsync(@event);
+
+        // Act
+        await TakeInAsync(@event);
+
+        // Assert
+        (await ReadDiagnosesAsync()).ShouldHaveSingleItem();
+        (await ReadSuggestionsAsync()).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task WhenTheDiagnosisCitesAFactTheRunWasNotGiven_StoresNeitherTheDiagnosisNorTheSuggestion()
+    {
+        // Act
+        await TakeInAsync(Completed(evidence: ["i9"], suggestion: Suggestion()));
+
+        // Assert
+        (await ReadDiagnosesAsync()).ShouldBeEmpty();
+        (await ReadSuggestionsAsync()).ShouldBeEmpty();
+    }
+
+    private static PostmortemRunCompleted Completed(
+        IReadOnlyList<string>? evidence = null,
+        PostmortemSuggestion? suggestion = null,
+        IReadOnlyList<PostmortemFact>? facts = null) =>
+        new(
+            Guid.NewGuid(),
+            WorkerRunId.New(),
+            Guid.NewGuid(),
+            new PostmortemDiagnosis(
+                "missing_tool",
+                "The worker had no linter, so each run guessed the style rules.",
+                evidence ?? ["i1"],
+                [new PostmortemFriction("missing_tool", "no linter")]),
+            suggestion,
+            facts ?? [new PostmortemFact("i1", "Run timed out", 1m, [Guid.NewGuid()])],
+            Now);
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private static PostmortemSuggestion Suggestion() =>
+        new(
+            TargetsRepository: false,
+            "Install the linter in the worker image",
+            "Runs guess the style rules.",
+            "Add the linter to the image.",
+            ["Given a run, when it lints, then the linter exists."],
+            "feature",
+            4,
+            "S",
+            "medium",
+            ["i1"]);
+}

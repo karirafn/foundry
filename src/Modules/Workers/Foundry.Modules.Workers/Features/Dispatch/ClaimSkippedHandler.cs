@@ -41,8 +41,11 @@ internal sealed class ClaimSkippedHandler(
 
         dbContext.Set<DispatchReservation>().Remove(reservation);
 
+        // With the switch off, waiting requests stay queued and start once the operator turns it back on.
         // SQLite cannot order by a DateTimeOffset column; the waiting list is short, so it is ordered here.
-        List<PendingPostmortem> pending = await dbContext.Set<PendingPostmortem>().ToListAsync(cancellationToken);
+        List<PendingPostmortem> pending = await settingsQueries.GetSelfImprovementEnabledAsync(cancellationToken)
+            ? await dbContext.Set<PendingPostmortem>().ToListAsync(cancellationToken)
+            : [];
 
         while (pending.Count > 0)
         {
