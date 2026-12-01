@@ -2168,6 +2168,7 @@ export interface components {
             falsePositivesConfirmedAt?: null | string;
             confirmedFindings?: components["schemas"]["WorkerRunConfirmedFinding"][];
             toolchain?: null | components["schemas"]["WorkerRunTool"][];
+            toolErrors?: null | components["schemas"]["WorkerRunToolErrors"];
             reviewVerdict?: null | components["schemas"]["RecordedReviewVerdict"];
             productionChangedWithoutTests?: null | boolean;
             reviewCriteria?: null | components["schemas"]["WorkerRunReviewCriterion"][];
@@ -2226,6 +2227,14 @@ export interface components {
         WorkerRunTool: {
             name: string;
             version: string;
+        };
+        WorkerRunToolErrors: {
+            failedToolCalls: {
+                [key: string]: number | string;
+            };
+            missingBinaries: {
+                [key: string]: number | string;
+            };
         };
     };
     responses: never;

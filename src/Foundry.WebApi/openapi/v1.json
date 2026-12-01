@@ -7977,6 +7977,16 @@
               "$ref": "#/components/schemas/WorkerRunTool"
             }
           },
+          "toolErrors": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkerRunToolErrors"
+              }
+            ]
+          },
           "reviewVerdict": {
             "oneOf": [
               {
@@ -8252,6 +8262,37 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "WorkerRunToolErrors": {
+        "required": [
+          "failedToolCalls",
+          "missingBinaries"
+        ],
+        "type": "object",
+        "properties": {
+          "failedToolCalls": {
+            "type": "object",
+            "additionalProperties": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "missingBinaries": {
+            "type": "object",
+            "additionalProperties": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
           }
         }
       }

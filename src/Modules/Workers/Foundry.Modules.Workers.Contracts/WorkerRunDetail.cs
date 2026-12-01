@@ -52,6 +52,13 @@ public sealed record WorkerRunDetail(
     public IReadOnlyList<WorkerRunTool>? Toolchain { get; init; }
 
     /// <summary>
+    /// The failed tool calls by tool name and the binaries failed <c>Bash</c> calls reported as not found, counted from
+    /// the run's transcript when it was captured and kept after it is pruned; <see langword="null"/> when unknown, as for a
+    /// run with no captured transcript or a run recorded before runs kept them.
+    /// </summary>
+    public WorkerRunToolErrors? ToolErrors { get; init; }
+
+    /// <summary>
     /// The valid review verdict a review run recorded, with the outcome code derived from it (ADR 0113);
     /// <see langword="null"/> for any other run and for a review run that ended without a valid verdict.
     /// </summary>
@@ -121,6 +128,11 @@ public sealed record WorkerRunIntroducedFinding(
 
 /// <summary>An acceptance criterion supplied to a review run: its id (<c>AC1</c>…) and its text from the issue.</summary>
 public sealed record WorkerRunReviewCriterion(string Id, string Text);
+
+/// <summary>How many tool calls failed in a run, by tool name, and how many times each binary was not found.</summary>
+public sealed record WorkerRunToolErrors(
+    IReadOnlyDictionary<string, int> FailedToolCalls,
+    IReadOnlyDictionary<string, int> MissingBinaries);
 
 /// <summary>One tool a run's container reported, such as <c>csharp-ls</c> <c>0.28.0</c>.</summary>
 public sealed record WorkerRunTool(string Name, string Version);

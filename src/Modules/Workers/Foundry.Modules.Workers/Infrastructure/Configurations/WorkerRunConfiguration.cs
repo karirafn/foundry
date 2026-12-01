@@ -218,6 +218,11 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .HasColumnType("TEXT")
             .HasColumnName("toolchain");
 
+        builder.Property(r => r.ToolErrors)
+            .HasConversion(ToolErrorCountsValueConverters.OptionalConverter, ToolErrorCountsValueConverters.OptionalComparer)
+            .HasColumnType("TEXT")
+            .HasColumnName("tool_errors");
+
         builder.Property(r => r.Demand)
             .HasConversion(ImplementTierSettingsConfiguration.DemandConverter)
             .HasMaxLength(ImplementTierSettingsConfiguration.DemandMaxLength)

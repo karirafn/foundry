@@ -148,6 +148,9 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             Toolchain = run.Toolchain is { } toolchain
                 ? [.. toolchain.Entries.Select(entry => new WorkerRunTool(entry.Name, entry.Version))]
                 : null,
+            ToolErrors = run.ToolErrors is { } toolErrors
+                ? new WorkerRunToolErrors(toolErrors.FailedToolCalls, toolErrors.MissingBinaries)
+                : null,
             ReviewVerdict = run.ReviewVerdict,
             ProductionChangedWithoutTests = run.SuppliedReviewFacts?.ProductionChangedWithoutTests,
             ReviewCriteria = run.SuppliedReviewFacts is { } facts

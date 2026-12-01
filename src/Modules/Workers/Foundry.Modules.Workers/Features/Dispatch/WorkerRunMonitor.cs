@@ -501,8 +501,9 @@ internal sealed class WorkerRunMonitor(
 
     /// <summary>
     /// Reads the container's full log before the applier removes the container: records on the run the toolchain the
-    /// container reported at startup (ADR 0109) and the plan usage its output reported, and renders the log as the run's
-    /// Run Transcript. Best-effort: a failed fetch or render yields no transcript and leaves the outcome as is.
+    /// container reported at startup (ADR 0109), the plan usage its output reported and the tool errors its transcript
+    /// shows, and renders the log as the run's Run Transcript.
+    /// Best-effort: a failed fetch or render yields no transcript and leaves the outcome as is.
     /// </summary>
     private async Task<WorkerRunTranscript?> TryCaptureFullLogAsync(
         ActiveRun activeRun,
@@ -520,9 +521,11 @@ internal sealed class WorkerRunMonitor(
             activeRun.RecordToolchain(containerOutputParser.ParseToolchain(fullLog));
             activeRun.RecordPlanUsage(containerOutputParser.ParsePlanUsage(fullLog));
 
-            string rendered = AgentTranscriptFormatter.FormatLog(fullLog);
+            // Counted from the whole rendered log, before Capture cuts the transcript to its head and tail.
+            FormattedTranscript formatted = AgentTranscriptFormatter.FormatLogWithToolErrors(fullLog);
+            activeRun.RecordToolErrors(formatted.ToolErrors);
 
-            return WorkerRunTranscript.Capture(activeRun.Id, rendered, timeProvider.GetUtcNow());
+            return WorkerRunTranscript.Capture(activeRun.Id, formatted.Text, timeProvider.GetUtcNow());
         }
 #pragma warning disable CA1031 // Best-effort transcript capture before transition; a Docker or rendering failure must not prevent the terminal transition.
         catch (Exception ex) when (ex is not OperationCanceledException)
