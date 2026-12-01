@@ -18,6 +18,7 @@ using Foundry.Modules.Workers.Features.PackageProxyPauses;
 using Foundry.Modules.Workers.Features.DockerAvailability;
 using Foundry.Modules.Workers.Features.Health;
 using Foundry.Modules.Workers.Features.ImageBuild;
+using Foundry.Modules.Workers.Features.Metrics;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Modules.Workers.Features.Publisher;
@@ -50,6 +51,7 @@ public static class WorkersModule
     public static IServiceCollection AddWorkersModule(this IServiceCollection services)
     {
         services.AddScoped<IWorkerRunQueries, WorkerRunQueries>();
+        services.AddScoped<IWorkerMetricsQueries, WorkerMetricsQueries>();
         services.AddScoped<IRunSourceTokenQueries, RunSourceTokenQueries>();
         services.AddScoped<IDispatchPauseQueries, DispatchPauseQueries>();
         services.AddHostedService<DispatchPauseSeeder>();

@@ -12,6 +12,7 @@ using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.DockerAvailability;
 using Foundry.Modules.Workers.Features.ImageBuild;
+using Foundry.Modules.Workers.Features.Metrics;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Modules.Workers.Infrastructure;
@@ -60,6 +61,22 @@ public sealed class AddWorkersModule
     private sealed class NullLoginSessionState : ILoginSessionState
     {
         public bool IsLoginActive => false;
+    }
+
+    [Fact]
+    public void WhenCalled_RegistersIWorkerMetricsQueriesAsScoped()
+    {
+        // Arrange
+        ServiceCollection services = new();
+
+        // Act
+        services.AddWorkersModule();
+
+        // Assert
+        services.ShouldContain(descriptor =>
+            descriptor.ServiceType == typeof(IWorkerMetricsQueries)
+            && descriptor.ImplementationType == typeof(WorkerMetricsQueries)
+            && descriptor.Lifetime == ServiceLifetime.Scoped);
     }
 
     [Fact]
