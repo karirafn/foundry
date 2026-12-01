@@ -501,6 +501,34 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("issue_watches", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.MissedWebhookChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Categories")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("categories");
+
+                    b.Property<string>("DetectedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("detected_at");
+
+                    b.Property<Guid>("MonitoredRepositoryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("monitored_repository_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DetectedAt");
+
+                    b.HasIndex("MonitoredRepositoryId");
+
+                    b.ToTable("missed_webhook_changes", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.MonitoredRepository", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4557,6 +4585,15 @@ namespace Foundry.WebApi.Migrations
                 });
 
             modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.IssueWatch", b =>
+                {
+                    b.HasOne("Foundry.Modules.Monitoring.Domain.Entities.MonitoredRepository", null)
+                        .WithMany()
+                        .HasForeignKey("MonitoredRepositoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.MissedWebhookChange", b =>
                 {
                     b.HasOne("Foundry.Modules.Monitoring.Domain.Entities.MonitoredRepository", null)
                         .WithMany()

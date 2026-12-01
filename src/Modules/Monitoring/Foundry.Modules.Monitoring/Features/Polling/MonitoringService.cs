@@ -331,12 +331,31 @@ internal sealed class MonitoringService : PeriodicBackgroundService
             // verified delivery. Changes the provider has no event for (GitLab issue links and protected
             // branches) never count. A category with a nudge still waiting for this repository was announced
             // by a delivery, so it does not count either. The startup catch-up is exempt: a change it finds was lost to
-            // downtime, not to a silent hook.
-            if (!catchUp
-                && backstopInterval is not null
-                && pollResult is Result<PollChanges>.Success pollSuccess
-                && IsMissedChange(pollSuccess.Value & ~_scheduler.PendingCategories(repo.Id), resolvedProvider.Credential)
-                && repo.RecordMissedChange())
+            // downtime, not to a silent hook. Every missed change of an Active or Silent hook is recorded for the webhook
+            // reliability metrics; only the Active-to-Silent move re-registers the hook, so a Silent hook is not
+            // re-registered on every poll.
+            if (catchUp
+                || backstopInterval is null
+                || pollResult is not Result<PollChanges>.Success pollSuccess)
+            {
+                continue;
+            }
+
+            PollChanges missed = MissedCategories(
+                pollSuccess.Value & ~_scheduler.PendingCategories(repo.Id),
+                resolvedProvider.Credential);
+            if (missed == PollChanges.None
+                || repo.WebhookStatus is not (WebhookStatus.Active or WebhookStatus.Silent))
+            {
+                continue;
+            }
+
+            dbContext.Set<MissedWebhookChange>().Add(MissedWebhookChange.Record(repo.Id, missed, now));
+            if (!repo.RecordMissedChange())
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            else
             {
                 await dbContext.SaveChangesAsync(cancellationToken);
                 _logger.LogWarning(
@@ -702,12 +721,13 @@ internal sealed class MonitoringService : PeriodicBackgroundService
     }
 
     /// <summary>
-    /// Whether <paramref name="changes"/> include a category the repository's provider has a webhook
-    /// event for (<see cref="WebhookProviders.MissedChangeCategories"/>).
+    /// The categories of <paramref name="changes"/> the repository's provider has a webhook event for
+    /// (<see cref="WebhookProviders.MissedChangeCategories"/>); <see cref="PollChanges.None"/> when no change is missed.
     /// </summary>
-    internal static bool IsMissedChange(PollChanges changes, Credential credential) =>
+    private static PollChanges MissedCategories(PollChanges changes, Credential credential) =>
         WebhookProviders.From(credential) is { } provider
-        && (changes & WebhookProviders.MissedChangeCategories(provider)) != PollChanges.None;
+            ? changes & WebhookProviders.MissedChangeCategories(provider)
+            : PollChanges.None;
 
     private async Task<ResolvedProvider?> ResolveProviderAsync(
         MonitoredRepository repo,

@@ -189,6 +189,72 @@ public sealed class WebhookBackstop : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenScheduledPollOfActiveHookFindsMappedChange_RecordsTheMissedChange()
+    {
+        // Arrange
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-16));
+        CountingIssueProvider provider = new([NewIssue(5)]);
+        MonitoringService service = BuildService(BuildServiceProvider(provider, ingressConfigured: true));
+
+        // Act
+        await service.ExecuteTickAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        MissedWebhookChange change = (await LoadMissedChangesAsync()).ShouldHaveSingleItem();
+        change.MonitoredRepositoryId.ShouldBe(repoId);
+        change.Categories.ShouldBe(PollChanges.IssueListing);
+        change.DetectedAt.ShouldBe(Now);
+    }
+
+    [Fact]
+    public async Task WhenAlreadySilent_AnotherMissedChangeIsStillRecorded()
+    {
+        // Arrange
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-16), silent: true);
+        CountingIssueProvider provider = new([NewIssue(5)]);
+        MonitoringService service = BuildService(BuildServiceProvider(provider, ingressConfigured: true));
+
+        // Act
+        await service.ExecuteTickAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        (await LoadMissedChangesAsync()).ShouldHaveSingleItem().MonitoredRepositoryId.ShouldBe(repoId);
+        (await LoadAsync(repoId)).WebhookStatus.ShouldBe(WebhookStatus.Silent);
+    }
+
+    [Fact]
+    public async Task WhenHookIsPending_AChangeIsNotRecordedAsMissed()
+    {
+        // Arrange — registered but no verified delivery yet, so no delivery was expected to announce the change.
+        await SeedRepoAsync(active: false, lastPolledAt: Now.AddMinutes(-16), specStamp: CurrentStamp);
+        CountingIssueProvider provider = new([NewIssue(5)]);
+        MonitoringService service = BuildService(BuildServiceProvider(provider, ingressConfigured: true));
+
+        // Act
+        await service.ExecuteTickAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        provider.GetIssuesCallCount.ShouldBe(1);
+        (await LoadMissedChangesAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenNudgeForTheChangedCategoryIsWaiting_NoMissedChangeIsRecorded()
+    {
+        // Arrange
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-16), silent: true);
+        CountingIssueProvider provider = new([NewIssue(5)]);
+        MonitoringService service = BuildService(BuildServiceProvider(provider, ingressConfigured: true));
+        service.Scheduler.Add(new Nudge(new NudgeKey(repoId, NudgePass.IssueListing), Now.AddMinutes(1)), Now);
+
+        // Act
+        await service.ExecuteTickAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        (await LoadMissedChangesAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task WhenScheduledPollOfActiveHookFindsNoChange_StaysActive()
     {
         // Arrange
@@ -692,6 +758,12 @@ public sealed class WebhookBackstop : IAsyncDisposable
         db.Set<MonitoredRepository>().Add(repo);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return repo.Id;
+    }
+
+    private async Task<List<MissedWebhookChange>> LoadMissedChangesAsync()
+    {
+        await using FoundryDbContext db = CreateDbContext();
+        return await db.Set<MissedWebhookChange>().ToListAsync(TestContext.Current.CancellationToken);
     }
 
     private async Task<MonitoredRepository> LoadAsync(MonitoredRepositoryId id)

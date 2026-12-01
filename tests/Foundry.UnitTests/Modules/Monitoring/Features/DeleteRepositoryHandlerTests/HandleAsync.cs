@@ -7,6 +7,7 @@ using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.Events;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.CredentialResolution;
+using Foundry.Modules.Monitoring.Features.Polling;
 using Foundry.Modules.Monitoring.Features.Providers;
 using Foundry.Modules.Monitoring.Features.Repositories;
 using Foundry.Modules.Monitoring.Features.Webhooks.Registration;
@@ -282,6 +283,7 @@ public sealed class HandleAsync : IAsyncDisposable
                 id,
                 PostedCommentKey.Conversation(ProviderCommentId.Create(1).ValueOrThrow()),
                 Now));
+            _dbContext.Set<MissedWebhookChange>().Add(MissedWebhookChange.Record(id, PollChanges.Review, Now));
         }
 
         await _dbContext.SaveChangesAsync(CancellationToken.None);
@@ -299,6 +301,8 @@ public sealed class HandleAsync : IAsyncDisposable
         (await _dbContext.Set<PendingRebase>().Select(r => r.MonitoredRepositoryId).ToListAsync(CancellationToken.None))
             .ShouldBe([kept.Id]);
         (await _dbContext.Set<PostedComment>().Select(c => c.MonitoredRepositoryId).ToListAsync(CancellationToken.None))
+            .ShouldBe([kept.Id]);
+        (await _dbContext.Set<MissedWebhookChange>().Select(c => c.MonitoredRepositoryId).ToListAsync(CancellationToken.None))
             .ShouldBe([kept.Id]);
     }
 
