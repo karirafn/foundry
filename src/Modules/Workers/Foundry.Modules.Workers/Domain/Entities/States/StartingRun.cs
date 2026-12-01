@@ -174,11 +174,6 @@ public sealed class StartingRun : WorkerRun
         StoreSuppliedSpecHash(specHash);
     }
 
-    /// <summary>
-    /// Records the facts code computed for a review run (ADR 0114): its pull request, reviewed commit and patch-id, its
-    /// classified changed paths and the flag over them, and the issue's acceptance criteria. Later states carry them, so
-    /// the verdict is checked against the same facts after a restart.
-    /// </summary>
     /// <summary>Records the facts a postmortem run was supplied; its completion carries them to the intake.</summary>
     public void RecordSuppliedPostmortemFacts(IReadOnlyList<PostmortemFact> facts)
     {
@@ -186,6 +181,11 @@ public sealed class StartingRun : WorkerRun
         StoreSuppliedPostmortemFacts([.. facts]);
     }
 
+    /// <summary>
+    /// Records the facts code computed for a review run (ADR 0114): its pull request, reviewed commit and patch-id, its
+    /// classified changed paths and the flag over them, and the issue's acceptance criteria. Later states carry them, so
+    /// the verdict is checked against the same facts after a restart.
+    /// </summary>
     public void RecordSuppliedReviewFacts(SuppliedReviewFacts suppliedReviewFacts)
     {
         ArgumentNullException.ThrowIfNull(suppliedReviewFacts);
