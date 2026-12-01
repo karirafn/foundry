@@ -69,7 +69,7 @@ public sealed class RoundTrip
     public void WhenAClaimCarriesAClarificationLog_RoundTripsThroughOutbox()
     {
         // Arrange
-        Clarification answered = Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", "Postgres.")], Now)
+        Clarification answered = Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", "Postgres.")], Now, WorkerRunId.New())
             .Answer(ClarificationInput.FromComments("Use Postgres."), Now.AddHours(1));
         IssueClaimed original = new(new ClaimedIssueDispatch(
             IssueId.New(),

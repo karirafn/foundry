@@ -1,6 +1,7 @@
 using Foundry.Modules.Credentials.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Issues.Features.CredentialReactions;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
@@ -182,5 +183,20 @@ public sealed class HandleAsync : IAsyncDisposable
 
         // Assert
         await Should.NotThrowAsync(act);
+    }
+
+    [Fact]
+    public async Task WhenFoundryRetriesOnItsOwn_TheTransitionRowRecordsTheSystemAndNoRun()
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        FailedIssue failed = await SeedFailedIssueAsync(repositoryId, WorkerRunFailed.AuthInvalidReason);
+
+        // Act
+        await _sut.HandleAsync(new CredentialsValidated("alice@example.com", "Acme Corp", "pro"), CancellationToken.None);
+
+        // Assert
+        IssueStepTransition row = await TransitionLogReader.LastAsync(_dbContext, failed.Id);
+        (row.State, row.Actor, row.WorkerRunId).ShouldBe(("queued", TransitionActor.System, (WorkerRunId?)null));
     }
 }

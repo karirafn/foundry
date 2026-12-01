@@ -135,4 +135,51 @@ public sealed class DemandEscalation
         // Assert
         queued.DemandEscalated.ShouldBeTrue();
     }
+
+    [Fact]
+    public void WhenTheDemandFirstEscalates_TheIssueRecordsWhenAndTheTriggerKindThatCausedIt()
+    {
+        // Act
+        RevisionQueuedIssue revision = new IssueBuilder().ChecksPending().FixChecks(
+            [new FailingCheck("build", "failure", null)],
+            Now);
+
+        // Assert
+        revision.ShouldSatisfyAllConditions(
+            () => revision.DemandEscalatedAt.ShouldBe(Now),
+            () => revision.DemandEscalationCause.ShouldBe("failed_checks"));
+    }
+
+    [Fact]
+    public void WhenTheDemandEscalatesAgain_TheFirstEscalationIsKept()
+    {
+        // Arrange
+        RevisionQueuedIssue findingsRevision = new IssueBuilder().WithTransitionedAt(Now).RevisionQueuedFromReviewFindings();
+        ChecksPendingIssue checksPending = findingsRevision
+            .Claim(WorkerRunId.New(), Now.AddHours(1))
+            .MarkRebasePending(Now.AddHours(1), Now.AddHours(2))
+            .MarkChecksPending(new RebaseOutcome.UpToDate(), Now.AddHours(3));
+
+        // Act
+        RevisionQueuedIssue checksRevision = checksPending.FixChecks(
+            [new FailingCheck("build", "failure", null)],
+            Now.AddHours(4));
+
+        // Assert
+        checksRevision.ShouldSatisfyAllConditions(
+            () => checksRevision.DemandEscalatedAt.ShouldBe(Now),
+            () => checksRevision.DemandEscalationCause.ShouldBe("review_findings"));
+    }
+
+    [Fact]
+    public void WhenTheDemandNeverEscalated_NoEscalationTimeOrCauseIsRecorded()
+    {
+        // Act
+        RevisionQueuedIssue revision = new IssueBuilder().RevisionQueued();
+
+        // Assert
+        revision.ShouldSatisfyAllConditions(
+            () => revision.DemandEscalatedAt.ShouldBeNull(),
+            () => revision.DemandEscalationCause.ShouldBeNull());
+    }
 }

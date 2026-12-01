@@ -95,7 +95,7 @@ public sealed class ClarificationLogDecisions
     public void ALogWithoutDecisions_DoesNotMentionDecisions()
     {
         // Act
-        string prompt = Build(Clarification.Ask([StructuredQuestionBuilder.Build()], At));
+        string prompt = Build(Clarification.Ask([StructuredQuestionBuilder.Build()], At, WorkerRunId.New()));
 
         // Assert
         prompt.ShouldSatisfyAllConditions(
@@ -108,7 +108,7 @@ public sealed class ClarificationLogDecisions
     public void AnAskedRoundWithDecisions_RendersItsQuestionsThenItsInputThenItsDecisions()
     {
         // Arrange
-        Clarification round = Clarification.Ask([StructuredQuestionBuilder.Build(question: "Which database?")], [Decision], At)
+        Clarification round = Clarification.Ask([StructuredQuestionBuilder.Build(question: "Which database?")], [Decision], At, WorkerRunId.New())
             .Answer(ClarificationInput.FromComments("ok"), At.AddHours(1));
 
         // Act
@@ -133,9 +133,9 @@ public sealed class ClarificationLogDecisions
         // Arrange
         TriageDecision longDecision = TriageDecisionBuilder.Build(decision: new string('d', TriageDecision.DecisionMaxLength));
         string hugeInput = new('x', SystemPromptBuilder.MaxSystemPromptBytes);
-        Clarification older = Clarification.Ask([StructuredQuestionBuilder.Build()], [longDecision], At)
+        Clarification older = Clarification.Ask([StructuredQuestionBuilder.Build()], [longDecision], At, WorkerRunId.New())
             .Answer(ClarificationInput.FromComments(hugeInput), At.AddHours(1));
-        Clarification newer = Clarification.Ask([StructuredQuestionBuilder.Build()], At.AddDays(1))
+        Clarification newer = Clarification.Ask([StructuredQuestionBuilder.Build()], At.AddDays(1), WorkerRunId.New())
             .Answer(ClarificationInput.FromComments(hugeInput), At.AddDays(1).AddHours(1));
 
         // Act

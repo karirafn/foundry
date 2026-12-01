@@ -1,6 +1,7 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
@@ -32,70 +33,70 @@ internal sealed class ProviderPullRequestClosedHandler(
             case ReviewIssue reviewIssue:
             {
                 ContinuableFailedIssue failed = reviewIssue.Fail(FailureReason, FailureCategory.PrClosed, now);
-                await db.TransitionAsync(reviewIssue, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(reviewIssue, failed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ChecksPendingIssue checksPendingIssue:
             {
                 ContinuableFailedIssue failed = checksPendingIssue.Fail(FailureReason, FailureCategory.PrClosed, now);
-                await db.TransitionAsync(checksPendingIssue, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(checksPendingIssue, failed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case RebasePendingIssue rebasePendingIssue:
             {
                 ContinuableFailedIssue failed = rebasePendingIssue.Fail(FailureReason, FailureCategory.PrClosed, now);
-                await db.TransitionAsync(rebasePendingIssue, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(rebasePendingIssue, failed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case MergePendingIssue mergePendingIssue:
             {
                 ContinuableFailedIssue failed = mergePendingIssue.Fail(FailureReason, FailureCategory.PrClosed, now);
-                await db.TransitionAsync(mergePendingIssue, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(mergePendingIssue, failed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ReviewQueuedIssue reviewQueuedIssue:
             {
                 ContinuableFailedIssue failed = reviewQueuedIssue.Fail(FailureReason, FailureCategory.PrClosed, now);
-                await db.TransitionAsync(reviewQueuedIssue, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(reviewQueuedIssue, failed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ReviewInProgressIssue reviewInProgressIssue:
             {
                 ContinuableFailedIssue failed = reviewInProgressIssue.Fail(FailureReason, FailureCategory.PrClosed, now);
-                await db.TransitionAsync(reviewInProgressIssue, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(reviewInProgressIssue, failed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ReviewFailedIssue reviewFailedIssue:
             {
                 ContinuableFailedIssue failed = reviewFailedIssue.Fail(FailureReason, FailureCategory.PrClosed, now);
-                await db.TransitionAsync(reviewFailedIssue, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(reviewFailedIssue, failed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case AwaitingInputIssue { ResumeTarget: ResumeTarget.Revision } awaitingInputIssue:
             {
                 ContinuableFailedIssue failed = awaitingInputIssue.Fail(FailureReason, FailureCategory.PrClosed, now);
-                await db.TransitionAsync(awaitingInputIssue, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(awaitingInputIssue, failed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case RevisionQueuedIssue revisionQueuedIssue:
             {
                 ContinuableFailedIssue failed = revisionQueuedIssue.Fail(FailureReason, FailureCategory.PrClosed, now);
-                await db.TransitionAsync(revisionQueuedIssue, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(revisionQueuedIssue, failed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case RevisionBlockedIssue revisionBlockedIssue:
             {
                 ContinuableFailedIssue failed = revisionBlockedIssue.Fail(FailureReason, FailureCategory.PrClosed, now);
-                await db.TransitionAsync(revisionBlockedIssue, failed, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(revisionBlockedIssue, failed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 

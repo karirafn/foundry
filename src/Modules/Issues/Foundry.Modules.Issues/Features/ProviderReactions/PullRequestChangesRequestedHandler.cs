@@ -1,5 +1,7 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -31,7 +33,7 @@ internal sealed class PullRequestChangesRequestedHandler(
                     timeProvider.GetUtcNow(),
                     @event.OmittedCommentCount,
                     @event.NewestCommentAt);
-                await db.TransitionAsync(reviewIssue, revisionQueued, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(reviewIssue, revisionQueued, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
@@ -42,7 +44,7 @@ internal sealed class PullRequestChangesRequestedHandler(
                     timeProvider.GetUtcNow(),
                     @event.OmittedCommentCount,
                     @event.NewestCommentAt);
-                await db.TransitionAsync(checksPendingIssue, revisionQueued, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(checksPendingIssue, revisionQueued, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 

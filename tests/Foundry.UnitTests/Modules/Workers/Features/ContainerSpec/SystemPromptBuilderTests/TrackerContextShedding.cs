@@ -96,7 +96,7 @@ public sealed class TrackerContextShedding
         InputQuestion[] questions = [new InputQuestion.Legacy("Which webhooks?", "Two kinds exist.", null)];
 
         return input is null
-            ? Clarification.Ask(questions, askedAt)
+            ? Clarification.Ask(questions, askedAt, WorkerRunId.New())
             : new Clarification.Asked(questions, ClarificationInput.FromComments(input), askedAt, askedAt.AddHours(1), []);
     }
 

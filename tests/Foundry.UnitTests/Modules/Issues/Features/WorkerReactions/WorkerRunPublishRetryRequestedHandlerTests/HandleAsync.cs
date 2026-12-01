@@ -1,5 +1,6 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Issues.Features.WorkerReactions;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
@@ -122,5 +123,21 @@ public sealed class HandleAsync : IAsyncDisposable
 
         // Assert
         (await ReloadAsync(inProgress)).ShouldBeOfType<InProgressIssue>();
+    }
+
+    [Fact]
+    public async Task WhenAnOperatorRetriesThePublish_TheTransitionRowRecordsTheOperatorAndTheRun()
+    {
+        // Arrange
+        PublishFailedIssue publishFailed = Seed(new IssueBuilder().PublishFailed());
+
+        // Act
+        await _sut.HandleAsync(
+            new WorkerRunPublishRetryRequested(publishFailed.WorkerRunId, publishFailed.Id.Value),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        IssueStepTransition row = await TransitionLogReader.LastAsync(_dbContext, publishFailed.Id);
+        (row.State, row.Actor, row.WorkerRunId).ShouldBe(("in_progress", TransitionActor.Operator, (WorkerRunId?)publishFailed.WorkerRunId));
     }
 }

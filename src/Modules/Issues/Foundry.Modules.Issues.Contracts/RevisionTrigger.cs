@@ -39,11 +39,14 @@ public abstract record RevisionTrigger
     /// <param name="UnmetCriteria">The acceptance criteria the reviewer judged unmet, with its evidence.</param>
     /// <param name="TestsAssessment">The reviewer's judgment of the change's tests.</param>
     /// <param name="TestsReason">The reviewer's reason for <paramref name="TestsAssessment"/>.</param>
+    /// <param name="ReviewRunId">The review run whose findings these are, or <see langword="null"/> when the trigger was
+    /// stored before the run was recorded.</param>
     public sealed record ReviewFindings(
         IReadOnlyList<ReviewFinding> Findings,
         IReadOnlyList<ReviewUnmetCriterion> UnmetCriteria,
         ReviewTestsAssessment TestsAssessment,
-        string TestsReason) : RevisionTrigger
+        string TestsReason,
+        WorkerRunId? ReviewRunId = null) : RevisionTrigger
     {
         public override string Discriminator => "review_findings";
     }

@@ -82,4 +82,32 @@ public sealed class ReviewFindings
         // Assert
         json.ShouldNotContain("findings");
     }
+
+    [Fact]
+    public void AReviewFindingsTrigger_RoundTripsTheReviewRunThatFoundThem()
+    {
+        // Arrange
+        WorkerRunId reviewRun = WorkerRunId.New();
+        RevisionTrigger.ReviewFindings trigger = Sample() with { ReviewRunId = reviewRun };
+
+        // Act
+        RevisionTrigger read = Deserialize(Serialize(trigger));
+
+        // Assert
+        read.ShouldBeOfType<RevisionTrigger.ReviewFindings>().ReviewRunId.ShouldBe(reviewRun);
+    }
+
+    [Fact]
+    public void AReviewFindingsTriggerStoredBeforeItsRunWasRecorded_ReadsWithNoRun()
+    {
+        // Arrange
+        const string Stored =
+            """{"discriminator":"review_findings","comments":null,"omittedCommentCount":null,"newestConsumedCommentAt":null,"failingChecks":null,"findings":[],"unmetCriteria":[],"testsAssessment":"Missing","testsReason":"No test."}""";
+
+        // Act
+        RevisionTrigger read = Deserialize(Stored);
+
+        // Assert
+        read.ShouldBeOfType<RevisionTrigger.ReviewFindings>().ReviewRunId.ShouldBeNull();
+    }
 }

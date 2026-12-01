@@ -1,5 +1,7 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -38,7 +40,7 @@ internal sealed class TriageFailedIssueEditedHandler(
         }
 
         TriageQueuedIssue queued = failed.RetryTriage(timeProvider.GetUtcNow());
-        await db.TransitionAsync(failed, queued, domainEventDispatcher, cancellationToken);
+        await db.TransitionAsync(failed, queued, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
 
         logger.LogInformation(
             "Issue #{IssueNumber} in repository {RepositoryId} was edited after its triage failed; queued for triage again.",

@@ -3,10 +3,12 @@ using System.Globalization;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Foundry.Modules.Issues.Infrastructure.Configurations;
 
@@ -15,6 +17,7 @@ public sealed class IssueStepTransitionConfiguration : IEntityTypeConfiguration<
     private const int StateMaxLength = 30;
     private const int LifecycleStepMaxLength = 30;
     private const int CauseMaxLength = 100;
+    private const int ActorMaxLength = 20;
 
     private static IssueLifecycleStep ConvertToLifecycleStep(string token) =>
         IssueLifecycleStepTokens.FromToken(token)
@@ -63,6 +66,18 @@ public sealed class IssueStepTransitionConfiguration : IEntityTypeConfiguration<
         builder.Property(t => t.Cause)
             .HasMaxLength(CauseMaxLength)
             .HasColumnName("cause");
+
+        // No foreign key to worker_runs: a run is deleted with its issue while the log keeps the id it recorded.
+        builder.Property(t => t.WorkerRunId)
+            .HasConversion(new StronglyTypedIdValueConverter<WorkerRunId>())
+            .HasColumnName("worker_run_id");
+
+        builder.Property(t => t.Actor)
+            .HasConversion(new ValueConverter<TransitionActor, string>(
+                actor => TransitionActorTokens.ToToken(actor),
+                token => TransitionActorTokens.FromToken(token)))
+            .HasMaxLength(ActorMaxLength)
+            .HasColumnName("actor");
 
         builder.HasIndex(t => t.IssueId)
             .HasDatabaseName("ix_issue_step_transitions_issue_id");

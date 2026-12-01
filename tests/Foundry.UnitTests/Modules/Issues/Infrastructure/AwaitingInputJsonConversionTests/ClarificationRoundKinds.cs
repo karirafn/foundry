@@ -51,7 +51,7 @@ public sealed class ClarificationRoundKinds
         TriageDecision decision = TriageDecisionBuilder.Build(
             ground: TriageDecisionGround.ImplementationDetail,
             evidence: ["src/Retry.cs:8 caps at three", "docs/retry.md:2 says so"]);
-        IReadOnlyList<Clarification> log = [Clarification.Ask([StructuredQuestionBuilder.Build()], [decision], AskedAt)];
+        IReadOnlyList<Clarification> log = [Clarification.Ask([StructuredQuestionBuilder.Build()], [decision], AskedAt, WorkerRunId.New())];
 
         // Act
         IReadOnlyList<Clarification> read = Deserialize(Serialize(log));
@@ -156,7 +156,7 @@ public sealed class ClarificationRoundKinds
     public void AnAskedRoundWithNoDecisions_WritesNoDecisions()
     {
         // Act
-        string json = Serialize([Clarification.Ask([StructuredQuestionBuilder.Build()], AskedAt)]);
+        string json = Serialize([Clarification.Ask([StructuredQuestionBuilder.Build()], AskedAt, WorkerRunId.New())]);
 
         // Assert
         json.ShouldNotContain("\"decisions\"");

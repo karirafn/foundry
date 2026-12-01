@@ -2,6 +2,8 @@ using System.Diagnostics;
 
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
@@ -60,7 +62,7 @@ internal sealed class BlockerLinkFailedHandler(
             @event.BlockerNumber,
             @event.ProviderMessage,
             @event.FailedAt);
-        await db.TransitionAsync(blocked, failed, domainEventDispatcher, cancellationToken);
+        await db.TransitionAsync(blocked, failed, TransitionOrigin.System, domainEventDispatcher, cancellationToken);
     }
 
     private static string DescribeMismatch(LinkRefusalMatch match) =>

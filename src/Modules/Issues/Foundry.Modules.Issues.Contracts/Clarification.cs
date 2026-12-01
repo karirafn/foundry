@@ -27,11 +27,15 @@ public abstract record Clarification
     /// <summary>Whether the round still waits for input; only an <see cref="Asked"/> round ever does.</summary>
     public abstract bool IsOpen { get; }
 
-    public static Asked Ask(IReadOnlyList<InputQuestion> questions, DateTimeOffset askedAt) =>
-        new(questions, input: null, askedAt, answeredAt: null, decisions: []);
+    public static Asked Ask(IReadOnlyList<InputQuestion> questions, DateTimeOffset askedAt, WorkerRunId askedByRunId) =>
+        new(questions, input: null, askedAt, answeredAt: null, decisions: [], askedByRunId);
 
-    public static Asked Ask(IReadOnlyList<InputQuestion> questions, IReadOnlyList<TriageDecision> decisions, DateTimeOffset askedAt) =>
-        new(questions, input: null, askedAt, answeredAt: null, decisions);
+    public static Asked Ask(
+        IReadOnlyList<InputQuestion> questions,
+        IReadOnlyList<TriageDecision> decisions,
+        DateTimeOffset askedAt,
+        WorkerRunId askedByRunId) =>
+        new(questions, input: null, askedAt, answeredAt: null, decisions, askedByRunId);
 
     public static Decided Decide(IReadOnlyList<TriageDecision> decisions, DateTimeOffset decidedAt) => new(decisions, decidedAt);
 
@@ -54,7 +58,8 @@ public abstract record Clarification
             ClarificationInput? input,
             DateTimeOffset askedAt,
             DateTimeOffset? answeredAt,
-            IReadOnlyList<TriageDecision> decisions)
+            IReadOnlyList<TriageDecision> decisions,
+            WorkerRunId? askedByRunId = null)
             : base(decisions)
         {
             ArgumentNullException.ThrowIfNull(questions);
@@ -73,6 +78,7 @@ public abstract record Clarification
             Input = input;
             AskedAt = askedAt;
             AnsweredAt = answeredAt;
+            AskedByRunId = askedByRunId;
         }
 
         public IReadOnlyList<InputQuestion> Questions { get; }
@@ -83,6 +89,9 @@ public abstract record Clarification
         public DateTimeOffset AskedAt { get; }
 
         public DateTimeOffset? AnsweredAt { get; }
+
+        /// <summary>The run that asked, or <see langword="null"/> for a round asked before the run was recorded.</summary>
+        public WorkerRunId? AskedByRunId { get; }
 
         public override bool IsOpen => AnsweredAt is null;
 
@@ -95,7 +104,7 @@ public abstract record Clarification
                 throw new InvalidOperationException("The clarification round is already answered.");
             }
 
-            return new Asked(Questions, input, AskedAt, answeredAt, Decisions);
+            return new Asked(Questions, input, AskedAt, answeredAt, Decisions, AskedByRunId);
         }
 
         public bool Equals(Asked? other) =>
@@ -104,9 +113,11 @@ public abstract record Clarification
             && Questions.SequenceEqual(other.Questions)
             && Input == other.Input
             && AskedAt == other.AskedAt
-            && AnsweredAt == other.AnsweredAt;
+            && AnsweredAt == other.AnsweredAt
+            && AskedByRunId == other.AskedByRunId;
 
-        public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), Questions.Count, Input, AskedAt, AnsweredAt);
+        public override int GetHashCode() =>
+            HashCode.Combine(base.GetHashCode(), Questions.Count, Input, AskedAt, AnsweredAt, AskedByRunId);
     }
 
     /// <summary>Triage settled details itself and asked nothing (ADR 0123); the round is never open.</summary>
@@ -191,7 +202,8 @@ internal sealed class ClarificationJsonConverter : JsonConverter<Clarification>
                 wire.Input,
                 wire.AskedAt ?? throw new JsonException("An asked clarification round has no AskedAt."),
                 wire.AnsweredAt,
-                wire.Decisions ?? []),
+                wire.Decisions ?? [],
+                wire.AskedByRunId),
             DecidedKind => new Clarification.Decided(
                 wire.Decisions ?? [],
                 wire.DecidedAt ?? throw new JsonException("A decided clarification round has no DecidedAt.")),
@@ -214,7 +226,10 @@ internal sealed class ClarificationJsonConverter : JsonConverter<Clarification>
                 asked.AskedAt,
                 asked.AnsweredAt,
                 asked.Decisions,
-                DecidedAt: null),
+                DecidedAt: null)
+            {
+                AskedByRunId = asked.AskedByRunId,
+            },
             Clarification.Decided decided => new ClarificationWire(
                 DecidedKind,
                 Questions: null,
@@ -250,5 +265,10 @@ internal sealed class ClarificationJsonConverter : JsonConverter<Clarification>
         DateTimeOffset? DecidedAt,
         IReadOnlyList<ReviewComment>? Comments = null,
         int? OmittedCommentCount = null,
-        DateTimeOffset? ReceivedAt = null);
+        DateTimeOffset? ReceivedAt = null)
+    {
+        // Written only for an asked round whose run was recorded, so every other round keeps its shape.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public WorkerRunId? AskedByRunId { get; init; }
+    }
 }

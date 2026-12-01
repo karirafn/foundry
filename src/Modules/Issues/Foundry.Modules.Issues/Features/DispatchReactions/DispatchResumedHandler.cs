@@ -1,4 +1,6 @@
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -28,7 +30,7 @@ internal sealed class DispatchResumedHandler(
         foreach (FailedIssue failed in failedIssues)
         {
             FreshQueuedIssue queued = failed.Retry(timeProvider.GetUtcNow());
-            await db.TransitionAsync(failed, queued, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(failed, queued, TransitionOrigin.System, domainEventDispatcher, cancellationToken);
 
             logger.LogInformation(
                 "Dispatch resumed: re-queued issue #{IssueNumber} (reason: {FailureReason}, was FailedIssue).",
@@ -39,7 +41,7 @@ internal sealed class DispatchResumedHandler(
         foreach (ContinuableFailedIssue continuableFailed in continuableFailedIssues)
         {
             ContinuationQueuedIssue continuationQueued = continuableFailed.Retry(timeProvider.GetUtcNow());
-            await db.TransitionAsync(continuableFailed, continuationQueued, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(continuableFailed, continuationQueued, TransitionOrigin.System, domainEventDispatcher, cancellationToken);
 
             logger.LogInformation(
                 "Dispatch resumed: re-queued issue #{IssueNumber} (reason: {FailureReason}, was ContinuableFailedIssue).",

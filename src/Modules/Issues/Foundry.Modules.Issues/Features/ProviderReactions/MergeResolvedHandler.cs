@@ -1,6 +1,7 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -51,7 +52,7 @@ internal sealed class MergeResolvedHandler(
                 now,
                 @event.OmittedCommentCount,
                 @event.NewestCommentAt);
-            await db.TransitionAsync(mergePendingIssue, revisionQueued, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(mergePendingIssue, revisionQueued, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
             return;
         }
 
@@ -59,7 +60,7 @@ internal sealed class MergeResolvedHandler(
         if (@event.Outcome == MergeResolved.CatchUpOutcome)
         {
             RebasePendingIssue rebasePending = mergePendingIssue.CatchUp(now);
-            await db.TransitionAsync(mergePendingIssue, rebasePending, domainEventDispatcher, cancellationToken);
+            await db.TransitionAsync(mergePendingIssue, rebasePending, TransitionOrigin.System, domainEventDispatcher, cancellationToken);
             return;
         }
 
@@ -70,6 +71,6 @@ internal sealed class MergeResolvedHandler(
         Issue next = outcome is MergeOutcome.Merged
             ? mergePendingIssue.Complete(now)
             : mergePendingIssue.ToReview(outcome, now);
-        await db.TransitionAsync(mergePendingIssue, next, domainEventDispatcher, cancellationToken);
+        await db.TransitionAsync(mergePendingIssue, next, TransitionOrigin.System, domainEventDispatcher, cancellationToken);
     }
 }

@@ -25,7 +25,7 @@ public sealed class Clarifications
     {
         // Arrange
         IReadOnlyList<Clarification> log =
-            [Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", "Postgres.")], AskedAt)];
+            [Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", "Postgres.")], AskedAt, WorkerRunId.New())];
 
         // Act
         IReadOnlyList<Clarification> read = Deserialize(Serialize(log));
@@ -42,7 +42,7 @@ public sealed class Clarifications
             options: ["SQLite", "Postgres", "Both"],
             recommendedOption: "a",
             evidence: ["src/Db.cs:12 opens SQLite", "appsettings.json:4 names Postgres"]);
-        IReadOnlyList<Clarification> log = [Clarification.Ask([question], AskedAt)];
+        IReadOnlyList<Clarification> log = [Clarification.Ask([question], AskedAt, WorkerRunId.New())];
 
         // Act
         IReadOnlyList<Clarification> read = Deserialize(Serialize(log));
@@ -86,7 +86,7 @@ public sealed class Clarifications
         // Arrange
         IReadOnlyList<Clarification> log =
         [
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(ClarificationInput.FromComments("Use Postgres."), AskedAt.AddHours(1)),
         ];
 
@@ -105,7 +105,7 @@ public sealed class Clarifications
         // Arrange
         IReadOnlyList<Clarification> log =
         [
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(ClarificationInput.FromComments("Use Postgres."), AskedAt.AddHours(1)),
         ];
 
@@ -122,7 +122,7 @@ public sealed class Clarifications
         // Arrange
         IReadOnlyList<Clarification> log =
         [
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(
                     new ClarificationInput([new InputPart.Comments("See the description."), new InputPart.DescriptionEdited()]),
                     AskedAt.AddHours(1)),
@@ -143,7 +143,7 @@ public sealed class Clarifications
         // Arrange
         IReadOnlyList<Clarification> log =
         [
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(new ClarificationInput([new InputPart.DescriptionEdited()]), AskedAt.AddHours(1)),
         ];
 
@@ -160,7 +160,7 @@ public sealed class Clarifications
         // Arrange
         IReadOnlyList<Clarification> log =
         [
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(new ClarificationInput([new InputPart.ContinuedWithoutAnswer()]), AskedAt.AddDays(3)),
         ];
 
@@ -179,7 +179,7 @@ public sealed class Clarifications
         // Arrange
         IReadOnlyList<Clarification> log =
         [
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(new ClarificationInput([new InputPart.ContinuedWithoutAnswer()]), AskedAt.AddDays(3)),
         ];
 
@@ -196,7 +196,7 @@ public sealed class Clarifications
         // Arrange
         IReadOnlyList<Clarification> log =
         [
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(new ClarificationInput([new InputPart.BranchUpdated("aaa111", "bbb222")]), AskedAt.AddHours(1)),
         ];
 
@@ -217,7 +217,7 @@ public sealed class Clarifications
         // Arrange
         IReadOnlyList<Clarification> log =
         [
-            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)
+            Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())
                 .Answer(
                     new ClarificationInput([new InputPart.Comments("Pushed it."), new InputPart.BranchUpdated(fromSha, "bbb222")]),
                     AskedAt.AddHours(1)),
@@ -235,7 +235,7 @@ public sealed class Clarifications
     {
         // Arrange
         IReadOnlyList<Clarification> log =
-            [Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt)];
+            [Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", null)], AskedAt, WorkerRunId.New())];
 
         // Act
         string json = Serialize(log);

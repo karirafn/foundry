@@ -1,6 +1,8 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -57,7 +59,7 @@ internal sealed class WorkerRunCompletedHandler(
                     @event.Publish.PullRequestUrl
                         ?? (@event.MergeState == WorkerRunMergeState.Open ? @event.PullRequestUrl : null),
                     now);
-                await db.TransitionAsync(inProgress, diverged, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(inProgress, diverged, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                 return;
             }
 
@@ -80,7 +82,7 @@ internal sealed class WorkerRunCompletedHandler(
                     inputRequest.Questions,
                     now,
                     now);
-                await db.TransitionAsync(inProgress, awaiting, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(inProgress, awaiting, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                 return;
             }
 
@@ -99,7 +101,7 @@ internal sealed class WorkerRunCompletedHandler(
                         @event.BranchName,
                         @event.PullRequestUrl,
                         now);
-                    await db.TransitionAsync(inProgress, completed, domainEventDispatcher, cancellationToken);
+                    await db.TransitionAsync(inProgress, completed, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                     break;
 
                 case WorkerRunMergeState.Open:
@@ -121,12 +123,12 @@ internal sealed class WorkerRunCompletedHandler(
                         @event.PullRequestUrl,
                         @event.RunStartedAt ?? now,
                         now);
-                    await db.TransitionAsync(inProgress, rebasePending, domainEventDispatcher, cancellationToken);
+                    await db.TransitionAsync(inProgress, rebasePending, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                     break;
 
                 default:
                     UnchangedIssue unchanged = inProgress.MarkUnchanged(now);
-                    await db.TransitionAsync(inProgress, unchanged, domainEventDispatcher, cancellationToken);
+                    await db.TransitionAsync(inProgress, unchanged, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                     break;
             }
 
@@ -151,7 +153,7 @@ internal sealed class WorkerRunCompletedHandler(
                     revisionSideBranchName,
                     @event.Publish.DivergenceReason ?? BranchDivergenceReason.BranchMoved,
                     now);
-                await db.TransitionAsync(revisionInProgress, revisionDiverged, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(revisionInProgress, revisionDiverged, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                 return;
             }
 
@@ -161,7 +163,7 @@ internal sealed class WorkerRunCompletedHandler(
                     revisionInputRequest.Questions,
                     now,
                     now);
-                await db.TransitionAsync(revisionInProgress, revisionAwaiting, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(revisionInProgress, revisionAwaiting, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
                 return;
             }
 
@@ -181,12 +183,12 @@ internal sealed class WorkerRunCompletedHandler(
             if (revisionPushed)
             {
                 RebasePendingIssue revisionRebasePending = revisionInProgress.MarkRebasePending(revisionRunStartedAt, now);
-                await db.TransitionAsync(revisionInProgress, revisionRebasePending, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(revisionInProgress, revisionRebasePending, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
             }
             else
             {
                 RebasePendingIssue revisionRebasePending = revisionInProgress.MarkUnchangedRebasePending(revisionRunStartedAt, now);
-                await db.TransitionAsync(revisionInProgress, revisionRebasePending, domainEventDispatcher, cancellationToken);
+                await db.TransitionAsync(revisionInProgress, revisionRebasePending, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
             }
 
             return;

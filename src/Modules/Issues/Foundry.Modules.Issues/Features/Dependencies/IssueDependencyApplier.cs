@@ -3,6 +3,8 @@ using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.Events;
 using Foundry.Modules.Issues.Domain.Services;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
 
@@ -65,70 +67,70 @@ internal sealed class IssueDependencyApplier(
             case DetectedIssue detected when issue.BlockedBy.Count > 0:
             {
                 TriageBlockedIssue triageBlocked = detected.BlockTriage(issue.BlockedBy, now);
-                await db.TransitionAsync(detected, triageBlocked, dispatcher, cancellationToken);
+                await db.TransitionAsync(detected, triageBlocked, TransitionOrigin.System, dispatcher, cancellationToken);
                 break;
             }
 
             case DetectedIssue detected:
             {
                 TriageQueuedIssue triageQueued = detected.QueueTriage(now);
-                await db.TransitionAsync(detected, triageQueued, dispatcher, cancellationToken);
+                await db.TransitionAsync(detected, triageQueued, TransitionOrigin.System, dispatcher, cancellationToken);
                 break;
             }
 
             case TriageQueuedIssue triageQueued when issue.BlockedBy.Count > 0:
             {
                 TriageBlockedIssue triageBlocked = triageQueued.Block(issue.BlockedBy, now);
-                await db.TransitionAsync(triageQueued, triageBlocked, dispatcher, cancellationToken);
+                await db.TransitionAsync(triageQueued, triageBlocked, TransitionOrigin.System, dispatcher, cancellationToken);
                 break;
             }
 
             case TriageBlockedIssue triageBlocked when issue.BlockedBy.Count == 0:
             {
                 TriageQueuedIssue triageQueued = triageBlocked.Unblock(now);
-                await db.TransitionAsync(triageBlocked, triageQueued, dispatcher, cancellationToken);
+                await db.TransitionAsync(triageBlocked, triageQueued, TransitionOrigin.System, dispatcher, cancellationToken);
                 break;
             }
 
             case FreshQueuedIssue queued when issue.BlockedBy.Count > 0:
             {
                 BlockedIssue blocked = queued.Block(issue.BlockedBy, now);
-                await db.TransitionAsync(queued, blocked, dispatcher, cancellationToken);
+                await db.TransitionAsync(queued, blocked, TransitionOrigin.System, dispatcher, cancellationToken);
                 break;
             }
 
             case BlockedIssue blocked when issue.BlockedBy.Count == 0:
             {
                 FreshQueuedIssue queued = blocked.Unblock(now);
-                await db.TransitionAsync(blocked, queued, dispatcher, cancellationToken);
+                await db.TransitionAsync(blocked, queued, TransitionOrigin.System, dispatcher, cancellationToken);
                 break;
             }
 
             case RevisionQueuedIssue revisionQueued when issue.BlockedBy.Count > 0:
             {
                 RevisionBlockedIssue revisionBlocked = revisionQueued.Block(issue.BlockedBy, now);
-                await db.TransitionAsync(revisionQueued, revisionBlocked, dispatcher, cancellationToken);
+                await db.TransitionAsync(revisionQueued, revisionBlocked, TransitionOrigin.System, dispatcher, cancellationToken);
                 break;
             }
 
             case RevisionBlockedIssue revisionBlocked when issue.BlockedBy.Count == 0:
             {
                 RevisionQueuedIssue revisionQueued = revisionBlocked.Unblock(now);
-                await db.TransitionAsync(revisionBlocked, revisionQueued, dispatcher, cancellationToken);
+                await db.TransitionAsync(revisionBlocked, revisionQueued, TransitionOrigin.System, dispatcher, cancellationToken);
                 break;
             }
 
             case ContinuationQueuedIssue continuationQueued when issue.BlockedBy.Count > 0:
             {
                 ContinuationBlockedIssue continuationBlocked = continuationQueued.Block(issue.BlockedBy, now);
-                await db.TransitionAsync(continuationQueued, continuationBlocked, dispatcher, cancellationToken);
+                await db.TransitionAsync(continuationQueued, continuationBlocked, TransitionOrigin.System, dispatcher, cancellationToken);
                 break;
             }
 
             case ContinuationBlockedIssue continuationBlocked when issue.BlockedBy.Count == 0:
             {
                 ContinuationQueuedIssue continuationQueued = continuationBlocked.Unblock(now);
-                await db.TransitionAsync(continuationBlocked, continuationQueued, dispatcher, cancellationToken);
+                await db.TransitionAsync(continuationBlocked, continuationQueued, TransitionOrigin.System, dispatcher, cancellationToken);
                 break;
             }
 

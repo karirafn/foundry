@@ -77,7 +77,7 @@ public sealed class RoundKinds
     {
         // Arrange
         TriageDecision decision = TriageDecisionBuilder.Build();
-        Clarification.Asked asked = Clarification.Ask([StructuredQuestionBuilder.Build()], [decision], At);
+        Clarification.Asked asked = Clarification.Ask([StructuredQuestionBuilder.Build()], [decision], At, WorkerRunId.New());
 
         // Act
         Clarification.Asked answered = asked.Answer(ClarificationInput.ContinuedWithoutAnswer(), At.AddHours(1));
@@ -93,7 +93,7 @@ public sealed class RoundKinds
     {
         // Arrange
         TriageDecision decision = TriageDecisionBuilder.Build();
-        Clarification asked = Clarification.Ask([StructuredQuestionBuilder.Build()], [decision], At);
+        Clarification asked = Clarification.Ask([StructuredQuestionBuilder.Build()], [decision], At, WorkerRunId.New());
         Clarification decided = Clarification.Decide([decision], At);
 
         // Act
@@ -109,7 +109,7 @@ public sealed class RoundKinds
         // Arrange
         IReadOnlyList<Clarification> log =
         [
-            Clarification.Ask([StructuredQuestionBuilder.Build()], [TriageDecisionBuilder.Build()], At)
+            Clarification.Ask([StructuredQuestionBuilder.Build()], [TriageDecisionBuilder.Build()], At, WorkerRunId.New())
                 .Answer(ClarificationInput.FromComments("ok"), At.AddHours(1)),
             Clarification.Decide([TriageDecisionBuilder.Build(ground: TriageDecisionGround.ImplementationDetail)], At.AddHours(2)),
             Clarification.Request([new ReviewComment("Use a date picker.", "src/Form.cs", 12), new ReviewComment("Thanks.")], 3, At.AddHours(3)),
@@ -127,7 +127,7 @@ public sealed class RoundKinds
     public void ARoundWrittenBeforeRoundsHadKinds_ReadsAsAnAskedRoundWithNoDecisions()
     {
         // Arrange
-        Clarification.Asked expected = Clarification.Ask([new InputQuestion.Legacy("Which database?", "Two are configured.", "Postgres.")], At);
+        Clarification.Asked expected = new([new InputQuestion.Legacy("Which database?", "Two are configured.", "Postgres.")], input: null, At, answeredAt: null, decisions: []);
         const string Json =
             """{"Questions":[{"$type":"legacy","Question":"Which database?","Context":"Two are configured.","Recommendation":"Postgres."}],"Input":null,"AskedAt":"2026-11-11T10:00:00+00:00","AnsweredAt":null}""";
 

@@ -28,7 +28,7 @@ public sealed class ClarificationLogRequested
         At);
 
     private static readonly Clarification AnsweredAsked =
-        Clarification.Ask([StructuredQuestionBuilder.Build(question: "Which database?")], At)
+        Clarification.Ask([StructuredQuestionBuilder.Build(question: "Which database?")], At, WorkerRunId.New())
             .Answer(ClarificationInput.FromComments("ok"), At.AddHours(1));
 
     private static string Build(DispatchContext context, params Clarification[] log) =>
@@ -177,7 +177,7 @@ public sealed class ClarificationLogRequested
         // Arrange
         string huge = new('x', SystemPromptBuilder.MaxSystemPromptBytes);
         Clarification olderRequested = Clarification.Request([new ReviewComment("O" + huge, "src/Old.cs", 1)], 4, At);
-        Clarification olderAsked = Clarification.Ask([StructuredQuestionBuilder.Build()], At.AddHours(1))
+        Clarification olderAsked = Clarification.Ask([StructuredQuestionBuilder.Build()], At.AddHours(1), WorkerRunId.New())
             .Answer(ClarificationInput.FromComments("A" + huge), At.AddHours(2));
         Clarification newestRequested = Clarification.Request([new ReviewComment("N" + huge, "src/New.cs", 2)], 0, At.AddHours(3));
 
@@ -202,7 +202,7 @@ public sealed class ClarificationLogRequested
         // Arrange
         string huge = new('x', SystemPromptBuilder.MaxSystemPromptBytes);
         Clarification olderRequested = Clarification.Request([new ReviewComment("O" + huge)], 0, At);
-        Clarification newestAsked = Clarification.Ask([StructuredQuestionBuilder.Build()], At.AddHours(1))
+        Clarification newestAsked = Clarification.Ask([StructuredQuestionBuilder.Build()], At.AddHours(1), WorkerRunId.New())
             .Answer(ClarificationInput.FromComments("A" + huge), At.AddHours(2));
 
         // Act
