@@ -91,6 +91,12 @@ public sealed class GlobalSettings : AggregateRoot<GlobalSettingsId>
     /// </summary>
     public bool SelfImprovementEnabled { get; private set; }
 
+    /// <summary>
+    /// The monitored repository that holds Foundry's own source, or <see langword="null"/> when none is chosen. Set
+    /// only to a monitored repository; it is kept when that repository is later removed, and reads report that state.
+    /// </summary>
+    public Guid? FoundryRepositoryId { get; private set; }
+
     public WorkerResourceLimits WorkerResourceLimits { get; private set; } = null!;
 
     public ClaudeCodeSettings ClaudeCodeSettings { get; private set; } = null!;
@@ -248,6 +254,22 @@ public sealed class GlobalSettings : AggregateRoot<GlobalSettingsId>
         }
 
         SelfImprovementEnabled = enabled;
+        UpdatedAt = DateTimeOffset.UtcNow;
+        return true;
+    }
+
+    /// <summary>
+    /// Chooses the Foundry repository, or clears it with <see langword="null"/>. The caller checks that the id names a
+    /// monitored repository; the aggregate cannot see repositories.
+    /// </summary>
+    public bool UpdateFoundryRepository(Guid? repositoryId)
+    {
+        if (FoundryRepositoryId == repositoryId)
+        {
+            return false;
+        }
+
+        FoundryRepositoryId = repositoryId;
         UpdatedAt = DateTimeOffset.UtcNow;
         return true;
     }

@@ -3217,6 +3217,57 @@
         }
       }
     },
+    "/api/settings/foundry-repository": {
+      "put": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Chooses the monitored repository that holds Foundry's own source, or clears the choice",
+        "operationId": "UpdateFoundryRepository",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFoundryRepositoryRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalSettingsSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings/worker-environment": {
       "put": {
         "tags": [
@@ -4512,6 +4563,13 @@
           "selfImprovementEnabled": {
             "type": "boolean",
             "default": true
+          },
+          "foundryRepositoryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -7183,6 +7241,21 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "UpdateFoundryRepositoryRequestBody": {
+        "required": [
+          "repositoryId"
+        ],
+        "type": "object",
+        "properties": {
+          "repositoryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

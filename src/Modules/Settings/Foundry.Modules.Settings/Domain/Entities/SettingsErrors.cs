@@ -19,6 +19,11 @@ internal static class SettingsErrors
     internal static Error InvalidTimeout(int value) =>
         new(InvalidTimeoutCode, $"Timeout must be between 1 and 1440 minutes, but was {value}.");
 
+    internal const string UnknownFoundryRepositoryCode = "Settings.UnknownFoundryRepository";
+
+    internal static Error UnknownFoundryRepository(Guid repositoryId) =>
+        new(UnknownFoundryRepositoryCode, $"Repository {repositoryId} is not a monitored repository.");
+
     internal const string InvalidRetryStatusCode = "Settings.InvalidRetryStatus";
 
     internal static readonly Error InvalidRetryStatus =

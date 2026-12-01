@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Foundry.WebApi.Migrations
 {
     [DbContext(typeof(FoundryDbContext))]
-    [Migration("20261201185211_AddRetrospectiveRuns")]
+    [Migration("20261201185603_AddRetrospectiveRuns")]
     partial class AddRetrospectiveRuns
     {
         /// <inheritdoc />
@@ -1205,6 +1205,10 @@ namespace Foundry.WebApi.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("created_at");
+
+                    b.Property<Guid?>("FoundryRepositoryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("foundry_repository_id");
 
                     b.Property<string>("ImageBuildState")
                         .IsRequired()

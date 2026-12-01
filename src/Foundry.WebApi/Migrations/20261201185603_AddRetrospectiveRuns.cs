@@ -57,6 +57,12 @@ namespace Foundry.WebApi.Migrations
                 type: "TEXT",
                 nullable: true);
 
+            migrationBuilder.AddColumn<Guid>(
+                name: "foundry_repository_id",
+                table: "global_settings",
+                type: "TEXT",
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "audits",
                 columns: table => new
@@ -145,6 +151,10 @@ namespace Foundry.WebApi.Migrations
             migrationBuilder.DropColumn(
                 name: "revert_of",
                 table: "suggestions");
+
+            migrationBuilder.DropColumn(
+                name: "foundry_repository_id",
+                table: "global_settings");
 
             migrationBuilder.AlterColumn<Guid>(
                 name: "issue_id",

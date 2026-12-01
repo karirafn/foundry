@@ -56,6 +56,9 @@ internal sealed class StubGlobalSettingsQueries(IReadOnlyList<string> allowedHos
     public Task<bool> GetSelfImprovementEnabledAsync(CancellationToken cancellationToken)
         => Task.FromResult(true);
 
+    public Task<FoundryRepositorySetting> GetFoundryRepositoryIdAsync(CancellationToken cancellationToken)
+        => Task.FromResult<FoundryRepositorySetting>(new FoundryRepositorySetting.Unset());
+
     public Task<IReadOnlyList<string>> GetSettingsAtDefaultAsync(CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlyList<string>>([]);
 

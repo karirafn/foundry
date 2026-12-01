@@ -1,3 +1,4 @@
+using Foundry.Modules.Settings.Contracts;
 using System.Text.Json;
 
 using Foundry.Modules.Improvement.Contracts.Queries;
@@ -66,12 +67,13 @@ internal sealed class AuditInputBuilder(
             source is RetrospectiveSource.Unavailable unavailable ? unavailable.Reason : null);
     }
 
-    private Task<RetrospectiveSource> ResolveSourceAsync(CancellationToken cancellationToken)
-    {
-        _ = settingsQueries;
-        _ = cancellationToken;
-        return Task.FromResult<RetrospectiveSource>(new RetrospectiveSource.Unavailable(SourceUnavailableReasons.RepositoryUnset));
-    }
+    private async Task<RetrospectiveSource> ResolveSourceAsync(CancellationToken cancellationToken) =>
+        await settingsQueries.GetFoundryRepositoryIdAsync(cancellationToken) switch
+        {
+            FoundryRepositorySetting.Monitored monitored => new RetrospectiveSource.Repository(monitored.RepositoryId),
+            FoundryRepositorySetting.RepositoryRemoved => new RetrospectiveSource.Unavailable(SourceUnavailableReasons.RepositoryRemoved),
+            _ => new RetrospectiveSource.Unavailable(SourceUnavailableReasons.RepositoryUnset),
+        };
 
     private static string ReasonOfCurrentState(Suggestion suggestion) =>
         suggestion.StateHistory.Where(change => change.To == suggestion.State).MaxBy(change => change.ChangedAt)?.Reason ?? string.Empty;

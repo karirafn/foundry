@@ -43,7 +43,7 @@ public sealed class GetSelfImprovementEnabledAsync : IAsyncDisposable
     private async Task<bool> QueryAsync()
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries());
+        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries(), MonitoredRepositoryChecks.Over(dbContext));
         return await sut.GetSelfImprovementEnabledAsync(TestContext.Current.CancellationToken);
     }
 

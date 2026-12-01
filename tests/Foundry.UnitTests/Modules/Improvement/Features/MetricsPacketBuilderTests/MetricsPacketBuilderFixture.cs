@@ -79,7 +79,7 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
             Runs,
             Issues,
             Webhooks,
-            new GlobalSettingsQueries(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries()),
+            new GlobalSettingsQueries(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries(), MonitoredRepositoryChecks.Over(dbContext)),
             dbContext);
 
     protected sealed class StubWorkerMetrics : IWorkerMetricsQueries

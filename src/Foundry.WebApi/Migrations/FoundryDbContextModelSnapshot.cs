@@ -1203,6 +1203,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid?>("FoundryRepositoryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("foundry_repository_id");
+
                     b.Property<string>("ImageBuildState")
                         .IsRequired()
                         .HasColumnType("TEXT")
