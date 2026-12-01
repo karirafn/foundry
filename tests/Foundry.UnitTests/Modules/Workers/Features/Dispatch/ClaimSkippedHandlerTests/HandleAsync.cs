@@ -1,8 +1,12 @@
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
+using Foundry.Modules.Workers.Domain.Entities.States;
+using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Workers;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -39,8 +43,14 @@ public sealed class HandleAsync : IAsyncDisposable
         await _connection.DisposeAsync();
     }
 
-    private ClaimSkippedHandler BuildHandler()
-        => new(_dbContext, NullLogger<ClaimSkippedHandler>.Instance);
+    private ClaimSkippedHandler BuildHandler(FinishedIssueDispatch? finished = null)
+        => new(
+            _dbContext,
+            new StubFinishedIssueQueries(finished),
+            new NullGlobalSettingsQueries(),
+            StubWorkerRoleCatalogStore.Empty(),
+            new WorkerRunStartSignal(),
+            NullLogger<ClaimSkippedHandler>.Instance);
 
     [Fact]
     public async Task WhenReservationExists_DeletesReservation()
@@ -83,5 +93,71 @@ public sealed class HandleAsync : IAsyncDisposable
         _dbContext.Set<DispatchReservation>()
             .Any()
             .ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenAPostmortemWaits_StartsItUnderTheReservedRunWithoutClaimingTheIssue()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch finished = Finished();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingPostmortem>().Add(PendingPostmortem.Request(Guid.NewGuid(), finished.IssueId, DateTimeOffset.UtcNow));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler(finished).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        StartingRun run = await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken);
+        run.Id.ShouldBe(workerRunId);
+        run.IssueId.ShouldBe(finished.IssueId);
+        run.Role.ShouldBe(WorkerRole.Postmortem);
+        run.Claim.ShouldBeNull();
+        run.FinishedIssue.ShouldNotBeNull();
+        _dbContext.Set<PendingPostmortem>().Any().ShouldBeFalse();
+        _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenThePostmortemsIssueIsGone_DropsItAndReleasesTheReservation()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingPostmortem>().Add(PendingPostmortem.Request(Guid.NewGuid(), IssueId.From(Guid.NewGuid()), DateTimeOffset.UtcNow));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler(finished: null).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
+        _dbContext.Set<PendingPostmortem>().Any().ShouldBeFalse();
+        _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
+    }
+
+    private static FinishedIssueDispatch Finished() =>
+        new(
+            IssueId.From(Guid.NewGuid()),
+            7,
+            "Title",
+            "owner/repo",
+            new Uri("https://example.test/owner/repo.git"),
+            MonitoredRepositoryId.From(Guid.NewGuid()),
+            new WorkerProvider.GitHub(),
+            "https://example.test/api/issues/7",
+            [],
+            [],
+            false);
+
+    private sealed class StubFinishedIssueQueries(FinishedIssueDispatch? finished) : IFinishedIssueQueries
+    {
+        public Task<FinishedIssueDispatch?> GetFinishedIssueAsync(IssueId issueId, CancellationToken cancellationToken) =>
+            Task.FromResult(finished);
     }
 }

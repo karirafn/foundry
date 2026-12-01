@@ -1455,6 +1455,13 @@ public sealed class ProcessRebuildAsync
         File.WriteAllText(Path.Combine(review, ".claude-plugin", "plugin.json"), """{"name":"review","description":"Reviews."}""");
         File.WriteAllText(Path.Combine(review, "prompts", "system.md"), "You are reviewing issue #{issueNumber}.\n\n{issueContent}");
         File.WriteAllText(Path.Combine(review, "prompts", "task.md"), "Review issue #{issueNumber}.");
+
+        string postmortem = Path.Combine(workersDir, "roles", "postmortem");
+        Directory.CreateDirectory(Path.Combine(postmortem, ".claude-plugin"));
+        Directory.CreateDirectory(Path.Combine(postmortem, "prompts"));
+        File.WriteAllText(Path.Combine(postmortem, ".claude-plugin", "plugin.json"), """{"name":"postmortem","description":"Diagnoses."}""");
+        File.WriteAllText(Path.Combine(postmortem, "prompts", "system.md"), "You are diagnosing issue #{issueNumber}.\n\n{issueContent}");
+        File.WriteAllText(Path.Combine(postmortem, "prompts", "task.md"), "Diagnose issue #{issueNumber}.");
     }
 
     /// <summary>

@@ -3,6 +3,8 @@ using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Contracts.Queries;
+using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.Dispatch;
@@ -71,6 +73,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(hostEntryResolver);
         services.AddSingleton(dependencyScanner ?? new FakeDependencyScanner());
         services.AddSingleton(logger);
+        services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();
     }
