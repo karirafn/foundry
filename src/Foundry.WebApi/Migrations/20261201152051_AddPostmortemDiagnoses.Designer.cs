@@ -198,6 +198,50 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("suggestions", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Improvement.Domain.Packet.MetricsPacket", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("audit_id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Entries")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entries");
+
+                    b.Property<string>("TruncatedLists")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("truncated_lists");
+
+                    b.Property<string>("WindowFrom")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("window_from");
+
+                    b.Property<string>("WindowTo")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("window_to");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuditId");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("metrics_packets", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Issues.Domain.Entities.Issue", b =>
                 {
                     b.Property<Guid>("Id")
