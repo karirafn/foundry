@@ -77,6 +77,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(dependencyScanner ?? new FakeDependencyScanner());
         services.AddSingleton(logger);
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
+        services.AddScoped<Foundry.Modules.Improvement.Contracts.Queries.IRetrospectiveInputQueries, Foundry.UnitTests.Fakes.Improvement.NullRetrospectiveInputQueries>();
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();
     }

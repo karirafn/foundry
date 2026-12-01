@@ -76,6 +76,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<ILogger<WorkerRunStart>>(NullLogger<WorkerRunStart>.Instance);
         services.AddSingleton<WorkerRunStartSignal>();
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
+        services.AddScoped<Foundry.Modules.Improvement.Contracts.Queries.IRetrospectiveInputQueries, Foundry.UnitTests.Fakes.Improvement.NullRetrospectiveInputQueries>();
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();
 
