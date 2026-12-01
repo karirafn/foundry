@@ -207,6 +207,18 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .HasColumnType("TEXT")
             .HasColumnName("supplied_review_facts");
 
+        builder.Property(r => r.SuppliedPostmortemFacts)
+            .HasConversion(new ValueConverter<IReadOnlyList<PostmortemFact>?, string?>(
+                facts => facts == null ? null : JsonSerializer.Serialize(facts, OutboxSerializerOptions.Default),
+                value => value == null ? null : JsonSerializer.Deserialize<List<PostmortemFact>>(value, OutboxSerializerOptions.Default)))
+            .Metadata.SetValueComparer(new ValueComparer<IReadOnlyList<PostmortemFact>?>(
+                (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+                facts => facts == null ? 0 : facts.Count,
+                facts => facts));
+        builder.Property(r => r.SuppliedPostmortemFacts)
+            .HasColumnType("TEXT")
+            .HasColumnName("supplied_postmortem_facts");
+
         builder.Property(r => r.ReviewVerdict)
             .HasConversion(ReviewValueConverters.VerdictConverter, ReviewValueConverters.VerdictComparer)
             .HasMaxLength(int.MaxValue)
@@ -394,6 +406,13 @@ public sealed class StartingRunConfiguration : IEntityTypeConfiguration<Starting
                 value => JsonSerializer.Deserialize<ClaimedIssueDispatch>(value!, OutboxSerializerOptions.Default)))
             .HasColumnType("TEXT")
             .HasColumnName("claim");
+
+        builder.Property(r => r.FinishedIssue)
+            .HasConversion(new ValueConverter<FinishedIssueDispatch?, string?>(
+                issue => JsonSerializer.Serialize(issue, OutboxSerializerOptions.Default),
+                value => JsonSerializer.Deserialize<FinishedIssueDispatch>(value!, OutboxSerializerOptions.Default)))
+            .HasColumnType("TEXT")
+            .HasColumnName("finished_issue");
 
         builder.Property(r => r.StartAttemptedAt)
             .HasColumnName("start_attempted_at");

@@ -65,6 +65,45 @@ public sealed class StartingRun : WorkerRun
     }
 
     /// <summary>
+    /// Begins a run for <paramref name="finishedIssue"/> without claiming it, for a role whose runs do not claim their
+    /// issue (<see cref="WorkerRole.ClaimsIssue"/>). The run holds the issue's id and never changes its state.
+    /// </summary>
+    public static StartingRun BeginForFinishedIssue(
+        FinishedIssueDispatch finishedIssue,
+        WorkerRunId workerRunId,
+        WorkerRole role,
+        string image,
+        RunModel runModel,
+        string? foundryCommit)
+    {
+        ArgumentNullException.ThrowIfNull(finishedIssue);
+        ArgumentNullException.ThrowIfNull(role);
+        ArgumentNullException.ThrowIfNull(runModel);
+
+        if (role.ClaimsIssue)
+        {
+            throw new InvalidOperationException($"The '{role.Name}' role claims its issue, so its run starts from a claim.");
+        }
+
+        RunSourceToken sourceToken = RunSourceToken.Mint();
+        StartingRun starting = new(workerRunId, finishedIssue.IssueId, DateTimeOffset.UtcNow, role, image)
+        {
+            SourceToken = sourceToken,
+            FinishedIssue = finishedIssue,
+        };
+        starting.StoreSourceTokenHash(sourceToken.Hash);
+        starting.RecordClaimOrigin(null, foundryCommit);
+        starting.StoreRunModel(runModel);
+
+        return starting;
+    }
+
+    /// <summary>
+    /// The finished issue the run was begun for without a claim; <see langword="null"/> for a run begun from a claim.
+    /// </summary>
+    public FinishedIssueDispatch? FinishedIssue { get; private init; }
+
+    /// <summary>
     /// The run's Run Source Token, for its worker. Set only on the run <see cref="Begin"/> returned: it is never
     /// persisted, so a run loaded from the database has none.
     /// </summary>
@@ -88,9 +127,9 @@ public sealed class StartingRun : WorkerRun
     /// </summary>
     public RunSourceToken BeginStartAttempt(DateTimeOffset attemptedAt)
     {
-        if (Claim is null)
+        if (Claim is null && FinishedIssue is null)
         {
-            throw new InvalidOperationException($"Worker run {Id} has no claim to start from.");
+            throw new InvalidOperationException($"Worker run {Id} has no claim or finished issue to start from.");
         }
 
         if (StartAttemptedAt is not null)
@@ -140,6 +179,13 @@ public sealed class StartingRun : WorkerRun
     /// classified changed paths and the flag over them, and the issue's acceptance criteria. Later states carry them, so
     /// the verdict is checked against the same facts after a restart.
     /// </summary>
+    /// <summary>Records the facts a postmortem run was supplied; its completion carries them to the intake.</summary>
+    public void RecordSuppliedPostmortemFacts(IReadOnlyList<PostmortemFact> facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        StoreSuppliedPostmortemFacts([.. facts]);
+    }
+
     public void RecordSuppliedReviewFacts(SuppliedReviewFacts suppliedReviewFacts)
     {
         ArgumentNullException.ThrowIfNull(suppliedReviewFacts);
@@ -176,7 +222,7 @@ public sealed class StartingRun : WorkerRun
     public FailedRun Fail(FailureReason reason)
     {
         FailedRun failed = FailedRun.FromStarting(this, reason);
-        AddDomainEvent(new WorkerRunFailedEvent(Id, IssueId, reason.Summary, reason.CategoryToken, BranchName: null));
+        AddDomainEvent(new WorkerRunFailedEvent(Id, IssueId, reason.Summary, reason.CategoryToken, BranchName: null, Role.ClaimsIssue));
         return failed;
     }
 }

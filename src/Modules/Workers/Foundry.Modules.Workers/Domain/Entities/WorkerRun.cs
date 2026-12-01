@@ -201,6 +201,17 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         SuppliedReviewFacts = suppliedReviewFacts;
     }
 
+    /// <summary>
+    /// The facts a postmortem run was supplied at dispatch, in input order, which its verdict cites;
+    /// <see langword="null"/> for any other run.
+    /// </summary>
+    public IReadOnlyList<PostmortemFact>? SuppliedPostmortemFacts { get; private set; }
+
+    protected void StoreSuppliedPostmortemFacts(IReadOnlyList<PostmortemFact>? facts)
+    {
+        SuppliedPostmortemFacts = facts;
+    }
+
     protected void RecordReviewVerdict(RecordedReviewVerdict? reviewVerdict)
     {
         ReviewVerdict = reviewVerdict;
@@ -357,6 +368,7 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         RecordBase(source.Base, source.PreparedRepositoryId);
         StoreSuppliedOpenIssueNumbers(source.SuppliedOpenIssueNumbers);
         StoreSuppliedReviewFacts(source.SuppliedReviewFacts);
+        StoreSuppliedPostmortemFacts(source.SuppliedPostmortemFacts);
         StoreSuppliedSpecHash(source.SuppliedSpecHash);
         SourceTokenHash = source.SourceTokenHash;
         StoreToolchain(source.Toolchain);

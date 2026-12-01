@@ -28,6 +28,8 @@ using Foundry.Modules.Workers.Features.Rebasing;
 using Foundry.Modules.Workers.Features.Reviews;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Modules.Workers.Features.Roles.Models;
+using Foundry.Modules.Improvement.Contracts.Events;
+using Foundry.Modules.Workers.Features.Postmortems;
 using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Features.Verdicts;
 using Foundry.Modules.Workers.Infrastructure;
@@ -52,6 +54,7 @@ public static class WorkersModule
     {
         services.AddScoped<IWorkerRunQueries, WorkerRunQueries>();
         services.AddScoped<IWorkerMetricsQueries, WorkerMetricsQueries>();
+        services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddScoped<IRunSourceTokenQueries, RunSourceTokenQueries>();
         services.AddScoped<IDispatchPauseQueries, DispatchPauseQueries>();
         services.AddHostedService<DispatchPauseSeeder>();
@@ -105,6 +108,7 @@ public static class WorkersModule
 
         services.AddIntegrationEventHandler<IssueClaimed, IssueClaimedHandler>();
         services.AddIntegrationEventHandler<ClaimSkipped, ClaimSkippedHandler>();
+        services.AddIntegrationEventHandler<PostmortemRequested, PostmortemRequestedHandler>();
         services.AddIntegrationEventHandler<IssueClosedWithUnpublishedRun, IssueClosedWithUnpublishedRunHandler>();
         services.AddIntegrationEventHandler<MonitoredRepositoryRemoved, MonitoredRepositoryRemovedHandler>();
         services.AddIntegrationEventHandler<ReviewRunCompleted, ReviewCommentPoster>();

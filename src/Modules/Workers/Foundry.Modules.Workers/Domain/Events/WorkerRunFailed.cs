@@ -10,4 +10,5 @@ internal sealed record WorkerRunFailed(
     IssueId IssueId,
     string ReasonDescription,
     string Category,
-    string? BranchName) : IDomainEvent;
+    string? BranchName,
+    bool ClaimsIssue = true) : IDomainEvent;

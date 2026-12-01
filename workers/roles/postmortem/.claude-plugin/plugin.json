@@ -1,0 +1,5 @@
+{
+  "name": "foundry-role-postmortem",
+  "description": "Diagnoses why the runs behind one finished issue had friction, from the facts Foundry computed. Cites only supplied fact ids and returns a verdict only.",
+  "version": "1.0.0"
+}

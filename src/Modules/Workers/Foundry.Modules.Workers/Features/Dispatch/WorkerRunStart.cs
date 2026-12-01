@@ -15,7 +15,9 @@ using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.HostPauses;
 using Foundry.Modules.Workers.Features.ImageBuild;
+using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Features.Orchestration;
+using Foundry.Modules.Workers.Features.Postmortems;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Roles;
@@ -45,6 +47,7 @@ internal sealed class WorkerRunStart(
     IWorkerRoleCatalogStore roleCatalog,
     IRepositoryDispatchQueries repositoryDispatchQueries,
     IIssueContentQueries issueContentQueries,
+    IIssueRunFactQueries issueRunFactQueries,
     ITrackerContextQueries trackerContextQueries,
     ISystemNotificationBroadcaster broadcaster,
     IWorkerHostEntryResolver hostEntryResolver,
@@ -65,6 +68,12 @@ internal sealed class WorkerRunStart(
     {
         StartingRun? startingRun = await dbContext.Set<StartingRun>()
             .FirstOrDefaultAsync(run => run.Id == workerRunId, cancellationToken);
+
+        if (startingRun?.FinishedIssue is { } finishedIssue && startingRun.Claim is null)
+        {
+            await StartForFinishedIssueAsync(startingRun, finishedIssue, sourceToken, cancellationToken);
+            return;
+        }
 
         if (startingRun?.Claim is not { } claimed)
         {
@@ -89,7 +98,7 @@ internal sealed class WorkerRunStart(
         {
             await FailBeforeContainerAsync(
                 startingRun,
-                claimed,
+                claimed.IssueNumber,
                 "reading the issue content failed",
                 ((Result<IssueContent>.Failure)contentResult).Error,
                 cancellationToken);
@@ -111,7 +120,7 @@ internal sealed class WorkerRunStart(
                 // Only a restricted run is dispatched without a branch; a full run without one cannot start.
                 await FailBeforeContainerAsync(
                     startingRun,
-                    claimed,
+                    claimed.IssueNumber,
                     "branch pre-creation failed",
                     new Error("Worker.MissingBranch", $"The '{startingRun.Role.Name}' run was claimed without a branch."),
                     cancellationToken);
@@ -125,7 +134,7 @@ internal sealed class WorkerRunStart(
 
             if (branchResult is Result<bool>.Failure branchFailure)
             {
-                await FailBeforeContainerAsync(startingRun, claimed, "branch pre-creation failed", branchFailure.Error, cancellationToken);
+                await FailBeforeContainerAsync(startingRun, claimed.IssueNumber, "branch pre-creation failed", branchFailure.Error, cancellationToken);
                 return;
             }
         }
@@ -139,7 +148,7 @@ internal sealed class WorkerRunStart(
 
             if (reviewResult is Result<ReviewDispatch>.Failure reviewFailure)
             {
-                await FailBeforeContainerAsync(startingRun, claimed, "reading the review target failed", reviewFailure.Error, cancellationToken);
+                await FailBeforeContainerAsync(startingRun, claimed.IssueNumber, "reading the review target failed", reviewFailure.Error, cancellationToken);
                 return;
             }
 
@@ -152,7 +161,7 @@ internal sealed class WorkerRunStart(
 
         if (GitPatOf(dispatchInfo) is not { } gitPat)
         {
-            await FailWithContainerErrorAsync(startingRun, claimed, EmptyGitPatError, cancellationToken);
+            await FailWithContainerErrorAsync(startingRun, claimed.IssueNumber, EmptyGitPatError, cancellationToken);
             return;
         }
 
@@ -221,7 +230,7 @@ internal sealed class WorkerRunStart(
 
             if (factsResult is Result<SuppliedReviewFacts>.Failure factsFailure)
             {
-                await FailWithContainerErrorAsync(startingRun, claimed, factsFailure.Error, cancellationToken);
+                await FailWithContainerErrorAsync(startingRun, claimed.IssueNumber, factsFailure.Error, cancellationToken);
                 return;
             }
 
@@ -253,20 +262,21 @@ internal sealed class WorkerRunStart(
 
         Result<WorkerContainerSpec> specResult = await BuildSpecAsync(
             startingRun,
-            claimed,
+            SpecSubject.Of(claimed),
             catalog,
             issueContent,
             trackerContext,
             reviewPrompt,
             runModel,
             sourceToken,
+            postmortemInput: null,
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
         {
             await FailWithContainerErrorAsync(
                 startingRun,
-                claimed,
+                claimed.IssueNumber,
                 ((Result<WorkerContainerSpec>.Failure)specResult).Error,
                 cancellationToken);
             return;
@@ -355,9 +365,145 @@ internal sealed class WorkerRunStart(
             claimed.IssueNumber);
     }
 
+    /// <summary>
+    /// Starts a run for a finished issue it never claimed (a postmortem): reads the issue, builds the run's input from
+    /// the issue's rows and its runs, prepares a base bundle of the default branch and starts the restricted container.
+    /// A failure fails the run only; the issue keeps its state.
+    /// </summary>
+    private async Task StartForFinishedIssueAsync(
+        StartingRun startingRun,
+        FinishedIssueDispatch finished,
+        RunSourceToken sourceToken,
+        CancellationToken cancellationToken)
+    {
+        WorkerRoleCatalog? catalog = roleCatalog.Current;
+        RunModel runModel = new(startingRun.Demand, startingRun.Model ?? string.Empty, startingRun.Effort ?? string.Empty);
+
+        Result<IssueContent> contentResult = await issueContentQueries.GetIssueContentAsync(
+            finished.MonitoredRepositoryId,
+            finished.IssueNumber,
+            cancellationToken);
+
+        if (contentResult is not Result<IssueContent>.Success { Value: { } issueContent })
+        {
+            await FailBeforeContainerAsync(
+                startingRun,
+                finished.IssueNumber,
+                "reading the issue content failed",
+                ((Result<IssueContent>.Failure)contentResult).Error,
+                cancellationToken);
+            return;
+        }
+
+        TrackerContext trackerContext = await trackerContextQueries.GetTrackerContextAsync(
+            finished.MonitoredRepositoryId,
+            finished.IssueNumber,
+            issueContent,
+            cancellationToken);
+
+        PostmortemInput input = PostmortemInput.Build(
+            finished,
+            await issueRunFactQueries.GetIssueRunFactsAsync(finished.IssueId.Value, cancellationToken));
+
+        RepositoryDispatchInfo? dispatchInfo = await repositoryDispatchQueries.GetDispatchInfoAsync(
+            finished.MonitoredRepositoryId,
+            cancellationToken);
+
+        if (GitPatOf(dispatchInfo) is not { } gitPat)
+        {
+            await FailWithContainerErrorAsync(startingRun, finished.IssueNumber, EmptyGitPatError, cancellationToken);
+            return;
+        }
+
+        PrepareOutcome prepareOutcome = await publisher.PrepareAsync(
+            new PrepareRequest(
+                startingRun.Id,
+                finished.CloneUrl,
+                gitPat,
+                null,
+                await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken),
+                null),
+            cancellationToken);
+
+        if (prepareOutcome is PrepareOutcome.Failed prepareFailure)
+        {
+            FailedRun failedRun = startingRun.Fail(prepareFailure.Reason);
+            await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
+            logger.LogWarning(
+                "Postmortem run {WorkerRunId} for issue #{IssueNumber} aborted: preparing the run's base failed: {Error}",
+                startingRun.Id,
+                finished.IssueNumber,
+                prepareFailure.Reason.Summary);
+            return;
+        }
+
+        PrepareOutcome.Prepared prepared = (PrepareOutcome.Prepared)prepareOutcome;
+
+        Result<WorkerContainerSpec> specResult = await BuildSpecAsync(
+            startingRun,
+            SpecSubject.Of(finished),
+            catalog,
+            issueContent,
+            trackerContext,
+            reviewPrompt: null,
+            runModel,
+            sourceToken,
+            input.Text,
+            cancellationToken);
+
+        if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
+        {
+            await FailWithContainerErrorAsync(
+                startingRun,
+                finished.IssueNumber,
+                ((Result<WorkerContainerSpec>.Failure)specResult).Error,
+                cancellationToken);
+            return;
+        }
+
+        startingRun.RecordPreparedBase(prepared.Base, finished.MonitoredRepositoryId);
+        startingRun.RecordSuppliedOpenIssues(trackerContext);
+        startingRun.RecordSuppliedSpecHash(issueContent.SpecHash);
+        startingRun.RecordSuppliedPostmortemFacts(input.Facts);
+
+        Result<ContainerId> startResult = await orchestrator.StartAsync(spec, cancellationToken);
+
+        if (startResult is Result<ContainerId>.Success success)
+        {
+            ActiveRun activeRun = startingRun.Activate(success.Value, branchName: null, finished.MonitoredRepositoryId);
+            await dbContext.TransitionAsync(startingRun, activeRun, domainEventDispatcher, cancellationToken);
+            return;
+        }
+
+        Error startError = ((Result<ContainerId>.Failure)startResult).Error;
+        FailedRun startFailed = startingRun.Fail(new FailureReason.ContainerError(startError.Message));
+        await dbContext.TransitionAsync(startingRun, startFailed, domainEventDispatcher, cancellationToken);
+        logger.LogWarning(
+            "Postmortem run {WorkerRunId} failed to start for issue #{IssueNumber}: {Error}",
+            startingRun.Id,
+            finished.IssueNumber,
+            startError.Message);
+    }
+
+    /// <summary>What a run's container spec reads about the issue it runs for, from its claim or its finished issue.</summary>
+    private sealed record SpecSubject(
+        int IssueNumber,
+        Uri CloneUrl,
+        MonitoredRepositoryId MonitoredRepositoryId,
+        BranchName? BranchName,
+        IReadOnlyList<Clarification> Clarifications,
+        ClaimedIssueDispatch? Claim)
+    {
+        public static SpecSubject Of(ClaimedIssueDispatch claimed) =>
+            new(claimed.IssueNumber, claimed.CloneUrl, claimed.MonitoredRepositoryId, claimed.BranchName, claimed.Clarifications ?? [], claimed);
+
+        public static SpecSubject Of(FinishedIssueDispatch finished) =>
+            new(finished.IssueNumber, finished.CloneUrl, finished.MonitoredRepositoryId, BranchName: null, finished.Clarifications, Claim: null);
+    }
+
     private async Task FailBeforeContainerAsync(
         StartingRun startingRun,
-        ClaimedIssueDispatch claimed,
+        int issueNumber,
         string step,
         Error error,
         CancellationToken cancellationToken)
@@ -368,14 +514,14 @@ internal sealed class WorkerRunStart(
         logger.LogWarning(
             "Worker run {WorkerRunId} aborted for issue #{IssueNumber}: {Step}: {Error}",
             startingRun.Id,
-            claimed.IssueNumber,
+            issueNumber,
             step,
             error.Message);
     }
 
     private async Task FailWithContainerErrorAsync(
         StartingRun startingRun,
-        ClaimedIssueDispatch claimed,
+        int issueNumber,
         Error error,
         CancellationToken cancellationToken)
     {
@@ -385,7 +531,7 @@ internal sealed class WorkerRunStart(
         logger.LogWarning(
             "Worker run {WorkerRunId} aborted for issue #{IssueNumber}: {Error}",
             startingRun.Id,
-            claimed.IssueNumber,
+            issueNumber,
             error.Message);
     }
 
@@ -540,13 +686,14 @@ internal sealed class WorkerRunStart(
 
     private async Task<Result<WorkerContainerSpec>> BuildSpecAsync(
         StartingRun startingRun,
-        ClaimedIssueDispatch claimed,
+        SpecSubject subject,
         WorkerRoleCatalog? catalog,
         IssueContent issueContent,
         TrackerContext trackerContext,
         ReviewPromptInput? reviewPrompt,
         RunModel runModel,
         RunSourceToken sourceToken,
+        string? postmortemInput,
         CancellationToken cancellationToken)
     {
         if (catalog?.Content is not { } content || content.Find(startingRun.Role) is not { } role)
@@ -561,7 +708,7 @@ internal sealed class WorkerRunStart(
         string imageTag = await settingsQueries.GetWorkerImageTagAsync(cancellationToken);
         ClaudeCodeSettingsSnapshot claudeCode = await settingsQueries.GetClaudeCodeSettingsAsync(cancellationToken);
         WorkerResourceLimitsSnapshot limits = await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken);
-        IReadOnlyList<FailingJobLog> failingJobLogs = await ReadFailingJobLogsAsync(claimed, cancellationToken);
+        IReadOnlyList<FailingJobLog> failingJobLogs = subject.Claim is null ? [] : await ReadFailingJobLogsAsync(subject.Claim, cancellationToken);
 
         bool restricted = role.Capability == WorkerCapability.Restricted;
 
@@ -572,24 +719,25 @@ internal sealed class WorkerRunStart(
         Result<string> systemPromptResult = restricted
             ? SystemPromptBuilder.BuildRestricted(
                 principles: content.PrinciplesFor(role.Role),
-                issueNumber: claimed.IssueNumber,
+                issueNumber: subject.IssueNumber,
                 systemPromptTemplate: role.SystemPromptTemplate,
                 issueContent,
                 toolchain,
-                claimed.Clarifications ?? [],
+                subject.Clarifications,
                 trackerContext: trackerContext,
                 review: reviewPrompt,
-                decisionRule: content.DecisionRuleFor(role.Role))
+                decisionRule: content.DecisionRuleFor(role.Role),
+                postmortemInput: postmortemInput)
             : SystemPromptBuilder.Build(
                 principles: content.PrinciplesFor(role.Role),
-                issueNumber: claimed.IssueNumber,
+                issueNumber: subject.IssueNumber,
                 systemPromptTemplate: role.SystemPromptTemplate,
-                claimed.Context,
+                subject.Claim?.Context ?? throw new InvalidOperationException("Only a claimed run runs with full capability."),
                 issueContent,
                 timeoutMinutes,
                 toolchain,
                 failingJobLogs,
-                claimed.Clarifications ?? [],
+                subject.Clarifications,
                 trackerContext: trackerContext,
                 decisionRule: content.DecisionRuleFor(role.Role));
 
@@ -601,7 +749,7 @@ internal sealed class WorkerRunStart(
         string systemPrompt = systemPromptSuccess.Value;
 
         string workerPrompt = role.TaskPromptTemplate
-            .Replace(RolePromptPlaceholders.IssueNumber, claimed.IssueNumber.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            .Replace(RolePromptPlaceholders.IssueNumber, subject.IssueNumber.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
         string? authMode = await credentialQueries.GetAuthModeAsync(cancellationToken);
 
@@ -625,8 +773,8 @@ internal sealed class WorkerRunStart(
 
         Dictionary<string, string> envVars = new()
         {
-            ["CLONE_URL"] = claimed.CloneUrl.ToString(),
-            ["ISSUE_NUMBER"] = claimed.IssueNumber.ToString(CultureInfo.InvariantCulture),
+            ["CLONE_URL"] = subject.CloneUrl.ToString(),
+            ["ISSUE_NUMBER"] = subject.IssueNumber.ToString(CultureInfo.InvariantCulture),
             ["SYSTEM_PROMPT"] = systemPrompt,
             ["WORKER_PROMPT"] = workerPrompt,
             ["WORKER_ROLE"] = role.Role.Name,
@@ -643,14 +791,14 @@ internal sealed class WorkerRunStart(
         // writes this config and points RestoreConfigFile at it. Base64 keeps the XML one env line. The entrypoint
         // requests the proxy URL before Claude starts and fails the bootstrap when it gets no answer, so a run never
         // writes code it cannot restore.
-        if (await repositoryDispatchQueries.GetWorkerNuGetConfigAsync(claimed.MonitoredRepositoryId, sourceToken.Value, cancellationToken) is { } nuGetConfig)
+        if (await repositoryDispatchQueries.GetWorkerNuGetConfigAsync(subject.MonitoredRepositoryId, sourceToken.Value, cancellationToken) is { } nuGetConfig)
         {
             envVars[NuGetConfigVariable] = Convert.ToBase64String(Encoding.UTF8.GetBytes(nuGetConfig.Xml));
             envVars[PackageProxyUrlVariable] = nuGetConfig.ProxyBaseUrl.AbsoluteUri;
         }
 
         // A restricted run gets no branch.
-        if (!restricted && claimed.BranchName is { } branchName)
+        if (!restricted && subject.BranchName is { } branchName)
         {
             envVars["BRANCH_NAME"] = branchName.Value;
         }

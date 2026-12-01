@@ -8,14 +8,15 @@ namespace Foundry.UnitTests.Modules.Workers.Domain.ValueObjects.WorkerRoleTests;
 
 public sealed class DecisionRule
 {
-    public static TheoryData<string> DispatchableRoleNames => [.. WorkerRole.All.Select(role => role.Name)];
-
     [Theory]
-    [MemberData(nameof(DispatchableRoleNames))]
-    public void EveryDispatchableRole_CarriesTheDecisionRule(string roleName)
+    [InlineData("triage", true)]
+    [InlineData("implement", true)]
+    [InlineData("review", true)]
+    [InlineData("postmortem", false)]
+    public void EachDispatchableRole_DeclaresWhetherItCarriesTheDecisionRule(string roleName, bool expected)
     {
         // Assert
-        WorkerRole.FromStored(roleName).CarriesDecisionRule.ShouldBeTrue();
+        WorkerRole.FromStored(roleName).CarriesDecisionRule.ShouldBe(expected);
     }
 
     [Fact]

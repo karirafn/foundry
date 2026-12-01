@@ -59,7 +59,7 @@ Each role declares the `WorkerCapability` it runs under in Foundry's code (`Work
   Foundry also reads the Referenced Issues and the Open-Issue Index (the Tracker Context) and renders them after the
   issue content as XML-encoded untrusted data; when the prompt does not fit, Referenced Issue bodies and then the
   open-issue list are shed before the issue's own content.
-- `restricted` (`triage`, `review`): `--restricted --strict-mcp-config` and never the permission skip, no provider token, no
+- `restricted` (`triage`, `review`, `postmortem`): `--restricted --strict-mcp-config` and never the permission skip, no provider token, no
   branch, and a clone of a Publisher base bundle holding only the default branch. Foundry reads the issue title, body and comments and renders them
   into `{issueContent}` as XML-encoded untrusted data. Foundry also reads the Referenced Issues and the Open-Issue
   Index and renders them after the issue content as XML-encoded untrusted data; when the prompt does not fit,
@@ -142,3 +142,13 @@ verdict in code (ADR 0113). Until the review verdict parser lands, a review run 
 The review role's `skills/security-review/SKILL.md` holds its whole security checklist in one file, with no
 `references/` folder: a restricted run cannot read files beside `SKILL.md`, because the plugin directory lies outside
 its working directories.
+
+## Postmortem
+
+`postmortem` diagnoses why the runs behind one finished issue had friction (ADR 0133). Its run never claims the issue,
+so the issue keeps its state; each role declares this in code (`WorkerRole.ClaimsIssue`). It carries no principle
+sections and no decision rule. Foundry appends its input after the role prompt: the issue's transition log, each run's
+row and at most 3 failed tool lines of each run's transcript, XML-encoded as untrusted data and capped at 60 KB
+(excerpts are shed first). Each fact carries a short id (`i1`, `i2`, ...), and the verdict cites only those ids. Its
+verdict holds a `diagnosis`, the shared `friction`, and at most one `suggestion` that goes through the Improvement
+intake rules.

@@ -31,6 +31,7 @@ public static class IssuesModule
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IIssueQueries, IssueQueries>();
+        services.AddScoped<IFinishedIssueQueries, FinishedIssueQueries>();
         services.AddScoped<IssueStepTransitionQueries>();
         services.AddScoped<ITriageFailedIssueQueries, TriageFailedIssueQueries>();
         services.AddScoped<IIssueMetricsQueries, IssueMetricsQueries>();

@@ -169,7 +169,7 @@ public sealed class ActiveRun : WorkerRun, ITerminableRun
         RunVerdict? verdict = null)
     {
         FailedRun failed = FailedRun.FromActive(this, reason, containerOutput, resultSummary, verdict);
-        AddDomainEvent(new WorkerRunFailedEvent(Id, IssueId, reason.Summary, reason.CategoryToken, branchNameOrNull?.Value));
+        AddDomainEvent(new WorkerRunFailedEvent(Id, IssueId, reason.Summary, reason.CategoryToken, branchNameOrNull?.Value, Role.ClaimsIssue));
         return failed;
     }
 }
