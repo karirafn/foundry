@@ -75,6 +75,18 @@ public sealed record WorkerRunDetail(
     /// finding; <see langword="null"/> for a run without scan facts, such as a carried approval or an older run.
     /// </summary>
     public WorkerRunDependencyScan? DependencyScan { get; init; }
+
+    /// <summary>
+    /// The kind of dispatch context the run was claimed with: <c>fresh</c>, <c>revision</c>, <c>continuation</c>,
+    /// <c>triage</c> or <c>review</c>; <see langword="null"/> when unknown, as for a run recorded before runs kept it.
+    /// </summary>
+    public string? Kind { get; init; }
+
+    /// <summary>
+    /// The commit of the Foundry build that claimed the run; <see langword="null"/> when unknown, as for a build without
+    /// a commit in its version or a run recorded before runs kept it.
+    /// </summary>
+    public string? FoundryCommit { get; init; }
 }
 
 /// <summary>

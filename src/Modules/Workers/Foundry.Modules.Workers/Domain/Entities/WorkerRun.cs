@@ -45,6 +45,18 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     public string? Image { get; private set; }
 
     /// <summary>
+    /// The kind of dispatch context the run was claimed with; <see langword="null"/> for a run begun without a claim
+    /// and for runs recorded before kinds were.
+    /// </summary>
+    public DispatchContextKind? Kind { get; private set; }
+
+    /// <summary>
+    /// The commit of the Foundry build that claimed the run, read from its informational version;
+    /// <see langword="null"/> when that build carried none and for runs recorded before commits were.
+    /// </summary>
+    public string? FoundryCommit { get; private set; }
+
+    /// <summary>
     /// How the run's verdict (ADR 0094) was read. Recorded on the terminal run of a run that exited 0 and whose role
     /// has a verdict; <see langword="null"/> otherwise.
     /// </summary>
@@ -266,6 +278,12 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         RefusesNeedsInput = true;
     }
 
+    protected void RecordClaimOrigin(DispatchContextKind? kind, string? foundryCommit)
+    {
+        Kind = kind;
+        FoundryCommit = foundryCommit;
+    }
+
     protected void RecordPublishFacts(
         CommitSha? pushedHead,
         int? branchCommitCount,
@@ -328,6 +346,8 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         PlanUsageAtStart = source.PlanUsageAtStart;
         PlanUsageAtEnd = source.PlanUsageAtEnd;
         RefusesNeedsInput = source.RefusesNeedsInput;
+        Kind = source.Kind;
+        FoundryCommit = source.FoundryCommit;
     }
 
     protected void RecordVerdict(RunVerdict? verdict)

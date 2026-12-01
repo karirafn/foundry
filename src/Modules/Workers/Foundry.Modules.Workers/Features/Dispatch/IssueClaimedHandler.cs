@@ -69,7 +69,8 @@ internal sealed class IssueClaimedHandler(
             image,
             refusesNeedsInput: claimed.Context.ContinuedWithoutAnswer,
             runModel: runModel,
-            claim: claimed);
+            claim: claimed,
+            foundryCommit: FoundryCommit.Value);
         dbContext.Set<WorkerRun>().Add(startingRun);
         await dbContext.SaveChangesAsync(cancellationToken);
 

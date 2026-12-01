@@ -92,6 +92,7 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
     private const int DiscriminatorMaxLength = 20;
     private const int RoleMaxLength = 50;
     private const int ImageMaxLength = 500;
+    private const int KindMaxLength = 32;
     private const int VerdictStatusMaxLength = 20;
     private const int CommitShaMaxLength = 64;
     private const int DivergenceReasonMaxLength = 30;
@@ -162,6 +163,19 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .HasMaxLength(ImageMaxLength)
             .IsUnicode(false)
             .HasColumnName("image");
+
+        builder.Property(r => r.Kind)
+            .HasConversion(new ValueConverter<DispatchContextKind?, string?>(
+                kind => kind!.Name,
+                name => DispatchContextKind.FromStored(name!)))
+            .HasMaxLength(KindMaxLength)
+            .IsUnicode(false)
+            .HasColumnName("kind");
+
+        builder.Property(r => r.FoundryCommit)
+            .HasMaxLength(CommitShaMaxLength)
+            .IsUnicode(false)
+            .HasColumnName("foundry_commit");
 
         builder.Property(r => r.VerdictStatus)
             .HasConversion(RunVerdictValueConverters.StatusConverter)

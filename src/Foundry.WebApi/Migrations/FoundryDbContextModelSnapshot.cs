@@ -1136,6 +1136,12 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("false_positives_confirmed_at");
 
+                    b.Property<string>("FoundryCommit")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("foundry_commit");
+
                     b.Property<string>("GenericFindings")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1153,6 +1159,12 @@ namespace Foundry.WebApi.Migrations
                     b.Property<Guid>("IssueId")
                         .HasColumnType("TEXT")
                         .HasColumnName("issue_id");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("kind");
 
                     b.Property<string>("Model")
                         .HasMaxLength(200)
