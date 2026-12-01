@@ -35,4 +35,11 @@ public interface IGlobalSettingsQueries
     Task<ClaudeCodeSettingsSnapshot> GetClaudeCodeSettingsAsync(CancellationToken cancellationToken);
 
     Task<IReadOnlyList<string>> GetAllowedProviderHostsAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The stable snake_case names of the operator settings whose current value equals their default; every setting
+    /// when no settings row exists. Settings keep no change history, so a setting changed and set back counts as at
+    /// default.
+    /// </summary>
+    Task<IReadOnlyList<string>> GetSettingsAtDefaultAsync(CancellationToken cancellationToken);
 }

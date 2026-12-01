@@ -5,12 +5,16 @@ namespace Foundry.Modules.Improvement.Domain.ValueObjects;
 
 /// <summary>
 /// One code-computed figure a verdict may cite: a stable id, its definition, a value over a denominator, the newest runs
-/// behind it and, for a repository-scoped source, that repository. A <see langword="null"/> value or denominator is
-/// unknown, never zero.
+/// or issues behind it and, for a repository-scoped source, that repository. A <see langword="null"/> value or
+/// denominator is unknown, never zero; <see cref="UnknownCount"/> counts the rows a source left out as unknown.
+/// <see cref="NoData"/> marks a figure over a window with nothing to count, so it is told apart from a figure of 0.
+/// <see cref="Items"/> names what a list figure counts, such as the settings still at their default.
 /// </summary>
 internal sealed record MetricEntry
 {
     public const int MaxRunIds = 20;
+
+    public const int MaxIssueIds = 20;
 
     private MetricEntry(
         MetricEntryId id,
@@ -18,7 +22,12 @@ internal sealed record MetricEntry
         decimal? value,
         decimal? denominator,
         IReadOnlyList<Guid> runIds,
-        MonitoredRepositoryId? repositoryId)
+        MonitoredRepositoryId? repositoryId,
+        IReadOnlyList<Guid> issueIds,
+        int? unknownCount,
+        bool noData,
+        IReadOnlyList<string> items,
+        bool isNew)
     {
         Id = id;
         Definition = definition;
@@ -26,6 +35,11 @@ internal sealed record MetricEntry
         Denominator = denominator;
         RunIds = runIds;
         RepositoryId = repositoryId;
+        IssueIds = issueIds;
+        UnknownCount = unknownCount;
+        NoData = noData;
+        Items = items;
+        IsNew = isNew;
     }
 
     public MetricEntryId Id { get; }
@@ -40,14 +54,32 @@ internal sealed record MetricEntry
 
     public MonitoredRepositoryId? RepositoryId { get; }
 
+    public IReadOnlyList<Guid> IssueIds { get; }
+
+    public int? UnknownCount { get; }
+
+    public bool NoData { get; }
+
+    public IReadOnlyList<string> Items { get; }
+
+    /// <summary>Whether a run or issue behind the figure ended after the previous audit started.</summary>
+    public bool IsNew { get; }
+
     public static Result<MetricEntry> Create(
         MetricEntryId id,
         string definition,
         decimal? value,
         decimal? denominator,
         IReadOnlyList<Guid> runIds,
-        MonitoredRepositoryId? repositoryId)
+        MonitoredRepositoryId? repositoryId,
+        IReadOnlyList<Guid>? issueIds = null,
+        int? unknownCount = null,
+        bool noData = false,
+        IReadOnlyList<string>? items = null,
+        bool isNew = false)
     {
+        IReadOnlyList<Guid> issues = issueIds ?? [];
+
         if (string.IsNullOrWhiteSpace(definition))
         {
             return Result<MetricEntry>.Fail(new Error("Improvement.BlankDefinition", $"Metric entry '{id}' has no definition."));
@@ -60,6 +92,27 @@ internal sealed record MetricEntry
                 $"Metric entry '{id}' carries {runIds.Count} run ids; at most {MaxRunIds} are kept."));
         }
 
-        return Result<MetricEntry>.Ok(new MetricEntry(id, definition, value, denominator, [.. runIds.Distinct()], repositoryId));
+        if (issues.Count > MaxIssueIds)
+        {
+            return Result<MetricEntry>.Fail(new Error(
+                "Improvement.TooManyIssueIds",
+                $"Metric entry '{id}' carries {issues.Count} issue ids; at most {MaxIssueIds} are kept."));
+        }
+
+        return Result<MetricEntry>.Ok(new MetricEntry(
+            id,
+            definition,
+            value,
+            denominator,
+            [.. runIds.Distinct()],
+            repositoryId,
+            [.. issues.Distinct()],
+            unknownCount,
+            noData,
+            items ?? [],
+            isNew));
     }
+
+    public MetricEntry MarkedNew() =>
+        new(Id, Definition, Value, Denominator, RunIds, RepositoryId, IssueIds, UnknownCount, NoData, Items, isNew: true);
 }

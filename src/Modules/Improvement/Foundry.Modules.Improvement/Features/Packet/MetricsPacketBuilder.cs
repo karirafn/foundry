@@ -1,0 +1,283 @@
+using Foundry.Modules.Improvement.Domain.Packet;
+using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Contracts.Queries;
+using Foundry.Modules.Settings.Contracts.Queries;
+using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Shared;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Foundry.Modules.Improvement.Features.Packet;
+
+/// <summary>
+/// Builds and stores an audit's Metrics Packet from the source modules' Contracts queries over the 30 days before the
+/// audit, and recomputes any one entry over another window with the same definition.
+/// </summary>
+internal sealed class MetricsPacketBuilder(
+    IWorkerMetricsQueries workerMetrics,
+    IWorkerRunQueries workerRuns,
+    IIssueMetricsQueries issueMetrics,
+    IWebhookMetricsQueries webhookMetrics,
+    IGlobalSettingsQueries settings,
+    DbContext dbContext)
+{
+    /// <param name="previousAuditStartedAt">
+    /// When the previous audit started; an entry is new when a run or completed issue behind it ended after that.
+    /// <see langword="null"/> for the first audit, so no entry is new.
+    /// </param>
+    public async Task<MetricsPacket> BuildAsync(
+        Guid auditId,
+        DateTimeOffset? previousAuditStartedAt,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        DateTimeOffset from = now - ImprovementMetricIds.Window;
+
+        IReadOnlyList<MetricEntry> entries = await ComputeAsync(from, now, cancellationToken);
+        IReadOnlyList<MetricEntry> marked = await MarkNewAsync(entries, previousAuditStartedAt, now, cancellationToken);
+
+        MetricsPacket packet = MetricsPacket.Assemble(auditId, from, now, marked, now);
+
+        dbContext.Set<MetricsPacket>().Add(packet);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return packet;
+    }
+
+    /// <summary>Computes the entry <paramref name="id"/> over the half-open window [<paramref name="from"/>, <paramref name="to"/>).</summary>
+    public async Task<Result<MetricEntry>> RecomputeAsync(
+        MetricEntryId id,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        if (to <= from)
+        {
+            return Result<MetricEntry>.Fail(new Error(
+                "Improvement.InvalidWindow",
+                $"A window must end after it starts; got {from:O} to {to:O}."));
+        }
+
+        IReadOnlyList<MetricEntry> entries = await ComputeAsync(from, to, cancellationToken);
+        MetricEntry? entry = entries.FirstOrDefault(e => e.Id == id);
+
+        return entry is null
+            ? Result<MetricEntry>.Fail(new Error(
+                "Improvement.UnknownMetricEntry",
+                $"The window {from:O} to {to:O} produces no metric entry '{id}'."))
+            : Result<MetricEntry>.Ok(entry);
+    }
+
+    private async Task<IReadOnlyList<MetricEntry>> ComputeAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        WorkerRunMetrics runs = await workerMetrics.GetRunMetricsAsync(from, to, cancellationToken);
+        IssueLifecycleMetrics lifecycle = await issueMetrics.GetLifecycleMetricsAsync(from, to, cancellationToken);
+        IReadOnlyList<IssueId> completed = await issueMetrics.GetCompletedIssueIdsAsync(from, to, cancellationToken);
+        IReadOnlyList<MissedWebhookChangeCount> missed = await webhookMetrics.GetMissedWebhookChangesAsync(
+            from,
+            to,
+            cancellationToken);
+        IReadOnlyList<string> atDefault = await settings.GetSettingsAtDefaultAsync(cancellationToken);
+
+        List<MetricEntry> entries =
+        [
+            .. WorkerEntries(runs),
+            .. IssueEntries(lifecycle),
+            CostPerCompletedIssue(completed, runs),
+            .. MissedWebhookEntries(missed),
+            Entry(
+                ImprovementMetricIds.SettingsAtDefault.Id,
+                ImprovementMetricIds.SettingsAtDefault.Definition,
+                atDefault.Count,
+                denominator: null,
+                items: atDefault),
+        ];
+
+        entries.AddRange(EmptyFamilies(entries));
+
+        return entries;
+    }
+
+    private static IEnumerable<MetricEntry> WorkerEntries(WorkerRunMetrics runs)
+    {
+        // Spend per issue is the input to the cost per completed issue, one row per issue with runs: not a figure of
+        // its own in the packet.
+        foreach (WorkerMetric metric in runs.Metrics.Where(m => m.Id != WorkerMetricIds.SpendByIssue.Id))
+        {
+            yield return Entry(
+                metric.Id,
+                metric.Definition,
+                metric.Value,
+                metric.Denominator,
+                runIds: [.. metric.RunIds.Select(r => r.Value)],
+                unknownCount: metric.UnknownCount);
+        }
+
+        foreach (WorkerNeverUsedTokens neverUsed in runs.NeverUsed)
+        {
+            yield return Entry(
+                neverUsed.Definition.Id,
+                neverUsed.Definition.Definition,
+                neverUsed.Tokens.Count,
+                neverUsed.DeclaredCount,
+                items: neverUsed.Tokens);
+        }
+    }
+
+    private static IEnumerable<MetricEntry> IssueEntries(IssueLifecycleMetrics lifecycle)
+    {
+        foreach (IssueMetric metric in lifecycle.Metrics)
+        {
+            yield return Entry(
+                metric.RepositoryId is { } repositoryId ? ImprovementMetricIds.ForRepository(metric.Id, repositoryId) : metric.Id,
+                metric.Definition,
+                metric.Value,
+                metric.Denominator,
+                issueIds: [.. metric.IssueIds.Select(i => i.Value)],
+                repositoryId: metric.RepositoryId,
+                unknownCount: metric.UnknownCount);
+        }
+
+        foreach (IssueNeverUsedTokens neverUsed in lifecycle.NeverUsed)
+        {
+            yield return Entry(
+                neverUsed.Definition.Id,
+                neverUsed.Definition.Definition,
+                neverUsed.Tokens.Count,
+                neverUsed.DeclaredCount,
+                items: neverUsed.Tokens);
+        }
+    }
+
+    private static MetricEntry CostPerCompletedIssue(IReadOnlyList<IssueId> completed, WorkerRunMetrics runs)
+    {
+        Dictionary<Guid, WorkerMetric> spendByIssue = runs.Metrics
+            .Where(m => m.Id == WorkerMetricIds.SpendByIssue.Id && m.IssueId is not null)
+            .ToDictionary(m => m.IssueId!.Value);
+
+        decimal knownCost = 0m;
+        int known = 0;
+
+        foreach (IssueId issueId in completed)
+        {
+            if (spendByIssue.TryGetValue(issueId.Value, out WorkerMetric? spend)
+                && spend.Value is { } cost
+                && spend.UnknownCount == 0)
+            {
+                knownCost += cost;
+                known++;
+            }
+        }
+
+        int unknown = completed.Count - known;
+
+        return Entry(
+            ImprovementMetricIds.CostPerCompletedIssue.Id,
+            ImprovementMetricIds.CostPerCompletedIssue.Definition,
+            known == 0 && unknown > 0 ? null : knownCost,
+            known,
+            issueIds: [.. completed.Take(MetricEntry.MaxIssueIds).Select(i => i.Value)],
+            unknownCount: unknown,
+            noData: completed.Count == 0);
+    }
+
+    private static IEnumerable<MetricEntry> MissedWebhookEntries(IReadOnlyList<MissedWebhookChangeCount> missed)
+    {
+        foreach (MissedChangeCategory category in Enum.GetValues<MissedChangeCategory>())
+        {
+            List<MissedWebhookChangeCount> rows = [.. missed.Where(m => m.Category == category)];
+            PacketEntryDefinition total = ImprovementMetricIds.MissedWebhookChanges(category);
+
+            yield return Entry(total.Id, total.Definition, rows.Sum(r => r.Count), denominator: null, noData: rows.Count == 0);
+
+            foreach (MissedWebhookChangeCount row in rows)
+            {
+                PacketEntryDefinition perRepository = ImprovementMetricIds.MissedWebhookChanges(category, row.RepositoryId);
+                yield return Entry(
+                    perRepository.Id,
+                    perRepository.Definition,
+                    row.Count,
+                    denominator: null,
+                    repositoryId: row.RepositoryId);
+            }
+        }
+    }
+
+    private static IEnumerable<MetricEntry> EmptyFamilies(IReadOnlyList<MetricEntry> entries)
+    {
+        foreach (SourceFamily family in ImprovementMetricIds.GroupedFamilies.Where(f => !f.HasTotal))
+        {
+            if (entries.Any(e => e.Id.Value.StartsWith(family.Prefix + ".", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            PacketEntryDefinition definition = ImprovementMetricIds.EmptyFamily(family);
+            yield return Entry(definition.Id, definition.Definition, 0, 0, noData: true);
+        }
+    }
+
+    private async Task<IReadOnlyList<MetricEntry>> MarkNewAsync(
+        IReadOnlyList<MetricEntry> entries,
+        DateTimeOffset? previousAuditStartedAt,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (previousAuditStartedAt is not { } previous || previous >= now)
+        {
+            return entries;
+        }
+
+        List<Guid> runIds = [.. entries.SelectMany(e => e.RunIds).Distinct()];
+        IReadOnlyDictionary<Guid, DateTimeOffset> endTimes = runIds.Count == 0
+            ? new Dictionary<Guid, DateTimeOffset>()
+            : await workerRuns.GetRunEndTimesAsync(runIds, cancellationToken);
+        HashSet<Guid> newRuns = [.. endTimes.Where(e => e.Value > previous).Select(e => e.Key)];
+
+        IReadOnlyList<IssueId> completedSince = await issueMetrics.GetCompletedIssueIdsAsync(previous, now, cancellationToken);
+        HashSet<Guid> newIssues = [.. completedSince.Select(i => i.Value)];
+
+        return
+        [
+            .. entries.Select(e => e.RunIds.Any(newRuns.Contains) || e.IssueIds.Any(newIssues.Contains) ? e.MarkedNew() : e),
+        ];
+    }
+
+    private static MetricEntry Entry(
+        string id,
+        string definition,
+        decimal? value,
+        decimal? denominator,
+        IReadOnlyList<Guid>? runIds = null,
+        IReadOnlyList<Guid>? issueIds = null,
+        MonitoredRepositoryId? repositoryId = null,
+        int? unknownCount = null,
+        bool? noData = null,
+        IReadOnlyList<string>? items = null)
+    {
+        Result<MetricEntry> created = MetricEntryId.Create(id).Match(
+            onSuccess: entryId => MetricEntry.Create(
+                entryId,
+                definition,
+                value,
+                denominator,
+                runIds ?? [],
+                repositoryId,
+                issueIds,
+                unknownCount,
+                noData ?? denominator == 0,
+                items),
+            onFailure: Result<MetricEntry>.Fail);
+
+        // A source caps its ids at the same 20 and always names its figures, so a failure here is a defect in code.
+        return created.Match(
+            onSuccess: entry => entry,
+            onFailure: error => throw new InvalidOperationException($"Metric entry '{id}' is invalid: {error.Message}"));
+    }
+}

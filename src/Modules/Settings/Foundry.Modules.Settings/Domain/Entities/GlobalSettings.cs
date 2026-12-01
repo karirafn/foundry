@@ -113,6 +113,30 @@ public sealed class GlobalSettings : AggregateRoot<GlobalSettingsId>
         return new GlobalSettings(GlobalSettingsId.Default, now);
     }
 
+    /// <summary>The stable snake_case names of the operator settings whose current value equals their default.</summary>
+    public IReadOnlyList<string> SettingsAtDefault()
+    {
+        (string Name, bool AtDefault)[] settings =
+        [
+            ("max_concurrent", MaxConcurrent == DefaultMaxConcurrent),
+            ("timeout_minutes", TimeoutMinutes == DefaultTimeoutMinutes),
+            ("probe_interval_minutes", ProbeIntervalMinutes == DefaultProbeIntervalMinutes),
+            ("poll_interval_seconds", PollIntervalSeconds == DefaultPollIntervalSeconds),
+            ("backstop_interval_minutes", BackstopIntervalMinutes == DefaultBackstopIntervalMinutes),
+            ("awaiting_input_reminder_delay_hours", AwaitingInputReminderDelayHours == DefaultAwaitingInputReminderDelayHours),
+            ("auto_resume_on_usage_reset", AutoResumeOnUsageReset),
+            ("self_improvement_enabled", SelfImprovementEnabled),
+            ("nested_docker_enabled", !NestedDockerEnabled),
+            ("webhook_public_base_url", WebhookPublicBaseUrl is null),
+            ("allowed_provider_hosts", AllowedProviderHosts.Count == 0),
+            ("worker_resource_limits", WorkerResourceLimits == WorkerResourceLimits.Default),
+            ("claude_code_settings", ClaudeCodeSettings == ClaudeCodeSettings.Default),
+            ("worker_image_configuration", WorkerImageConfiguration == WorkerImageConfiguration.Default),
+        ];
+
+        return [.. settings.Where(s => s.AtDefault).Select(s => s.Name)];
+    }
+
     public void UpdateDispatchSettings(bool autoResume)
     {
         AutoResumeOnUsageReset = autoResume;

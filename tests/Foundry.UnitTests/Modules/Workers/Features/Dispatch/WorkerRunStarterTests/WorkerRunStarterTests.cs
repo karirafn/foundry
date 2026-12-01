@@ -2632,6 +2632,9 @@ public sealed partial class HandleAsync : IAsyncDisposable
         public Task<bool> GetSelfImprovementEnabledAsync(CancellationToken cancellationToken)
             => Task.FromResult(true);
 
+        public Task<IReadOnlyList<string>> GetSettingsAtDefaultAsync(CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<string>>([]);
+
         public Task<bool> GetNestedDockerEnabledAsync(CancellationToken cancellationToken)
             => Task.FromResult(nestedDockerEnabled);
 
