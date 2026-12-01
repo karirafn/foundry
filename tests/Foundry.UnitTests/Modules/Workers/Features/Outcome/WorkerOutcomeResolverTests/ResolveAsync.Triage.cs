@@ -178,11 +178,12 @@ public sealed partial class ResolveAsync
     }
 
     [Fact]
-    public async Task WhenABlockedVerdictIsRejected_TheFailureVoidsTheRecordedVerdict()
+    public async Task WhenABlockedVerdictIsRejected_TheFailureRecordsAnInvalidVerdictKeepingItsFriction()
     {
         // Arrange
         WorkerOutcomeResolver sut = BuildTriageResolver();
-        string output = BlockedOutput([(99, BlockerReason)]);
+        string output = BlockedOutput([(99, BlockerReason)])
+            .Replace("\"friction\":[]", "\"friction\":[{\"category\":\"missing_context\",\"note\":\"No open-issue list.\"}]", StringComparison.Ordinal);
 
         // Act
         WorkerOutcome outcome = await sut.ResolveAsync(
@@ -193,7 +194,10 @@ public sealed partial class ResolveAsync
             TestContext.Current.CancellationToken);
 
         // Assert
-        outcome.ShouldBeOfType<WorkerOutcome.Failure>().Verdict.ShouldBe(RunVerdict.Invalid());
+        RunVerdict verdict = outcome.ShouldBeOfType<WorkerOutcome.Failure>().Verdict.ShouldNotBeNull();
+        verdict.ShouldSatisfyAllConditions(
+            () => verdict.Status.ShouldBe(RunVerdictStatus.Invalid),
+            () => verdict.Friction.ShouldNotBeNull().ShouldHaveSingleItem().Note.ShouldBe("No open-issue list."));
     }
 
     [Fact]

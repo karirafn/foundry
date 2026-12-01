@@ -53,6 +53,17 @@ public sealed record RunVerdict
 
     public static RunVerdict Invalid() => new(RunVerdictStatus.Invalid, [], null);
 
+    /// <summary>
+    /// A verdict the role's parser accepted but code rejected against the run's facts: recorded as
+    /// <see cref="RunVerdictStatus.Invalid"/>, keeping the friction it reported.
+    /// </summary>
+    public static RunVerdict Rejected(IReadOnlyList<FrictionItem> friction)
+    {
+        ArgumentNullException.ThrowIfNull(friction);
+
+        return new RunVerdict(RunVerdictStatus.Invalid, [], [.. friction]);
+    }
+
     public static RunVerdict NeedsInput(IReadOnlyList<InputQuestion> questions, IReadOnlyList<FrictionItem> friction)
     {
         ArgumentNullException.ThrowIfNull(questions);
