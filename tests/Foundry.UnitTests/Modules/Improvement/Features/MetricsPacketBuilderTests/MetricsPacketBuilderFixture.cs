@@ -1,0 +1,132 @@
+using Foundry.Modules.Improvement.Domain.Packet;
+using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Features.Packet;
+using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Monitoring.Contracts.Queries;
+using Foundry.Modules.Settings.Features;
+using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Testing;
+using Foundry.UnitTests.Modules.Settings.Features;
+using Foundry.WebApi.Persistence;
+
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+using Shouldly;
+
+using Xunit;
+
+namespace Foundry.UnitTests.Modules.Improvement.Features.MetricsPacketBuilderTests;
+
+/// <summary>
+/// Runs the builder over an in-memory database (packet storage and the real Settings query) with the Workers, Issues and
+/// Monitoring Contracts queries answering what each test sets.
+/// </summary>
+public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
+{
+    protected static readonly DateTimeOffset Now = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+    protected static readonly DateTimeOffset WindowStart = Now.AddDays(-30);
+
+    private readonly SqliteConnection _connection;
+
+    protected MetricsPacketBuilderFixture()
+    {
+        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection.Open();
+
+        using FoundryDbContext setup = CreateDbContext();
+        setup.Database.EnsureCreated();
+    }
+
+    protected StubWorkerMetrics Workers { get; } = new();
+
+    protected StubWorkerRunQueries Runs { get; } = new();
+
+    protected StubIssueMetrics Issues { get; } = new();
+
+    protected StubWebhookMetrics Webhooks { get; } = new();
+
+    protected static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask DisposeAsync()
+    {
+        await _connection.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+
+    protected FoundryDbContext CreateDbContext() =>
+        new(new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite(_connection).Options);
+
+    private protected async Task<MetricsPacket> BuildAsync(Guid? auditId = null, DateTimeOffset? previousAuditStartedAt = null, DateTimeOffset? now = null)
+    {
+        await using FoundryDbContext dbContext = CreateDbContext();
+        return await Builder(dbContext).BuildAsync(auditId ?? Guid.NewGuid(), previousAuditStartedAt, now ?? Now, Ct);
+    }
+
+    private protected async Task<Foundry.Shared.Result<MetricEntry>> RecomputeAsync(string id, DateTimeOffset from, DateTimeOffset to)
+    {
+        await using FoundryDbContext dbContext = CreateDbContext();
+        MetricEntryId entryId = MetricEntryId.Create(id).ShouldBeOfType<Foundry.Shared.Result<MetricEntryId>.Success>().Value;
+        return await Builder(dbContext).RecomputeAsync(entryId, from, to, Ct);
+    }
+
+    private protected static MetricEntry Entry(MetricsPacket packet, string id) => packet.Entries.Single(e => e.Id.Value == id);
+
+    private MetricsPacketBuilder Builder(FoundryDbContext dbContext) =>
+        new(
+            Workers,
+            Runs,
+            Issues,
+            Webhooks,
+            new GlobalSettingsQueries(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries()),
+            dbContext);
+
+    protected sealed class StubWorkerMetrics : IWorkerMetricsQueries
+    {
+        public List<WorkerMetric> Metrics { get; } = [];
+
+        public List<WorkerNeverUsedTokens> NeverUsed { get; } = [];
+
+        public List<(DateTimeOffset From, DateTimeOffset To)> Windows { get; } = [];
+
+        public Task<WorkerRunMetrics> GetRunMetricsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+        {
+            Windows.Add((from, to));
+            return Task.FromResult(new WorkerRunMetrics(from, to, [.. Metrics], [.. NeverUsed]));
+        }
+    }
+
+    protected sealed class StubIssueMetrics : IIssueMetricsQueries
+    {
+        public List<IssueMetric> Metrics { get; } = [];
+
+        public List<IssueNeverUsedTokens> NeverUsed { get; } = [];
+
+        /// <summary>Completed issues with the time each entered completed.</summary>
+        public List<(IssueId Id, DateTimeOffset CompletedAt)> Completed { get; } = [];
+
+        public Task<IssueLifecycleMetrics> GetLifecycleMetricsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            Task.FromResult(new IssueLifecycleMetrics(from, to, [.. Metrics], [.. NeverUsed]));
+
+        public Task<IReadOnlyList<IssueId>> GetCompletedIssueIdsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IssueId>>(
+            [
+                .. Completed
+                    .Where(c => c.CompletedAt >= from && c.CompletedAt < to)
+                    .OrderByDescending(c => c.CompletedAt)
+                    .Select(c => c.Id),
+            ]);
+    }
+
+    protected sealed class StubWebhookMetrics : IWebhookMetricsQueries
+    {
+        public List<MissedWebhookChangeCount> Counts { get; } = [];
+
+        public Task<IReadOnlyList<MissedWebhookChangeCount>> GetMissedWebhookChangesAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MissedWebhookChangeCount>>([.. Counts]);
+    }
+}

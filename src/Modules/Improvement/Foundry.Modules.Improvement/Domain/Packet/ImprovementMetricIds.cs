@@ -1,0 +1,104 @@
+using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Contracts.Queries;
+
+namespace Foundry.Modules.Improvement.Domain.Packet;
+
+/// <summary>
+/// The ids and one-line definitions of the packet entries the Improvement module computes itself. Figures a source
+/// module computes keep the id and definition that module gives them (<c>workers.*</c>, <c>issues.*</c>). An id never
+/// changes meaning once a role has cited it; each definition starts with the number of its improvement metric group.
+/// </summary>
+internal static class ImprovementMetricIds
+{
+    /// <summary>The packet's window: the 30 days before the audit.</summary>
+    public static readonly TimeSpan Window = TimeSpan.FromDays(30);
+
+    public static PacketEntryDefinition CostPerCompletedIssue { get; } = new(
+        "improvement.cost_per_completed_issue",
+        "(6) Summed cost in USD of the window's runs of the issues that entered completed in the window, over those "
+        + "issues whose runs in the window all recorded a cost; value divided by denominator is the cost per completed "
+        + "issue. Completed also covers issues closed without a merged pull request. Unknown: completed issues with no run "
+        + "in the window or a run with no recorded cost.");
+
+    public static PacketEntryDefinition MissedWebhookChanges(MissedChangeCategory category) => new(
+        $"monitoring.missed_webhook_changes.{ToToken(category)}",
+        $"(10) Missed Changes of category {ToToken(category)} over all repositories in the window: provider changes a "
+        + "scheduled poll found that no webhook delivery announced; no denominator.");
+
+    /// <summary>One repository's share of <see cref="MissedWebhookChanges"/>; its id ends in the repository id.</summary>
+    public static PacketEntryDefinition MissedWebhookChanges(MissedChangeCategory category, MonitoredRepositoryId repositoryId) => new(
+        $"monitoring.missed_webhook_changes.{ToToken(category)}.{repositoryId.Value}",
+        $"(10) Missed Changes of category {ToToken(category)} of repository {repositoryId.Value} in the window: provider "
+        + "changes a scheduled poll found that no webhook delivery announced; no denominator.");
+
+    public static PacketEntryDefinition SettingsAtDefault { get; } = new(
+        "settings.never_used.at_default",
+        "(14) Operator settings whose current value equals their default, named in items; this reflects current values "
+        + "only, so a setting changed and then set back counts as at default; no denominator.");
+
+    /// <summary>
+    /// Stands in for a family of grouped source figures when the source returned none of them, so an empty window is
+    /// told apart from a metric that does not exist.
+    /// </summary>
+    public static PacketEntryDefinition EmptyFamily(SourceFamily family) => new(
+        family.Prefix,
+        $"({family.Group}) No {family.Prefix}.* figure: the source had no rows to group in the window.");
+
+    /// <summary>
+    /// The families of grouped source figures: one entry per role, category, key or step. A family whose total figure
+    /// the source always returns needs no stand-in when it is empty.
+    /// </summary>
+    public static IReadOnlyList<SourceFamily> GroupedFamilies { get; } =
+    [
+        new("workers.failures", 1, HasTotal: false),
+        new("workers.verdicts", 3, HasTotal: false),
+        new("workers.tokens", 6, HasTotal: false),
+        new("workers.cost", 6, HasTotal: false),
+        new("workers.turns", 6, HasTotal: false),
+        new("workers.tool_errors", 7, HasTotal: false),
+        new("workers.friction", 8, HasTotal: false),
+        new("workers.review", 9, HasTotal: false),
+        new("issues.revisions.by_trigger", 2, HasTotal: false),
+        new("issues.rounds.distribution", 2, HasTotal: false),
+        new("issues.time_in_step", 11, HasTotal: false),
+        new("issues.demand.escalations", 5, HasTotal: true),
+        new("issues.interventions.operator", 12, HasTotal: true),
+    ];
+
+    /// <summary>
+    /// Whether the size cap may drop the entry: a row of a grouped family or one repository's share of a figure.
+    /// Totals, the never-used lists and the module's own figures are never dropped.
+    /// </summary>
+    public static bool IsDroppable(MetricEntry entry) =>
+        entry.RepositoryId is not null
+        || GroupedFamilies.Any(f => entry.Id.Value.StartsWith(f.Prefix + ".", StringComparison.Ordinal));
+
+    /// <summary>The list an entry belongs to for the size cap: its id up to the last dot.</summary>
+    public static string ListPrefix(MetricEntryId id)
+    {
+        int lastDot = id.Value.LastIndexOf('.');
+        return lastDot < 0 ? id.Value : id.Value[..lastDot];
+    }
+
+    /// <summary>
+    /// A repository-scoped source figure returns once per repository under one id, and a packet id is unique, so that
+    /// repository's entry id ends in the repository id.
+    /// </summary>
+    public static string ForRepository(string sourceId, MonitoredRepositoryId repositoryId) => $"{sourceId}.{repositoryId.Value}";
+
+    private static string ToToken(MissedChangeCategory category) => category switch
+    {
+        MissedChangeCategory.IssueListing => "issue_listing",
+        MissedChangeCategory.Review => "review",
+        MissedChangeCategory.Checks => "checks",
+        MissedChangeCategory.BranchRules => "branch_rules",
+        _ => throw new ArgumentOutOfRangeException(nameof(category), category, "Unknown missed change category."),
+    };
+}
+
+/// <summary>A packet entry's stable dotted id and the one-line definition stored beside its value.</summary>
+internal sealed record PacketEntryDefinition(string Id, string Definition);
+
+/// <summary>A family of grouped source figures sharing one id prefix, and its improvement metric group.</summary>
+internal sealed record SourceFamily(string Prefix, int Group, bool HasTotal);

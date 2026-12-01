@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Features.Intake;
+using Foundry.Modules.Improvement.Features.Packet;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -11,6 +12,8 @@ public static class ImprovementModule
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<VerdictIntake>();
+        services.AddScoped<MetricsPacketBuilder>();
+        services.AddHostedService<PacketRetentionService>();
 
         return services;
     }

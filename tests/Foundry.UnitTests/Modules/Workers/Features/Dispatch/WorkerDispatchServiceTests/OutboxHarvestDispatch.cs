@@ -373,6 +373,9 @@ public sealed class OutboxHarvestDispatch : IAsyncDisposable
         public Task<bool> GetSelfImprovementEnabledAsync(CancellationToken cancellationToken)
             => Task.FromResult(true);
 
+        public Task<IReadOnlyList<string>> GetSettingsAtDefaultAsync(CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<string>>([]);
+
         public Task<bool> GetNestedDockerEnabledAsync(CancellationToken cancellationToken)
             => Task.FromResult(false);
 

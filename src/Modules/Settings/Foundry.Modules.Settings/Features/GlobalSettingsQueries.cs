@@ -153,4 +153,13 @@ internal sealed class GlobalSettingsQueries(
 
         return settings?.AllowedProviderHosts ?? [];
     }
+
+    public async Task<IReadOnlyList<string>> GetSettingsAtDefaultAsync(CancellationToken cancellationToken)
+    {
+        // Several settings are JSON blobs, so the comparison runs in memory on the loaded entity.
+        GlobalSettings settings = await dbContext.FindGlobalSettingsNoTrackingAsync(cancellationToken)
+            ?? GlobalSettings.Create();
+
+        return settings.SettingsAtDefault();
+    }
 }

@@ -1942,7 +1942,15 @@ One role run raising or re-raising a Suggestion, with a snapshot of the cited en
 
 ### Metric Entry
 
-One code-computed figure a verdict may cite: a stable id, a definition, a value over a denominator (unknown is never zero), up to 20 run ids and an optional monitored repository id.
+One code-computed figure a verdict may cite: a stable id, a definition, a value over a denominator (unknown is never zero), up to 20 run ids, up to 20 issue ids and an optional monitored repository id.
+It also carries the source's unknown count, a `no data` mark (nothing to count in the window, so it reads apart from 0), the names a list figure counts (such as never-used tokens) and a `new` mark (a run or completed issue behind it ended after the previous audit started).
+
+### Metrics Packet
+
+The metric entries one audit's role may cite, built by `MetricsPacketBuilder` from the Workers, Issues, Monitoring and Settings Contracts queries over the 30 days before the audit (table `metrics_packets`, kept 180 days).
+A source figure keeps its source's id; one repository's share of a figure ends its id in the repository id. Improvement's own entries (`ImprovementMetricIds`) are the cost per completed issue, the missed webhook changes per category and repository, and the settings still at their default.
+Its UTF-8 JSON stays within 40 KB: the longest grouped entry list is cut to its highest-value rows and recorded as truncated; totals and never-used lists are never cut.
+`RecomputeAsync` computes one entry over another window with the same definition.
 
 ### Self-improvement switch
 
