@@ -16,6 +16,7 @@ using DispatchPausedEvent = Foundry.Modules.Workers.Contracts.DispatchPaused;
 using WorkerAuthenticationFailedEvent = Foundry.Modules.Workers.Contracts.WorkerAuthenticationFailed;
 using WorkerCreditsExhaustedEvent = Foundry.Modules.Workers.Contracts.WorkerCreditsExhausted;
 using ReviewRunCompletedEvent = Foundry.Modules.Workers.Contracts.ReviewRunCompleted;
+using PostmortemRunCompletedEvent = Foundry.Modules.Workers.Contracts.PostmortemRunCompleted;
 using TriageRunCompletedEvent = Foundry.Modules.Workers.Contracts.TriageRunCompleted;
 using WorkerRunCompletedEvent = Foundry.Modules.Workers.Contracts.WorkerRunCompleted;
 
@@ -281,6 +282,36 @@ internal sealed class WorkerOutcomeApplier(
                     activeRun.Id,
                     recorded.ReviewedCommit,
                     recorded.Outcome);
+                break;
+            }
+
+            case WorkerOutcome.PostmortemCompleted postmortem:
+            {
+                // A postmortem never claimed its issue: it publishes its diagnosis instead of WorkerRunCompleted, so the
+                // finished issue keeps its state.
+                CompletedRun postmortemRun = activeRun.Complete(
+                    0,
+                    branchName: null,
+                    pullRequestUrl: null,
+                    postmortem.Summary,
+                    verdict,
+                    postmortem.ContainerOutput);
+                await TryDispatchAsync(
+                    [new PostmortemRunCompletedEvent(
+                        activeRun.IssueId.Value,
+                        activeRun.Id,
+                        activeRun.MonitoredRepositoryId.Value,
+                        postmortem.Verdict.Diagnosis,
+                        postmortem.Verdict.Suggestion,
+                        activeRun.SuppliedPostmortemFacts ?? [],
+                        timeProvider.GetUtcNow())],
+                    activeRun.Id,
+                    cancellationToken);
+                await dbContext.TransitionAsync(activeRun, postmortemRun, alongside, domainEventDispatcher, cancellationToken);
+                logger.LogInformation(
+                    "Worker run {WorkerRunId} diagnosed its finished issue: {Category}.",
+                    activeRun.Id,
+                    postmortem.Verdict.Diagnosis.Category);
                 break;
             }
 

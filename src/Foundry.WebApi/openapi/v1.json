@@ -5,6 +5,41 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/issues/{issueId}/diagnosis": {
+      "get": {
+        "tags": [
+          "Issues"
+        ],
+        "summary": "Returns the finished issue's newest postmortem diagnosis, or 404 when it has none",
+        "operationId": "GetIssueDiagnosis",
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosisResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/credentials": {
       "get": {
         "tags": [
@@ -4079,6 +4114,83 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "DiagnosisEvidenceResponse": {
+        "required": [
+          "entryId",
+          "definition",
+          "value",
+          "runIds"
+        ],
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "string"
+          },
+          "value": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "runIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "DiagnosisResponse": {
+        "required": [
+          "issueId",
+          "workerRunId",
+          "category",
+          "summary",
+          "evidence",
+          "friction",
+          "diagnosedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "issueId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workerRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisEvidenceResponse"
+            }
+          },
+          "friction": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diagnosedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -8390,13 +8502,13 @@
   },
   "tags": [
     {
+      "name": "Issues"
+    },
+    {
       "name": "Credentials"
     },
     {
       "name": "OAuth"
-    },
-    {
-      "name": "Issues"
     },
     {
       "name": "Accounts"

@@ -37,10 +37,30 @@ public sealed class Capability
     }
 
     [Fact]
-    public void EveryDispatchableRole_ListsTriageThenImplementThenReview()
+    public void EveryDispatchableRole_ListsTriageThenImplementThenReviewThenPostmortem()
     {
         // Assert
-        WorkerRole.All.ShouldBe([WorkerRole.Triage, WorkerRole.Implement, WorkerRole.Review]);
+        WorkerRole.All.ShouldBe([WorkerRole.Triage, WorkerRole.Implement, WorkerRole.Review, WorkerRole.Postmortem]);
+    }
+
+    [Fact]
+    public void ThePostmortemRole_RunsRestrictedWithNoPrincipleSections()
+    {
+        // Assert
+        WorkerRole.Postmortem.Name.ShouldBe("postmortem");
+        WorkerRole.Postmortem.Capability.ShouldBe(WorkerCapability.Restricted);
+        WorkerRole.Postmortem.PrincipleSections.ShouldBe(PrincipleSectionSet.None);
+    }
+
+    [Theory]
+    [InlineData("triage", true)]
+    [InlineData("implement", true)]
+    [InlineData("review", true)]
+    [InlineData("postmortem", false)]
+    public void EachRole_DeclaresWhetherItsRunClaimsItsIssue(string roleName, bool expected)
+    {
+        // Assert
+        WorkerRole.FromStored(roleName).ClaimsIssue.ShouldBe(expected);
     }
 
     [Theory]

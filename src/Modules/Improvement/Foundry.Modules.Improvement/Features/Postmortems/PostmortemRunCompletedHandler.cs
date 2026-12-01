@@ -1,0 +1,94 @@
+using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.Intake;
+using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Features.Intake;
+using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Workers.Contracts;
+using Foundry.Shared;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Foundry.Modules.Improvement.Features.Postmortems;
+
+/// <summary>
+/// Takes a postmortem's verdict in: stores its diagnosis with snapshots of the cited facts, and sends its suggestion,
+/// when it proposed one, through the intake rules. The run's supplied facts become the metric entries it may cite.
+/// </summary>
+[IntegrationEventHandlerIdentity("Improvement.PostmortemRunCompleted")]
+internal sealed partial class PostmortemRunCompletedHandler(
+    DbContext dbContext,
+    VerdictIntake intake,
+    ILogger<PostmortemRunCompletedHandler> logger) : IIntegrationEventHandler<PostmortemRunCompleted>
+{
+    public async Task HandleAsync(PostmortemRunCompleted @event, CancellationToken cancellationToken)
+    {
+        Guid runId = @event.WorkerRunId.Value;
+
+        if (await dbContext.Set<Diagnosis>().AnyAsync(d => d.WorkerRunId == runId, cancellationToken))
+        {
+            return;
+        }
+
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.From(@event.RepositoryId);
+        List<MetricEntry> entries = [.. @event.Facts.Select(fact => ToEntry(fact, repositoryId)).OfType<MetricEntry>()];
+
+        Result<Diagnosis> recorded = Diagnosis.Record(
+            @event.IssueId,
+            runId,
+            @event.Diagnosis.Category,
+            @event.Diagnosis.Summary,
+            @event.Diagnosis.Evidence,
+            entries,
+            [.. @event.Diagnosis.Friction.Select(item => $"{item.Category}: {item.Note}")],
+            @event.CompletedAt);
+
+        if (recorded is not Result<Diagnosis>.Success { Value: { } diagnosis })
+        {
+            LogVerdictRejected(runId, ((Result<Diagnosis>.Failure)recorded).Error.Message);
+            return;
+        }
+
+        dbContext.Set<Diagnosis>().Add(diagnosis);
+
+        ImprovementVerdict verdict = new(
+            @event.Suggestion is { } suggestion ? [ToProposal(suggestion, repositoryId)] : [],
+            [],
+            []);
+
+        // The intake saves the diagnosis with its own outcome, in one save.
+        await intake.TakeInAsync(ImprovementRole.Postmortem, verdict, entries, new HashSet<SuggestionId>(), cancellationToken);
+    }
+
+    private MetricEntry? ToEntry(PostmortemFact fact, MonitoredRepositoryId repositoryId)
+    {
+        if (MetricEntryId.Create(fact.Id) is not Result<MetricEntryId>.Success id
+            || MetricEntry.Create(id.Value, fact.Definition, fact.Value, null, fact.RunIds, repositoryId)
+                is not Result<MetricEntry>.Success entry)
+        {
+            LogFactSkipped(fact.Id);
+            return null;
+        }
+
+        return entry.Value;
+    }
+
+    private static SuggestionProposal ToProposal(PostmortemSuggestion suggestion, MonitoredRepositoryId repositoryId) =>
+        new(
+            suggestion.TargetsRepository ? repositoryId : null,
+            suggestion.Title,
+            suggestion.Summary,
+            suggestion.Change,
+            suggestion.AcceptanceCriteria,
+            suggestion.Type,
+            suggestion.Benefit,
+            suggestion.Effort,
+            suggestion.Confidence,
+            suggestion.Evidence);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Postmortem run {WorkerRunId} stored no diagnosis: {Reason}")]
+    private partial void LogVerdictRejected(Guid workerRunId, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Postmortem fact {FactId} is not a valid metric entry; it cannot be cited")]
+    private partial void LogFactSkipped(string factId);
+}

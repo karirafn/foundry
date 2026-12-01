@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/issues/{issueId}/diagnosis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns the finished issue's newest postmortem diagnosis, or 404 when it has none */
+        get: operations["GetIssueDiagnosis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/credentials": {
         parameters: {
             query?: never;
@@ -1295,6 +1312,25 @@ export interface components {
             slug: string;
             missingPermissions: string[];
         };
+        DiagnosisEvidenceResponse: {
+            entryId: string;
+            definition: string;
+            /** Format: double */
+            value: null | number | string;
+            runIds: string[];
+        };
+        DiagnosisResponse: {
+            /** Format: uuid */
+            issueId: string;
+            /** Format: uuid */
+            workerRunId: string;
+            category: string;
+            summary: string;
+            evidence: components["schemas"]["DiagnosisEvidenceResponse"][];
+            friction: string[];
+            /** Format: date-time */
+            diagnosedAt: string;
+        };
         DispatchCapacity: {
             /** Format: int32 */
             maxConcurrent: number | string;
@@ -2272,6 +2308,35 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetIssueDiagnosis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosisResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     GetCredentials: {
         parameters: {
             query?: never;

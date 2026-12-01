@@ -1,4 +1,5 @@
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
@@ -188,5 +189,39 @@ public sealed class HandleAsync
             dispatcher.Captured.ShouldHaveSingleItem()
                 .ShouldBeOfType<IntegrationWorkerRunFailed>();
         integrationEvent.Category.ShouldBe("timed_out");
+    }
+
+    [Fact]
+    public async Task WhenAPostmortemRunFails_DispatchesNothingToTheFinishedIssue()
+    {
+        // Arrange
+        CapturingIntegrationEventDispatcher dispatcher = new();
+        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        StartingRun starting = StartingRun.BeginForFinishedIssue(
+            new FinishedIssueDispatch(
+                IssueId.New(),
+                7,
+                "Title",
+                "owner/repo",
+                new Uri("https://example.test/owner/repo.git"),
+                MonitoredRepositoryId.New(),
+                new WorkerProvider.GitHub(),
+                "https://example.test/api/issues/7",
+                [],
+                [],
+                false),
+            WorkerRunId.New(),
+            WorkerRole.Postmortem,
+            "worker:1",
+            new RunModel(demand: null, string.Empty, string.Empty),
+            foundryCommit: null);
+        starting.Fail(new FailureReason.ContainerError("Docker daemon unreachable"));
+        DomainWorkerRunFailed domainEvent = starting.DomainEvents.OfType<DomainWorkerRunFailed>().ShouldHaveSingleItem();
+
+        // Act
+        await sut.HandleAsync(domainEvent, CancellationToken.None);
+
+        // Assert
+        dispatcher.Captured.ShouldBeEmpty();
     }
 }

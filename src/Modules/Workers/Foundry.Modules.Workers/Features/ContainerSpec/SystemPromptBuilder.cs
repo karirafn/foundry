@@ -272,7 +272,8 @@ internal static partial class SystemPromptBuilder
         IReadOnlyList<Clarification>? clarifications = null,
         TrackerContext? trackerContext = null,
         ReviewPromptInput? review = null,
-        string decisionRule = "")
+        string decisionRule = "",
+        string? postmortemInput = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -283,6 +284,7 @@ internal static partial class SystemPromptBuilder
         string csharpLspSection = CSharpLspSection(toolchain);
 
         string reviewFactsSection = review is null ? string.Empty : "\n\n" + RenderReviewFacts(review);
+        string postmortemSection = postmortemInput is null ? string.Empty : "\n\n" + postmortemInput;
 
         // A re-triage after answered questions (ADR 0097) reads the clarification log, as an implement run does.
         IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? []);
@@ -296,6 +298,7 @@ internal static partial class SystemPromptBuilder
                         WithTrackerContext(issueContent, trackerContext, trackerFit),
                         StringComparison.Ordinal)
                 + reviewFactsSection
+                + postmortemSection
                 + "\n\n" + TaskListInstruction + csharpLspSection
                 + (fittedLog.Count > 0 ? "\n\n" + BuildClarificationSection(fittedLog) : string.Empty))
             .Replace("\r\n", "\n", StringComparison.Ordinal);

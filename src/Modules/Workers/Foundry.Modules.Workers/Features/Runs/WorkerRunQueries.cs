@@ -475,6 +475,8 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
         CancellationToken cancellationToken)
     {
         IssueId id = IssueId.From(issueId);
+        // A postmortem reads a finished issue and never works on it, so its runs never join the issue's streak.
+        WorkerRole postmortem = WorkerRole.Postmortem;
 
         // The SQLite provider stores DateTimeOffset as ISO 8601 TEXT and throws
         // NotSupportedException for DateTimeOffset in ORDER BY clauses, so ordering and
@@ -492,13 +494,13 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
         // CompletedRun, StartingRun, or ActiveRun — so all row types must be included.
         List<WorkerRunStreakRow> failedRows = await db.Set<FailedRun>()
             .AsNoTracking()
-            .Where(r => r.IssueId == id)
+            .Where(r => r.IssueId == id && r.Role != postmortem)
             .Select(r => new WorkerRunStreakRow(r.CreatedAt, r.Reason.CategoryToken))
             .ToListAsync(cancellationToken);
 
         List<WorkerRunStreakRow> otherRows = await db.Set<WorkerRun>()
             .AsNoTracking()
-            .Where(r => r.IssueId == id)
+            .Where(r => r.IssueId == id && r.Role != postmortem)
             .Where(r => !(r is FailedRun))
             .Select(r => new WorkerRunStreakRow(r.CreatedAt, null))
             .ToListAsync(cancellationToken);

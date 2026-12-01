@@ -3,6 +3,8 @@ using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Contracts.Queries;
+using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.DependencyScan;
@@ -73,6 +75,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<IDependencyScanner>(new FakeDependencyScanner());
         services.AddSingleton<ILogger<WorkerRunStart>>(NullLogger<WorkerRunStart>.Instance);
         services.AddSingleton<WorkerRunStartSignal>();
+        services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();
 

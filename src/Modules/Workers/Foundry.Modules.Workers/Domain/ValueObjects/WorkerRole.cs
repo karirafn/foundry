@@ -40,19 +40,32 @@ public sealed record WorkerRole
         Implement.PrincipleSections,
         carriesDecisionRule: true);
 
+    /// <summary>
+    /// Diagnoses why the runs behind one finished issue went badly. Its run never claims the issue it reads, so the issue
+    /// keeps its state. Returns a verdict only.
+    /// </summary>
+    public static readonly WorkerRole Postmortem = new(
+        "postmortem",
+        WorkerCapability.Restricted,
+        PrincipleSectionSet.None,
+        carriesDecisionRule: false,
+        claimsIssue: false);
+
     /// <summary>Every role Foundry can dispatch, in display order.</summary>
-    public static readonly IReadOnlyList<WorkerRole> All = [Triage, Implement, Review];
+    public static readonly IReadOnlyList<WorkerRole> All = [Triage, Implement, Review, Postmortem];
 
     private WorkerRole(
         string name,
         WorkerCapability capability,
         PrincipleSectionSet principleSections,
-        bool carriesDecisionRule)
+        bool carriesDecisionRule,
+        bool claimsIssue = true)
     {
         Name = name;
         Capability = capability;
         PrincipleSections = principleSections;
         CarriesDecisionRule = carriesDecisionRule;
+        ClaimsIssue = claimsIssue;
     }
 
     public string Name { get; }
@@ -67,6 +80,12 @@ public sealed record WorkerRole
     /// Whether this role's system prompt carries the ask-or-decide rule (ADR 0123) from <c>shared/prompts/decisions.md</c>.
     /// </summary>
     public bool CarriesDecisionRule { get; }
+
+    /// <summary>
+    /// Whether a run of this role claims its issue and reports its outcome to it. A role that does not claim reads a
+    /// finished issue and never moves it.
+    /// </summary>
+    public bool ClaimsIssue { get; }
 
     /// <summary>
     /// Rehydrates a role recorded on a worker run. Unknown names are kept as recorded so history from a role

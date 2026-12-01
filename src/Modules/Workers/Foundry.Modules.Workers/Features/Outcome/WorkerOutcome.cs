@@ -89,6 +89,12 @@ internal abstract record WorkerOutcome
         string? ContainerOutput,
         RunResultSummary? Summary) : WorkerOutcome;
 
+    /// <summary>A postmortem run exited 0 with a schema-valid verdict. It leaves no branch and never moves its issue.</summary>
+    internal sealed record PostmortemCompleted(
+        PostmortemVerdict Verdict,
+        string? ContainerOutput,
+        RunResultSummary? Summary) : WorkerOutcome;
+
     /// <summary>
     /// A transient or unknown provider error; the caller should not transition state and may retry.
     /// </summary>

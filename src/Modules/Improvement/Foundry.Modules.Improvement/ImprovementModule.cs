@@ -1,6 +1,11 @@
 using Foundry.Modules.Improvement.Features.Intake;
 using Foundry.Modules.Improvement.Features.Packet;
+using Foundry.Modules.Improvement.Features.Postmortems;
+using Foundry.Modules.Issues.Contracts.Events;
+using Foundry.Modules.Workers.Contracts;
+using Foundry.Shared.Infrastructure;
 
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -14,7 +19,16 @@ public static class ImprovementModule
         services.AddScoped<VerdictIntake>();
         services.AddScoped<MetricsPacketBuilder>();
         services.AddHostedService<PacketRetentionService>();
+        services.AddIntegrationEventHandler<IssueFinished, IssueFinishedHandler>();
+        services.AddIntegrationEventHandler<PostmortemRunCompleted, PostmortemRunCompletedHandler>();
 
         return services;
+    }
+
+    public static IEndpointRouteBuilder MapImprovementEndpoints(this IEndpointRouteBuilder routes)
+    {
+        GetIssueDiagnosis.Map(routes);
+
+        return routes;
     }
 }

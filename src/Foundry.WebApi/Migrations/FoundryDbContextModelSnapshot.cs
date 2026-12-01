@@ -67,6 +67,55 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("claude_account", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Improvement.Domain.Entities.Diagnosis", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("DiagnosedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("diagnosed_at");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("evidence");
+
+                    b.Property<string>("Friction")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("friction");
+
+                    b.Property<Guid>("IssueId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("issue_id");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("summary");
+
+                    b.Property<Guid>("WorkerRunId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("worker_run_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IssueId");
+
+                    b.HasIndex("WorkerRunId")
+                        .IsUnique();
+
+                    b.ToTable("diagnoses", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Improvement.Domain.Entities.Suggestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1190,6 +1239,28 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("implement_tier_settings", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.PendingPostmortem", b =>
+                {
+                    b.Property<Guid>("TransitionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("transition_id");
+
+                    b.Property<Guid>("IssueId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("issue_id");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("requested_at");
+
+                    b.HasKey("TransitionId");
+
+                    b.HasIndex("RequestedAt");
+
+                    b.ToTable("pending_postmortems", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.WorkerImageToolchain", b =>
                 {
                     b.Property<string>("ImageId")
@@ -1397,6 +1468,10 @@ namespace Foundry.WebApi.Migrations
                         .HasMaxLength(2147483647)
                         .HasColumnType("TEXT")
                         .HasColumnName("supplied_open_issue_numbers");
+
+                    b.Property<string>("SuppliedPostmortemFacts")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("supplied_postmortem_facts");
 
                     b.Property<string>("SuppliedReviewFacts")
                         .HasMaxLength(2147483647)
@@ -4079,6 +4154,10 @@ namespace Foundry.WebApi.Migrations
                     b.Property<string>("Claim")
                         .HasColumnType("TEXT")
                         .HasColumnName("claim");
+
+                    b.Property<string>("FinishedIssue")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("finished_issue");
 
                     b.Property<DateTimeOffset?>("StartAttemptedAt")
                         .HasColumnType("TEXT")

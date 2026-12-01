@@ -3,12 +3,17 @@ using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Contracts.Queries;
+using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Roles;
+using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Domain.Entities;
+using Foundry.Testing;
 using Foundry.Shared;
 
 using Microsoft.EntityFrameworkCore;
@@ -71,6 +76,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(hostEntryResolver);
         services.AddSingleton(dependencyScanner ?? new FakeDependencyScanner());
         services.AddSingleton(logger);
+        services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();
     }
@@ -91,5 +97,42 @@ internal sealed class ClaimedRunPipeline
             signal,
             NullLogger<WorkerRunStarter>.Instance);
         await starter.TickForTest(cancellationToken);
+    }
+
+    /// <summary>
+    /// Starts a postmortem the way production does: a pending request waits, <see cref="ClaimSkippedHandler"/> gives it the
+    /// skipped slot, then one <see cref="WorkerRunStarter"/> tick starts it.
+    /// </summary>
+    public async Task StartPostmortemAsync(FinishedIssueDispatch finished, CancellationToken cancellationToken)
+    {
+        WorkerRunId workerRunId = WorkerRunId.New();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingPostmortem>().Add(PendingPostmortem.Request(Guid.NewGuid(), finished.IssueId, DateTimeOffset.UtcNow));
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        WorkerRunStartSignal signal = new();
+        ClaimSkippedHandler handler = new(
+            _dbContext,
+            new StubFinishedIssueQueries(finished),
+            _settingsQueries,
+            new NullDispatchPauseQueries(),
+            new EveryRepositoryEligibleQuery(),
+            _roleCatalog,
+            signal,
+            NullLogger<ClaimSkippedHandler>.Instance);
+        await handler.HandleAsync(new ClaimSkipped(workerRunId), cancellationToken);
+
+        WorkerRunStarter starter = new(
+            _services.GetRequiredService<IServiceScopeFactory>(),
+            signal,
+            NullLogger<WorkerRunStarter>.Instance);
+        await starter.TickForTest(cancellationToken);
+    }
+
+    private sealed class StubFinishedIssueQueries(FinishedIssueDispatch finished) : IFinishedIssueQueries
+    {
+        public Task<FinishedIssueDispatch?> GetFinishedIssueAsync(IssueId issueId, CancellationToken cancellationToken) =>
+            Task.FromResult<FinishedIssueDispatch?>(finished);
     }
 }

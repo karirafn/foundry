@@ -224,6 +224,7 @@ app.MapCredentialsEndpoints();
 app.MapIssuesEndpoints();
 app.MapMonitoringEndpoints();
 app.MapWorkersEndpoints();
+app.MapImprovementEndpoints();
 app.MapSettingsEndpoints(settingsGroup => settingsGroup.MapDispatchPauseEndpoints());
 app.MapHub<IssueHub>("/hubs/issues");
 app.MapHub<SystemNotificationHub>("/hubs/system");
