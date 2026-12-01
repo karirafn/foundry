@@ -1170,6 +1170,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("foundry_commit");
 
+                    b.Property<string>("Friction")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("friction");
+
                     b.Property<string>("GenericFindings")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

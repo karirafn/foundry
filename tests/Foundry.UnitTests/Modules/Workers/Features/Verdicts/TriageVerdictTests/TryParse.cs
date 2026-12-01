@@ -23,7 +23,7 @@ public sealed class TryParse
     public void WhenOutcomeIsReady_ParsesAReadyVerdictWithItsKind(string kindToken, string expected)
     {
         // Act
-        TriageVerdict? verdict = TriageVerdict.TryParse(Json($$"""{"outcome":"ready","kind":"{{kindToken}}","demand":"routine","demandReason":"none"}"""));
+        TriageVerdict? verdict = TriageVerdict.TryParse(Json($$"""{"friction":[],"outcome":"ready","kind":"{{kindToken}}","demand":"routine","demandReason":"none"}"""));
 
         // Assert
         verdict.ShouldBe(new TriageVerdict.Ready(Enum.Parse<TriageIssueKind>(expected), [], ImplementDemand.Routine, "none"));
@@ -34,7 +34,7 @@ public sealed class TryParse
     {
         // Act
         TriageVerdict? verdict = TriageVerdict.TryParse(Json(
-            """{"outcome":"needs_input","kind":"bug","questions":[{"question":"Which endpoint?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}"""));
+            """{"friction":[],"outcome":"needs_input","kind":"bug","questions":[{"question":"Which endpoint?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}"""));
 
         // Assert
         TriageVerdict.NeedsInput needsInput = verdict.ShouldBeOfType<TriageVerdict.NeedsInput>();
@@ -48,7 +48,7 @@ public sealed class TryParse
     {
         // Act
         TriageVerdict? verdict = TriageVerdict.TryParse(Json(
-            """{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the auth module."},{"issue":16,"reason":"Needs the schema."}]}"""));
+            """{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the auth module."},{"issue":16,"reason":"Needs the schema."}]}"""));
 
         // Assert
         verdict.ShouldBe(new TriageVerdict.Blocked(
@@ -57,9 +57,9 @@ public sealed class TryParse
     }
 
     [Theory]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"   "}]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"\n\n"}]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"\t\u0007 \r\n"}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"   "}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"\n\n"}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"\t\u0007 \r\n"}]}""")]
     public void WhenABlockerReasonIsBlankAfterNormalization_ReturnsNull(string json)
     {
         // Act
@@ -77,7 +77,7 @@ public sealed class TryParse
     {
         // Act
         TriageVerdict? verdict = TriageVerdict.TryParse(Json(
-            $$"""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"{{rawReason}}"}]}"""));
+            $$"""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"{{rawReason}}"}]}"""));
 
         // Assert
         verdict.ShouldBe(new TriageVerdict.Blocked(TriageIssueKind.Feature, [new TriageBlocker(15, expected)]));
@@ -92,7 +92,7 @@ public sealed class TryParse
     {
         // Act
         TriageVerdict? verdict = TriageVerdict.TryParse(Json(
-            $$"""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"{{rawReason}}"}]}"""));
+            $$"""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"{{rawReason}}"}]}"""));
 
         // Assert
         verdict.ShouldBeNull();
@@ -107,15 +107,15 @@ public sealed class TryParse
     {
         // Act
         TriageVerdict? verdict = TriageVerdict.TryParse(Json(
-            $$"""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"{{rawReason}}"}]}"""));
+            $$"""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"{{rawReason}}"}]}"""));
 
         // Assert
         verdict.ShouldBe(new TriageVerdict.Blocked(TriageIssueKind.Feature, [new TriageBlocker(15, expected)]));
     }
 
     [Theory]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs \ud800 the module."}]}""")]
-    [InlineData("""{"outcome":"needs_input","kind":"bug","questions":[{"question":"Which \udc00 endpoint?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs \ud800 the module."}]}""")]
+    [InlineData("""{"friction":[],"outcome":"needs_input","kind":"bug","questions":[{"question":"Which \udc00 endpoint?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}""")]
     public void WhenAStringHoldsALoneSurrogate_ReturnsNullWithoutThrowing(string json)
     {
         // Act
@@ -126,8 +126,8 @@ public sealed class TryParse
     }
 
     [Theory]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","blockedBy":[{"issue":15,"reason":"x"}]}""", nameof(TriageVerdict.Ready))]
-    [InlineData("""{"outcome":"needs_input","kind":"feature","questions":[{"question":"Q?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}],"blockedBy":[{"issue":15,"reason":"x"}]}""", nameof(TriageVerdict.NeedsInput))]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","blockedBy":[{"issue":15,"reason":"x"}]}""", nameof(TriageVerdict.Ready))]
+    [InlineData("""{"friction":[],"outcome":"needs_input","kind":"feature","questions":[{"question":"Q?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}],"blockedBy":[{"issue":15,"reason":"x"}]}""", nameof(TriageVerdict.NeedsInput))]
     public void WhenAWellFormedBlockedByAccompaniesAnotherOutcome_ItIsIgnored(string json, string expectedType)
     {
         // Act
@@ -138,25 +138,25 @@ public sealed class TryParse
     }
 
     [Theory]
-    [InlineData("""{"outcome":"blocked","kind":"feature"}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature"}""")]
 
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":null}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":{"issue":15,"reason":"x"}}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[15]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":["x"]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":"15","reason":"x"}]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15.5,"reason":"x"}]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":null,"reason":"x"}]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":""}]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":7}]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15}]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"reason":"x"}]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"x","extra":1}]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"x"},{"issue":16}]}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","blockedBy":[]}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","blockedBy":[{"issue":15}]}""")]
-    [InlineData("""{"outcome":"needs_input","kind":"feature","questions":[{"question":"Q?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}],"blockedBy":"x"}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":null}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":{"issue":15,"reason":"x"}}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[15]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":["x"]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":"15","reason":"x"}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15.5,"reason":"x"}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":null,"reason":"x"}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":""}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":7}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"reason":"x"}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"x","extra":1}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"x"},{"issue":16}]}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","blockedBy":[]}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","blockedBy":[{"issue":15}]}""")]
+    [InlineData("""{"friction":[],"outcome":"needs_input","kind":"feature","questions":[{"question":"Q?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}],"blockedBy":"x"}""")]
     public void WhenTheBlockedVerdictBreaksTheSchema_ReturnsNull(string json)
     {
         // Act
@@ -168,20 +168,20 @@ public sealed class TryParse
 
     [Theory]
     [InlineData("""{}""")]
-    [InlineData("""{"outcome":"ready"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready"}""")]
     [InlineData("""{"kind":"feature"}""")]
-    [InlineData("""{"outcome":"done","kind":"feature"}""")]
-    [InlineData("""{"outcome":"too_big","kind":"feature"}""")]
-    [InlineData("""{"outcome":"ready","kind":"chore","demand":"routine","demandReason":"none"}""")]
-    [InlineData("""{"outcome":"ready","kind":"Feature","demand":"routine","demandReason":"none"}""")]
-    [InlineData("""{"outcome":"ready","kind":1}""")]
-    [InlineData("""{"outcome":1,"kind":"feature"}""")]
-    [InlineData("""{"outcome":"needs_input","kind":"feature"}""")]
-    [InlineData("""{"outcome":"needs_input","kind":"feature","questions":[]}""")]
-    [InlineData("""{"outcome":"needs_input","kind":"feature","questions":[{"question":"","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}""")]
-    [InlineData("""{"outcome":"needs_input","kind":"feature","questions":[{"question":"Which?"}]}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","questions":[]}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","summary":"extra property"}""")]
+    [InlineData("""{"friction":[],"outcome":"done","kind":"feature"}""")]
+    [InlineData("""{"friction":[],"outcome":"too_big","kind":"feature"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"chore","demand":"routine","demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"Feature","demand":"routine","demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":1}""")]
+    [InlineData("""{"friction":[],"outcome":1,"kind":"feature"}""")]
+    [InlineData("""{"friction":[],"outcome":"needs_input","kind":"feature"}""")]
+    [InlineData("""{"friction":[],"outcome":"needs_input","kind":"feature","questions":[]}""")]
+    [InlineData("""{"friction":[],"outcome":"needs_input","kind":"feature","questions":[{"question":"","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}""")]
+    [InlineData("""{"friction":[],"outcome":"needs_input","kind":"feature","questions":[{"question":"Which?"}]}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","questions":[]}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","summary":"extra property"}""")]
     public void WhenTheOutputBreaksTheSchema_ReturnsNull(string json)
     {
         // Act

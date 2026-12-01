@@ -1,5 +1,29 @@
 {
   "$defs": {
+    "friction": {
+      "description": "Friction that slowed you in this run, such as a missing tool or an unclear spec. Empty when there was none.",
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category", "note"],
+        "properties": {
+          "category": {
+            "description": "missing_tool: a tool or binary you needed was absent; unclear_spec: the issue was ambiguous or wrong; missing_context: a fact you needed was not supplied; environment: the container, network or build failed you; slow_feedback: a build or test took too long; other: anything else.",
+            "type": "string",
+            "enum": ["missing_tool", "unclear_spec", "missing_context", "environment", "slow_feedback", "other"]
+          },
+          "note": {
+            "description": "What slowed you, in one short sentence.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      }
+    },
     "questions": {
       "description": "Questions a person must answer before the work can continue. Each names one decision, why it matters, and the options for it.",
       "type": "array",

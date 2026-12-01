@@ -59,7 +59,7 @@ internal sealed class ReviewOutcomeResolver(
                 new FailureReason.VerdictInvalid(NoSuppliedFactsDetail),
                 containerOutput,
                 summary,
-                RunVerdict.Invalid());
+                RunVerdict.Rejected(verdict.Friction));
         }
 
         ReviewVerdict.Valid valid = verdict.CheckAgainst(facts, PrincipleIdsOf(run.Role));

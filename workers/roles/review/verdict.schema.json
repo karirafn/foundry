@@ -1,8 +1,11 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["summary", "findings", "dimensions", "criteria", "tests", "scanFindings"],
+  "required": ["summary", "findings", "dimensions", "criteria", "tests", "scanFindings", "friction"],
   "properties": {
+    "friction": {
+      "$ref": "#/$defs/friction"
+    },
     "summary": {
       "description": "What the change does and your overall judgment of it, in one or two short plain sentences.",
       "type": "string",

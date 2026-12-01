@@ -101,6 +101,14 @@ Shared definitions:
   apply recommendations in code; the next run reads the reply and the recommendations together from
   the clarification log, whose lead sentence states the rule.
 
+- `friction`: what slowed the run, in a fixed, countable form. An array of 0 to 3
+  `{"category": string, "note": string}` objects with no other properties. `category` is one of
+  `missing_tool`, `unclear_spec`, `missing_context`, `environment`, `slow_feedback` or `other`, and
+  `note` is 1 to 200 characters. Every role schema requires it (`{"$ref": "#/$defs/friction"}`), so
+  a verdict that omits it is `invalid`; an empty array means the run reported none. Foundry reads it
+  with `VerdictFrictionReader` and stores it on the run, where it reads as unknown (`null`) for a run
+  with no accepted verdict. The notes are untrusted model text.
+
 For a run that exits 0, Foundry records the verdict's status on the worker run: `done`,
 `needs_input` (with its questions), `missing` (no `structured_output`, e.g. a run that hit
 `--max-turns`) or `invalid` (fails the typed parse). The verdict is recorded only; the run's outcome

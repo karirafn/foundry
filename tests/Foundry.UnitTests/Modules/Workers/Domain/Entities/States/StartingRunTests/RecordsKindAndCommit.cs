@@ -84,7 +84,7 @@ public sealed class RecordsKindAndCommit
         PublishingRun publishing = active.BeginPublishing(
             new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow),
             containerOutput: null,
-            RunVerdict.Done(),
+            RunVerdict.Done([]),
             pullRequestText: null);
 
         // Act

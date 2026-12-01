@@ -21,7 +21,7 @@ public sealed partial class ResolveAsync
         PublishingRun run = CreateActiveRun().BeginPublishing(
             new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow),
             containerOutput: null,
-            RunVerdict.Done(),
+            RunVerdict.Done([]),
             new RunPullRequestText("Add feature", new RunPullRequestDescription(null, ["Body"], ["dotnet test: passed."], [], null)));
         run.RecordPublished(new PublishResult.Published(PublishedHead, 1, ["feat: add feature"], [], []), DateTimeOffset.UtcNow);
         return run;

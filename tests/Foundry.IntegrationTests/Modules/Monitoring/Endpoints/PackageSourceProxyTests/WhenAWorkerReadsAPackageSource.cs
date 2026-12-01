@@ -651,7 +651,7 @@ public sealed class WhenAWorkerReadsAPackageSource : IAsyncDisposable
             ? active.BeginPublishing(
                 new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow),
                 containerOutput: "log tail",
-                RunVerdict.Done(),
+                RunVerdict.Done([]),
                 new RunPullRequestText("Title", new RunPullRequestDescription(null, ["Body"], ["dotnet test: passed."], [], null)))
             : active;
         dbContext.Set<WorkerRun>().Add(run);

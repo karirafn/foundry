@@ -135,16 +135,21 @@ public sealed class Resolve
     }
 
     [Fact]
-    public void WhenTheRunRecordedNoReviewFacts_FailsAsVerdictInvalidAndVoidsTheVerdict()
+    public void WhenTheRunRecordedNoReviewFacts_FailsAsVerdictInvalidKeepingTheVerdictsFriction()
     {
+        // Arrange
+        JsonObject verdict = Verdict();
+        verdict["friction"] = JsonNode.Parse("""[{"category":"environment","note":"The diff was empty."}]""");
+
         // Act
-        WorkerOutcome outcome = CreateSut().Resolve(CreateReviewRun(withFacts: false), Exited(0), ResultLine(Verdict()));
+        WorkerOutcome outcome = CreateSut().Resolve(CreateReviewRun(withFacts: false), Exited(0), ResultLine(verdict));
 
         // Assert
         WorkerOutcome.Failure failure = outcome.ShouldBeOfType<WorkerOutcome.Failure>();
         failure.ShouldSatisfyAllConditions(
             () => failure.FailureReason.ShouldBeOfType<FailureReason.VerdictInvalid>().Detail.ShouldBe(ReviewOutcomeResolver.NoSuppliedFactsDetail),
-            () => failure.Verdict.ShouldBe(RunVerdict.Invalid()));
+            () => failure.Verdict.ShouldNotBeNull().Status.ShouldBe(RunVerdictStatus.Invalid),
+            () => failure.Verdict.ShouldNotBeNull().Friction.ShouldNotBeNull().ShouldHaveSingleItem().Note.ShouldBe("The diff was empty."));
     }
 
     [Fact]

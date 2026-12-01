@@ -65,8 +65,16 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     /// <summary>The questions of a <see cref="RunVerdictStatus.NeedsInput"/> verdict; <see langword="null"/> otherwise.</summary>
     public IReadOnlyList<InputQuestion>? VerdictQuestions { get; private set; }
 
+    /// <summary>
+    /// The friction the run's verdict reported (untrusted model text), empty when it reported none. Recorded only when
+    /// the role's typed parser accepted the verdict; <see langword="null"/> (unknown) otherwise and for runs recorded
+    /// before verdicts reported friction.
+    /// </summary>
+    public IReadOnlyList<FrictionItem>? Friction { get; private set; }
+
     /// <summary>The run's recorded verdict, or <see langword="null"/> when none was recorded.</summary>
-    public RunVerdict? Verdict => VerdictStatus is { } status ? RunVerdict.FromStored(status, VerdictQuestions) : null;
+    public RunVerdict? Verdict =>
+        VerdictStatus is { } status ? RunVerdict.FromStored(status, VerdictQuestions, Friction) : null;
 
     /// <summary>
     /// Whether the run was started by Continue without answer (ADR 0096): it may not send its issue straight back to
@@ -367,5 +375,6 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     {
         VerdictStatus = verdict?.Status;
         VerdictQuestions = verdict is { Questions.Count: > 0 } ? verdict.Questions : null;
+        Friction = verdict?.Friction;
     }
 }

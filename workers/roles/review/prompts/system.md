@@ -34,3 +34,5 @@ Severity:
 - Judge a principle about process (for example "a test written first") by its observable result in the diff: the test exists and covers the behaviour.
 
 Judge the work against the engineering principles above, and the repository's conventions where they differ.
+
+Report friction that slowed you, such as a missing tool or an unclear spec. Use an empty list when there was none.

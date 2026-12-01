@@ -48,7 +48,7 @@ internal sealed class TriageOutcomeResolver(IContainerOutputParser containerOutp
 
         return verdict is TriageVerdict.Blocked blocked
             && blocked.RejectionAgainst(run.SuppliedOpenIssueNumbers) is { } rejection
-                ? new WorkerOutcome.Failure(rejection, containerOutput, summary, RunVerdict.Invalid())
+                ? new WorkerOutcome.Failure(rejection, containerOutput, summary, RunVerdict.Rejected(blocked.Friction))
                 : new WorkerOutcome.TriageCompleted(verdict, containerOutput, summary);
     }
 }

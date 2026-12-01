@@ -140,9 +140,14 @@ public sealed class RepositoryRoles
         // Assert
         schema.ShouldSatisfyAllConditions(
             () => outcomes.ShouldBe([ImplementVerdict.DoneToken, ImplementVerdict.NeedsInputToken]),
-            () => required.ShouldBe([ImplementVerdict.OutcomeProperty]),
+            () => required.ShouldBe([ImplementVerdict.OutcomeProperty, VerdictFrictionReader.FrictionProperty], ignoreOrder: true),
             () => properties.ShouldBe(
-                [ImplementVerdict.OutcomeProperty, ImplementVerdict.QuestionsProperty, ImplementVerdict.PullRequestProperty],
+                [
+                    ImplementVerdict.OutcomeProperty,
+                    ImplementVerdict.QuestionsProperty,
+                    ImplementVerdict.PullRequestProperty,
+                    VerdictFrictionReader.FrictionProperty,
+                ],
                 ignoreOrder: true),
             () => conditionalOutcome.ShouldBe(ImplementVerdict.NeedsInputToken),
             () => requiredWhenConditional.ShouldBe([ImplementVerdict.QuestionsProperty]),
@@ -241,6 +246,66 @@ public sealed class RepositoryRoles
                 .ShouldBe(Enumerable.Range(0, InputQuestion.Structured.MaxOptions).Select(InputQuestion.Structured.LetterOf)));
     }
 
+    [Fact]
+    public void TheSharedFrictionDefinition_MatchesTheFrictionReader()
+    {
+        // Arrange
+        JsonObject definitions = ReadJsonObject(
+            Path.Combine(RolesDirectory, WorkerRole.SharedFolder, WorkerRoleCatalogReader.SharedVerdictDefinitionsPath));
+
+        // Act
+        JsonNode friction = definitions["$defs"]![VerdictFrictionReader.FrictionProperty]!;
+        JsonNode items = friction["items"]!;
+        JsonNode note = items["properties"]![VerdictFrictionReader.NoteProperty]!;
+
+        // Assert
+        friction.ShouldSatisfyAllConditions(
+            () => friction["type"]!.GetValue<string>().ShouldBe("array"),
+            () => friction["minItems"]!.GetValue<int>().ShouldBe(0),
+            () => friction["maxItems"]!.GetValue<int>().ShouldBe(FrictionItem.MaxItems),
+            () => items["additionalProperties"]!.GetValue<bool>().ShouldBeFalse(),
+            () => StringsOf(items["required"]).ShouldBe(
+                [VerdictFrictionReader.CategoryProperty, VerdictFrictionReader.NoteProperty], ignoreOrder: true),
+            () => StringsOf(items["properties"]![VerdictFrictionReader.CategoryProperty]!["enum"])
+                .ShouldBe(FrictionCategoryTokens.All),
+            () => note["type"]!.GetValue<string>().ShouldBe("string"),
+            () => note["minLength"]!.GetValue<int>().ShouldBe(1),
+            () => note["maxLength"]!.GetValue<int>().ShouldBe(FrictionItem.NoteMaxLength));
+    }
+
+    public static TheoryData<string> RolesReportingFriction => ["triage", "implement", "review"];
+
+    [Theory]
+    [MemberData(nameof(RolesReportingFriction))]
+    public void EveryRoleVerdictSchema_RequiresTheSharedFrictionDefinition(string roleName)
+    {
+        // Arrange
+        JsonObject schema = ReadJsonObject(Path.Combine(RolesDirectory, roleName, WorkerRoleCatalogReader.VerdictSchemaPath));
+
+        // Assert
+        schema.ShouldSatisfyAllConditions(
+            () => StringsOf(schema["required"]).ShouldContain(VerdictFrictionReader.FrictionProperty),
+            () => schema["properties"]![VerdictFrictionReader.FrictionProperty]!["$ref"]!.GetValue<string>()
+                .ShouldBe("#/$defs/friction"),
+            () => (schema["$defs"] as JsonObject)?.ContainsKey(VerdictFrictionReader.FrictionProperty).ShouldNotBe(true));
+    }
+
+    [Theory]
+    [MemberData(nameof(RolesReportingFriction))]
+    public void RoleSystemPrompt_AsksOnceForFriction(string roleName)
+    {
+        // Arrange
+        const string instruction =
+            "Report friction that slowed you, such as a missing tool or an unclear spec. Use an empty list when there was none.";
+
+        // Act
+        string prompt = ReadSystemPrompt(roleName);
+        int occurrences = prompt.Split('\n').Count(line => line == instruction);
+
+        // Assert
+        occurrences.ShouldBe(1);
+    }
+
     [Theory]
     [MemberData(nameof(RoleNames))]
     public void EveryRoleVerdictSchemaReference_ResolvesToASharedOrOwnDefinition(string roleName)
@@ -273,9 +338,9 @@ public sealed class RepositoryRoles
     }
 
     [Theory]
-    [InlineData("""{"outcome":"done","pullRequest":{"summary":"add retry to webhook delivery","changes":["Adds retry."],"verification":["dotnet test: passed."]}}""", RunVerdictStatus.Done)]
-    [InlineData("""{"outcome":"done"}""", RunVerdictStatus.Invalid)]
-    [InlineData("""{"outcome":"needs_input","questions":[{"question":"Which database?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}""", RunVerdictStatus.NeedsInput)]
+    [InlineData("""{"friction":[],"outcome":"done","pullRequest":{"summary":"add retry to webhook delivery","changes":["Adds retry."],"verification":["dotnet test: passed."]}}""", RunVerdictStatus.Done)]
+    [InlineData("""{"friction":[],"outcome":"done"}""", RunVerdictStatus.Invalid)]
+    [InlineData("""{"friction":[],"outcome":"needs_input","questions":[{"question":"Which database?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}""", RunVerdictStatus.NeedsInput)]
     public void ASampleMatchingTheImplementVerdictSchema_ParsesWithTheImplementVerdictParser(string sample, RunVerdictStatus expected)
     {
         // Act
@@ -325,7 +390,9 @@ public sealed class RepositoryRoles
             () => blockerProperties["reason"]!["minLength"]!.GetValue<int>().ShouldBe(1),
             () => blockerProperties["reason"]!["maxLength"]!.GetValue<int>().ShouldBe(TriageBlocker.ReasonMaxLength),
             () => kinds.ShouldBe(TriageVerdict.KindTokens.Keys, ignoreOrder: true),
-            () => required.ShouldBe([TriageVerdict.OutcomeProperty, TriageVerdict.KindProperty], ignoreOrder: true),
+            () => required.ShouldBe(
+                [TriageVerdict.OutcomeProperty, TriageVerdict.KindProperty, VerdictFrictionReader.FrictionProperty],
+                ignoreOrder: true),
             () => conditionalOutcome.ShouldBe(TriageVerdict.NeedsInputToken),
             () => conditionallyRequired.ShouldBe([TriageVerdict.QuestionsProperty]),
             () => schema["properties"]![TriageVerdict.QuestionsProperty]!["$ref"]!.GetValue<string>().ShouldBe("#/$defs/questions"),
@@ -338,6 +405,7 @@ public sealed class RepositoryRoles
                     TriageVerdict.QuestionsProperty,
                     TriageVerdict.DecisionsProperty,
                     TriageVerdict.BlockedByProperty,
+                    VerdictFrictionReader.FrictionProperty,
                 ],
                 ignoreOrder: true),
             () => schema["additionalProperties"]!.GetValue<bool>().ShouldBeFalse());
@@ -401,10 +469,10 @@ public sealed class RepositoryRoles
     }
 
     [Theory]
-    [InlineData("""{"outcome":"ready","kind":"documentation","demand":"routine","demandReason":"none"}""", RunVerdictStatus.Done)]
-    [InlineData("""{"outcome":"needs_input","kind":"bug","questions":[{"question":"Which page?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}""", RunVerdictStatus.NeedsInput)]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"The retry policy lands there."}]}""", RunVerdictStatus.Done)]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","decisions":[{"question":"Which retry cap?","decision":"Three attempts.","ground":"settled_business","evidence":["src/Retry.cs:8 caps at three"]}]}""", RunVerdictStatus.Done)]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"documentation","demand":"routine","demandReason":"none"}""", RunVerdictStatus.Done)]
+    [InlineData("""{"friction":[],"outcome":"needs_input","kind":"bug","questions":[{"question":"Which page?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}""", RunVerdictStatus.NeedsInput)]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"The retry policy lands there."}]}""", RunVerdictStatus.Done)]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","decisions":[{"question":"Which retry cap?","decision":"Three attempts.","ground":"settled_business","evidence":["src/Retry.cs:8 caps at three"]}]}""", RunVerdictStatus.Done)]
     public void ASampleMatchingTheTriageVerdictSchema_ParsesWithTheTriageVerdictParser(string sample, RunVerdictStatus expected)
     {
         // Act
@@ -444,7 +512,7 @@ public sealed class RepositoryRoles
     }
 
     [Fact]
-    public void TheReviewVerdictSchema_RequiresExactlyTheSixTopLevelPropertiesAndNoOutcome()
+    public void TheReviewVerdictSchema_RequiresExactlyTheSevenTopLevelPropertiesAndNoOutcome()
     {
         // Arrange
         JsonObject schema = ReadReviewSchema();
@@ -455,7 +523,9 @@ public sealed class RepositoryRoles
 
         // Assert
         schema.ShouldSatisfyAllConditions(
-            () => properties.ShouldBe(["summary", "findings", "dimensions", "criteria", "tests", "scanFindings"], ignoreOrder: true),
+            () => properties.ShouldBe(
+                ["summary", "findings", "dimensions", "criteria", "tests", "scanFindings", "friction"],
+                ignoreOrder: true),
             () => required.ShouldBe(properties, ignoreOrder: true),
             () => properties.ShouldNotContain("outcome"),
             () => schema["summary"].ShouldBeNull(),
@@ -732,7 +802,7 @@ public sealed class RepositoryRoles
     }
 
     [Theory]
-    [InlineData("""{"summary":"Adds retry.","findings":[{"path":"src/a.cs","line":4,"severity":"blocking","category":"design","rule":{"principle":"design.1"},"body":"Stringly typed."},{"path":"src/b.cs","severity":"advisory","category":"quality","body":"Long method."}],"dimensions":{"correctness":{"status":"clear","note":"Read it."},"criteria":{"status":"clear","note":"All met."},"tests":{"status":"clear","note":"Covered."},"security":{"status":"not_applicable","note":"No input."},"quality":{"status":"findings","note":"One."},"design":{"status":"findings","note":"One."},"conventions":{"status":"clear","note":"Fine."}},"criteria":[{"id":"AC1","status":"met","evidence":"Test X."}],"tests":{"assessment":"adequate","reason":"Covered.","coveringTests":["tests/a_test.go"]},"scanFindings":[{"id":"SF1","disposition":"not_exploitable","evidence":"Never calls the parser."}]}""", RunVerdictStatus.Done)]
+    [InlineData("""{"friction":[],"summary":"Adds retry.","findings":[{"path":"src/a.cs","line":4,"severity":"blocking","category":"design","rule":{"principle":"design.1"},"body":"Stringly typed."},{"path":"src/b.cs","severity":"advisory","category":"quality","body":"Long method."}],"dimensions":{"correctness":{"status":"clear","note":"Read it."},"criteria":{"status":"clear","note":"All met."},"tests":{"status":"clear","note":"Covered."},"security":{"status":"not_applicable","note":"No input."},"quality":{"status":"findings","note":"One."},"design":{"status":"findings","note":"One."},"conventions":{"status":"clear","note":"Fine."}},"criteria":[{"id":"AC1","status":"met","evidence":"Test X."}],"tests":{"assessment":"adequate","reason":"Covered.","coveringTests":["tests/a_test.go"]},"scanFindings":[{"id":"SF1","disposition":"not_exploitable","evidence":"Never calls the parser."}]}""", RunVerdictStatus.Done)]
     [InlineData("""{"summary":"Adds retry.","findings":[],"dimensions":{},"criteria":[],"tests":{"assessment":"adequate","reason":"","coveringTests":[]}}""", RunVerdictStatus.Invalid)]
     public void ASampleMatchingTheReviewVerdictSchema_ParsesWithTheReviewVerdictParser(string sample, RunVerdictStatus expected)
     {

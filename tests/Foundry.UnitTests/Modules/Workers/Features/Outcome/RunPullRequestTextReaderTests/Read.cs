@@ -18,7 +18,7 @@ public sealed class Read
     {
         // Act
         RunPullRequestText? text = RunPullRequestTextReader.Read(Json(
-            """{"outcome":"done","pullRequest":{"summary":"add retry","cause":"It timed out.","changes":["Adds retry."],"verification":["Ran it."],"attention":["Check staging."],"notes":"None."}}"""));
+            """{"friction":[],"outcome":"done","pullRequest":{"summary":"add retry","cause":"It timed out.","changes":["Adds retry."],"verification":["Ran it."],"attention":["Check staging."],"notes":"None."}}"""));
 
         // Assert
         text.ShouldBe(new RunPullRequestText(
@@ -38,7 +38,7 @@ public sealed class Read
     }
 
     [Theory]
-    [InlineData("""{"outcome":"done"}""")]
+    [InlineData("""{"friction":[],"outcome":"done"}""")]
     [InlineData("""{"pullRequest":{}}""")]
     [InlineData("""{"pullRequest":{"body":"Adds retry."}}""")]
     public void WhenThereIsNoPullRequestText_ReturnsNull(string json)

@@ -1,8 +1,11 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["outcome", "kind"],
+  "required": ["outcome", "kind", "friction"],
   "properties": {
+    "friction": {
+      "$ref": "#/$defs/friction"
+    },
     "outcome": {
       "description": "ready when a person could implement the issue as written; needs_input when it cannot be implemented without answers from a person; blocked when the work needs one or more open issues to land first.",
       "type": "string",

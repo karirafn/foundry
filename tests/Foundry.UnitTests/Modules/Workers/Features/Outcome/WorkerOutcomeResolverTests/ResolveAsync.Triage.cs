@@ -21,7 +21,7 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Outcome.WorkerOutcomeResolv
 public sealed partial class ResolveAsync
 {
     private const string ReadyOutput =
-        """{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none"}}""";
+        """{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none"}}""";
 
     private static ActiveRun CreateTriageRun()
     {
@@ -41,7 +41,7 @@ public sealed partial class ResolveAsync
     private static string BlockedOutput(IEnumerable<(int Issue, string Reason)> blockers)
     {
         string blockedBy = string.Join(",", blockers.Select(b => $$"""{"issue":{{b.Issue}},"reason":"{{b.Reason}}"}"""));
-        return $$$"""{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"outcome":"blocked","kind":"bug","blockedBy":[{{{blockedBy}}}]}}""";
+        return $$$"""{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"friction":[],"outcome":"blocked","kind":"bug","blockedBy":[{{{blockedBy}}}]}}""";
     }
 
     private static WorkerOutcomeResolver BuildTriageResolver() =>
@@ -79,7 +79,7 @@ public sealed partial class ResolveAsync
         // Arrange
         WorkerOutcomeResolver sut = BuildTriageResolver();
         string output =
-            $$$"""{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":[{{{decision}}}]}}""";
+            $$$"""{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":[{{{decision}}}]}}""";
 
         // Act
         WorkerOutcome outcome = await sut.ResolveAsync(
@@ -178,22 +178,26 @@ public sealed partial class ResolveAsync
     }
 
     [Fact]
-    public async Task WhenABlockedVerdictIsRejected_TheFailureVoidsTheRecordedVerdict()
+    public async Task WhenABlockedVerdictIsRejected_TheFailureRecordsAnInvalidVerdictKeepingItsFriction()
     {
         // Arrange
         WorkerOutcomeResolver sut = BuildTriageResolver();
-        string output = BlockedOutput([(99, BlockerReason)]);
+        string output = BlockedOutput([(99, BlockerReason)])
+            .Replace("\"friction\":[]", "\"friction\":[{\"category\":\"missing_context\",\"note\":\"No open-issue list.\"}]", StringComparison.Ordinal);
 
         // Act
         WorkerOutcome outcome = await sut.ResolveAsync(
             CreateTriageRunSupplied(15),
             Exited(0),
             output,
-            RunVerdict.Done(),
+            RunVerdict.Done([]),
             TestContext.Current.CancellationToken);
 
         // Assert
-        outcome.ShouldBeOfType<WorkerOutcome.Failure>().Verdict.ShouldBe(RunVerdict.Invalid());
+        RunVerdict verdict = outcome.ShouldBeOfType<WorkerOutcome.Failure>().Verdict.ShouldNotBeNull();
+        verdict.ShouldSatisfyAllConditions(
+            () => verdict.Status.ShouldBe(RunVerdictStatus.Invalid),
+            () => verdict.Friction.ShouldNotBeNull().ShouldHaveSingleItem().Note.ShouldBe("No open-issue list."));
     }
 
     [Fact]
@@ -297,7 +301,7 @@ public sealed partial class ResolveAsync
         // Arrange
         WorkerOutcomeResolver sut = BuildTriageResolver();
         const string output =
-            """{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"outcome":"ready"}}""";
+            """{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"friction":[],"outcome":"ready"}}""";
 
         // Act
         WorkerOutcome outcome = await sut.ResolveAsync(CreateTriageRun(), Exited(0), output, verdict: null, TestContext.Current.CancellationToken);

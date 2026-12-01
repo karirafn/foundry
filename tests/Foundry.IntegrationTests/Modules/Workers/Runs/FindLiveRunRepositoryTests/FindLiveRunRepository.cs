@@ -71,7 +71,7 @@ public sealed class FindLiveRunRepository : IAsyncDisposable
             .BeginPublishing(
                 new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow),
                 containerOutput: "log tail",
-                RunVerdict.Done(),
+                RunVerdict.Done([]),
                 new RunPullRequestText("Title", new RunPullRequestDescription(null, ["Body"], ["dotnet test: passed."], [], null)));
         await SaveAsync(publishing);
 

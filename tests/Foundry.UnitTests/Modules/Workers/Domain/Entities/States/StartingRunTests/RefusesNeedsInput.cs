@@ -16,7 +16,7 @@ namespace Foundry.UnitTests.Modules.Workers.Domain.Entities.States.StartingRunTe
 public sealed class RefusesNeedsInput
 {
     private static readonly RunVerdict NeedsInput =
-        RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which database?")]);
+        RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which database?")], []);
 
     private static PublishingRun Publishing(bool refusesNeedsInput, RunVerdict verdict) =>
         StartingRun.Begin(IssueId.New(), WorkerRunId.New(), refusesNeedsInput: refusesNeedsInput)
@@ -31,7 +31,7 @@ public sealed class RefusesNeedsInput
     public void WhenBegunByContinueWithoutAnswer_EveryLaterStateCarriesTheFlag()
     {
         // Act
-        PublishingRun publishing = Publishing(refusesNeedsInput: true, RunVerdict.Done());
+        PublishingRun publishing = Publishing(refusesNeedsInput: true, RunVerdict.Done([]));
         CompletedRun completed = publishing.Complete(0, publishing.BranchName, pullRequestUrl: null);
 
         // Assert
@@ -81,7 +81,7 @@ public sealed class RefusesNeedsInput
     public void WhenARunRefusingNeedsInputReturnsDone_NothingIsRefused()
     {
         // Act
-        PublishingRun publishing = Publishing(refusesNeedsInput: true, RunVerdict.Done());
+        PublishingRun publishing = Publishing(refusesNeedsInput: true, RunVerdict.Done([]));
 
         // Assert
         publishing.NeedsInputRefused.ShouldBeFalse();

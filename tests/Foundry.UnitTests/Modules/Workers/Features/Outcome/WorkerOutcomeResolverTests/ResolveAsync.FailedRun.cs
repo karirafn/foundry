@@ -132,7 +132,7 @@ public sealed partial class ResolveAsync
     {
         // Arrange
         WorkerOutcomeResolver sut = BuildResolverWithRealParser(OpenMrQueries());
-        RunVerdict verdict = RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which database?")]);
+        RunVerdict verdict = RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which database?")], []);
 
         // Act
         WorkerOutcome outcome = await sut.ResolveAsync(

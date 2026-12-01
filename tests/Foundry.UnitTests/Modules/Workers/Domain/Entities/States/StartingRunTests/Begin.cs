@@ -70,7 +70,7 @@ public sealed class Begin
         PublishingRun publishing = active.BeginPublishing(
             new RunExit(0, OomKilled: false, RunStopReason.Exited, PublishingRunFixture.ExitedAt),
             containerOutput: "log tail",
-            RunVerdict.Done(),
+            RunVerdict.Done([]),
             new RunPullRequestText("Add retry", new RunPullRequestDescription(null, ["Body"], ["dotnet test: passed."], [], null)));
 
         // Assert

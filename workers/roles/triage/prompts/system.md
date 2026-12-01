@@ -34,3 +34,5 @@ Classify the issue as a feature, a bug, a refactor or documentation from what it
 When the outcome is `ready`, judge the implement work's `demand` from the code you read. It is `demanding` when the change touches any of: auth, crypto or HTTP exposure; a persistence schema or data migration; concurrency, transactions, the outbox or idempotency; a state-machine transition; a contract between modules or with a provider; or a design with no sibling in the code to copy. It is `routine` when none of these apply. Give `demandReason` as one line naming the trigger that applies, or `none`. Judge the work itself, never a model, an effort or a cost. A `needs_input` or `blocked` verdict carries neither.
 
 Judge the work against the engineering principles above.
+
+Report friction that slowed you, such as a missing tool or an unclear spec. Use an empty list when there was none.

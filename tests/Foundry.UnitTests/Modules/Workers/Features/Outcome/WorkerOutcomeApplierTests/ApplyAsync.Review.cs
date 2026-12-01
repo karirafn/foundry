@@ -72,7 +72,7 @@ public sealed partial class ApplyAsync
             facts);
 
         // Act
-        await sut.ApplyAsync(outcome, activeRun, RunVerdict.Done(), TestContext.Current.CancellationToken);
+        await sut.ApplyAsync(outcome, activeRun, RunVerdict.Done([]), TestContext.Current.CancellationToken);
 
         // Assert
         await using FoundryDbContext assertDb = CreateDbContext();

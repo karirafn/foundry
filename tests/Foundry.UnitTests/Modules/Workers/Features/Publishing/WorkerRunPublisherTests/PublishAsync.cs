@@ -790,7 +790,7 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
         PublishingRun publishing = active.BeginPublishing(
             exit,
             containerOutput: null,
-            exit.FinishedCleanly ? RunVerdict.Done() : null,
+            exit.FinishedCleanly ? RunVerdict.Done([]) : null,
             new RunPullRequestText("Add retry", new RunPullRequestDescription(null, ["Adds retry with backoff."], ["dotnet test: passed."], [], null)));
         db.Set<WorkerRun>().Add(publishing);
         db.SaveChanges();
@@ -810,7 +810,7 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
         PublishingRun publishing = active.BeginPublishing(
             new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow),
             containerOutput: null,
-            RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which database?")]),
+            RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which database?")], []),
             new RunPullRequestText("Add retry", new RunPullRequestDescription(null, ["Adds retry with backoff."], ["dotnet test: passed."], [], null)));
         db.Set<WorkerRun>().Add(publishing);
         db.SaveChanges();
@@ -824,7 +824,7 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
         ActiveRun active = starting.Activate(ContainerId.From("container-1"), BranchName.From(Branch), MonitoredRepositoryId.New());
         RunExit exit = new(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow);
         PublishingRun confirmed = active
-            .BeginPublishing(exit, containerOutput: null, RunVerdict.Done(), new RunPullRequestText("Add retry", new RunPullRequestDescription(null, ["Adds retry."], ["dotnet test: passed."], [], null)))
+            .BeginPublishing(exit, containerOutput: null, RunVerdict.Done([]), new RunPullRequestText("Add retry", new RunPullRequestDescription(null, ["Adds retry."], ["dotnet test: passed."], [], null)))
             .BlockPublish([finding], DateTimeOffset.UtcNow)
             .ConfirmFalsePositives(DateTimeOffset.UtcNow);
         db.Set<WorkerRun>().Add(confirmed);

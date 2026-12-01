@@ -61,7 +61,7 @@ public sealed partial class ApplyAsync : WorkerDispatchServiceTestBase
         [
             StructuredQuestionBuilder.Build(question: "Which database?"),
             StructuredQuestionBuilder.Build(question: "Keep the old endpoint?"),
-        ]);
+        ], []);
 
         // Act
         await sut.ApplyAsync(BuildOutcome(outcomeName), activeRun, verdict, TestContext.Current.CancellationToken);
@@ -88,7 +88,7 @@ public sealed partial class ApplyAsync : WorkerDispatchServiceTestBase
         WorkerOutcomeApplier sut = BuildApplier(db, new RecordingOrchestrator());
         RunVerdict verdict = status switch
         {
-            RunVerdictStatus.Done => RunVerdict.Done(),
+            RunVerdictStatus.Done => RunVerdict.Done([]),
             RunVerdictStatus.Missing => RunVerdict.Missing(),
             _ => RunVerdict.Invalid(),
         };
@@ -120,7 +120,7 @@ public sealed partial class ApplyAsync : WorkerDispatchServiceTestBase
             Verdict: RunVerdict.Invalid());
 
         // Act
-        await sut.ApplyAsync(outcome, activeRun, RunVerdict.Done(), TestContext.Current.CancellationToken);
+        await sut.ApplyAsync(outcome, activeRun, RunVerdict.Done([]), TestContext.Current.CancellationToken);
 
         // Assert
         await using FoundryDbContext assertDb = CreateDbContext();

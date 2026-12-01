@@ -1,8 +1,11 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["outcome"],
+  "required": ["outcome", "friction"],
   "properties": {
+    "friction": {
+      "$ref": "#/$defs/friction"
+    },
     "outcome": {
       "description": "done when you finished the work; needs_input when the issue cannot be implemented without answers from a person.",
       "type": "string",

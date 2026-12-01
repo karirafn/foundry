@@ -44,6 +44,7 @@ internal static class ReviewVerdictSamples
                 ["coveringTests"] = coveringTests ?? new JsonArray("tests/a_test.go"),
             },
             ["scanFindings"] = scanFindings ?? [],
+            ["friction"] = new JsonArray(),
         };
     }
 

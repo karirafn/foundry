@@ -16,7 +16,7 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Outcome.WorkerOutcomeResolv
 public sealed partial class ResolveAsync
 {
     private static readonly RunVerdict NeedsInputVerdict =
-        RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which database?")]);
+        RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which database?")], []);
 
     [Fact]
     public async Task WhenExitZeroWithNeedsInputAndOpenMr_ReturnsNeedsInputOnThePullRequest()
@@ -148,7 +148,7 @@ public sealed partial class ResolveAsync
             run,
             Exited(0),
             containerOutput: null,
-            RunVerdict.Done(),
+            RunVerdict.Done([]),
             TestContext.Current.CancellationToken);
 
         // Assert
