@@ -126,7 +126,7 @@ public sealed class PublishingInstructions
 
         // Assert
         prompt.ShouldContain(
-            "- `pullRequest` describes the whole change on the branch as it stands after your commits, not only this run's commits, and repeats every `attention` item that still applies: Foundry may replace the pull request description with it.");
+            "- `pullRequest` describes the whole change on the branch as it stands after your commits, not only this run's commits. It repeats every `attention` item that still applies, because Foundry may replace the pull request description with it.");
     }
     [Theory]
     [MemberData(nameof(Variants))]

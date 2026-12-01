@@ -1059,8 +1059,8 @@ public sealed class RepositoryRoles
         // Arrange
         string prompt = ReadSystemPrompt(WorkerRole.Triage.Name);
         const string AcceptanceSentence =
-            "When the work needs an open issue to land first (a referenced issue with `state=\"open\"`, or an entry in the open-issue list), "
-            + "return `blocked` and name each such issue with the reason the work needs it. Judge readiness only when nothing it needs is open.";
+            "When the work needs an open issue to land first, return `blocked`. That is a referenced issue with `state=\"open\"` or an entry in the open-issue list. "
+            + "Name each such issue with the reason the work needs it. Judge readiness only when nothing it needs is open.";
         const string BlockerLimits =
             "Name only issues from the referenced issues and the open-issue list shown above, each once, at most 50, each with a short reason.";
 

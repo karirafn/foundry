@@ -5,8 +5,8 @@ Testing (where a test runner exists):
 - Each test verifies one behaviour, with state isolated from other tests.
 - Assertions check values the code under test produced, never values the test supplied.
 - A change that turns an existing test red is wrong until shown otherwise.
-- A value only an external system produces (a status, an enum value, an error code, an id format) is copied into a test from a captured real response, and the test names where it was captured; it is never written from memory.
-- A token in a provider's format (a fixed prefix such as `ghp_`, `glpat-`, `AKIA`, `sk-ant-`) is assembled in a test at runtime by concatenation, `printf` of parts, or a generator, never written as one literal: the push is scanned for secrets, and a matching literal blocks it. Other test values, such as passwords and random strings, are written as plain literals.
+- A value only an external system produces (a status, an enum value, an error code, an id format) is copied into a test from a captured real response. The test names where it was captured. The value is never written from memory.
+- A token in a provider's format (a fixed prefix such as `ghp_`, `glpat-`, `AKIA`, `sk-ant-`) is assembled in a test at runtime. Use concatenation, `printf` of parts, or a generator. Never write it as one literal. The push is scanned for secrets, and a matching literal blocks it. Other test values, such as passwords and random strings, are written as plain literals.
 - A guard's test is seen failing with the guard removed, so it fails for that guard and not for an earlier exit.
 - Test doubles replace only system boundaries (database, network, clock, randomness); internal collaborators are real.
 - A state a test needs is reached through the operations production uses, never set directly; a guard no production path reaches is deleted, not tested.

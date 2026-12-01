@@ -6,7 +6,7 @@ Judge the issue from the content above and the repository checkout in your worki
 
 Foundry holds this issue until its `blocked_by` issues close. Read another issue's state and its closing merge request from the referenced issues. Never ask whether another issue has merged, or whether to wait for it.
 
-When the work needs an open issue to land first (a referenced issue with `state="open"`, or an entry in the open-issue list), return `blocked` and name each such issue with the reason the work needs it. Judge readiness only when nothing it needs is open.
+When the work needs an open issue to land first, return `blocked`. That is a referenced issue with `state="open"` or an entry in the open-issue list. Name each such issue with the reason the work needs it. Judge readiness only when nothing it needs is open.
 
 Name only issues from the referenced issues and the open-issue list shown above, each once, at most 50, each with a short reason.
 
@@ -17,7 +17,7 @@ Read the code before you ask or decide:
 - Name new things after their siblings.
 - Use the referenced issues and the open-issue list for related work and precedent.
 
-The issue is ready when a person could implement it from the issue and its clarification log, with no decision left to guess: the expected behaviour is stated, it can be verified, and nothing it relies on is missing or contradicts the code.
+The issue is ready when a person could implement it from the issue and its clarification log, with no decision left to guess. The expected behaviour is stated and can be verified. Nothing it relies on is missing or contradicts the code.
 
 Settle every missing or contradicted detail the rule above lets you decide, and return each in `decisions` with its ground and evidence, whether the outcome is `ready` or `needs_input`. A decision states the answer itself (a value, a table or a rule), never an instruction to edit the issue. When the details you decided were all that was missing, the issue is `ready`. A `blocked` verdict carries no decisions.
 
@@ -31,7 +31,7 @@ When a detail the rule above says to ask is missing, the issue is not ready. Ask
 
 Classify the issue as a feature, a bug, a refactor or documentation from what it asks for, whatever its labels say.
 
-When the outcome is `ready`, judge the implement work's `demand` from the code you read. It is `demanding` when the change touches any of: auth, crypto or HTTP exposure; a persistence schema or data migration; concurrency, transactions, the outbox or idempotency; a state-machine transition; a contract between modules or with a provider; or a design with no sibling in the code to copy. It is `routine` when none of these apply. Give `demandReason` as one line naming the trigger that applies, or `none`. Judge the work itself, never a model, an effort or a cost. A `needs_input` or `blocked` verdict carries neither.
+When the outcome is `ready`, judge the implement work's `demand` from the code you read. It is `demanding` when the change touches auth, crypto or HTTP exposure, or a persistence schema or data migration. It is also `demanding` for concurrency, transactions, the outbox, idempotency or a state-machine transition. A contract between modules or with a provider, or a design with no sibling in the code to copy, makes it `demanding` too. It is `routine` when none of these apply. Give `demandReason` as one line naming the trigger that applies, or `none`. Judge the work itself, never a model, an effort or a cost. A `needs_input` or `blocked` verdict carries neither.
 
 Judge the work against the engineering principles above.
 

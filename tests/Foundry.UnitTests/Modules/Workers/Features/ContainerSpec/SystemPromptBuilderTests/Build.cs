@@ -2166,7 +2166,7 @@ public sealed class Build
             () => section.ShouldContain("<branch-name>feat/42-fix</branch-name>"),
             () => section.ShouldContain("Check out that existing branch"),
             () => section.ShouldContain("1. Rebase the branch onto the default branch with `git rebase origin/HEAD`."),
-            () => section.ShouldContain("resolve every conflict, preserving both the branch's intent and the default branch's changes"),
+            () => section.ShouldContain("resolve every conflict and preserve both the branch's intent and the default branch's changes"),
             () => section.ShouldContain("continue with `git rebase --continue`"),
             () => section.ShouldContain("3. Run the tests, fix anything the rebase broke, and commit the fixes."),
             () => section.ShouldNotContain("git fetch origin"),
