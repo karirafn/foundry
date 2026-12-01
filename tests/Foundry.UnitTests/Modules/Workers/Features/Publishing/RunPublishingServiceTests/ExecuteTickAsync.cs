@@ -348,7 +348,7 @@ public sealed class ExecuteTickAsync : WorkerDispatchServiceTestBase
         return active.BeginPublishing(
             new RunExit(0, OomKilled: false, RunStopReason.Exited, exitedAt),
             containerOutput: null,
-            RunVerdict.Done(),
+            RunVerdict.Done([]),
             new RunPullRequestText("Add retry", new RunPullRequestDescription(null, ["Adds retry with backoff."], ["dotnet test: passed."], [], null)));
     }
 

@@ -28,6 +28,6 @@ internal static class PublishingRunFixture
         ActiveRun().BeginPublishing(
             exit ?? new RunExit(0, OomKilled: false, RunStopReason.Exited, ExitedAt),
             containerOutput: "log tail",
-            verdict ?? RunVerdict.Done(),
+            verdict ?? RunVerdict.Done([]),
             new RunPullRequestText("Add retry", new RunPullRequestDescription(null, ["Body"], ["dotnet test: passed."], [], null)));
 }

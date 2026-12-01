@@ -2169,12 +2169,17 @@ export interface components {
             confirmedFindings?: components["schemas"]["WorkerRunConfirmedFinding"][];
             toolchain?: null | components["schemas"]["WorkerRunTool"][];
             toolErrors?: null | components["schemas"]["WorkerRunToolErrors"];
+            friction?: null | components["schemas"]["WorkerRunFrictionItem"][];
             reviewVerdict?: null | components["schemas"]["RecordedReviewVerdict"];
             productionChangedWithoutTests?: null | boolean;
             reviewCriteria?: null | components["schemas"]["WorkerRunReviewCriterion"][];
             dependencyScan?: null | components["schemas"]["WorkerRunDependencyScan"];
             kind?: null | string;
             foundryCommit?: null | string;
+        };
+        WorkerRunFrictionItem: {
+            category: string;
+            note: string;
         };
         WorkerRunIntroducedFinding: {
             id: string;

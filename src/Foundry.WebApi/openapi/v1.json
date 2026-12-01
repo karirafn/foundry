@@ -7987,6 +7987,15 @@
               }
             ]
           },
+          "friction": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/WorkerRunFrictionItem"
+            }
+          },
           "reviewVerdict": {
             "oneOf": [
               {
@@ -8033,6 +8042,21 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "WorkerRunFrictionItem": {
+        "required": [
+          "category",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
           }
         }
       },

@@ -139,7 +139,7 @@ public sealed class WhenRunTransitions : IAsyncDisposable
         [
             StructuredQuestionBuilder.Build(question: "Which database?"),
             StructuredQuestionBuilder.Build(question: "Keep the v1 endpoint?"),
-        ]);
+        ], []);
         ActiveRun active = StartingRun.Begin(IssueId.New(), runId, WorkerRole.Implement, image: null).Activate(
             ContainerId.From("container-verdict"),
             BranchName.From("feat/43-test"),

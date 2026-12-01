@@ -286,7 +286,7 @@ public sealed partial class PublishAsync
         PublishingRun publishing = active.BeginPublishing(
             new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow),
             containerOutput: null,
-            RunVerdict.Done(),
+            RunVerdict.Done([]),
             new RunPullRequestText("Add retry", new RunPullRequestDescription(null, ["The first run's description."], [], [], null)));
         publishing.RecordPullRequestBodyHash(PullRequestBodyHash.Hash(bodyWritten));
         db.Set<WorkerRun>().Add(publishing.Complete(0, BranchName.From(branch), pullRequestUrl: null));
@@ -302,7 +302,7 @@ public sealed partial class PublishAsync
         PublishingRun publishing = active.BeginPublishing(
             new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow),
             containerOutput: null,
-            RunVerdict.Done(),
+            RunVerdict.Done([]),
             pullRequestText: null);
         db.Set<WorkerRun>().Add(publishing);
         db.SaveChanges();

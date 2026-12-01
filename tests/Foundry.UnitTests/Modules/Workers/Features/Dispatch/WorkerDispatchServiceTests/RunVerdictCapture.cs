@@ -33,17 +33,17 @@ public sealed class RunVerdictCapture : WorkerDispatchServiceTestBase
     private const string NeedsInputLog =
         """
         {"type":"system","subtype":"init","model":"claude-test"}
-        {"type":"result","subtype":"success","is_error":false,"result":"Blocked","structured_output":{"outcome":"needs_input","questions":[{"question":"Which database?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}}
+        {"type":"result","subtype":"success","is_error":false,"result":"Blocked","structured_output":{"friction":[],"outcome":"needs_input","questions":[{"question":"Which database?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}}
         """;
 
     private const string DoneLog =
-        """{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"outcome":"done","pullRequest":{"summary":"add retry","changes":["Adds retry."],"verification":["dotnet test: passed."]}}}""";
+        """{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"friction":[],"outcome":"done","pullRequest":{"summary":"add retry","changes":["Adds retry."],"verification":["dotnet test: passed."]}}}""";
 
     private const string MissingLog =
         """{"type":"result","subtype":"success","is_error":false,"result":"Done"}""";
 
     private const string InvalidLog =
-        """{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"outcome":"finished"}}""";
+        """{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"friction":[],"outcome":"finished"}}""";
 
     public static TheoryData<string, RunVerdictStatus> VerdictLogs => new()
     {

@@ -21,12 +21,13 @@ internal sealed record ImplementPullRequest(PullRequestSummary? Summary, PullReq
 /// <summary>
 /// The implement role's typed verdict, mirroring <c>workers/roles/implement/verdict.schema.json</c>:
 /// <c>{"outcome": "done" | "needs_input", "questions": [...], "pullRequest": {"summary": ..., "changes": [...], ...}}</c>, with
-/// <c>questions</c> required for <c>needs_input</c> and <c>pullRequest</c> required for <c>done</c>.
+/// <c>questions</c> required for <c>needs_input</c>, <c>pullRequest</c> required for <c>done</c>, and <c>friction</c> always required.
 /// </summary>
 internal sealed record ImplementVerdict(
     ImplementOutcome Outcome,
     IReadOnlyList<InputQuestion> Questions,
-    ImplementPullRequest? PullRequest)
+    ImplementPullRequest? PullRequest,
+    IReadOnlyList<FrictionItem> Friction)
 {
     internal const string OutcomeProperty = "outcome";
     internal const string QuestionsProperty = "questions";
@@ -50,7 +51,7 @@ internal sealed record ImplementVerdict(
 
         foreach (KeyValuePair<string, JsonNode?> property in output)
         {
-            if (property.Key is not (OutcomeProperty or QuestionsProperty or PullRequestProperty))
+            if (property.Key is not (OutcomeProperty or QuestionsProperty or PullRequestProperty or VerdictFrictionReader.FrictionProperty))
             {
                 return null;
             }
@@ -63,7 +64,7 @@ internal sealed record ImplementVerdict(
             _ => null,
         };
 
-        if (outcome is null)
+        if (outcome is null || VerdictFrictionReader.TryRead(output[VerdictFrictionReader.FrictionProperty]) is not { } friction)
         {
             return null;
         }
@@ -92,7 +93,7 @@ internal sealed record ImplementVerdict(
         {
             ImplementOutcome.NeedsInput when questions.Count == 0 => null,
             ImplementOutcome.Done when pullRequest is null => null,
-            _ => new ImplementVerdict(outcome.Value, questions, pullRequest),
+            _ => new ImplementVerdict(outcome.Value, questions, pullRequest, friction),
         };
     }
 
@@ -162,7 +163,7 @@ internal sealed class ImplementVerdictParser : IWorkerVerdictParser
         ImplementVerdict.TryParse(structuredOutput) switch
         {
             null => RunVerdict.Invalid(),
-            { Outcome: ImplementOutcome.NeedsInput } verdict => RunVerdict.NeedsInput(verdict.Questions),
-            _ => RunVerdict.Done(),
+            { Outcome: ImplementOutcome.NeedsInput } verdict => RunVerdict.NeedsInput(verdict.Questions, verdict.Friction),
+            { } verdict => RunVerdict.Done(verdict.Friction),
         };
 }

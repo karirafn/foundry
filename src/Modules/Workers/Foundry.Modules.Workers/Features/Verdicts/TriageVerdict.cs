@@ -19,7 +19,7 @@ internal enum TriageIssueKind
 /// <c>{"outcome": "ready" | "needs_input" | "blocked", "kind": "feature" | "bug" | "refactor" | "documentation", "questions": [...], "blockedBy": [{"issue": 15, "reason": "..."}]}</c>,
 /// with <c>kind</c> always required, <c>questions</c> required for <c>needs_input</c>, <c>blockedBy</c> required
 /// for <c>blocked</c>, <c>demand</c> and <c>demandReason</c> required for <c>ready</c> and refused for the other outcomes, and <c>decisions</c> (ADR 0123) optional for <c>ready</c> and <c>needs_input</c> and refused for
-/// <c>blocked</c>. A malformed <c>questions</c>, <c>blockedBy</c> or <c>decisions</c> breaks the verdict under any outcome.
+/// <c>blocked</c>, and <c>friction</c> required under every outcome. A malformed <c>questions</c>, <c>blockedBy</c> or <c>decisions</c> breaks the verdict under any outcome.
 /// </summary>
 internal abstract record TriageVerdict(TriageIssueKind Kind)
 {
@@ -51,6 +51,12 @@ internal abstract record TriageVerdict(TriageIssueKind Kind)
             ["routine"] = ImplementDemand.Routine,
             ["demanding"] = ImplementDemand.Demanding,
         };
+
+    /// <summary>
+    /// The friction the verdict reported, empty when it reported none. Not part of a verdict's equality: it records how
+    /// the run went, not what it decided.
+    /// </summary>
+    public IReadOnlyList<FrictionItem> Friction { get; init; } = [];
 
     /// <summary>
     /// The issue can be implemented as written, with the details triage settled itself and its judgment of the
@@ -161,14 +167,15 @@ internal abstract record TriageVerdict(TriageIssueKind Kind)
         foreach (KeyValuePair<string, JsonNode?> property in output)
         {
             if (property.Key is not (OutcomeProperty or KindProperty or QuestionsProperty or BlockedByProperty or DecisionsProperty
-                or DemandProperty or DemandReasonProperty))
+                or DemandProperty or DemandReasonProperty or VerdictFrictionReader.FrictionProperty))
             {
                 return null;
             }
         }
 
         if (VerdictQuestionsReader.ReadString(output[KindProperty]) is not { } kindToken
-            || !KindTokens.TryGetValue(kindToken, out TriageIssueKind kind))
+            || !KindTokens.TryGetValue(kindToken, out TriageIssueKind kind)
+            || VerdictFrictionReader.TryRead(output[VerdictFrictionReader.FrictionProperty]) is not { } friction)
         {
             return null;
         }
@@ -212,13 +219,15 @@ internal abstract record TriageVerdict(TriageIssueKind Kind)
 
         bool carriesDemand = output.ContainsKey(DemandProperty) || output.ContainsKey(DemandReasonProperty);
 
-        return VerdictQuestionsReader.ReadString(output[OutcomeProperty]) switch
+        TriageVerdict? verdict = VerdictQuestionsReader.ReadString(output[OutcomeProperty]) switch
         {
             ReadyToken => ReadReady(output, kind, decisions),
             NeedsInputToken when questions.Count > 0 && !carriesDemand => new NeedsInput(kind, questions, decisions),
             BlockedToken when blockers.Count > 0 && !carriesDecisions && !carriesDemand => new Blocked(kind, blockers),
             _ => null,
         };
+
+        return verdict is null ? null : verdict with { Friction = friction };
     }
 
     private static Ready? ReadReady(JsonObject output, TriageIssueKind kind, IReadOnlyList<TriageDecision> decisions)
@@ -252,8 +261,8 @@ internal sealed class TriageVerdictParser : IWorkerVerdictParser
     public RunVerdict Parse(JsonObject structuredOutput) =>
         TriageVerdict.TryParse(structuredOutput) switch
         {
-            TriageVerdict.Ready or TriageVerdict.Blocked => RunVerdict.Done(),
-            TriageVerdict.NeedsInput needsInput => RunVerdict.NeedsInput(needsInput.Questions),
+            TriageVerdict.NeedsInput needsInput => RunVerdict.NeedsInput(needsInput.Questions, needsInput.Friction),
+            { } verdict => RunVerdict.Done(verdict.Friction),
             _ => RunVerdict.Invalid(),
         };
 }

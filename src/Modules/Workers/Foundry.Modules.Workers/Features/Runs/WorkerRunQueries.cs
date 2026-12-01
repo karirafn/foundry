@@ -151,6 +151,9 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             ToolErrors = run.ToolErrors is { } toolErrors
                 ? new WorkerRunToolErrors(toolErrors.FailedToolCalls, toolErrors.MissingBinaries)
                 : null,
+            Friction = run.Friction is { } friction
+                ? [.. friction.Select(item => new WorkerRunFrictionItem(FrictionCategoryTokens.ToToken(item.Category), item.Note))]
+                : null,
             ReviewVerdict = run.ReviewVerdict,
             ProductionChangedWithoutTests = run.SuppliedReviewFacts?.ProductionChangedWithoutTests,
             ReviewCriteria = run.SuppliedReviewFacts is { } facts

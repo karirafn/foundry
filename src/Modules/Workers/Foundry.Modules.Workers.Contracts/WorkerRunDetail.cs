@@ -59,6 +59,13 @@ public sealed record WorkerRunDetail(
     public WorkerRunToolErrors? ToolErrors { get; init; }
 
     /// <summary>
+    /// The friction the run's verdict reported, in its order; empty when it reported none. <see langword="null"/> when
+    /// unknown: the run recorded no accepted verdict, or was recorded before verdicts reported friction. Each note is
+    /// untrusted model text.
+    /// </summary>
+    public IReadOnlyList<WorkerRunFrictionItem>? Friction { get; init; }
+
+    /// <summary>
     /// The valid review verdict a review run recorded, with the outcome code derived from it (ADR 0113);
     /// <see langword="null"/> for any other run and for a review run that ended without a valid verdict.
     /// </summary>
@@ -133,6 +140,12 @@ public sealed record WorkerRunReviewCriterion(string Id, string Text);
 public sealed record WorkerRunToolErrors(
     IReadOnlyDictionary<string, int> FailedToolCalls,
     IReadOnlyDictionary<string, int> MissingBinaries);
+
+/// <summary>
+/// One piece of friction a run's verdict reported: its category as the verdict schema's token (such as
+/// <c>missing_tool</c>) and its note, which is untrusted model text.
+/// </summary>
+public sealed record WorkerRunFrictionItem(string Category, string Note);
 
 /// <summary>One tool a run's container reported, such as <c>csharp-ls</c> <c>0.28.0</c>.</summary>
 public sealed record WorkerRunTool(string Name, string Version);

@@ -24,10 +24,11 @@ public enum RunVerdictStatus
 /// <summary>The verdict a worker run returned, as Foundry recorded it.</summary>
 public sealed record RunVerdict
 {
-    private RunVerdict(RunVerdictStatus status, IReadOnlyList<InputQuestion> questions)
+    private RunVerdict(RunVerdictStatus status, IReadOnlyList<InputQuestion> questions, IReadOnlyList<FrictionItem>? friction)
     {
         Status = status;
         Questions = questions;
+        Friction = friction;
     }
 
     public RunVerdictStatus Status { get; }
@@ -35,30 +36,48 @@ public sealed record RunVerdict
     /// <summary>The run's questions; non-empty only for <see cref="RunVerdictStatus.NeedsInput"/>.</summary>
     public IReadOnlyList<InputQuestion> Questions { get; }
 
-    public static RunVerdict Done() => new(RunVerdictStatus.Done, []);
+    /// <summary>
+    /// The friction the verdict reported, empty when it reported none; <see langword="null"/> (unknown) for a
+    /// <see cref="RunVerdictStatus.Missing"/> or <see cref="RunVerdictStatus.Invalid"/> verdict.
+    /// </summary>
+    public IReadOnlyList<FrictionItem>? Friction { get; }
 
-    public static RunVerdict Missing() => new(RunVerdictStatus.Missing, []);
+    public static RunVerdict Done(IReadOnlyList<FrictionItem> friction)
+    {
+        ArgumentNullException.ThrowIfNull(friction);
 
-    public static RunVerdict Invalid() => new(RunVerdictStatus.Invalid, []);
+        return new RunVerdict(RunVerdictStatus.Done, [], [.. friction]);
+    }
 
-    public static RunVerdict NeedsInput(IReadOnlyList<InputQuestion> questions)
+    public static RunVerdict Missing() => new(RunVerdictStatus.Missing, [], null);
+
+    public static RunVerdict Invalid() => new(RunVerdictStatus.Invalid, [], null);
+
+    public static RunVerdict NeedsInput(IReadOnlyList<InputQuestion> questions, IReadOnlyList<FrictionItem> friction)
     {
         ArgumentNullException.ThrowIfNull(questions);
+        ArgumentNullException.ThrowIfNull(friction);
 
         if (questions.Count == 0)
         {
             throw new ArgumentException("A needs-input verdict must carry at least one question.", nameof(questions));
         }
 
-        return new RunVerdict(RunVerdictStatus.NeedsInput, [.. questions]);
+        return new RunVerdict(RunVerdictStatus.NeedsInput, [.. questions], [.. friction]);
     }
 
     /// <summary>Rehydrates a verdict recorded on a worker run.</summary>
-    internal static RunVerdict FromStored(RunVerdictStatus status, IReadOnlyList<InputQuestion>? questions) =>
-        new(status, questions is null ? [] : [.. questions]);
+    internal static RunVerdict FromStored(
+        RunVerdictStatus status,
+        IReadOnlyList<InputQuestion>? questions,
+        IReadOnlyList<FrictionItem>? friction) =>
+        new(status, questions is null ? [] : [.. questions], friction is null ? null : [.. friction]);
 
     public bool Equals(RunVerdict? other) =>
-        other is not null && Status == other.Status && Questions.SequenceEqual(other.Questions);
+        other is not null
+        && Status == other.Status
+        && Questions.SequenceEqual(other.Questions)
+        && (Friction is null ? other.Friction is null : other.Friction is not null && Friction.SequenceEqual(other.Friction));
 
-    public override int GetHashCode() => HashCode.Combine(Status, Questions.Count);
+    public override int GetHashCode() => HashCode.Combine(Status, Questions.Count, Friction?.Count);
 }

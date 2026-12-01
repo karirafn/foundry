@@ -28,10 +28,10 @@ public sealed class Parse
     public void WhenTheIssueIsReady_RecordsADoneVerdict()
     {
         // Act
-        RunVerdict verdict = _sut.Parse(Json("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none"}"""));
+        RunVerdict verdict = _sut.Parse(Json("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none"}"""));
 
         // Assert
-        verdict.ShouldBe(RunVerdict.Done());
+        verdict.ShouldBe(RunVerdict.Done([]));
     }
 
     [Fact]
@@ -39,10 +39,10 @@ public sealed class Parse
     {
         // Act
         RunVerdict verdict = _sut.Parse(Json(
-            """{"outcome":"needs_input","kind":"feature","questions":[{"question":"Which page?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}"""));
+            """{"friction":[],"outcome":"needs_input","kind":"feature","questions":[{"question":"Which page?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}"""));
 
         // Assert
-        verdict.ShouldBe(RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which page?")]));
+        verdict.ShouldBe(RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which page?")], []));
     }
 
     [Fact]
@@ -50,17 +50,17 @@ public sealed class Parse
     {
         // Act
         RunVerdict verdict = _sut.Parse(Json(
-            """{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the auth module."}]}"""));
+            """{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the auth module."}]}"""));
 
         // Assert
-        verdict.ShouldBe(RunVerdict.Done());
+        verdict.ShouldBe(RunVerdict.Done([]));
     }
 
     [Fact]
     public void WhenTheOutputBreaksTheSchema_RecordsAnInvalidVerdict()
     {
         // Act
-        RunVerdict verdict = _sut.Parse(Json("""{"outcome":"ready"}"""));
+        RunVerdict verdict = _sut.Parse(Json("""{"friction":[],"outcome":"ready"}"""));
 
         // Assert
         verdict.ShouldBe(RunVerdict.Invalid());

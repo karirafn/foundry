@@ -18,7 +18,7 @@ public sealed class TryParseDemand
 
     private static JsonObject Ready(JsonNode? demand, JsonNode? demandReason)
     {
-        JsonObject output = new() { ["outcome"] = "ready", ["kind"] = "feature" };
+        JsonObject output = new() { ["outcome"] = "ready", ["kind"] = "feature", ["friction"] = new JsonArray() };
 
         if (demand is not null)
         {
@@ -116,9 +116,9 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"hard","demandReason":"none"}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"Routine","demandReason":"none"}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"opus","demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"hard","demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"Routine","demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"opus","demandReason":"none"}""")]
     public void WhenTheDemandTokenIsUnknown_ReturnsNull(string json)
     {
         // Act
@@ -129,9 +129,9 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":1,"demandReason":"none"}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":null,"demandReason":"none"}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":["routine"],"demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":1,"demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":null,"demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":["routine"],"demandReason":"none"}""")]
     public void WhenTheDemandIsNotAString_ReturnsNull(string json)
     {
         // Act
@@ -142,8 +142,8 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a\ncolumn."}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a column.\n"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a\ncolumn."}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a column.\n"}""")]
     public void WhenTheReasonHoldsALineFeed_ReturnsNull(string json)
     {
         // Act
@@ -154,8 +154,8 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a\rcolumn."}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"\rAdds a column."}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a\rcolumn."}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"\rAdds a column."}""")]
     public void WhenTheReasonHoldsACarriageReturn_ReturnsNull(string json)
     {
         // Act
@@ -166,11 +166,11 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":""}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"   "}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"\t"}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":7}""")]
-    [InlineData("""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":null}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":""}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"   "}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"\t"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":7}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":null}""")]
     public void WhenTheReasonIsEmptyBlankOrNotAString_ReturnsNull(string json)
     {
         // Act
@@ -181,9 +181,9 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData($$"""{"outcome":"needs_input","kind":"feature","questions":[{{Question}}],"demand":"routine"}""")]
-    [InlineData($$"""{"outcome":"needs_input","kind":"feature","questions":[{{Question}}],"demandReason":"none"}""")]
-    [InlineData($$"""{"outcome":"needs_input","kind":"feature","questions":[{{Question}}],"demand":"routine","demandReason":"none"}""")]
+    [InlineData($$"""{"friction":[],"outcome":"needs_input","kind":"feature","questions":[{{Question}}],"demand":"routine"}""")]
+    [InlineData($$"""{"friction":[],"outcome":"needs_input","kind":"feature","questions":[{{Question}}],"demandReason":"none"}""")]
+    [InlineData($$"""{"friction":[],"outcome":"needs_input","kind":"feature","questions":[{{Question}}],"demand":"routine","demandReason":"none"}""")]
     public void WhenANeedsInputVerdictCarriesADemandOrReason_ReturnsNull(string json)
     {
         // Act
@@ -194,9 +194,9 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the schema."}],"demand":"demanding"}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the schema."}],"demandReason":"none"}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the schema."}],"demand":"demanding","demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the schema."}],"demand":"demanding"}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the schema."}],"demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the schema."}],"demand":"demanding","demandReason":"none"}""")]
     public void WhenABlockedVerdictCarriesADemandOrReason_ReturnsNull(string json)
     {
         // Act

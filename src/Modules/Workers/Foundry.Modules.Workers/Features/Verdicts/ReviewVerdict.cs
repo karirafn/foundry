@@ -61,7 +61,15 @@ internal sealed partial record ReviewVerdict(
     internal const string NotAnsweredEvidence = "Not answered by the reviewer; recorded not_verifiable by code.";
 
     internal static readonly string[] TopLevelProperties =
-        [SummaryProperty, FindingsProperty, DimensionsProperty, CriteriaProperty, TestsProperty, ScanFindingsProperty];
+        [
+            SummaryProperty,
+            FindingsProperty,
+            DimensionsProperty,
+            CriteriaProperty,
+            TestsProperty,
+            ScanFindingsProperty,
+            VerdictFrictionReader.FrictionProperty,
+        ];
 
     internal static readonly string[] FindingProperties =
         [PathProperty, LineProperty, SeverityProperty, CategoryProperty, RuleProperty, BodyProperty];
@@ -138,6 +146,12 @@ internal sealed partial record ReviewVerdict(
         [ReviewCategory.Quality, ReviewCategory.Design, ReviewCategory.Conventions];
 
     /// <summary>
+    /// The friction the verdict reported, empty when it reported none. Not part of the verdict's equality: it records
+    /// how the run went, not what it judged.
+    /// </summary>
+    public IReadOnlyList<FrictionItem> Friction { get; init; } = [];
+
+    /// <summary>
     /// Returns the verdict, or <see langword="null"/> when <paramref name="output"/> breaks the schema's shape: an
     /// unknown or missing property, a wrong type, or a token outside its enum.
     /// </summary>
@@ -151,12 +165,13 @@ internal sealed partial record ReviewVerdict(
             || ReadDimensions(output[DimensionsProperty]) is not { } dimensions
             || ReadCriteria(output[CriteriaProperty]) is not { } criteria
             || ReadTests(output[TestsProperty]) is not { } tests
-            || ReadScanFindings(output[ScanFindingsProperty]) is not { } scanFindings)
+            || ReadScanFindings(output[ScanFindingsProperty]) is not { } scanFindings
+            || VerdictFrictionReader.TryRead(output[VerdictFrictionReader.FrictionProperty]) is not { } friction)
         {
             return null;
         }
 
-        return new ReviewVerdict(summary, findings, dimensions, criteria, tests, scanFindings);
+        return new ReviewVerdict(summary, findings, dimensions, criteria, tests, scanFindings) { Friction = friction };
     }
 
 
@@ -832,5 +847,5 @@ internal sealed class ReviewVerdictParser : IWorkerVerdictParser
     public WorkerRole Role => WorkerRole.Review;
 
     public RunVerdict Parse(JsonObject structuredOutput) =>
-        ReviewVerdict.TryParse(structuredOutput) is null ? RunVerdict.Invalid() : RunVerdict.Done();
+        ReviewVerdict.TryParse(structuredOutput) is { } verdict ? RunVerdict.Done(verdict.Friction) : RunVerdict.Invalid();
 }

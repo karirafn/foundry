@@ -51,7 +51,7 @@ public sealed class RequestFalsePositiveConfirmation : IAsyncDisposable
             .BeginPublishing(
                 new RunExit(0, OomKilled: false, RunStopReason.Exited, BlockedAt.AddMinutes(-1)),
                 containerOutput: null,
-                RunVerdict.Done(),
+                RunVerdict.Done([]),
                 pullRequestText: null)
             .BlockPublish(
                 [new SecretFinding("src/store.ts", 3, CommitSha.From("3333333333333333333333333333333333333333"), "generic-api-key")],

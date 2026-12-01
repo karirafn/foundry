@@ -223,6 +223,11 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .HasColumnType("TEXT")
             .HasColumnName("tool_errors");
 
+        builder.Property(r => r.Friction)
+            .HasConversion(FrictionValueConverters.OptionalConverter, FrictionValueConverters.OptionalComparer)
+            .HasColumnType("TEXT")
+            .HasColumnName("friction");
+
         builder.Property(r => r.Demand)
             .HasConversion(ImplementTierSettingsConfiguration.DemandConverter)
             .HasMaxLength(ImplementTierSettingsConfiguration.DemandMaxLength)

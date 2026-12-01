@@ -192,7 +192,7 @@ public sealed class HandleAsync : IAsyncDisposable
         Active(repositoryId).BeginPublishing(
             new RunExit(0, OomKilled: false, RunStopReason.Exited, PublishingRunFixture.ExitedAt),
             containerOutput: "log tail",
-            RunVerdict.Done(),
+            RunVerdict.Done([]),
             new RunPullRequestText("Add retry", new RunPullRequestDescription(null, ["Body"], ["dotnet test: passed."], [], null)));
 
     private static PublishBlockedRun Blocked(PublishingRun publishing) =>

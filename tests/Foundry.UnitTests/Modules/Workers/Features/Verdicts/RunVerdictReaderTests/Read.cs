@@ -30,10 +30,10 @@ public sealed class Read
         // Act
         RunVerdict? verdict = _sut.Read(
             WorkerRole.Implement,
-            Log("""{"type":"result","result":"Done","structured_output":{"outcome":"done","pullRequest":{"summary":"add retry","changes":["Adds retry."],"verification":["dotnet test: passed."]}}}"""));
+            Log("""{"type":"result","result":"Done","structured_output":{"friction":[],"outcome":"done","pullRequest":{"summary":"add retry","changes":["Adds retry."],"verification":["dotnet test: passed."]}}}"""));
 
         // Assert
-        verdict.ShouldBe(RunVerdict.Done());
+        verdict.ShouldBe(RunVerdict.Done([]));
     }
 
     [Fact]
@@ -42,10 +42,10 @@ public sealed class Read
         // Act
         RunVerdict? verdict = _sut.Read(
             WorkerRole.Implement,
-            Log("""{"type":"result","result":"Blocked","structured_output":{"outcome":"needs_input","questions":[{"question":"Which?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}}"""));
+            Log("""{"type":"result","result":"Blocked","structured_output":{"friction":[],"outcome":"needs_input","questions":[{"question":"Which?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}}"""));
 
         // Assert
-        verdict.ShouldBe(RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which?")]));
+        verdict.ShouldBe(RunVerdict.NeedsInput([StructuredQuestionBuilder.Build(question: "Which?")], []));
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class Read
         // Act
         RunVerdict? verdict = _sut.Read(
             WorkerRole.Implement,
-            Log("""{"type":"result","result":"Blocked","structured_output":{"outcome":"needs_input"}}"""));
+            Log("""{"type":"result","result":"Blocked","structured_output":{"friction":[],"outcome":"needs_input"}}"""));
 
         // Assert
         verdict.ShouldBe(RunVerdict.Invalid());
@@ -88,7 +88,7 @@ public sealed class Read
         // Act
         RunVerdict? verdict = _sut.Read(
             WorkerRole.FromStored("retired-role"),
-            Log("""{"type":"result","result":"Done","structured_output":{"outcome":"done"}}"""));
+            Log("""{"type":"result","result":"Done","structured_output":{"friction":[],"outcome":"done"}}"""));
 
         // Assert
         verdict.ShouldBeNull();

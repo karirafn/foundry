@@ -28,7 +28,7 @@ public sealed class TryParseDecisions
     {
         // Act
         TriageVerdict? verdict = TriageVerdict.TryParse(Json(
-            $$"""{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","decisions":[{{Decision}},{"question":"Where does the setting live?","decision":"In appsettings.json under Retry.","ground":"implementation_detail","evidence":["src/Options.cs:3 binds Retry","appsettings.json:9 holds it"]}]}"""));
+            $$"""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","decisions":[{{Decision}},{"question":"Where does the setting live?","decision":"In appsettings.json under Retry.","ground":"implementation_detail","evidence":["src/Options.cs:3 binds Retry","appsettings.json:9 holds it"]}]}"""));
 
         // Assert
         verdict.ShouldBeOfType<TriageVerdict.Ready>().Decisions.ShouldBe(
@@ -48,7 +48,7 @@ public sealed class TryParseDecisions
     {
         // Act
         TriageVerdict? verdict = TriageVerdict.TryParse(Json(
-            $$"""{"outcome":"needs_input","kind":"bug","questions":[{{Question}}],"decisions":[{{Decision}}]}"""));
+            $$"""{"friction":[],"outcome":"needs_input","kind":"bug","questions":[{{Question}}],"decisions":[{{Decision}}]}"""));
 
         // Assert
         TriageVerdict.NeedsInput needsInput = verdict.ShouldBeOfType<TriageVerdict.NeedsInput>();
@@ -62,15 +62,15 @@ public sealed class TryParseDecisions
     public void WhenAVerdictCarriesNoDecisions_ItsDecisionsAreEmpty()
     {
         // Act
-        TriageVerdict? verdict = TriageVerdict.TryParse(Json("""{"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none"}"""));
+        TriageVerdict? verdict = TriageVerdict.TryParse(Json("""{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none"}"""));
 
         // Assert
         verdict.ShouldBeOfType<TriageVerdict.Ready>().Decisions.ShouldBeEmpty();
     }
 
     [Theory]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs it."}],"decisions":[]}""")]
-    [InlineData("""{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs it."}],"decisions":[{"question":"Which retry cap?","decision":"Three attempts.","ground":"settled_business","evidence":["src/Retry.cs:8 caps at three"]}]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs it."}],"decisions":[]}""")]
+    [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs it."}],"decisions":[{"question":"Which retry cap?","decision":"Three attempts.","ground":"settled_business","evidence":["src/Retry.cs:8 caps at three"]}]}""")]
     public void WhenABlockedVerdictCarriesDecisions_ReturnsNull(string json)
     {
         // Act
@@ -94,7 +94,7 @@ public sealed class TryParseDecisions
     public void WhenADecisionBreaksTheSchema_ReturnsNull(string decision)
     {
         // Act
-        TriageVerdict? verdict = TriageVerdict.TryParse(Json($$"""{"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":[{{decision}}]}"""));
+        TriageVerdict? verdict = TriageVerdict.TryParse(Json($$"""{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":[{{decision}}]}"""));
 
         // Assert
         verdict.ShouldBeNull();
@@ -108,7 +108,7 @@ public sealed class TryParseDecisions
 
         // Act
         TriageVerdict? verdict = TriageVerdict.TryParse(Json(
-            $$"""{"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":[{"question":"Which?","decision":"{{decision}}","ground":"settled_business","evidence":["src/Retry.cs:8"]}]}"""));
+            $$"""{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":[{"question":"Which?","decision":"{{decision}}","ground":"settled_business","evidence":["src/Retry.cs:8"]}]}"""));
 
         // Assert
         verdict.ShouldBeNull();
@@ -121,7 +121,7 @@ public sealed class TryParseDecisions
         string decisions = string.Join(",", Enumerable.Repeat(Decision, TriageResult.MaxDecisions + 1));
 
         // Act
-        TriageVerdict? verdict = TriageVerdict.TryParse(Json($$"""{"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":[{{decisions}}]}"""));
+        TriageVerdict? verdict = TriageVerdict.TryParse(Json($$"""{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":[{{decisions}}]}"""));
 
         // Assert
         verdict.ShouldBeNull();
@@ -131,7 +131,7 @@ public sealed class TryParseDecisions
     public void WhenDecisionsIsNotAnArray_ReturnsNull()
     {
         // Act
-        TriageVerdict? verdict = TriageVerdict.TryParse(Json($$"""{"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":{{Decision}}}"""));
+        TriageVerdict? verdict = TriageVerdict.TryParse(Json($$"""{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":{{Decision}}}"""));
 
         // Assert
         verdict.ShouldBeNull();
