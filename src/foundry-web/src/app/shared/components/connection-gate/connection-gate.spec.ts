@@ -6,7 +6,7 @@ import {
   GatePhase,
   GateReload,
 } from '../../../core/services/connection-gate.service';
-import { HubName } from '../../../core/services/hub-connection';
+import { GatedHubName } from '../../../core/services/hub-connection';
 import {
   ConnectionGateComponent,
   GATE_RECONNECTED_MESSAGE,
@@ -18,7 +18,7 @@ class FakeGate {
   readonly up: Signal<boolean> = computed(
     () => this.phase() !== 'live' && this.phase() !== 'grace',
   );
-  readonly connectedHubs: WritableSignal<Record<HubName, boolean>> = signal({
+  readonly connectedHubs: WritableSignal<Record<GatedHubName, boolean>> = signal({
     issues: true,
     system: true,
     workers: true,

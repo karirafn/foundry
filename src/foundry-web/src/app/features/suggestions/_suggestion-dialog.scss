@@ -1,0 +1,137 @@
+@use '../../../styles/controls' as *;
+
+// The suggestion dialogs' modal surface, matching fd-confirm-dialog.
+@mixin suggestion-dialog {
+  .suggestion-dialog {
+    background: var(--fd-bg-card);
+    border: 1px solid var(--fd-border-default);
+    border-radius: var(--fd-radius-md);
+    color: var(--fd-text-primary);
+    max-height: calc(100vh - 2 * var(--fd-gutter));
+    max-width: calc(100vw - 2 * var(--fd-gutter));
+    padding: var(--fd-spacing-xl);
+    width: 40rem;
+
+    &::backdrop {
+      background: rgba(0, 0, 0, 0.6);
+    }
+  }
+
+  .suggestion-dialog__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--fd-spacing-md);
+    min-width: 0;
+  }
+
+  .suggestion-dialog__title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .suggestion-dialog__message {
+    color: var(--fd-text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .suggestion-dialog__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--fd-spacing-xs);
+    min-width: 0;
+  }
+
+  .suggestion-dialog__label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .suggestion-dialog__input,
+  .suggestion-dialog__textarea {
+    @include input-control;
+    color: var(--fd-text-primary);
+    font: inherit;
+    font-size: 0.875rem;
+    min-height: 44px;
+    padding: var(--fd-spacing-sm);
+    width: 100%;
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+
+    &[aria-invalid='true'] {
+      border-color: var(--fd-state-failed);
+    }
+  }
+
+  .suggestion-dialog__textarea {
+    resize: vertical;
+  }
+
+  .suggestion-dialog__hint {
+    color: var(--fd-text-secondary);
+    font-size: 0.75rem;
+  }
+
+  .suggestion-dialog__error {
+    color: var(--fd-text-error);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .suggestion-dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--fd-spacing-sm);
+    justify-content: flex-end;
+  }
+
+  .suggestion-dialog__button {
+    align-items: center;
+    background: transparent;
+    border: 1px solid var(--fd-text-secondary);
+    border-radius: var(--fd-radius-sm);
+    color: var(--fd-text-primary);
+    cursor: pointer;
+    display: inline-flex;
+    font-size: 0.875rem;
+    justify-content: center;
+    min-height: 44px;
+    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
+
+    &:hover:not(:disabled) {
+      background: var(--fd-bg-card-hover);
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+
+    &--primary {
+      border-color: var(--fd-text-link);
+      color: var(--fd-text-link);
+      font-weight: 600;
+    }
+
+    &--destructive {
+      border-color: var(--fd-state-failed);
+      color: var(--fd-text-error);
+      font-weight: 600;
+    }
+  }
+}

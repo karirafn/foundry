@@ -130,6 +130,7 @@ describe('SettingsLayoutComponent', () => {
       'Worker environment',
       'Claude Code',
       'Worker roles',
+      'Self-improvement',
       'Provider hosts',
       'Accounts',
       'Package sources',

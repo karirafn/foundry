@@ -78,8 +78,8 @@ export class SideSheetComponent {
     if (panel?.contains(event.target)) {
       return;
     }
-    // A card swaps the sheet's content rather than closing it.
-    if (event.target.closest('[data-issue-card], [data-issue-id]') !== null) {
+    // A card (or a row marked data-sheet-swap) swaps the sheet's content rather than closing it.
+    if (event.target.closest('[data-issue-card], [data-issue-id], [data-sheet-swap]') !== null) {
       return;
     }
     this.dismissed.emit();

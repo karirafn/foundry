@@ -1,0 +1,111 @@
+@use '../../../../styles/controls' as *;
+@use '../../../../styles/tag' as *;
+
+.suggestion-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-spacing-sm);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.suggestion-list__item {
+  min-width: 0;
+}
+
+// The whole row is the button. Flex-wrap lets the tags sit beside the title when there is room and
+// drop below it when there is not, whatever the container width.
+.suggestion-row {
+  align-items: flex-start;
+  background: var(--fd-bg-card);
+  border: 1px solid var(--fd-border-default);
+  border-radius: var(--fd-radius-md);
+  color: var(--fd-text-primary);
+  column-gap: var(--fd-spacing-md);
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  font: inherit;
+  min-height: 44px;
+  padding: var(--fd-spacing-md) var(--fd-spacing-lg);
+  row-gap: var(--fd-spacing-xs);
+  text-align: start;
+  width: 100%;
+
+  &:hover {
+    background: var(--fd-bg-card-hover);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &--selected {
+    border-color: var(--fd-text-link);
+  }
+}
+
+.suggestion-row__title {
+  flex: 1 1 16rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-row__tags {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: var(--fd-spacing-xs);
+  max-width: 100%;
+  order: 1;
+}
+
+.suggestion-row__meta {
+  color: var(--fd-text-secondary);
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  gap: var(--fd-spacing-xs) var(--fd-spacing-md);
+  min-width: 0;
+  order: 2;
+}
+
+.suggestion-row__target {
+  font-family: var(--fd-font-mono);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-row__fact {
+  white-space: nowrap;
+}
+
+.suggestion-row__tag {
+  @include mono-tag;
+  max-width: 100%;
+}
+
+// --fd-text-warning on the card background meets AA for small text.
+.suggestion-row__tag--once {
+  border-color: var(--fd-border-warning);
+  color: var(--fd-text-warning);
+}
+
+.suggestion-row__tag--reraised {
+  border-color: var(--fd-text-link);
+  color: var(--fd-text-link);
+}
+
+.suggestion-row__reason {
+  color: var(--fd-text-secondary);
+  flex-basis: 100%;
+  font-size: 0.8125rem;
+  min-width: 0;
+  order: 3;
+  overflow-wrap: anywhere;
+}

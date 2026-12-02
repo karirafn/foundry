@@ -6,10 +6,10 @@ import {
   computed,
   input,
 } from '@angular/core';
-import { HUB_NAMES, HubName } from '../../../../core/services/hub-connection';
+import { HUB_NAMES, GatedHubName } from '../../../../core/services/hub-connection';
 
 interface Arc {
-  readonly hub: HubName;
+  readonly hub: GatedHubName;
   readonly path: string;
   readonly lit: boolean;
   readonly delayMs: number;
@@ -41,8 +41,8 @@ function arcPath(radius: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ReconnectMarkComponent {
-  readonly connected: InputSignal<Readonly<Record<HubName, boolean>>> =
-    input.required<Readonly<Record<HubName, boolean>>>();
+  readonly connected: InputSignal<Readonly<Record<GatedHubName, boolean>>> =
+    input.required<Readonly<Record<GatedHubName, boolean>>>();
   /** Every hub is back and the page is reloading. */
   readonly settled: InputSignal<boolean> = input(false);
 

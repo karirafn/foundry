@@ -8,8 +8,14 @@ import { retryDelayMs } from './retry-schedule';
  */
 export type ConnectionStatus = 'connected' | 'reconnecting' | 'disconnected';
 
-/** The SignalR hubs the dashboard connects to; each is served at `/hubs/{name}`. */
-export type HubName = 'issues' | 'system' | 'workers';
+/** The hubs the connection gate waits on: the live pages are hidden while one of them is down. */
+export type GatedHubName = 'issues' | 'system' | 'workers';
+
+/**
+ * The SignalR hubs the dashboard connects to; each is served at `/hubs/{name}`. The suggestions
+ * hub is not gated: only the Suggestions page uses it, and it shows its own stale notice.
+ */
+export type HubName = GatedHubName | 'suggestions';
 
 /**
  * A connection made on a retry that drops sooner than this counts as another failure, so a server
@@ -17,7 +23,7 @@ export type HubName = 'issues' | 'system' | 'workers';
  */
 export const STABLE_CONNECTION_MS = 10_000;
 
-export const HUB_NAMES: readonly HubName[] = ['issues', 'system', 'workers'];
+export const HUB_NAMES: readonly GatedHubName[] = ['issues', 'system', 'workers'];
 
 /**
  * The part of SignalR's `HubConnection` that a {@link SharedHubConnection} drives. It is the single

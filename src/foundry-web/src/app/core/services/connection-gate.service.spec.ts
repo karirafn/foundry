@@ -2,9 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { LoadOutcome } from '../models/load-outcome';
 import { FakeHubTransport, provideFakeHubs } from '../testing/fake-hub-transport';
 import { ConnectionGateService, GATE_GRACE_MS, MIN_RELOADING_MS } from './connection-gate.service';
-import { HubConnections, HubName } from './hub-connection';
+import { HubConnections, GatedHubName } from './hub-connection';
 
-type Hubs = Record<HubName, FakeHubTransport>;
+type Hubs = Record<GatedHubName, FakeHubTransport>;
 
 function setup(beforeStart: (hubs: Hubs) => void = () => undefined) {
   vi.useFakeTimers();

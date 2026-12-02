@@ -1,7 +1,7 @@
 import { Provider, Signal, WritableSignal, computed, signal } from '@angular/core';
 import { vi } from 'vitest';
 import { ConnectionGateService, GatePhase, GateReload } from '../services/connection-gate.service';
-import { HubName } from '../services/hub-connection';
+import { GatedHubName } from '../services/hub-connection';
 
 /** Stands in for the connection gate so a spec sets its phase by hand. */
 export class FakeConnectionGate {
@@ -9,7 +9,7 @@ export class FakeConnectionGate {
   readonly up: Signal<boolean> = computed(
     () => this.phase() !== 'live' && this.phase() !== 'grace',
   );
-  readonly connectedHubs: WritableSignal<Record<HubName, boolean>> = signal({
+  readonly connectedHubs: WritableSignal<Record<GatedHubName, boolean>> = signal({
     issues: true,
     system: true,
     workers: true,
