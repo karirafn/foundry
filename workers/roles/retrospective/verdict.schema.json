@@ -162,7 +162,7 @@
       "items": { "type": "string", "minLength": 1, "maxLength": 100 }
     },
     "files": {
-      "description": "Repository-relative paths in Foundry's source. Only when the source checkout is present, and only for target foundry.",
+      "description": "Repository-relative paths in Foundry's source. Only when the source checkout is present, and only for target foundry; then a foundry suggestion needs at least one.",
       "type": "array",
       "minItems": 0,
       "maxItems": 20,

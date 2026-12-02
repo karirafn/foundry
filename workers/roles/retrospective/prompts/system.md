@@ -27,6 +27,7 @@ Write each suggestion as a change a person can review:
 - Write its acceptance criteria as Given, When, Then lines.
 - Give it a benefit from 1 to 5, an effort of S, M or L, and your confidence.
 - List `files` only when the source checkout is present, and only for target `foundry`.
+- With the checkout present, a `foundry` suggestion lists at least one path in `files`.
 - Write each path in `files` relative to the repository root.
 
 Every `evidence` list cites only entry ids from `packet.json`. Cite at least one id. Never cite an entry you did not read.

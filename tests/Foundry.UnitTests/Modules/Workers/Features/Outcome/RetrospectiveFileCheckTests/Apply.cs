@@ -71,4 +71,27 @@ public sealed class Apply
         // Assert
         result.Kept.ShouldHaveSingleItem();
     }
+
+    [Fact]
+    public void WhenTheRunReadTheSource_DropsAFoundrySuggestionWithoutFiles()
+    {
+        // Act
+        RetrospectiveFileCheck.Result result = RetrospectiveFileCheck.Apply([Suggestion("foundry")], Source);
+
+        // Assert
+        result.Kept.ShouldBeEmpty();
+        result.Dropped.ShouldHaveSingleItem().Reason.ShouldContain("names no files");
+    }
+
+    [Fact]
+    public void WhenTheRunReadTheSource_KeepsARepositorySuggestionWithoutFiles()
+    {
+        // Act
+        RetrospectiveFileCheck.Result result = RetrospectiveFileCheck.Apply(
+            [Suggestion("6d1f0a4e-9a51-4c0f-9a3c-111111111111")],
+            Source);
+
+        // Assert
+        result.Kept.ShouldHaveSingleItem();
+    }
 }

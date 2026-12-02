@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -8,6 +9,7 @@ using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Improvement;
 using Foundry.UnitTests.Fakes.Workers;
 using Foundry.WebApi.Persistence;
 
@@ -49,20 +51,23 @@ public sealed class HandleAsync : IAsyncDisposable
         FinishedIssueDispatch? finished = null,
         bool selfImprovementEnabled = true,
         IDispatchPauseQueries? dispatchPauseQueries = null,
-        IRepositoryEligibilityQuery? eligibilityQuery = null)
-        => BuildHandler(new StubFinishedIssueQueries(finished), selfImprovementEnabled, dispatchPauseQueries, eligibilityQuery);
+        IRepositoryEligibilityQuery? eligibilityQuery = null,
+        IRetrospectiveInputQueries? retrospectiveInputQueries = null)
+        => BuildHandler(new StubFinishedIssueQueries(finished), selfImprovementEnabled, dispatchPauseQueries, eligibilityQuery, retrospectiveInputQueries);
 
     private ClaimSkippedHandler BuildHandler(
         IFinishedIssueQueries finishedIssueQueries,
         bool selfImprovementEnabled = true,
         IDispatchPauseQueries? dispatchPauseQueries = null,
-        IRepositoryEligibilityQuery? eligibilityQuery = null)
+        IRepositoryEligibilityQuery? eligibilityQuery = null,
+        IRetrospectiveInputQueries? retrospectiveInputQueries = null)
         => new(
             _dbContext,
             finishedIssueQueries,
             new NullGlobalSettingsQueries(selfImprovementEnabled),
             dispatchPauseQueries ?? new NullDispatchPauseQueries(),
             eligibilityQuery ?? new EveryRepositoryEligibleQuery(),
+            retrospectiveInputQueries ?? new NullRetrospectiveInputQueries(),
             StubWorkerRoleCatalogStore.Empty(),
             new WorkerRunStartSignal(),
             NullLogger<ClaimSkippedHandler>.Instance);
@@ -353,6 +358,79 @@ public sealed class HandleAsync : IAsyncDisposable
         (await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken)).IssueId.ShouldBe(free.IssueId);
         (await _dbContext.Set<PendingPostmortem>().SingleAsync(TestContext.Current.CancellationToken)).IssueId.ShouldBe(held.IssueId);
     }
+
+    [Fact]
+    public async Task WhenTheRetrospectivesSourceHostIsPaused_KeepsItWaitingAndReleasesTheReservation()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        await SeedRetrospectiveAsync(workerRunId);
+        PausedHostsDispatchPauseQueries pauses = new(new PausedHost("github.com", DateTimeOffset.UtcNow, 1, DateTimeOffset.UtcNow.AddMinutes(1)));
+
+        // Act
+        await BuildHandler(dispatchPauseQueries: pauses, retrospectiveInputQueries: InputReadingSource())
+            .HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
+        _dbContext.Set<PendingRetrospective>().Any().ShouldBeTrue();
+        _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenAnotherHostIsPaused_StartsTheRetrospective()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        await SeedRetrospectiveAsync(workerRunId);
+        PausedHostsDispatchPauseQueries pauses = new(new PausedHost("paused.example", DateTimeOffset.UtcNow, 1, DateTimeOffset.UtcNow.AddMinutes(1)));
+
+        // Act
+        await BuildHandler(dispatchPauseQueries: pauses, retrospectiveInputQueries: InputReadingSource())
+            .HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        (await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken)).Role.ShouldBe(WorkerRole.Retrospective);
+    }
+
+    [Fact]
+    public async Task WhenTheRetrospectivesSourceRepositoryIsNoLongerEligible_StartsItInsteadOfWaiting()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        await SeedRetrospectiveAsync(workerRunId);
+        PausedHostsDispatchPauseQueries pauses = new(new PausedHost("github.com", DateTimeOffset.UtcNow, 1, DateTimeOffset.UtcNow.AddMinutes(1)));
+
+        // Act
+        await BuildHandler(
+                dispatchPauseQueries: pauses,
+                eligibilityQuery: new NullRepositoryEligibilityQuery(),
+                retrospectiveInputQueries: InputReadingSource())
+            .HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        (await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken)).Role.ShouldBe(WorkerRole.Retrospective);
+    }
+
+    private async Task SeedRetrospectiveAsync(WorkerRunId workerRunId)
+    {
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingRetrospective>().Add(PendingRetrospective.Request(Guid.NewGuid(), DateTimeOffset.UtcNow));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+    }
+
+    private static StubRetrospectiveInputQueries InputReadingSource() =>
+        new(new RetrospectiveInput(
+            Guid.NewGuid(),
+            "{}",
+            "{}",
+            "[]",
+            TrackRecordJson: null,
+            new RetrospectiveSource.Repository(Guid.NewGuid())));
 
     private async Task SeedAsync(WorkerRunId workerRunId, params PendingPostmortem[] pending)
     {

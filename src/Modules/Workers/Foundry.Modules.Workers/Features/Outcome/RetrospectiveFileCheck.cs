@@ -5,7 +5,8 @@ namespace Foundry.Modules.Workers.Features.Outcome;
 
 /// <summary>
 /// Checks the <c>files</c> a retrospective's suggestions name against the source it read: a Foundry suggestion may name
-/// only paths in the commit's tree, and only when the run read the source; a suggestion for a repository names none.
+/// only paths in the commit's tree, and only when the run read the source, and must name at least one when it did; a
+/// suggestion for a repository names none.
 /// </summary>
 internal static class RetrospectiveFileCheck
 {
@@ -36,12 +37,16 @@ internal static class RetrospectiveFileCheck
 
     private static string? DropReason(RetrospectiveSuggestion suggestion, RetrospectiveSourceFacts? source)
     {
+        bool targetsFoundry = string.Equals(suggestion.Target, FoundryTarget, StringComparison.Ordinal);
+
         if (suggestion.Files.Count == 0)
         {
-            return null;
+            return targetsFoundry && source is not null
+                ? $"it names no files although the run read commit {source.Commit}"
+                : null;
         }
 
-        if (!string.Equals(suggestion.Target, FoundryTarget, StringComparison.Ordinal))
+        if (!targetsFoundry)
         {
             return "a repository suggestion names files";
         }

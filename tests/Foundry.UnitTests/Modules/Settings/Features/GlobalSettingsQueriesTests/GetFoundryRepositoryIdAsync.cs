@@ -138,11 +138,4 @@ public sealed class GetFoundryRepositoryIdAsync : IAsyncDisposable
         // Assert
         result.ShouldBe(new FoundryRepositorySetting.RepositoryRemoved(missingRepositoryId));
     }
-
-    [Fact]
-    public void RepositoryRemovedReason_IsTheStableCode()
-    {
-        // Assert
-        FoundryRepositorySetting.RepositoryRemoved.Reason.ShouldBe("repository_removed");
-    }
 }

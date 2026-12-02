@@ -124,6 +124,7 @@ internal sealed class ClaimedRunPipeline
             _settingsQueries,
             new NullDispatchPauseQueries(),
             new EveryRepositoryEligibleQuery(),
+            new NullRetrospectiveInputQueries(),
             _roleCatalog,
             signal,
             NullLogger<ClaimSkippedHandler>.Instance);
