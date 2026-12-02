@@ -52,6 +52,19 @@ public sealed class NewSuggestions
     }
 
     [Fact]
+    public void WhenRaised_TheSightingRecordsTheRoleRunThatRaisedIt()
+    {
+        // Arrange
+        Guid roleRun = Guid.NewGuid();
+
+        // Act
+        IntakeResult result = TakeIn(ImprovementRole.Postmortem, Proposing(Proposal()), [E1], workerRunId: roleRun);
+
+        // Assert
+        result.Raised.ShouldHaveSingleItem().Sightings.ShouldHaveSingleItem().WorkerRunId.ShouldBe(roleRun);
+    }
+
+    [Fact]
     public void WhenRaised_TheStateHistoryRecordsTheRaise()
     {
         // Act

@@ -149,6 +149,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     public static Suggestion Raise(
         SuggestionDraft draft,
         ImprovementRole role,
+        Guid workerRunId,
         IReadOnlyList<EvidenceSnapshot> evidence,
         DateTimeOffset raisedAt)
     {
@@ -161,7 +162,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         }
 
         Suggestion suggestion = new(SuggestionId.New(), draft, raisedAt);
-        suggestion._sightings.Add(Sighting.Record(role, evidence, counted: true, reRaiseReason: null, raisedAt));
+        suggestion._sightings.Add(Sighting.Record(role, workerRunId, evidence, counted: true, reRaiseReason: null, raisedAt));
         suggestion._stateHistory.Add(SuggestionStateChange.Record(
             from: null,
             SuggestionState.Open,
@@ -178,6 +179,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     /// </summary>
     public CitationOutcome Cite(
         ImprovementRole role,
+        Guid workerRunId,
         IReadOnlyList<EvidenceSnapshot> evidence,
         string? reRaiseReason,
         IReadOnlyDictionary<Guid, DateTimeOffset> runEndTimes,
@@ -191,7 +193,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         if (!IsClosed)
         {
             bool counted = newRunIds.Count > 0;
-            _sightings.Add(Sighting.Record(role, evidence, counted, reRaiseReason: null, citedAt));
+            _sightings.Add(Sighting.Record(role, workerRunId, evidence, counted, reRaiseReason: null, citedAt));
             UncitedRetrospectiveVerdicts = 0;
             return counted ? CitationOutcome.Counted : CitationOutcome.Recorded;
         }
@@ -210,7 +212,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         }
 
         string reason = reRaiseReason.Trim();
-        _sightings.Add(Sighting.Record(role, evidence, counted: true, reason, citedAt));
+        _sightings.Add(Sighting.Record(role, workerRunId, evidence, counted: true, reason, citedAt));
         MoveTo(SuggestionState.Open, citedAt, $"re-raised: {reason}");
         ReRaised = true;
         UncitedRetrospectiveVerdicts = 0;

@@ -1,6 +1,7 @@
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Filing;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure.Http;
@@ -28,6 +29,7 @@ internal static class FileSuggestionIssue
     internal sealed class Handler(
         DbContext dbContext,
         FilingTargetResolver targetResolver,
+        SuggestionUpdates updates,
         IIntegrationEventDispatcher integrationEventDispatcher,
         TimeProvider timeProvider) : ICommandHandler<Command, Response>
     {
@@ -58,7 +60,7 @@ internal static class FileSuggestionIssue
 
             await integrationEventDispatcher.DispatchAsync(suggestion.IntegrationEvents, cancellationToken);
             suggestion.ClearIntegrationEvents();
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await updates.SaveAsync(cancellationToken);
 
             return new Response(id.Value, FilingStatusTokens.Table.ToToken(FilingStatus.Requested));
         }

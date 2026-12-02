@@ -338,6 +338,7 @@ public sealed class WhenRequested : IAsyncDisposable
             new ImprovementVerdict([proposal], [], []),
             new IntakeContext(
                 ImprovementRole.Postmortem,
+                Guid.NewGuid(),
                 [entry],
                 new HashSet<SuggestionId>(),
                 [],

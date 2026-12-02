@@ -4,6 +4,7 @@ using Foundry.Modules.Improvement.Features.Intake;
 using Foundry.Modules.Improvement.Features.Postmortems;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Testing;
+using Foundry.UnitTests.Modules.Improvement.Features.Suggestions;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -13,7 +14,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 
 using Xunit;
-
 namespace Foundry.UnitTests.Modules.Improvement.Features.Postmortems.PostmortemRunCompletedHandlerTests;
 
 public sealed class HandleAsync : IAsyncDisposable
@@ -42,7 +42,7 @@ public sealed class HandleAsync : IAsyncDisposable
     private async Task TakeInAsync(PostmortemRunCompleted @event)
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        VerdictIntake intake = new(dbContext, new StubWorkerRunQueries(), new FixedTimeProvider(Now), NullLogger<VerdictIntake>.Instance);
+        VerdictIntake intake = new(dbContext, new StubWorkerRunQueries(), new RecordingSuggestionBroadcaster().UpdatesFor(dbContext), new FixedTimeProvider(Now), NullLogger<VerdictIntake>.Instance);
         PostmortemRunCompletedHandler sut = new(dbContext, intake, NullLogger<PostmortemRunCompletedHandler>.Instance);
         await sut.HandleAsync(@event, TestContext.Current.CancellationToken);
     }

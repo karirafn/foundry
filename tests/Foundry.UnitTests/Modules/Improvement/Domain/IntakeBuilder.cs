@@ -13,6 +13,9 @@ internal static class IntakeBuilder
 {
     public static readonly DateTimeOffset RaisedAt = new(2026, 11, 1, 9, 0, 0, TimeSpan.Zero);
 
+    /// <summary>The role run whose verdict intake takes in, unless a test names another.</summary>
+    public static readonly Guid RoleRunId = Guid.Parse("0196f0a2-0000-7000-8000-000000000001");
+
     public static MetricEntry Entry(string id, Guid[]? runIds = null, MonitoredRepositoryId? repositoryId = null, decimal? value = 3m, decimal? denominator = 10m)
     {
         MetricEntryId entryId = MetricEntryId.Create(id).ShouldBeOfType<Result<MetricEntryId>.Success>().Value;
@@ -49,13 +52,15 @@ internal static class IntakeBuilder
         IReadOnlyList<MetricEntry> entries,
         IReadOnlyCollection<Suggestion>? stored = null,
         IReadOnlyDictionary<Guid, DateTimeOffset>? runEndTimes = null,
-        DateTimeOffset? at = null)
+        DateTimeOffset? at = null,
+        Guid? workerRunId = null)
     {
         IReadOnlyCollection<Suggestion> storedSuggestions = stored ?? [];
         return SuggestionIntake.TakeIn(
             verdict,
             new IntakeContext(
                 role,
+                workerRunId ?? RoleRunId,
                 entries,
                 storedSuggestions.Select(s => s.Id).ToHashSet(),
                 storedSuggestions,

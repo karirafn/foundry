@@ -1,5 +1,6 @@
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 
@@ -9,7 +10,7 @@ namespace Foundry.Modules.Improvement.Features.Filing;
 
 /// <summary>Records why the provider refused a suggestion's issue and clears the pending request.</summary>
 [IntegrationEventHandlerIdentity("Improvement.SuggestionIssueFilingFailed")]
-internal sealed class SuggestionIssueFilingFailedHandler(DbContext dbContext) : IIntegrationEventHandler<SuggestionIssueFilingFailed>
+internal sealed class SuggestionIssueFilingFailedHandler(DbContext dbContext, SuggestionUpdates updates) : IIntegrationEventHandler<SuggestionIssueFilingFailed>
 {
     public async Task HandleAsync(SuggestionIssueFilingFailed @event, CancellationToken cancellationToken)
     {
@@ -18,7 +19,7 @@ internal sealed class SuggestionIssueFilingFailedHandler(DbContext dbContext) : 
 
         if (suggestion?.RecordFilingFailed(@event.Reason) is true)
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await updates.SaveAsync(cancellationToken);
         }
     }
 }

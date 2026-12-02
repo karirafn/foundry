@@ -8,6 +8,7 @@ using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 using Foundry.UnitTests.Modules.Improvement.Features.Retrospectives;
+using Foundry.UnitTests.Modules.Improvement.Features.Suggestions;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -36,6 +37,8 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
 
     private readonly StubCommitAncestryQueries _ancestry = new();
 
+    private readonly RecordingSuggestionBroadcaster _broadcaster = new();
+
     [Theory]
     [InlineData(true, "filed")]
     [InlineData(false, "filed_without_trigger_label")]
@@ -47,7 +50,7 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
         // Act
         await using (FoundryDbContext dbContext = CreateDbContext())
         {
-            SuggestionIssueFiledHandler sut = new(dbContext, new FixedTimeProvider(OpenedAt), NullLogger<SuggestionIssueFiledHandler>.Instance);
+            SuggestionIssueFiledHandler sut = new(dbContext, _broadcaster.UpdatesFor(dbContext), new FixedTimeProvider(OpenedAt), NullLogger<SuggestionIssueFiledHandler>.Instance);
             await sut.HandleAsync(new SuggestionIssueFiled(suggestion.Id.Value, IssueNumber, IssueUrl, triggerLabelApplied), Ct);
         }
 
@@ -71,7 +74,7 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
         // Act
         await using (FoundryDbContext dbContext = CreateDbContext())
         {
-            await new SuggestionIssueFilingFailedHandler(dbContext)
+            await new SuggestionIssueFilingFailedHandler(dbContext, _broadcaster.UpdatesFor(dbContext))
                 .HandleAsync(new SuggestionIssueFilingFailed(suggestion.Id.Value, "returned 403."), Ct);
         }
 
@@ -166,7 +169,7 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
         // Act
         await using (FoundryDbContext dbContext = CreateDbContext())
         {
-            await new FiledIssueUntrackedHandler(dbContext, new FixedTimeProvider(OpenedAt.AddDays(2)))
+            await new FiledIssueUntrackedHandler(dbContext, _broadcaster.UpdatesFor(dbContext), new FixedTimeProvider(OpenedAt.AddDays(2)))
                 .HandleAsync(new ProviderIssueUntracked(Repository, IssueNumber), Ct);
         }
 
@@ -183,7 +186,7 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
         // Act
         await using (FoundryDbContext dbContext = CreateDbContext())
         {
-            await new FiledIssueUntrackedHandler(dbContext, new FixedTimeProvider(OpenedAt.AddDays(2)))
+            await new FiledIssueUntrackedHandler(dbContext, _broadcaster.UpdatesFor(dbContext), new FixedTimeProvider(OpenedAt.AddDays(2)))
                 .HandleAsync(new ProviderIssueUntracked(MonitoredRepositoryId.New(), IssueNumber), Ct);
         }
 
@@ -194,7 +197,7 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
     private async Task FinishAsync(string outcome, bool pullRequestMerged)
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        FiledIssueFinishedHandler sut = new(dbContext, new StubFinishedIssueQueries(), _ancestry, new FixedTimeProvider(FinishedAt));
+        FiledIssueFinishedHandler sut = new(dbContext, _broadcaster.UpdatesFor(dbContext), new StubFinishedIssueQueries(), _ancestry, new FixedTimeProvider(FinishedAt));
         await sut.HandleAsync(new IssueFinished(Guid.NewGuid(), outcome, Guid.NewGuid(), pullRequestMerged), Ct);
     }
 
@@ -212,7 +215,7 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
     {
         Suggestion suggestion = await StoreRequestedAsync();
         await using FoundryDbContext dbContext = CreateDbContext();
-        await new SuggestionIssueFiledHandler(dbContext, new FixedTimeProvider(OpenedAt), NullLogger<SuggestionIssueFiledHandler>.Instance)
+        await new SuggestionIssueFiledHandler(dbContext, _broadcaster.UpdatesFor(dbContext), new FixedTimeProvider(OpenedAt), NullLogger<SuggestionIssueFiledHandler>.Instance)
             .HandleAsync(new SuggestionIssueFiled(suggestion.Id.Value, IssueNumber, IssueUrl, TriggerLabelApplied: true), Ct);
     }
 

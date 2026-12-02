@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts;
 using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Improvement.Features.Filing;
 using Foundry.Modules.Improvement.Features.Measurements;
@@ -5,6 +6,7 @@ using Foundry.Modules.Improvement.Features.Intake;
 using Foundry.Modules.Improvement.Features.Packet;
 using Foundry.Modules.Improvement.Features.Postmortems;
 using Foundry.Modules.Improvement.Features.Retrospectives;
+using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Issues.Contracts.Events;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
@@ -21,6 +23,8 @@ public static class ImprovementModule
     public static IServiceCollection AddImprovementModule(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<SuggestionSummaries>();
+        services.AddScoped<SuggestionUpdates>();
         services.AddScoped<VerdictIntake>();
         services.AddScoped<MetricsPacketBuilder>();
         services.AddHostedService<PacketRetentionService>();
@@ -47,6 +51,8 @@ public static class ImprovementModule
         services.AddScoped<SuggestionMeasurement>();
         services.AddHostedService<MeasurementScheduler>();
 
+        services.AddCommandHandler<DismissSuggestion.Command, SuggestionSummary, DismissSuggestion.Handler>();
+
         return services;
     }
 
@@ -58,6 +64,9 @@ public static class ImprovementModule
         GetIssuePreview.Map(routes);
         FileSuggestionIssue.Map(routes);
         GetIssueFiling.Map(routes);
+        ListSuggestions.Map(routes);
+        GetSuggestion.Map(routes);
+        DismissSuggestion.Map(routes);
 
         return routes;
     }

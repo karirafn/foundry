@@ -17,6 +17,9 @@ internal sealed class Sighting
 
     public ImprovementRole Role { get; private set; }
 
+    /// <summary>The role run whose verdict recorded this sighting; <see langword="null"/> on sightings stored before it was kept.</summary>
+    public Guid? WorkerRunId { get; private set; }
+
     public DateTimeOffset RecordedAt { get; private set; }
 
     public bool Counted { get; private set; }
@@ -30,6 +33,7 @@ internal sealed class Sighting
 
     internal static Sighting Record(
         ImprovementRole role,
+        Guid workerRunId,
         IReadOnlyList<EvidenceSnapshot> evidence,
         bool counted,
         string? reRaiseReason,
@@ -38,6 +42,7 @@ internal sealed class Sighting
         {
             Id = Guid.CreateVersion7(),
             Role = role,
+            WorkerRunId = workerRunId,
             RecordedAt = recordedAt,
             Counted = counted,
             Evidence = evidence,

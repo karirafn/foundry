@@ -10,6 +10,7 @@ namespace Foundry.Modules.Improvement.Domain.Intake;
 /// </summary>
 internal sealed record IntakeContext(
     ImprovementRole Role,
+    Guid WorkerRunId,
     IReadOnlyList<MetricEntry> SuppliedEntries,
     IReadOnlySet<SuggestionId> GivenSuggestionIds,
     IReadOnlyCollection<Suggestion> StoredSuggestions,
@@ -88,6 +89,7 @@ internal static class SuggestionIntake
                 SuggestionState stateBefore = suggestion.State;
                 CitationOutcome outcome = suggestion.Cite(
                     context.Role,
+                    context.WorkerRunId,
                     evidence,
                     citation.ReRaiseReason,
                     context.RunEndTimes,
@@ -204,7 +206,7 @@ internal static class SuggestionIntake
 
             return [.. ordered
                 .Take(limit)
-                .Select(c => Suggestion.Raise(c.Draft, context.Role, c.Evidence, context.At))];
+                .Select(c => Suggestion.Raise(c.Draft, context.Role, context.WorkerRunId, c.Evidence, context.At))];
         }
 
         private Withdrawal? BuildWithdrawal(SuggestionWithdrawalRequest request, Suggestion suggestion, string subject)

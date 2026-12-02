@@ -1,6 +1,7 @@
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Measurements;
+using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
 
@@ -13,6 +14,7 @@ internal static class FiledIssueClosure
     /// <summary>Moves the suggestion whose filed issue is <paramref name="issueNumber"/> on the repository to closed-unmerged.</summary>
     public static async Task CloseUnmergedAsync(
         DbContext dbContext,
+        SuggestionUpdates updates,
         MonitoredRepositoryId repositoryId,
         int issueNumber,
         DateTimeOffset closedAt,
@@ -31,7 +33,7 @@ internal static class FiledIssueClosure
 
         if (closed)
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await updates.SaveAsync(cancellationToken);
         }
     }
 
@@ -41,6 +43,7 @@ internal static class FiledIssueClosure
     /// </summary>
     public static async Task MarkMergedAsync(
         DbContext dbContext,
+        SuggestionUpdates updates,
         ICommitAncestryQueries commitAncestryQueries,
         MonitoredRepositoryId repositoryId,
         int issueNumber,
@@ -61,7 +64,7 @@ internal static class FiledIssueClosure
 
         if (merged.Count > 0)
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await updates.SaveAsync(cancellationToken);
         }
     }
 }

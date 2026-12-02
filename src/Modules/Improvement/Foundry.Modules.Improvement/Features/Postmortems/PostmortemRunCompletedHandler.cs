@@ -57,7 +57,7 @@ internal sealed partial class PostmortemRunCompletedHandler(
             []);
 
         // The intake saves the diagnosis with its own outcome, in one save.
-        await intake.TakeInAsync(ImprovementRole.Postmortem, verdict, entries, new HashSet<SuggestionId>(), cancellationToken);
+        await intake.TakeInAsync(ImprovementRole.Postmortem, runId, verdict, entries, new HashSet<SuggestionId>(), cancellationToken);
     }
 
     private MetricEntry? ToEntry(PostmortemFact fact, MonitoredRepositoryId repositoryId)

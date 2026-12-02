@@ -50,6 +50,7 @@ internal sealed partial class RetrospectiveRunCompletedHandler(
 
         IntakeResult result = await intake.TakeInAsync(
             ImprovementRole.Retrospective,
+            @event.WorkerRunId.Value,
             mapped.Verdict,
             entries,
             audit.Input.SuggestionIds.Select(SuggestionId.From).ToHashSet(),

@@ -6,6 +6,7 @@ using Foundry.Modules.Credentials;
 using Foundry.Modules.Credentials.Contracts;
 using Foundry.Modules.Credentials.Features.Usage;
 using Foundry.Modules.Improvement;
+using Foundry.Modules.Improvement.Contracts;
 using Foundry.Modules.Issues;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring;
@@ -164,6 +165,7 @@ builder.Services.AddSignalR()
     .AddJsonProtocol(options =>
         options.PayloadSerializerOptions.Converters.Add(new WorkerRunIdJsonConverter()));
 builder.Services.AddScoped<IIssueBroadcaster, SignalRIssueBroadcaster>();
+builder.Services.AddScoped<ISuggestionBroadcaster, SignalRSuggestionBroadcaster>();
 builder.Services.AddSingleton<ISystemNotificationBroadcaster, SignalRSystemNotificationBroadcaster>();
 builder.Services.AddSingleton<IRepositoryWebhookBroadcaster, SignalRRepositoryWebhookBroadcaster>();
 builder.Services.AddSingleton<ILoginSessionBroadcaster, SignalRLoginSessionBroadcaster>();
@@ -229,5 +231,6 @@ app.MapSettingsEndpoints(settingsGroup => settingsGroup.MapDispatchPauseEndpoint
 app.MapHub<IssueHub>("/hubs/issues");
 app.MapHub<SystemNotificationHub>("/hubs/system");
 app.MapHub<WorkerHub>("/hubs/workers");
+app.MapHub<SuggestionHub>("/hubs/suggestions");
 
 await app.RunAsync();
