@@ -393,7 +393,7 @@ internal sealed class RepositoryPoller(
             // A failed check records nothing; the next complete listing pass asks again.
             if (isClosedResult is Result<bool>.Success { Value: true })
             {
-                repository.RecordIntegrationEvent(new ProviderIssueClosed(repository.Id, issueNumber));
+                repository.RecordIntegrationEvent(new ProviderIssueClosed(repository.Id, issueNumber, PullRequestMerged: false));
                 closed = true;
             }
         }
@@ -856,8 +856,8 @@ internal sealed class RepositoryPoller(
     {
         IIntegrationEvent? closure = wayOutResult switch
         {
-            Result<PullRequestWayOut>.Success { Value: PullRequestWayOut.IssueClosed } =>
-                new ProviderIssueClosed(repository.Id, issueNumber),
+            Result<PullRequestWayOut>.Success { Value: PullRequestWayOut.IssueClosed closed } =>
+                new ProviderIssueClosed(repository.Id, issueNumber, closed.PullRequestMerged),
             Result<PullRequestWayOut>.Success { Value: PullRequestWayOut.PullRequestClosed } =>
                 new ProviderPullRequestClosed(repository.Id, issueNumber),
             _ => null,

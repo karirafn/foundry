@@ -40,7 +40,7 @@ public sealed class HandleAsync
     {
         // Arrange
         FinishedIssueDispatch finished = Finished();
-        IssueFinished @event = new(finished.IssueId.Value, IssueFinished.FailedOutcome, Guid.NewGuid());
+        IssueFinished @event = new(finished.IssueId.Value, IssueFinished.FailedOutcome, Guid.NewGuid(), PullRequestMerged: false);
 
         // Act
         await RunHandlerAsync(@event, finished, [Run("timed_out")]);
@@ -55,7 +55,7 @@ public sealed class HandleAsync
     {
         // Arrange
         FinishedIssueDispatch finished = Finished();
-        IssueFinished @event = new(finished.IssueId.Value, IssueFinished.FailedOutcome, Guid.NewGuid());
+        IssueFinished @event = new(finished.IssueId.Value, IssueFinished.FailedOutcome, Guid.NewGuid(), PullRequestMerged: false);
 
         // Act
         await RunHandlerAsync(@event, finished, [Run("timed_out")], selfImprovementEnabled: false);
@@ -69,7 +69,7 @@ public sealed class HandleAsync
     {
         // Arrange
         FinishedIssueDispatch finished = Finished();
-        IssueFinished @event = new(finished.IssueId.Value, IssueFinished.FailedOutcome, Guid.NewGuid());
+        IssueFinished @event = new(finished.IssueId.Value, IssueFinished.FailedOutcome, Guid.NewGuid(), PullRequestMerged: false);
 
         // Act
         await RunHandlerAsync(@event, finished, [Run("publish_failed")]);
@@ -82,7 +82,7 @@ public sealed class HandleAsync
     public async Task WhenTheIssueIsGone_RequestsNoPostmortem()
     {
         // Arrange
-        IssueFinished @event = new(Guid.NewGuid(), IssueFinished.FailedOutcome, Guid.NewGuid());
+        IssueFinished @event = new(Guid.NewGuid(), IssueFinished.FailedOutcome, Guid.NewGuid(), PullRequestMerged: false);
 
         // Act
         await RunHandlerAsync(@event, finished: null, [Run("timed_out")]);

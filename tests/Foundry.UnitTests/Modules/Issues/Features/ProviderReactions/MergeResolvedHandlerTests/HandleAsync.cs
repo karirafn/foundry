@@ -84,6 +84,20 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenMerged_RecordsThatThePullRequestMerged()
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        SeedMergePending(repositoryId);
+
+        // Act
+        await _sut.HandleAsync(new MergeResolved(repositoryId, 1, "merged"), TestContext.Current.CancellationToken);
+
+        // Assert
+        (await LoadAsync(repositoryId)).ShouldBeOfType<CompletedIssue>().PullRequestMerged.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task WhenDisabled_MovesToReviewWithDisabledOutcome()
     {
         // Arrange

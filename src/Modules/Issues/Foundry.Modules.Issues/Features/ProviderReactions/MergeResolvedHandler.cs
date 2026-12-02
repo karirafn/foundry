@@ -69,7 +69,7 @@ internal sealed class MergeResolvedHandler(
             ?? new MergeOutcome.Skipped($"unknown-outcome:{@event.Outcome}");
 
         Issue next = outcome is MergeOutcome.Merged
-            ? mergePendingIssue.Complete(now)
+            ? mergePendingIssue.Complete(now).WithPullRequestMerged(true)
             : mergePendingIssue.ToReview(outcome, now);
         await db.TransitionAsync(mergePendingIssue, next, TransitionOrigin.System, domainEventDispatcher, cancellationToken);
     }

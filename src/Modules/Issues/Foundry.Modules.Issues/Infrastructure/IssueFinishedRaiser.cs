@@ -66,7 +66,11 @@ internal static class IssueFinishedRaiser
 
             if (outcome is not null)
             {
-                IssueFinished finished = new(issue.Id.Value, outcome, Guid.CreateVersion7());
+                IssueFinished finished = new(
+                    issue.Id.Value,
+                    outcome,
+                    Guid.CreateVersion7(),
+                    PullRequestMerged: issue is CompletedIssue { PullRequestMerged: true });
                 context.Set<OutboxMessage>().Add(OutboxMessage.Create(finished, DateTimeOffset.UtcNow));
             }
         }

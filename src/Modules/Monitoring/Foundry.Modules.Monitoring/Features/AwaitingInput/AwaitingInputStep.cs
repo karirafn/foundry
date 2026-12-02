@@ -195,10 +195,10 @@ internal sealed class AwaitingInputStep(
         PullRequestWayOut? wayOut) =>
         wayOut switch
         {
-            PullRequestWayOut.IssueClosed => new ProviderIssueClosed(repository.Id, info.IssueNumber),
+            PullRequestWayOut.IssueClosed closed => new ProviderIssueClosed(repository.Id, info.IssueNumber, closed.PullRequestMerged),
             PullRequestWayOut.PullRequestClosed => new ProviderPullRequestClosed(repository.Id, info.IssueNumber),
-            null when status is { IsClosed: true } =>
-                new ProviderIssueClosed(repository.Id, info.IssueNumber),
+            null when status is { IsClosed: true } && info.PullRequestUrl is null =>
+                new ProviderIssueClosed(repository.Id, info.IssueNumber, PullRequestMerged: false),
             _ => null,
         };
 

@@ -37,6 +37,19 @@ public sealed class CompletedIssue : Issue
 
     public DateTimeOffset CompletedAt { get; private set; }
 
+    /// <summary>
+    /// Whether the issue's pull request had merged when it completed; <see langword="false"/> for an issue closed without
+    /// a merge, and for rows stored before the fact was recorded.
+    /// </summary>
+    public bool PullRequestMerged { get; private set; }
+
+    /// <summary>Records whether the pull request had merged when the issue completed, and returns this issue.</summary>
+    internal CompletedIssue WithPullRequestMerged(bool merged)
+    {
+        PullRequestMerged = merged;
+        return this;
+    }
+
     internal static CompletedIssue FromReview(ReviewIssue source, DateTimeOffset completedAt)
     {
         CompletedIssue completed = new(source.Id, completedAt);
