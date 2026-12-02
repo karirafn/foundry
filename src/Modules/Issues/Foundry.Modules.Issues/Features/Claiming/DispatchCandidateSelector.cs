@@ -31,43 +31,29 @@ internal sealed class DispatchCandidateSelector(
     IDispatchPauseQueries dispatchPauseQueries,
     ILogger<DispatchCandidateSelector> logger)
 {
+    private readonly DispatchableRepositories _dispatchableRepositories =
+        new(db, repositoryEligibilityQuery, dispatchPauseQueries);
+
     public async Task<SelectionOutcome> SelectAsync(CancellationToken cancellationToken)
     {
-        List<MonitoredRepositoryId> claimableRepoIds = await db.Set<QueuedIssue>()
-            .Select(c => c.MonitoredRepositoryId)
-            .Distinct()
-            .ToListAsync(cancellationToken);
+        DispatchableRepositoriesOutcome dispatchable = await _dispatchableRepositories.ResolveAsync(cancellationToken);
 
-        if (claimableRepoIds.Count == 0)
-        {
-            return new SelectionOutcome.NoCandidates();
-        }
-
-        IReadOnlyList<EligibleRepository> allEligibleRepos = await repositoryEligibilityQuery
-            .GetEligibleRepositoriesAsync(
-                claimableRepoIds.Select(id => id.Value).ToList(),
-                cancellationToken);
-
-        if (allEligibleRepos.Count == 0)
+        if (dispatchable is DispatchableRepositoriesOutcome.NoEligibleRepositories)
         {
             return new SelectionOutcome.NoEligibleRepositories();
         }
 
-        // A host pause holds every queued kind on its host, and a package-proxy pause every queued kind of a repository
-        // that declares Package Sources: they wait in the queue rather than each dispatching into an unreachable
-        // endpoint and failing.
-        DispatchPauseState pauseState = await dispatchPauseQueries.GetDispatchPauseStateAsync(cancellationToken);
-        List<EligibleRepository> eligibleRepos = allEligibleRepos
-            .Where(repo => !IsOnPausedHost(repo, pauseState.PausedHosts))
-            .Where(repo => pauseState.PackageProxyPause is null || !repo.DeclaresPackageSources)
-            .ToList();
-
-        if (eligibleRepos.Count == 0)
+        if (dispatchable is DispatchableRepositoriesOutcome.AllPaused paused)
         {
             logger.LogDebug(
                 "Every repository with queued work is on a paused provider host ({PausedHosts}) or held by the package-proxy pause ({PackageProxyPaused}); nothing to claim.",
-                string.Join(", ", pauseState.PausedHosts.Select(h => h.Host)),
-                pauseState.PackageProxyPause is not null);
+                string.Join(", ", paused.PauseState.PausedHosts.Select(h => h.Host)),
+                paused.PauseState.PackageProxyPause is not null);
+            return new SelectionOutcome.NoCandidates();
+        }
+
+        if (dispatchable is not DispatchableRepositoriesOutcome.Dispatchable { Repositories: { } eligibleRepos })
+        {
             return new SelectionOutcome.NoCandidates();
         }
 
@@ -185,7 +171,4 @@ internal sealed class DispatchCandidateSelector(
 
         return new SelectionOutcome.AllCandidatesSkipped(unresolvable, blocked, readFailed, branchAdopted);
     }
-
-    private static bool IsOnPausedHost(EligibleRepository repo, IReadOnlyList<PausedHost> pausedHosts) =>
-        pausedHosts.Any(paused => string.Equals(paused.Host, repo.Host, StringComparison.OrdinalIgnoreCase));
 }

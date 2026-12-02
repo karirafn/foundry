@@ -2,8 +2,10 @@ using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +16,7 @@ namespace Foundry.Modules.Issues.Features.Metrics;
 /// the question figures from the clarification logs. Revisions, rounds and flaky checks are repository-scoped: each is
 /// returned over all repositories and once per repository with an issue in the window.
 /// </summary>
-internal sealed class IssueMetricsQueries(DbContext db) : IIssueMetricsQueries
+internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries workerRunQueries) : IIssueMetricsQueries
 {
     /// <summary>The longest reply, after trimming, that still counts as a bare reply to a question round.</summary>
     private const int BareReplyMaxLength = 10;
@@ -112,6 +114,31 @@ internal sealed class IssueMetricsQueries(DbContext db) : IIssueMetricsQueries
                 .OrderByDescending(group => group.Max(row => row.EnteredAt))
                 .Select(group => group.Key),
         ];
+    }
+
+    public async Task<int> CountFinishedIssuesAsync(DateTimeOffset? since, CancellationToken cancellationToken)
+    {
+        // The issue's entry time is the entered-at its newest transition row copies, and it also holds for an issue that
+        // finished before the transition log existed. Terminality is decided by the same rule that raises IssueFinished.
+        List<Issue> issues = await db.Set<Issue>().AsNoTracking().ToListAsync(cancellationToken);
+        int finished = 0;
+
+        foreach (Issue issue in issues.Where(issue => since is null || issue.EnteredStateAt >= since))
+        {
+            string? outcome = await IssueFinishedRaiser.OutcomeOfAsync(
+                issue,
+                async (failed, schedule) => schedule.IsExhausted(await workerRunQueries.CountConsecutiveTransientRunsAsync(
+                    failed.Id.Value,
+                    schedule.MaxRetries,
+                    cancellationToken)));
+
+            if (outcome is not null)
+            {
+                finished++;
+            }
+        }
+
+        return finished;
     }
 
     private static void EnsureWindow(DateTimeOffset from, DateTimeOffset to)

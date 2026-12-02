@@ -41,6 +41,8 @@ public static class IssuesModule
         services.AddScoped<FreshBranchAdopter>();
         services.AddScoped<ClaimTimeRecheck>();
         services.AddScoped<DispatchCandidateSelector>();
+        services.AddScoped<DispatchableRepositories>();
+        services.AddScoped<IDispatchQueueQueries, DispatchQueueQueries>();
         services.AddScoped<IssueClaimer>();
         services.AddScoped<IAwaitingInputCommands, AwaitingInputCommands>();
         services.AddScoped<IssueDependencyApplier>();

@@ -45,7 +45,7 @@ public abstract class IssueMetricsQueriesFixture : IAsyncDisposable
 
         Db = new FoundryDbContext(options);
         Db.Database.EnsureCreated();
-        Sut = new IssueMetricsQueries(Db);
+        Sut = new IssueMetricsQueries(Db, new NullWorkerRunQueries());
     }
 
     protected FoundryDbContext Db { get; }
@@ -123,6 +123,10 @@ public abstract class IssueMetricsQueriesFixture : IAsyncDisposable
         Db.Database.ExecuteSqlRawAsync(
             "UPDATE issue_step_transitions SET actor = NULL WHERE sequence = (SELECT MAX(sequence) FROM issue_step_transitions)",
             Ct);
+
+    /// <summary>Counts the finished issues as if every auto-retryable failure had <paramref name="consecutiveTransientRuns"/> runs in its streak.</summary>
+    protected Task<int> CountFinishedAsync(DateTimeOffset? since, int consecutiveTransientRuns = 0) =>
+        new IssueMetricsQueries(Db, new NullWorkerRunQueries(consecutiveTransientRuns)).CountFinishedIssuesAsync(since, Ct);
 
     protected Task<IssueLifecycleMetrics> MetricsAsync() => Sut.GetLifecycleMetricsAsync(WindowStart, WindowEnd, Ct);
 

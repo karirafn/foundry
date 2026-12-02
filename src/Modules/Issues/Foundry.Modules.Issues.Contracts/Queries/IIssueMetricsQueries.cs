@@ -20,4 +20,11 @@ public interface IIssueMetricsQueries
         DateTimeOffset from,
         DateTimeOffset to,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// How many issues are finished — completed, publish failed, or failed with no automatic retry left — and entered
+    /// that state at or after <paramref name="since"/>; every finished issue counts when <paramref name="since"/> is
+    /// <see langword="null"/>.
+    /// </summary>
+    Task<int> CountFinishedIssuesAsync(DateTimeOffset? since, CancellationToken cancellationToken);
 }
