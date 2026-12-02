@@ -1,6 +1,7 @@
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.HostProbe;
+using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
@@ -12,6 +13,9 @@ namespace Foundry.IntegrationTests.Smoke;
 internal sealed class PreparedPublisher : IPublisher
 {
     private static readonly CommitSha Head = CommitSha.From("0123456789abcdef0123456789abcdef01234567");
+
+    public Task<AuditPrepareOutcome> PrepareAuditAsync(AuditPrepareRequest request, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 
     public Task<PrepareOutcome> PrepareAsync(PrepareRequest request, CancellationToken cancellationToken)
     {

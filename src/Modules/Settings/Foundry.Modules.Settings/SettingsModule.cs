@@ -3,6 +3,7 @@ using Foundry.Modules.Settings.Contracts.Queries;
 using Foundry.Modules.Settings.Features;
 using Foundry.Modules.Settings.Features.AwaitingInput;
 using Foundry.Modules.Settings.Features.Dispatch;
+using Foundry.Modules.Settings.Features.FoundryRepository;
 using Foundry.Modules.Settings.Features.ProviderHosts;
 using Foundry.Modules.Settings.Features.SelfImprovement;
 using Foundry.Modules.Settings.Features.Webhooks;
@@ -21,6 +22,7 @@ public static class SettingsModule
 {
     public static IServiceCollection AddSettingsModule(this IServiceCollection services)
     {
+        services.AddScoped<MonitoredRepositoryCheck>();
         services.AddScoped<IGlobalSettingsQueries, GlobalSettingsQueries>();
         services.AddScoped<IWebhookSettingsQueries, WebhookSettingsQueries>();
         services.AddHostedService<SettingsSeeder>();
@@ -31,6 +33,7 @@ public static class SettingsModule
         services.AddCommandHandler<UpdateWorkerImageConfiguration.Command, GlobalSettingsSummary, UpdateWorkerImageConfiguration.Handler>();
         services.AddCommandHandler<UpdateNestedDocker.Command, GlobalSettingsSummary, UpdateNestedDocker.Handler>();
         services.AddCommandHandler<UpdateSelfImprovement.Command, GlobalSettingsSummary, UpdateSelfImprovement.Handler>();
+        services.AddCommandHandler<UpdateFoundryRepository.Command, GlobalSettingsSummary, UpdateFoundryRepository.Handler>();
         services.AddCommandHandler<UpdateAwaitingInputSettings.Command, GlobalSettingsSummary, UpdateAwaitingInputSettings.Handler>();
         services.AddCommandHandler<UpdateWorkerEnvironment.Command, GlobalSettingsSummary, UpdateWorkerEnvironment.Handler>();
         services.AddCommandHandler<UpdateClaudeCodeSettings.Command, GlobalSettingsSummary, UpdateClaudeCodeSettings.Handler>();

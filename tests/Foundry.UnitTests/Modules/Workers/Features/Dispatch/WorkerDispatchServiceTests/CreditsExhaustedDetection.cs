@@ -92,7 +92,7 @@ public sealed class CreditsExhaustedDetection : WorkerDispatchServiceTestBase
             .ShouldHaveSingleItem();
         creditsExhaustedEvent.ShouldSatisfyAllConditions(
             () => creditsExhaustedEvent.WorkerRunId.ShouldBe(activeRun.Id),
-            () => creditsExhaustedEvent.IssueId.ShouldBe(activeRun.IssueId.Value));
+            () => creditsExhaustedEvent.IssueId.ShouldBe(activeRun.SubjectIssueId.Value));
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class CreditsExhaustedDetection : WorkerDispatchServiceTestBase
             .OfType<WorkerCreditsExhausted>()
             .ShouldHaveSingleItem();
         creditsExhaustedEvent.WorkerRunId.ShouldBe(activeRun.Id);
-        creditsExhaustedEvent.IssueId.ShouldBe(activeRun.IssueId.Value);
+        creditsExhaustedEvent.IssueId.ShouldBe(activeRun.SubjectIssueId.Value);
     }
 
     private sealed class ExitedWorkerOrchestrator(WorkerStatus exitedStatus, string? logs) : IWorkerOrchestrator

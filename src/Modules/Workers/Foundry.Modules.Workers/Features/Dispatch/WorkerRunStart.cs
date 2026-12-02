@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 
 using Foundry.Modules.Credentials.Contracts.Queries;
+using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -19,6 +20,7 @@ using Foundry.Modules.Workers.Features.ImageBuild;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Postmortems;
 using Foundry.Modules.Workers.Features.Publisher;
+using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
@@ -48,6 +50,7 @@ internal sealed class WorkerRunStart(
     IRepositoryDispatchQueries repositoryDispatchQueries,
     IIssueContentQueries issueContentQueries,
     IIssueRunFactQueries issueRunFactQueries,
+    IRetrospectiveInputQueries retrospectiveInputQueries,
     ITrackerContextQueries trackerContextQueries,
     ISystemNotificationBroadcaster broadcaster,
     IWorkerHostEntryResolver hostEntryResolver,
@@ -56,6 +59,8 @@ internal sealed class WorkerRunStart(
 {
     private const string NuGetConfigVariable = "FOUNDRY_NUGET_CONFIG";
     private const string PackageProxyUrlVariable = "FOUNDRY_PACKAGE_PROXY_URL";
+    private const string RunSubjectVariable = "RUN_SUBJECT";
+    private const string SourceCommitVariable = "SOURCE_COMMIT";
 
     private static readonly Error EmptyGitPatError =
         new("Worker.EmptyGitPat", "No Git PAT configured for this account. Set the account token in Settings.");
@@ -68,6 +73,12 @@ internal sealed class WorkerRunStart(
     {
         StartingRun? startingRun = await dbContext.Set<StartingRun>()
             .FirstOrDefaultAsync(run => run.Id == workerRunId, cancellationToken);
+
+        if (startingRun?.AuditId is { } auditId && startingRun.Claim is null)
+        {
+            await StartWithoutIssueAsync(startingRun, auditId, sourceToken, cancellationToken);
+            return;
+        }
 
         if (startingRun?.FinishedIssue is { } finishedIssue && startingRun.Claim is null)
         {
@@ -401,6 +412,228 @@ internal sealed class WorkerRunStart(
         startingRun.RecordSuppliedPostmortemFacts(input.Facts);
 
         await StartContainerAsync(startingRun, spec, branchName: null, finished.MonitoredRepositoryId, finished.IssueNumber, cancellationToken);
+    }
+
+    /// <summary>
+    /// Starts a run that belongs to no issue (a retrospective): reads the audit's input, has the Publisher write it to the
+    /// Hand-off volume with Foundry's source at the running commit when that can be read, and starts the restricted
+    /// container. Without the source the run reads the packet only, and the reason goes to its audit.
+    /// </summary>
+    private async Task StartWithoutIssueAsync(
+        StartingRun startingRun,
+        Guid auditId,
+        RunSourceToken sourceToken,
+        CancellationToken cancellationToken)
+    {
+        if (await retrospectiveInputQueries.GetRetrospectiveInputAsync(auditId, cancellationToken) is not { } input)
+        {
+            await FailRetrospectiveAsync(startingRun, new FailureReason.ContainerError($"Audit {auditId} is not open."), cancellationToken);
+            return;
+        }
+
+        AuditSource auditSource = await ResolveAuditSourceAsync(startingRun, input.Source, cancellationToken);
+
+        if (auditSource is AuditSource.Failed sourceFailure)
+        {
+            await FailRetrospectiveAsync(startingRun, new FailureReason.ContainerError(sourceFailure.Error.Message), cancellationToken);
+            return;
+        }
+
+        AuditSourceRequest? sourceRequest = (auditSource as AuditSource.Readable)?.Request;
+        string? unavailableReason = (auditSource as AuditSource.Unavailable)?.Reason;
+        WorkerResourceLimitsSnapshot limits = await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken);
+
+        AuditPrepareOutcome outcome = await publisher.PrepareAuditAsync(
+            new AuditPrepareRequest(
+                startingRun.Id,
+                input.PacketJson,
+                input.SuggestionsJson,
+                input.RepositoriesJson,
+                input.TrackRecordJson,
+                sourceRequest,
+                limits),
+            cancellationToken);
+
+        if (outcome is AuditPrepareOutcome.Failed failed)
+        {
+            await FailRetrospectiveAsync(startingRun, failed.Reason, cancellationToken);
+            return;
+        }
+
+        AuditPrepareOutcome.Prepared prepared = (AuditPrepareOutcome.Prepared)outcome;
+        if (prepared.CommitNotOnRemote)
+        {
+            unavailableReason = SourceUnavailableReasons.CommitNotOnRemote;
+        }
+
+        Result<WorkerContainerSpec> specResult = await BuildRetrospectiveSpecAsync(startingRun, prepared.Source, limits, cancellationToken);
+
+        if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
+        {
+            await FailRetrospectiveAsync(
+                startingRun,
+                new FailureReason.ContainerError(((Result<WorkerContainerSpec>.Failure)specResult).Error.Message),
+                cancellationToken);
+            return;
+        }
+
+        if (prepared.Source is { } source)
+        {
+            startingRun.RecordSuppliedSource(source);
+        }
+
+        Result<ContainerId> startResult = await orchestrator.StartAsync(spec, cancellationToken);
+
+        if (startResult is not Result<ContainerId>.Success started)
+        {
+            await FailRetrospectiveAsync(
+                startingRun,
+                new FailureReason.ContainerError(((Result<ContainerId>.Failure)startResult).Error.Message),
+                cancellationToken);
+            return;
+        }
+
+        // Dispatched before the transition so the audit records its run in the same save.
+        await integrationEventDispatcher.DispatchAsync(
+            [new RetrospectiveRunStarted(auditId, startingRun.Id, prepared.Source?.Commit, unavailableReason, DateTimeOffset.UtcNow)],
+            cancellationToken);
+        ActiveRun activeRun = startingRun.Activate(started.Value, branchName: null, sourceRequest is null ? null : RepositoryOf(input.Source));
+        await dbContext.TransitionAsync(startingRun, activeRun, domainEventDispatcher, cancellationToken);
+
+        logger.LogInformation(
+            "Worker run {WorkerRunId} started the retrospective for audit {AuditId} (source: {Source}).",
+            startingRun.Id,
+            auditId,
+            prepared.Source?.Commit ?? unavailableReason);
+    }
+
+    private static MonitoredRepositoryId? RepositoryOf(RetrospectiveSource source) =>
+        source is RetrospectiveSource.Repository repository ? MonitoredRepositoryId.From(repository.MonitoredRepositoryId) : null;
+
+    /// <summary>What a retrospective reads besides its packet: the source, the reason it reads none, or why it cannot start.</summary>
+    private abstract record AuditSource
+    {
+        public sealed record Readable(AuditSourceRequest Request) : AuditSource;
+
+        public sealed record Unavailable(string Reason) : AuditSource;
+
+        public sealed record Failed(Error Error) : AuditSource;
+    }
+
+    /// <summary>
+    /// The source the retrospective reads: the Foundry repository at the commit of the running build. Returns the reason
+    /// instead when the repository is unset or removed, or the build carries no commit. A set repository whose account
+    /// has no Git PAT fails the run, as it fails every other run on that repository.
+    /// </summary>
+    private async Task<AuditSource> ResolveAuditSourceAsync(
+        StartingRun startingRun,
+        RetrospectiveSource source,
+        CancellationToken cancellationToken)
+    {
+        if (source is RetrospectiveSource.Unavailable unavailable)
+        {
+            return new AuditSource.Unavailable(unavailable.Reason);
+        }
+
+        if (!CommitSha.TryFrom(startingRun.FoundryCommit, out CommitSha commit))
+        {
+            return new AuditSource.Unavailable(SourceUnavailableReasons.NoRunningCommit);
+        }
+
+        MonitoredRepositoryId repositoryId = RepositoryOf(source)!.Value;
+        RepositoryDispatchInfo? dispatchInfo = await repositoryDispatchQueries.GetDispatchInfoAsync(repositoryId, cancellationToken);
+
+        if (dispatchInfo is null)
+        {
+            return new AuditSource.Unavailable(SourceUnavailableReasons.RepositoryRemoved);
+        }
+
+        return GitPatOf(dispatchInfo) is { } gitPat
+            ? new AuditSource.Readable(new AuditSourceRequest(dispatchInfo.CloneUrl, gitPat, commit))
+            : new AuditSource.Failed(EmptyGitPatError);
+    }
+
+    private async Task FailRetrospectiveAsync(StartingRun startingRun, FailureReason reason, CancellationToken cancellationToken)
+    {
+        FailedRun failedRun = startingRun.Fail(reason);
+        await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
+
+        logger.LogWarning(
+            "Worker run {WorkerRunId} for audit {AuditId} failed to start: {Error}",
+            startingRun.Id,
+            startingRun.AuditId,
+            reason.Summary);
+    }
+
+    /// <summary>
+    /// The container spec of a run with no issue: the role's prompts as written (no issue to render), the audit folder as
+    /// its only extra directory, and the source commit when the Publisher bundled one.
+    /// </summary>
+    private async Task<Result<WorkerContainerSpec>> BuildRetrospectiveSpecAsync(
+        StartingRun startingRun,
+        RetrospectiveSourceFacts? source,
+        WorkerResourceLimitsSnapshot limits,
+        CancellationToken cancellationToken)
+    {
+        if (roleCatalog.Current?.Content is not { } content || content.Find(startingRun.Role) is not { } role)
+        {
+            return Result<WorkerContainerSpec>.Fail(new Error(
+                "Worker.RoleUnavailable",
+                $"The worker role '{startingRun.Role.Name}' is not loaded: dispatch ran before the worker role catalog loaded."));
+        }
+
+        ClaudeCodeSettingsSnapshot claudeCode = await settingsQueries.GetClaudeCodeSettingsAsync(cancellationToken);
+        Dictionary<string, string> envVars = new()
+        {
+            ["SYSTEM_PROMPT"] = SystemPromptBuilder.BuildWithoutIssue(role.SystemPromptTemplate),
+            ["WORKER_PROMPT"] = role.TaskPromptTemplate,
+            ["WORKER_ROLE"] = role.Role.Name,
+            ["WORKER_CAPABILITY"] = role.Capability.ToName(),
+            ["CLAUDE_SETTINGS_JSON"] = WorkerSettingsBuilder.Build(claudeCode, startingRun.Model ?? string.Empty, startingRun.Effort ?? string.Empty),
+            [RunSubjectVariable] = RunSubjectKindTokens.None,
+        };
+
+        if (source is not null)
+        {
+            envVars[SourceCommitVariable] = source.Commit;
+        }
+
+        string? authMode = await credentialQueries.GetAuthModeAsync(cancellationToken);
+        (string Key, string Value)? authVar = authMode == "OAuth" ? null : await credentialQueries.GetAuthEnvironmentVariableAsync(cancellationToken);
+
+        if (authMode is null || (authMode != "OAuth" && authVar is null))
+        {
+            return Result<WorkerContainerSpec>.Fail(
+                new Error("Worker.NoAuthConfigured", "No authentication credential configured. Configure an API key or OAuth token in Settings."));
+        }
+
+        List<VolumeMount> volumeMounts =
+        [
+            new VolumeMount(WorkerVolumeNames.HandOffVolumeName(startingRun.Id), WorkerVolumeNames.HandOffContainerPath),
+        ];
+
+        if (authVar is { } apiKey)
+        {
+            envVars[apiKey.Key] = apiKey.Value;
+        }
+        else
+        {
+            await orchestrator.EnsureCredentialVolumeAsync(cancellationToken);
+            volumeMounts.Add(new VolumeMount(CredentialVolume.VolumeName, CredentialVolume.ContainerPath));
+            envVars[CredentialVolume.SecureStorageDirEnvVar] = CredentialVolume.ContainerPath;
+        }
+
+        return Result<WorkerContainerSpec>.Ok(WorkerHardeningSpec.Apply(new(
+            await settingsQueries.GetWorkerImageTagAsync(cancellationToken),
+            envVars,
+            new Dictionary<string, string> { ["foundry.worker-run-id"] = startingRun.Id.Value.ToString() },
+            ["/entrypoint.sh"])
+        {
+            MemoryLimitMb = limits.MemoryLimitMb,
+            CpuLimit = limits.CpuLimit,
+            PidsLimit = limits.PidsLimit,
+            VolumeMounts = volumeMounts,
+        }));
     }
 
     /// <summary>What a run's container spec reads about the issue it runs for, from its claim or its finished issue.</summary>

@@ -7,5 +7,5 @@ namespace Foundry.Modules.Workers.Domain.Events;
 
 internal sealed record WorkerActivityObserved(
     WorkerRunId WorkerRunId,
-    IssueId IssueId,
+    IssueId? IssueId,
     DateTimeOffset LastActivityAt) : IDomainEvent;

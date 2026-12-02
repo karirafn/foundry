@@ -17,6 +17,8 @@ using WorkerAuthenticationFailedEvent = Foundry.Modules.Workers.Contracts.Worker
 using WorkerCreditsExhaustedEvent = Foundry.Modules.Workers.Contracts.WorkerCreditsExhausted;
 using ReviewRunCompletedEvent = Foundry.Modules.Workers.Contracts.ReviewRunCompleted;
 using PostmortemRunCompletedEvent = Foundry.Modules.Workers.Contracts.PostmortemRunCompleted;
+using RetrospectiveFriction = Foundry.Modules.Workers.Contracts.RetrospectiveFriction;
+using RetrospectiveRunCompletedEvent = Foundry.Modules.Workers.Contracts.RetrospectiveRunCompleted;
 using TriageRunCompletedEvent = Foundry.Modules.Workers.Contracts.TriageRunCompleted;
 using WorkerRunCompletedEvent = Foundry.Modules.Workers.Contracts.WorkerRunCompleted;
 
@@ -115,7 +117,7 @@ internal sealed class WorkerOutcomeApplier(
                 await TryDispatchAsync(
                     [new WorkerRunCompletedEvent(
                         activeRun.Id,
-                        activeRun.IssueId.Value,
+                        activeRun.SubjectIssueId.Value,
                         completed.BranchName.Value,
                         completed.PullRequestUrl.Value,
                         WorkerRunMergeState.Merged,
@@ -144,7 +146,7 @@ internal sealed class WorkerOutcomeApplier(
                 await TryDispatchAsync(
                     [new WorkerRunCompletedEvent(
                         activeRun.Id,
-                        activeRun.IssueId.Value,
+                        activeRun.SubjectIssueId.Value,
                         review.BranchName.Value,
                         review.PullRequestUrl.Value,
                         WorkerRunMergeState.Open,
@@ -173,7 +175,7 @@ internal sealed class WorkerOutcomeApplier(
                 await TryDispatchAsync(
                     [new WorkerRunCompletedEvent(
                         activeRun.Id,
-                        activeRun.IssueId.Value,
+                        activeRun.SubjectIssueId.Value,
                         unchanged.BranchName.Value,
                         null,
                         WorkerRunMergeState.None,
@@ -201,7 +203,7 @@ internal sealed class WorkerOutcomeApplier(
                 await TryDispatchAsync(
                     [new WorkerRunCompletedEvent(
                         activeRun.Id,
-                        activeRun.IssueId.Value,
+                        activeRun.SubjectIssueId.Value,
                         needsInput.BranchName.Value,
                         needsInput.PullRequestUrl?.Value,
                         needsInput.PullRequestUrl is null ? WorkerRunMergeState.None : WorkerRunMergeState.Open,
@@ -233,7 +235,7 @@ internal sealed class WorkerOutcomeApplier(
                     triage.ContainerOutput);
                 await TryDispatchAsync(
                     [new TriageRunCompletedEvent(
-                        activeRun.IssueId.Value,
+                        activeRun.SubjectIssueId.Value,
                         activeRun.Id,
                         ToTriageResult(triage.Verdict),
                         timeProvider.GetUtcNow(),
@@ -262,7 +264,7 @@ internal sealed class WorkerOutcomeApplier(
                     recorded);
                 await TryDispatchAsync(
                     [new ReviewRunCompletedEvent(
-                        activeRun.IssueId.Value,
+                        activeRun.SubjectIssueId.Value,
                         activeRun.Id,
                         recorded.Outcome,
                         recorded.ReviewedCommit,
@@ -298,9 +300,9 @@ internal sealed class WorkerOutcomeApplier(
                     postmortem.ContainerOutput);
                 await TryDispatchAsync(
                     [new PostmortemRunCompletedEvent(
-                        activeRun.IssueId.Value,
+                        activeRun.SubjectIssueId.Value,
                         activeRun.Id,
-                        activeRun.MonitoredRepositoryId.Value,
+                        activeRun.MonitoredRepositoryId!.Value.Value,
                         postmortem.Verdict.Diagnosis,
                         postmortem.Verdict.Suggestion,
                         activeRun.SuppliedPostmortemFacts ?? [],
@@ -312,6 +314,52 @@ internal sealed class WorkerOutcomeApplier(
                     "Worker run {WorkerRunId} diagnosed its finished issue: {Category}.",
                     activeRun.Id,
                     postmortem.Verdict.Diagnosis.Category);
+                break;
+            }
+
+            case WorkerOutcome.RetrospectiveCompleted retrospective:
+            {
+                // A retrospective belongs to no issue: it publishes its verdict for the audit, checked against the source it
+                // read, instead of WorkerRunCompleted.
+                CompletedRun retrospectiveRun = activeRun.Complete(
+                    0,
+                    branchName: null,
+                    pullRequestUrl: null,
+                    retrospective.Summary,
+                    verdict,
+                    retrospective.ContainerOutput);
+                RetrospectiveFileCheck.Result checkedSuggestions = RetrospectiveFileCheck.Apply(
+                    retrospective.Verdict.Suggestions,
+                    activeRun.SuppliedSource);
+                RetrospectiveFileCheck.Result checkedReverts = RetrospectiveFileCheck.Apply(
+                    retrospective.Verdict.Reverts,
+                    activeRun.SuppliedSource);
+                foreach (RetrospectiveFileCheck.Drop drop in checkedSuggestions.Dropped.Concat(checkedReverts.Dropped))
+                {
+                    logger.LogInformation(
+                        "Worker run {WorkerRunId} dropped suggestion \"{Title}\": {Reason}.",
+                        activeRun.Id,
+                        drop.Title,
+                        drop.Reason);
+                }
+
+                await TryDispatchAsync(
+                    [new RetrospectiveRunCompletedEvent(
+                        activeRun.AuditId ?? throw new InvalidOperationException($"Retrospective run {activeRun.Id} has no audit."),
+                        activeRun.Id,
+                        activeRun.SuppliedSource?.Commit,
+                        retrospective.Verdict.Summary,
+                        [.. retrospective.Verdict.Friction.Select(item => new RetrospectiveFriction(FrictionCategoryTokens.ToToken(item.Category), item.Note))],
+                        checkedSuggestions.Kept,
+                        retrospective.Verdict.Sightings,
+                        retrospective.Verdict.Withdrawals,
+                        checkedReverts.Kept,
+                        checkedSuggestions.Dropped.Count + checkedReverts.Dropped.Count,
+                        timeProvider.GetUtcNow())],
+                    activeRun.Id,
+                    cancellationToken);
+                await dbContext.TransitionAsync(activeRun, retrospectiveRun, alongside, domainEventDispatcher, cancellationToken);
+                logger.LogInformation("Worker run {WorkerRunId} completed its retrospective.", activeRun.Id);
                 break;
             }
 
@@ -511,7 +559,7 @@ internal sealed class WorkerOutcomeApplier(
         await TryDispatchSystemEventAsync(
             new WorkerAuthenticationFailedEvent(
                 activeRun.Id,
-                activeRun.IssueId.Value,
+                activeRun.IssueId?.Value,
                 failureReason.Summary),
             cancellationToken);
 
@@ -541,7 +589,7 @@ internal sealed class WorkerOutcomeApplier(
         await TryDispatchSystemEventAsync(
             new WorkerCreditsExhaustedEvent(
                 activeRun.Id,
-                activeRun.IssueId.Value),
+                activeRun.IssueId?.Value),
             cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);

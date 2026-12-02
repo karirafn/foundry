@@ -30,4 +30,5 @@ public sealed record GlobalSettingsSummary(
     int AwaitingInputReminderDelayHours = 72,
     PausedPackageProxy? PackageProxyPause = null,
     DateTimeOffset? LastImageBuiltAt = null,
-    bool SelfImprovementEnabled = true);
+    bool SelfImprovementEnabled = true,
+    Guid? FoundryRepositoryId = null);

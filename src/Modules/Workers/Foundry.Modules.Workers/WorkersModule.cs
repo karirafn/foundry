@@ -30,6 +30,7 @@ using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Modules.Workers.Features.Roles.Models;
 using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Workers.Features.Postmortems;
+using Foundry.Modules.Workers.Features.Retrospectives;
 using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Features.Verdicts;
 using Foundry.Modules.Workers.Infrastructure;
@@ -109,6 +110,7 @@ public static class WorkersModule
         services.AddIntegrationEventHandler<IssueClaimed, IssueClaimedHandler>();
         services.AddIntegrationEventHandler<ClaimSkipped, ClaimSkippedHandler>();
         services.AddIntegrationEventHandler<PostmortemRequested, PostmortemRequestedHandler>();
+        services.AddIntegrationEventHandler<RetrospectiveRequested, RetrospectiveRequestedHandler>();
         services.AddIntegrationEventHandler<IssueClosedWithUnpublishedRun, IssueClosedWithUnpublishedRunHandler>();
         services.AddIntegrationEventHandler<MonitoredRepositoryRemoved, MonitoredRepositoryRemovedHandler>();
         services.AddIntegrationEventHandler<ReviewRunCompleted, ReviewCommentPoster>();

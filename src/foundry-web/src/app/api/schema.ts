@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/retrospective/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Opens an audit and requests its retrospective; 409 while one runs or Self-improvement is off */
+        post: operations["RunRetrospective"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/credentials": {
         parameters: {
             query?: never;
@@ -1063,6 +1080,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/foundry-repository": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Chooses the monitored repository that holds Foundry's own source, or clears the choice */
+        put: operations["UpdateFoundryRepository"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/worker-environment": {
         parameters: {
             query?: never;
@@ -1400,6 +1434,8 @@ export interface components {
             lastImageBuiltAt?: null | string;
             /** @default true */
             selfImprovementEnabled: boolean;
+            /** Format: uuid */
+            foundryRepositoryId?: null | string;
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -1874,6 +1910,10 @@ export interface components {
             path: string;
             content: string;
         };
+        RunRetrospectiveResponse: {
+            /** Format: uuid */
+            auditId: string;
+        };
         RunStats: {
             /** Format: int32 */
             runCount: number | string;
@@ -2007,6 +2047,10 @@ export interface components {
             probeIntervalMinutes: number | string;
             /** Format: int32 */
             pollIntervalSeconds: number | string;
+        };
+        UpdateFoundryRepositoryRequestBody: {
+            /** Format: uuid */
+            repositoryId: null | string;
         };
         UpdateImplementDemandModelRequestBody: {
             model: null | string;
@@ -2191,7 +2235,7 @@ export interface components {
             /** Format: uuid */
             workerRunId: string;
             /** Format: uuid */
-            issueId: string;
+            issueId: null | string;
             role: string;
             state: string;
             failureCategory: null | string;
@@ -2334,6 +2378,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    RunRetrospective: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRetrospectiveResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };
@@ -4758,6 +4840,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateSelfImprovementRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalSettingsSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateFoundryRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFoundryRepositoryRequestBody"];
             };
         };
         responses: {

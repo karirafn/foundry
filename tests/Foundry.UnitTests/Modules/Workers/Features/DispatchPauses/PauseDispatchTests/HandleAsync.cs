@@ -20,7 +20,7 @@ namespace Foundry.UnitTests.Modules.Workers.Features.DispatchPauses.PauseDispatc
 public sealed class HandleAsync : IAsyncLifetime
 {
     private static GlobalSettingsQueries SettingsQueries(FoundryDbContext dbContext) =>
-        new(dbContext, new StubWebhookIngressProbe(), new DispatchPauseQueries(dbContext));
+        new(dbContext, new StubWebhookIngressProbe(), new DispatchPauseQueries(dbContext), MonitoredRepositoryChecks.Over(dbContext));
 
     private readonly SqliteConnection _connection;
 

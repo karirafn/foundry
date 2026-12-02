@@ -53,7 +53,7 @@ public sealed class GetAutoResumeOnUsageResetAsync : IAsyncDisposable
         }
 
         await using FoundryDbContext dbContext = CreateDbContext();
-        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries());
+        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries(), MonitoredRepositoryChecks.Over(dbContext));
 
         // Act
         bool result = await sut.GetAutoResumeOnUsageResetAsync(TestContext.Current.CancellationToken);
@@ -67,7 +67,7 @@ public sealed class GetAutoResumeOnUsageResetAsync : IAsyncDisposable
     {
         // Arrange
         await using FoundryDbContext dbContext = CreateDbContext();
-        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries());
+        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries(), MonitoredRepositoryChecks.Over(dbContext));
 
         // Act
         bool result = await sut.GetAutoResumeOnUsageResetAsync(TestContext.Current.CancellationToken);

@@ -415,7 +415,8 @@ internal sealed class WorkerOutcomeResolver(
     /// <summary>A run resolved through its branch: the implement paths, which look up its merge request and commits.</summary>
     private readonly record struct BranchedRun(IResolvableRun Run, BranchName BranchName)
     {
-        public MonitoredRepositoryId MonitoredRepositoryId => Run.MonitoredRepositoryId;
+        public MonitoredRepositoryId MonitoredRepositoryId =>
+            Run.MonitoredRepositoryId ?? throw new InvalidOperationException("A run with a branch works on a repository.");
 
         public WorkerRole Role => Run.Role;
 

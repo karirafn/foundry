@@ -9,6 +9,7 @@ using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.HostPauses;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.HostProbe;
+using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
@@ -193,6 +194,9 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
             await _release.Task.WaitAsync(cancellationToken);
             return new HostProbeOutcome.Unreachable("dns");
         }
+
+        public Task<AuditPrepareOutcome> PrepareAuditAsync(AuditPrepareRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<PrepareOutcome> PrepareAsync(PrepareRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

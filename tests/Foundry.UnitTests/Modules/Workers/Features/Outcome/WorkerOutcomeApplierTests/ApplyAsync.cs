@@ -237,7 +237,7 @@ public sealed partial class ApplyAsync : WorkerDispatchServiceTestBase
         // Assert
         TriageRunCompleted completed = dispatcher.Captured.OfType<TriageRunCompleted>().ShouldHaveSingleItem();
         completed.ShouldSatisfyAllConditions(
-            () => completed.IssueId.ShouldBe(activeRun.IssueId.Value),
+            () => completed.IssueId.ShouldBe(activeRun.SubjectIssueId.Value),
             () => completed.WorkerRunId.ShouldBe(activeRun.Id),
             () => completed.Result.ShouldBeOfType<TriageResult.NeedsInput>().Kind.ShouldBe(TriageKind.Refactor),
             () => ((TriageResult.NeedsInput)completed.Result).Questions.ShouldBe([StructuredQuestionBuilder.Build(question: "Which module?")]),

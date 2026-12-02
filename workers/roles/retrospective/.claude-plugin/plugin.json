@@ -1,0 +1,5 @@
+{
+  "name": "foundry-role-retrospective",
+  "description": "Audits the whole of Foundry from the Metrics Packet, the current suggestions and its source. Prefers removing over adding, cites only supplied entry ids and returns a verdict only.",
+  "version": "1.0.0"
+}

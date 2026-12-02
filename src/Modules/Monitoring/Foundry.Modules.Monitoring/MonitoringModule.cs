@@ -122,6 +122,7 @@ public static class MonitoringModule
         services.AddScoped<IRepositoryDispatchQueries, RepositoryDispatchQueries>();
         services.AddScoped<IHostRepositoryQueries, HostRepositoryQueries>();
         services.AddScoped<IRepositorySlugQueries, RepositorySlugQueries>();
+        services.AddScoped<IMonitoredRepositoryListQueries, MonitoredRepositoryListQueries>();
         services.AddScoped<IRepositoryLifecycleSettingsQueries, RepositoryLifecycleSettingsQueries>();
         services.AddScoped<IRepositoryRemovalQueries, RepositoryRemovalQueries>();
         services.AddScoped<IRepositoryEligibilityQuery, RepositoryEligibilityQuery>();

@@ -32,6 +32,8 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         Benefit = draft.Benefit;
         Effort = draft.Effort;
         Confidence = draft.Confidence;
+        Files = draft.Files;
+        RevertOf = draft.RevertOf;
         State = SuggestionState.Open;
         StateChangedAt = raisedAt;
         CreatedAt = raisedAt;
@@ -56,6 +58,12 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     public Effort Effort { get; private set; }
 
     public Confidence Confidence { get; private set; }
+
+    /// <summary>The repository paths the change touches; empty when the role named none.</summary>
+    public IReadOnlyList<string> Files { get; private set; } = [];
+
+    /// <summary>The merged or measured suggestion this one proposes to undo; <see langword="null"/> for any other suggestion.</summary>
+    public SuggestionId? RevertOf { get; private set; }
 
     public SuggestionState State { get; private set; }
 

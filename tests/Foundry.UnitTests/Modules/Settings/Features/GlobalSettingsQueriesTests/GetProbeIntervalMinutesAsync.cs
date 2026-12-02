@@ -53,7 +53,7 @@ public sealed class GetProbeIntervalMinutesAsync : IAsyncDisposable
         }
 
         await using FoundryDbContext dbContext = CreateDbContext();
-        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries());
+        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries(), MonitoredRepositoryChecks.Over(dbContext));
 
         // Act
         int result = await sut.GetProbeIntervalMinutesAsync(TestContext.Current.CancellationToken);
@@ -67,7 +67,7 @@ public sealed class GetProbeIntervalMinutesAsync : IAsyncDisposable
     {
         // Arrange
         await using FoundryDbContext dbContext = CreateDbContext();
-        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries());
+        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries(), MonitoredRepositoryChecks.Over(dbContext));
 
         // Act
         int result = await sut.GetProbeIntervalMinutesAsync(TestContext.Current.CancellationToken);

@@ -56,8 +56,8 @@ internal static class RequestFalsePositiveConfirmation
             // Enqueued before the transition so the outbox harvests them atomically with the state change.
             await integrationEventDispatcher.DispatchAsync(
                 [
-                    new WorkerRunFalsePositivesConfirmed(blocked.Id, blocked.IssueId.Value),
-                    new WorkerRunPublishPhaseChanged(blocked.Id, blocked.IssueId.Value, WorkerRunPublishPhase.Publishing),
+                    new WorkerRunFalsePositivesConfirmed(blocked.Id, blocked.SubjectIssueId.Value),
+                    new WorkerRunPublishPhaseChanged(blocked.Id, blocked.SubjectIssueId.Value, WorkerRunPublishPhase.Publishing),
                 ],
                 cancellationToken);
             await db.TransitionAsync(blocked, publishing, domainEventDispatcher, cancellationToken);

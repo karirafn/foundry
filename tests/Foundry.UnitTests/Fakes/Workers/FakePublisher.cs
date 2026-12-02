@@ -1,6 +1,7 @@
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.HostProbe;
+using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
@@ -21,6 +22,19 @@ internal sealed class FakePublisher(PrepareOutcome? outcome = null, ReviewPacket
     private readonly List<PrepareRequest> _requests = [];
 
     public IReadOnlyList<PrepareRequest> Requests => _requests;
+
+    private readonly List<AuditPrepareRequest> _auditRequests = [];
+
+    public IReadOnlyList<AuditPrepareRequest> AuditRequests => _auditRequests;
+
+    /// <summary>What audit mode returns; by default the input is written and no source was read.</summary>
+    public AuditPrepareOutcome AuditOutcome { get; set; } = new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: false);
+
+    public Task<AuditPrepareOutcome> PrepareAuditAsync(AuditPrepareRequest request, CancellationToken cancellationToken)
+    {
+        _auditRequests.Add(request);
+        return Task.FromResult(AuditOutcome);
+    }
 
     public Task<PrepareOutcome> PrepareAsync(PrepareRequest request, CancellationToken cancellationToken)
     {

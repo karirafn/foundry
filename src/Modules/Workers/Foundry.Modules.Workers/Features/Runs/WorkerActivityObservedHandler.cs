@@ -9,9 +9,15 @@ internal sealed class WorkerActivityObservedHandler(IWorkerActivityBroadcaster b
 {
     public Task HandleAsync(WorkerActivityObserved @event, CancellationToken cancellationToken)
     {
+        // The activity feed is keyed by issue; a run with no issue has no row to refresh.
+        if (@event.IssueId is not { } issueId)
+        {
+            return Task.CompletedTask;
+        }
+
         WorkerActivity activity = new(
             WorkerRunId: @event.WorkerRunId,
-            IssueId: @event.IssueId.Value,
+            IssueId: issueId.Value,
             LastActivityAt: @event.LastActivityAt);
 
         return broadcaster.BroadcastActivityAsync(activity, cancellationToken);

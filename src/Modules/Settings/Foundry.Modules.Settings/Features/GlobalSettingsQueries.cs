@@ -12,7 +12,8 @@ namespace Foundry.Modules.Settings.Features;
 internal sealed class GlobalSettingsQueries(
     DbContext dbContext,
     IWebhookIngressProbe ingressProbe,
-    IDispatchPauseQueries dispatchPauseQueries) : IGlobalSettingsQueries
+    IDispatchPauseQueries dispatchPauseQueries,
+    MonitoredRepositoryCheck monitoredRepositoryCheck) : IGlobalSettingsQueries
 {
     public async Task<GlobalSettingsSummary?> GetSettingsAsync(CancellationToken cancellationToken)
     {
@@ -123,6 +124,22 @@ internal sealed class GlobalSettingsQueries(
             .FirstOrDefaultAsync(cancellationToken);
 
         return value ?? true;
+    }
+
+    public async Task<FoundryRepositorySetting> GetFoundryRepositoryIdAsync(CancellationToken cancellationToken)
+    {
+        Guid? repositoryId = await dbContext.QueryGlobalSettingsNoTracking()
+            .Select(s => s.FoundryRepositoryId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (repositoryId is not { } id)
+        {
+            return new FoundryRepositorySetting.Unset();
+        }
+
+        return await monitoredRepositoryCheck.IsMonitoredAsync(id, cancellationToken)
+            ? new FoundryRepositorySetting.Monitored(id)
+            : new FoundryRepositorySetting.RepositoryRemoved(id);
     }
 
     public async Task<WorkerResourceLimitsSnapshot> GetWorkerResourceLimitsAsync(CancellationToken cancellationToken)

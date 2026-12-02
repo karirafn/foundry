@@ -60,9 +60,39 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         // Assert
         AgentActivity activity = _store.GetCurrent().ShouldHaveSingleItem();
         activity.WorkerRunId.ShouldBe(run.Id);
-        activity.IssueId.ShouldBe(run.IssueId.Value);
+        activity.IssueId.ShouldBe(run.SubjectIssueId.Value);
         activity.InFlightTool.ShouldNotBeNull().Name.ShouldBe("Bash");
         _broadcaster.Activities.ShouldContain(activity);
+
+        await sut.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task WhenARunWithNoIssueIsActive_StillBroadcastsTheIssueRuns()
+    {
+        // Arrange
+        await using (FoundryDbContext db = CreateDbContext())
+        {
+            StartingRun retrospective = StartingRun.BeginWithoutIssue(
+                Guid.NewGuid(),
+                WorkerRunId.New(),
+                WorkerRole.Retrospective,
+                "foundry-worker:latest",
+                new RunModel(demand: null, string.Empty, string.Empty),
+                foundryCommit: null);
+            db.Set<WorkerRun>().Add(retrospective.Activate(ContainerId.From("container-audit"), branchName: null, monitoredRepositoryId: null));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        ActiveRun run = SeedActiveRun();
+        FakeWorkerOrchestrator orchestrator = new FakeWorkerOrchestrator().WithLogLines(BashToolUse);
+        AgentActivityFollowerService sut = BuildService(orchestrator);
+
+        // Act
+        await TickUntilAsync(sut, () => _store.GetCurrent().Count > 0);
+
+        // Assert
+        _store.GetCurrent().ShouldHaveSingleItem().WorkerRunId.ShouldBe(run.Id);
 
         await sut.StopAsync(CancellationToken.None);
     }
@@ -108,7 +138,7 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
 
         // Assert
         _store.GetCurrent().ShouldBeEmpty();
-        _broadcaster.Ended.ShouldHaveSingleItem().ShouldBe(new AgentActivityEnded(run.Id, run.IssueId.Value));
+        _broadcaster.Ended.ShouldHaveSingleItem().ShouldBe(new AgentActivityEnded(run.Id, run.SubjectIssueId.Value));
     }
 
     [Fact]

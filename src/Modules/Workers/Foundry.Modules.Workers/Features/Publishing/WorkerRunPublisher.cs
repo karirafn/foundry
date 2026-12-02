@@ -71,7 +71,7 @@ internal sealed class WorkerRunPublisher(
     {
         PublishingRun publishing = failed.RetryPublish(timeProvider.GetUtcNow());
         await integrationEventDispatcher.DispatchAsync(
-            [new WorkerRunPublishPhaseChanged(failed.Id, failed.IssueId.Value, WorkerRunPublishPhase.Publishing)],
+            [new WorkerRunPublishPhaseChanged(failed.Id, failed.SubjectIssueId.Value, WorkerRunPublishPhase.Publishing)],
             cancellationToken);
         await dbContext.TransitionAsync(failed, publishing, domainEventDispatcher, cancellationToken);
         return publishing;
@@ -85,7 +85,7 @@ internal sealed class WorkerRunPublisher(
     {
         PublishFailedRun held = run.Hold(cause, timeProvider.GetUtcNow());
         await integrationEventDispatcher.DispatchAsync(
-            [new WorkerRunPublishPhaseChanged(run.Id, run.IssueId.Value, WorkerRunPublishPhase.Held)],
+            [new WorkerRunPublishPhaseChanged(run.Id, run.SubjectIssueId.Value, WorkerRunPublishPhase.Held)],
             cancellationToken);
         await dbContext.TransitionAsync(run, held, domainEventDispatcher, cancellationToken);
 
@@ -104,7 +104,7 @@ internal sealed class WorkerRunPublisher(
         }
 
         await integrationEventDispatcher.DispatchAsync(
-            [new WorkerRunPublishPhaseChanged(failed.Id, failed.IssueId.Value, WorkerRunPublishPhase.Held)],
+            [new WorkerRunPublishPhaseChanged(failed.Id, failed.SubjectIssueId.Value, WorkerRunPublishPhase.Held)],
             cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -286,7 +286,7 @@ internal sealed class WorkerRunPublisher(
             return Result.Ok();
         }
 
-        Result<IssueDetail> issueResult = await issueQueries.GetIssueDetailAsync(run.IssueId, cancellationToken);
+        Result<IssueDetail> issueResult = await issueQueries.GetIssueDetailAsync(run.SubjectIssueId, cancellationToken);
         if (issueResult is not Result<IssueDetail>.Success { Value: { } issue })
         {
             return Result.Fail(RunPublishingErrors.Transient("Reading the issue for the pull request failed."));
@@ -320,7 +320,7 @@ internal sealed class WorkerRunPublisher(
     private async Task<Result> PostSummaryAsync(PublishingRun run, string pullRequestUrl, CancellationToken cancellationToken)
     {
         // The run publishes before its completion moves the issue on, so the issue still reports this run's kind.
-        Result<IssueDetail> issueResult = await issueQueries.GetIssueDetailAsync(run.IssueId, cancellationToken);
+        Result<IssueDetail> issueResult = await issueQueries.GetIssueDetailAsync(run.SubjectIssueId, cancellationToken);
         if (issueResult is not Result<IssueDetail>.Success { Value: { } issue })
         {
             return Result.Fail(RunPublishingErrors.Transient("Reading the issue for the run summary failed."));
@@ -539,8 +539,8 @@ internal sealed class WorkerRunPublisher(
 
         await integrationEventDispatcher.DispatchAsync(
             [
-                new WorkerRunPublishPhaseChanged(run.Id, run.IssueId.Value, Phase: null),
-                new WorkerRunPublishBlocked(run.Id, run.IssueId.Value, run.BranchName.Value, findings.Count),
+                new WorkerRunPublishPhaseChanged(run.Id, run.SubjectIssueId.Value, Phase: null),
+                new WorkerRunPublishBlocked(run.Id, run.SubjectIssueId.Value, run.BranchName.Value, findings.Count),
             ],
             cancellationToken);
         await dbContext.TransitionAsync(run, blocked, domainEventDispatcher, cancellationToken);
@@ -613,15 +613,15 @@ internal sealed class WorkerRunPublisher(
             FailureReason failure = new FailureReason.PublishFailed(redacted);
             await integrationEventDispatcher.DispatchAsync(
                 [
-                    new WorkerRunPublishPhaseChanged(run.Id, run.IssueId.Value, Phase: null),
-                    new WorkerRunFailedEvent(run.Id, run.IssueId.Value, failure.Summary, failure.CategoryToken, run.BranchName.Value),
+                    new WorkerRunPublishPhaseChanged(run.Id, run.SubjectIssueId.Value, Phase: null),
+                    new WorkerRunFailedEvent(run.Id, run.SubjectIssueId.Value, failure.Summary, failure.CategoryToken, run.BranchName.Value),
                 ],
                 cancellationToken);
         }
         else
         {
             await integrationEventDispatcher.DispatchAsync(
-                [new WorkerRunPublishPhaseChanged(run.Id, run.IssueId.Value, WorkerRunPublishPhase.Retrying)],
+                [new WorkerRunPublishPhaseChanged(run.Id, run.SubjectIssueId.Value, WorkerRunPublishPhase.Retrying)],
                 cancellationToken);
         }
 

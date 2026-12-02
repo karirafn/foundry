@@ -56,6 +56,7 @@ internal static class GlobalSettingsMapper
             settings.AwaitingInputReminderDelayHours,
             pauseState.PackageProxyPause,
             settings.LastImageBuiltAt,
-            settings.SelfImprovementEnabled);
+            settings.SelfImprovementEnabled,
+            settings.FoundryRepositoryId);
     }
 }

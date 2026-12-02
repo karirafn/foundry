@@ -30,6 +30,12 @@ public interface IGlobalSettingsQueries
     /// <summary>Whether Foundry requests new `postmortem` and `retrospective` runs; on when no settings row exists.</summary>
     Task<bool> GetSelfImprovementEnabledAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The Foundry repository setting, checked against the monitored repositories; <see cref="FoundryRepositorySetting.Unset"/>
+    /// when no settings row exists.
+    /// </summary>
+    Task<FoundryRepositorySetting> GetFoundryRepositoryIdAsync(CancellationToken cancellationToken);
+
     Task<WorkerResourceLimitsSnapshot> GetWorkerResourceLimitsAsync(CancellationToken cancellationToken);
 
     Task<ClaudeCodeSettingsSnapshot> GetClaudeCodeSettingsAsync(CancellationToken cancellationToken);

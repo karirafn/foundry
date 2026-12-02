@@ -16,8 +16,15 @@ internal sealed record IntakeContext(
     IReadOnlyDictionary<Guid, DateTimeOffset> RunEndTimes,
     DateTimeOffset At);
 
-/// <summary>The suggestions a verdict raised, to be stored, and everything it asked for that was dropped.</summary>
-internal sealed record IntakeResult(IReadOnlyList<Suggestion> Raised, IReadOnlyList<IntakeDrop> Drops);
+/// <summary>
+/// The suggestions a verdict raised, to be stored, everything it asked for that was dropped, and how many of its citations
+/// and withdrawals were kept.
+/// </summary>
+internal sealed record IntakeResult(
+    IReadOnlyList<Suggestion> Raised,
+    IReadOnlyList<IntakeDrop> Drops,
+    int CitationsKept,
+    int WithdrawalsKept);
 
 /// <summary>
 /// Turns an improvement role's verdict into suggestion changes. Code decides here what a verdict may do (ADR 0094):
@@ -33,7 +40,7 @@ internal static class SuggestionIntake
 
         Run run = new(context);
         HashSet<SuggestionId> cited = run.TakeInCitations(verdict.Citations);
-        run.TakeInWithdrawals(verdict.Withdrawals);
+        int withdrawalsKept = run.TakeInWithdrawals(verdict.Withdrawals);
         List<Suggestion> raised = run.TakeInProposals(verdict.Proposals);
 
         if (context.Role == ImprovementRole.Retrospective)
@@ -44,7 +51,7 @@ internal static class SuggestionIntake
             }
         }
 
-        return new IntakeResult(raised, run.Drops);
+        return new IntakeResult(raised, run.Drops, cited.Count, withdrawalsKept);
     }
 
     private sealed class Run(IntakeContext context)
@@ -103,8 +110,10 @@ internal static class SuggestionIntake
             return accepted;
         }
 
-        public void TakeInWithdrawals(IReadOnlyList<SuggestionWithdrawalRequest> withdrawals)
+        public int TakeInWithdrawals(IReadOnlyList<SuggestionWithdrawalRequest> withdrawals)
         {
+            int kept = 0;
+
             foreach (SuggestionWithdrawalRequest request in withdrawals)
             {
                 string subject = $"withdrawal of {request.SuggestionId}";
@@ -129,8 +138,13 @@ internal static class SuggestionIntake
                 if (!suggestion.Withdraw(withdrawal, context.At))
                 {
                     Drop(IntakeDropReason.WithdrawalRejected, subject, SuggestionStateTokens.Table.ToToken(suggestion.State));
+                    continue;
                 }
+
+                kept++;
             }
+
+            return kept;
         }
 
         public List<Suggestion> TakeInProposals(IReadOnlyList<SuggestionProposal> proposals)
@@ -150,6 +164,15 @@ internal static class SuggestionIntake
                 }
 
                 SuggestionDraft draft = ((Result<SuggestionDraft>.Success)parsed).Value;
+
+                // A revert undoes a change that shipped, so it must name a given suggestion that was merged.
+                if (draft.RevertOf is { } revertOf
+                    && (!_given.TryGetValue(revertOf, out Suggestion? reverted)
+                        || reverted.State is not (SuggestionState.Merged or SuggestionState.Measured)))
+                {
+                    Drop(IntakeDropReason.UnknownSuggestionId, subject, revertOf.Value.ToString());
+                    continue;
+                }
 
                 if (ResolveEvidence(draft.EntryIds.Select(id => id.Value), draft.Target, subject) is not { } evidence)
                 {

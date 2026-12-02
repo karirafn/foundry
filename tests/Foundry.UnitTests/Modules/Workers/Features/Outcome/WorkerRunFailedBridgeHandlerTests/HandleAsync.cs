@@ -36,7 +36,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -56,7 +56,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         WorkerRunId workerRunId = WorkerRunId.New();
         DomainWorkerRunFailed domainEvent = new(
             workerRunId,
@@ -80,7 +80,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         IssueId issueId = IssueId.New();
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
@@ -104,7 +104,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -127,7 +127,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -150,7 +150,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -173,7 +173,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -196,7 +196,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
         StartingRun starting = StartingRun.BeginForFinishedIssue(
             new FinishedIssueDispatch(
                 IssueId.New(),
@@ -223,5 +223,40 @@ public sealed class HandleAsync
 
         // Assert
         dispatcher.Captured.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenARetrospectiveFails_DispatchesRetrospectiveRunFailedForItsAuditInsteadOfWorkerRunFailed()
+    {
+        // Arrange
+        Guid auditId = Guid.NewGuid();
+        DateTimeOffset now = new(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
+        CapturingIntegrationEventDispatcher dispatcher = new();
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, new FixedTimeProvider(now));
+        StartingRun starting = StartingRun.BeginWithoutIssue(
+            auditId,
+            WorkerRunId.New(),
+            WorkerRole.Retrospective,
+            "image:tag",
+            new RunModel(demand: null, string.Empty, string.Empty),
+            foundryCommit: null);
+        starting.Fail(new FailureReason.ContainerError("Audit is not open."));
+        DomainWorkerRunFailed domainEvent = starting.DomainEvents.OfType<DomainWorkerRunFailed>().ShouldHaveSingleItem();
+
+        // Act
+        await sut.HandleAsync(domainEvent, CancellationToken.None);
+
+        // Assert
+        RetrospectiveRunFailed published = dispatcher.Captured.ShouldHaveSingleItem().ShouldBeOfType<RetrospectiveRunFailed>();
+        published.ShouldSatisfyAllConditions(
+            () => published.AuditId.ShouldBe(auditId),
+            () => published.WorkerRunId.ShouldBe(starting.Id),
+            () => published.Category.ShouldBe("container_error"),
+            () => published.FailedAt.ShouldBe(now));
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 }

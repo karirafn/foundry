@@ -319,6 +319,84 @@ prepare_review_inputs() {
 }
 
 # ---------------------------------------------------------------------------
+# prepare_no_subject_inputs <capability> <audit_dir>
+#
+# A run with no subject (RUN_SUBJECT=none, e.g. the retrospective) has no issue
+# and no base bundle.  Records in AUDIT_CLAUDE_ARGS, which both claude
+# invocations expand verbatim, --add-dir <audit_dir> so the run can Read its
+# input files, and only that directory of the Hand-off volume; for any other
+# run the array is empty.
+#
+# Fails closed (stage=role, non-zero): such a run only reads, so it never
+# combines with the full capability, and it reviews no commit.
+# ---------------------------------------------------------------------------
+prepare_no_subject_inputs() {
+    local capability="$1"
+    local audit_dir="$2"
+    AUDIT_CLAUDE_ARGS=()
+
+    if [[ "$RUN_HAS_NO_SUBJECT" != true ]]; then
+        return 0
+    fi
+    if [[ "$capability" != "restricted" ]]; then
+        echo "ERROR: RUN_SUBJECT=none is set on a $capability run; a run with no subject needs WORKER_CAPABILITY=restricted." >&2
+        fail_bootstrap "role" "RUN_SUBJECT=none needs WORKER_CAPABILITY=restricted"
+        return 1
+    fi
+    if [[ -n "${REVIEW_COMMIT:-}" ]]; then
+        echo "ERROR: REVIEW_COMMIT is set on a run with no subject (RUN_SUBJECT=none)." >&2
+        fail_bootstrap "role" "REVIEW_COMMIT cannot be set on a run with no subject (RUN_SUBJECT=none)"
+        return 1
+    fi
+
+    AUDIT_CLAUDE_ARGS=(--add-dir "$audit_dir")
+    echo "Run subject: none" >&2
+}
+
+# ---------------------------------------------------------------------------
+# prepare_source_checkout <workspace_dir> <source_bundle>
+#
+# A run with no subject gets an empty workspace, or, when the Publisher left
+# <source_bundle>, a read-only checkout of SOURCE_COMMIT from the bundle's
+# refs/foundry/source.  The checkout is made read-only with chmod -R a-w, so
+# nothing may write in the workspace after it: git's identity goes to
+# ~/.gitconfig and claude's session state to ~/.claude, both outside it.
+#
+# Fails closed: a bundle without a 40-hex SOURCE_COMMIT emits the
+# bootstrap-failure sentinel (stage=role), and a git or chmod failure emits it at
+# stage=source; both return non-zero.
+# ---------------------------------------------------------------------------
+prepare_source_checkout() {
+    local workspace_dir="$1"
+    local source_bundle="$2"
+
+    mkdir -p "$workspace_dir"
+    if [[ ! -e "$source_bundle" ]]; then
+        echo "Source: none (the workspace is empty)" >&2
+        return 0
+    fi
+    if [[ ! "${SOURCE_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "ERROR: SOURCE_COMMIT '${SOURCE_COMMIT:-}' is not a 40-hex commit SHA; the source bundle cannot be checked out." >&2
+        fail_bootstrap "role" "SOURCE_COMMIT is not a 40-hex commit SHA"
+        return 1
+    fi
+
+    # Called as `|| exit 1`, so errexit and the ERR trap are off in here: each
+    # step reports its own failure.
+    if ! git -c init.defaultBranch=source init --quiet "$workspace_dir" \
+        || ! git -C "$workspace_dir" fetch --quiet --no-tags "$source_bundle" refs/foundry/source:refs/foundry/source \
+        || ! git -C "$workspace_dir" checkout --quiet --detach "$SOURCE_COMMIT"; then
+        fail_bootstrap "source" "could not check out SOURCE_COMMIT $SOURCE_COMMIT from the source bundle"
+        return 1
+    fi
+    if ! chmod -R a-w "$workspace_dir"; then
+        fail_bootstrap "source" "could not make the source checkout read-only"
+        return 1
+    fi
+    echo "Source: $SOURCE_COMMIT (read-only)" >&2
+}
+
+# ---------------------------------------------------------------------------
 # clear_docker_environment
 #
 # Unsets DOCKER_HOST and every TESTCONTAINERS_* variable, swept by prefix so newly
@@ -586,10 +664,17 @@ if [[ -z "${ANTHROPIC_API_KEY:-}" ]] && [[ -z "$_cred_dir" || ! -f "$_cred_dir/.
     exit 1
 fi
 unset _cred_dir
-: "${CLONE_URL:?CLONE_URL is required}"
+# RUN_SUBJECT=none marks a run with no issue and no repository clone (the
+# retrospective); any other value, or none, is a run on an issue.
+if [[ "${RUN_SUBJECT:-}" == "none" ]]; then
+    readonly RUN_HAS_NO_SUBJECT=true
+else
+    readonly RUN_HAS_NO_SUBJECT=false
+    : "${CLONE_URL:?CLONE_URL is required}"
+    : "${ISSUE_NUMBER:?ISSUE_NUMBER is required}"
+fi
 : "${WORKER_PROMPT:?WORKER_PROMPT is required}"
 : "${SYSTEM_PROMPT:?SYSTEM_PROMPT is required}"
-: "${ISSUE_NUMBER:?ISSUE_NUMBER is required}"
 : "${WORKER_ROLE:?WORKER_ROLE is required}"
 : "${WORKER_CAPABILITY:?WORKER_CAPABILITY is required}"
 
@@ -632,6 +717,11 @@ unset sys_prompt_bytes
 # redirects the volume's mount point for the bats suite.
 readonly HANDOFF_DIR="${FOUNDRY_HANDOFF_DIR:-/handoff}"
 readonly BASE_BUNDLE="$HANDOFF_DIR/in/base.bundle"
+# A run with no subject reads its input from in/audit and, when the Publisher
+# could bundle it, the source from in/source.bundle.
+readonly AUDIT_DIR="$HANDOFF_DIR/in/audit"
+readonly SOURCE_BUNDLE="$HANDOFF_DIR/in/source.bundle"
+prepare_no_subject_inputs "$WORKER_CAPABILITY" "$AUDIT_DIR" || exit 1
 prepare_review_inputs "$WORKER_CAPABILITY" "$HANDOFF_DIR/in/review" || exit 1
 
 # Arm the bootstrap ERR trap before the first bootstrap step.
@@ -641,30 +731,40 @@ prepare_review_inputs "$WORKER_CAPABILITY" "$HANDOFF_DIR/in/review" || exit 1
 BOOTSTRAP_STAGE="clone"
 trap 'fail_bootstrap "$BOOTSTRAP_STAGE" "bootstrap failed at stage $BOOTSTRAP_STAGE"' ERR
 
-if [[ ! -r "$BASE_BUNDLE" ]]; then
-    echo "ERROR: the base bundle $BASE_BUNDLE is missing; the Publisher did not prepare this run." >&2
-    fail_bootstrap "clone" "the base bundle $BASE_BUNDLE is missing"
-    exit 1
-fi
+if [[ "$RUN_HAS_NO_SUBJECT" == true ]]; then
+    if [[ ! -d "$AUDIT_DIR" ]]; then
+        echo "ERROR: the audit input $AUDIT_DIR is missing; the Publisher did not prepare this run." >&2
+        fail_bootstrap "clone" "the audit input $AUDIT_DIR is missing"
+        exit 1
+    fi
+    prepare_source_checkout "$WORKSPACE_DIR" "$SOURCE_BUNDLE" || exit 1
+    cd "$WORKSPACE_DIR"
+else
+    if [[ ! -r "$BASE_BUNDLE" ]]; then
+        echo "ERROR: the base bundle $BASE_BUNDLE is missing; the Publisher did not prepare this run." >&2
+        fail_bootstrap "clone" "the base bundle $BASE_BUNDLE is missing"
+        exit 1
+    fi
 
-# The bundle's HEAD is the default branch, so the clone checks it out.  origin
-# is then pointed at the credential-less clone URL, and origin/HEAD at the
-# default branch, so `git merge origin/HEAD` works without a fetch.
-git clone --quiet "$BASE_BUNDLE" "$WORKSPACE_DIR"
-DEFAULT_BRANCH="$(git -C "$WORKSPACE_DIR" symbolic-ref --short HEAD)"
-git -C "$WORKSPACE_DIR" remote set-url origin "$CLONE_URL"
-git -C "$WORKSPACE_DIR" remote set-head origin "$DEFAULT_BRANCH"
+    # The bundle's HEAD is the default branch, so the clone checks it out.  origin
+    # is then pointed at the credential-less clone URL, and origin/HEAD at the
+    # default branch, so `git merge origin/HEAD` works without a fetch.
+    git clone --quiet "$BASE_BUNDLE" "$WORKSPACE_DIR"
+    DEFAULT_BRANCH="$(git -C "$WORKSPACE_DIR" symbolic-ref --short HEAD)"
+    git -C "$WORKSPACE_DIR" remote set-url origin "$CLONE_URL"
+    git -C "$WORKSPACE_DIR" remote set-head origin "$DEFAULT_BRANCH"
 
-cd "$WORKSPACE_DIR"
+    cd "$WORKSPACE_DIR"
 
-# A review run reads the reviewed commit, never a branch: the bundle carries it
-# only as refs/foundry/review, which a clone does not copy, so it is fetched
-# from the bundle before the detached checkout.  BRANCH_NAME is unset for a
-# restricted run, so the branch step below does nothing.
-if [[ -n "${REVIEW_COMMIT:-}" ]]; then
-    BOOTSTRAP_STAGE="review"
-    git fetch --quiet "$BASE_BUNDLE" refs/foundry/review
-    git checkout --quiet --detach "$REVIEW_COMMIT"
+    # A review run reads the reviewed commit, never a branch: the bundle carries it
+    # only as refs/foundry/review, which a clone does not copy, so it is fetched
+    # from the bundle before the detached checkout.  BRANCH_NAME is unset for a
+    # restricted run, so the branch step below does nothing.
+    if [[ -n "${REVIEW_COMMIT:-}" ]]; then
+        BOOTSTRAP_STAGE="review"
+        git fetch --quiet "$BASE_BUNDLE" refs/foundry/review
+        git checkout --quiet --detach "$REVIEW_COMMIT"
+    fi
 fi
 
 BOOTSTRAP_STAGE="branch"
@@ -777,7 +877,13 @@ is_transient_api_error() {
 # sees exactly the environment the agent sees.
 readonly CSHARP_LSP_RESTORE_TIMEOUT_SECONDS=300
 readonly CSHARP_LSP_PLUGIN_DIR=/opt/claude-plugins/csharp-lsp
-prepare_csharp_lsp "$WORKSPACE_DIR" || exit 1
+if [[ "$RUN_HAS_NO_SUBJECT" == true ]]; then
+    # A restore writes obj/ folders, which the read-only source checkout refuses.
+    CSHARP_LSP_PLUGIN_ARGS=()
+    echo "C# LSP: disabled (read-only workspace)" >&2
+else
+    prepare_csharp_lsp "$WORKSPACE_DIR" || exit 1
+fi
 
 # ---------------------------------------------------------------------------
 # Run bundle (ADR 0100, ADR 0101)
@@ -1095,6 +1201,7 @@ run_claude -p "$WORKER_PROMPT" \
     --append-system-prompt "$SYSTEM_PROMPT" \
     "${CAPABILITY_CLAUDE_ARGS[@]}" \
     "${REVIEW_CLAUDE_ARGS[@]}" \
+    "${AUDIT_CLAUDE_ARGS[@]}" \
     --output-format stream-json \
     --verbose \
     --max-turns "$CLAUDE_MAX_TURNS" \
@@ -1114,6 +1221,7 @@ if is_transient_api_error "$(cat "$CLAUDE_OUTPUT_FILE")"; then
     run_claude -c -p "$WORKER_PROMPT" \
         "${CAPABILITY_CLAUDE_ARGS[@]}" \
         "${REVIEW_CLAUDE_ARGS[@]}" \
+        "${AUDIT_CLAUDE_ARGS[@]}" \
         --output-format stream-json \
         --verbose \
         --max-turns "$CLAUDE_MAX_TURNS" \

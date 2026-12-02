@@ -410,7 +410,7 @@ internal sealed class WorkerRunMonitor(
         try
         {
             await integrationEventDispatcher.DispatchAsync(
-                [new WorkerRunPublishPhaseChanged(activeRun.Id, activeRun.IssueId.Value, WorkerRunPublishPhase.Publishing)],
+                [new WorkerRunPublishPhaseChanged(activeRun.Id, activeRun.SubjectIssueId.Value, WorkerRunPublishPhase.Publishing)],
                 cancellationToken);
         }
 #pragma warning disable CA1031 // The phase change only refreshes the dashboard; the transition must still happen.

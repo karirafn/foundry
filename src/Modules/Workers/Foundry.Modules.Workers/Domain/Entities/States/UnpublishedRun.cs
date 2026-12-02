@@ -37,7 +37,7 @@ public abstract class UnpublishedRun : WorkerRun, IResolvableRun
     {
         StartedAt = active.StartedAt;
         BranchName = branchName;
-        MonitoredRepositoryId = active.MonitoredRepositoryId;
+        MonitoredRepositoryId = active.SubjectRepositoryId;
         CancelRequestedAt = active.CancelRequestedAt;
         ExitCode = exit.ExitCode;
         OomKilled = exit.OomKilled;
@@ -59,6 +59,8 @@ public abstract class UnpublishedRun : WorkerRun, IResolvableRun
     BranchName? IResolvableRun.BranchName => BranchName;
 
     public MonitoredRepositoryId MonitoredRepositoryId { get; private set; }
+
+    MonitoredRepositoryId? IResolvableRun.MonitoredRepositoryId => MonitoredRepositoryId;
 
     public DateTimeOffset? CancelRequestedAt { get; private set; }
 

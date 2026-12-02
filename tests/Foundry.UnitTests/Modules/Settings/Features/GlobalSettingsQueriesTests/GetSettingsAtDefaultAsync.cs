@@ -60,7 +60,7 @@ public sealed class GetSettingsAtDefaultAsync : IAsyncDisposable
     private async Task<IReadOnlyList<string>> QueryAsync()
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries());
+        GlobalSettingsQueries sut = new(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries(), MonitoredRepositoryChecks.Over(dbContext));
         return await sut.GetSettingsAtDefaultAsync(TestContext.Current.CancellationToken);
     }
 

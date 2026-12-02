@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Foundry.Modules.Credentials.Contracts;
 using Foundry.Modules.Credentials.Contracts.Queries;
+using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -88,7 +89,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         ISystemNotificationBroadcaster? broadcaster = null,
         IWorkerHostEntryResolver? hostEntryResolver = null,
         ILogger<WorkerRunStart>? logger = null,
-        IDependencyScanner? dependencyScanner = null)
+        IDependencyScanner? dependencyScanner = null,
+        IRetrospectiveInputQueries? retrospectiveInputQueries = null)
     {
         return new ClaimedRunPipeline(
             _dbContext,
@@ -107,7 +109,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             broadcaster ?? new CapturingSystemNotificationBroadcaster(),
             hostEntryResolver ?? new StubWorkerHostEntryResolver(),
             logger ?? NullLogger<WorkerRunStart>.Instance,
-            dependencyScanner);
+            dependencyScanner,
+            retrospectiveInputQueries);
     }
 
     private static IssueClaimed BuildEvent(
@@ -2631,6 +2634,9 @@ public sealed partial class HandleAsync : IAsyncDisposable
 
         public Task<bool> GetSelfImprovementEnabledAsync(CancellationToken cancellationToken)
             => Task.FromResult(true);
+
+        public Task<FoundryRepositorySetting> GetFoundryRepositoryIdAsync(CancellationToken cancellationToken)
+            => Task.FromResult<FoundryRepositorySetting>(new FoundryRepositorySetting.Unset());
 
         public Task<IReadOnlyList<string>> GetSettingsAtDefaultAsync(CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<string>>([]);

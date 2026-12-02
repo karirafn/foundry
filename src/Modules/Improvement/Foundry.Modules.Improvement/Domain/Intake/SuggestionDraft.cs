@@ -14,7 +14,9 @@ internal sealed record SuggestionDraft(
     Benefit Benefit,
     Effort Effort,
     Confidence Confidence,
-    IReadOnlyList<MetricEntryId> EntryIds)
+    IReadOnlyList<MetricEntryId> EntryIds,
+    IReadOnlyList<string> Files,
+    SuggestionId? RevertOf)
 {
     public const string SchemaInvalidCode = "schema_invalid";
 
@@ -68,6 +70,11 @@ internal sealed record SuggestionDraft(
             return Invalid("entry_ids");
         }
 
+        if (ParseFiles(proposal.Files) is not { } files)
+        {
+            return Invalid("files");
+        }
+
         return new SuggestionDraft(
             SuggestionTarget.From(proposal.TargetRepositoryId),
             title.Value,
@@ -78,7 +85,27 @@ internal sealed record SuggestionDraft(
             benefit.Value,
             effort,
             confidence,
-            [.. entryIds.Distinct()]);
+            [.. entryIds.Distinct()],
+            files,
+            proposal.RevertOf);
+    }
+
+    // Unlike the other lists, files may be missing or empty; a blank path is invalid.
+    private static List<string>? ParseFiles(IReadOnlyList<string>? values)
+    {
+        List<string> files = [];
+
+        foreach (string value in values ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+
+            files.Add(value.Trim());
+        }
+
+        return [.. files.Distinct(StringComparer.Ordinal)];
     }
 
     // Null when the list is missing, empty, or holds an item that does not build: each such list needs at least one item.

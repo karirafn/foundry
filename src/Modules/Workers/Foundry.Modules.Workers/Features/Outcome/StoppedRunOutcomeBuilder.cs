@@ -24,13 +24,13 @@ internal static class StoppedRunOutcomeBuilder
         CancellationToken cancellationToken)
     {
         // A run without a branch (a restricted role) has no commits to preserve.
-        if (run.BranchName is not { } branchName)
+        if (run.BranchName is not { } branchName || run.MonitoredRepositoryId is not { } repositoryId)
         {
             return new WorkerOutcome.Failure(failureReason, containerOutput, summary);
         }
 
         Result<BranchCommitSummary> commitsResult = await postExitProviderQueries.GetBranchCommitSummaryAsync(
-            run.MonitoredRepositoryId,
+            repositoryId,
             branchName.Value,
             cancellationToken);
 

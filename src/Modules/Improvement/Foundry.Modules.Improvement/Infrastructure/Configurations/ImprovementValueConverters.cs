@@ -35,6 +35,15 @@ internal static class ImprovementValueConverters
         criteria => criteria.Aggregate(0, (hash, item) => HashCode.Combine(hash, item)),
         criteria => criteria.ToList());
 
+    internal static readonly ValueConverter<IReadOnlyList<string>, string> Strings = new(
+        values => JsonSerializer.Serialize(values.ToList(), JsonOptions),
+        json => JsonSerializer.Deserialize<List<string>>(json, JsonOptions) ?? new List<string>());
+
+    internal static readonly ValueComparer<IReadOnlyList<string>> StringsComparer = new(
+        (left, right) => left!.SequenceEqual(right!),
+        values => values.Aggregate(0, (hash, item) => HashCode.Combine(hash, item)),
+        values => values.ToList());
+
     internal static readonly ValueConverter<IReadOnlyList<EvidenceSnapshot>, string> Evidence = new(
         evidence => JsonSerializer.Serialize(evidence.Select(ToStored).ToList(), JsonOptions),
         json => DeserializeEvidence(json));

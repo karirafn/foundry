@@ -1,5 +1,6 @@
 using Foundry.Modules.Settings.Features.AwaitingInput;
 using Foundry.Modules.Settings.Features.Dispatch;
+using Foundry.Modules.Settings.Features.FoundryRepository;
 using Foundry.Modules.Settings.Features.ProviderHosts;
 using Foundry.Modules.Settings.Features.SelfImprovement;
 using Foundry.Modules.Settings.Features.Webhooks;
@@ -27,6 +28,7 @@ internal static class SettingsEndpoints
         UpdateWorkerImageConfiguration.Endpoint.Map(group);
         UpdateNestedDocker.Endpoint.Map(group);
         UpdateSelfImprovement.Endpoint.Map(group);
+        UpdateFoundryRepository.Endpoint.Map(group);
         UpdateWorkerEnvironment.Endpoint.Map(group);
         UpdateClaudeCodeSettings.Endpoint.Map(group);
         RetryImageBuild.Endpoint.Map(group);

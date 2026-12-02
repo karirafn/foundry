@@ -19,6 +19,7 @@ using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.HostProbe;
+using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
@@ -302,6 +303,9 @@ public sealed class WhenAReviewIsClaimed : IAsyncDisposable
         public IReadOnlyList<PrepareRequest> Requests => _requests;
 
         public IReadOnlyList<ChangedPath> ChangedPaths { get; set; } = [new ChangedPath(ChangeStatus.Modified, "src/Retry.cs")];
+
+        public Task<AuditPrepareOutcome> PrepareAuditAsync(AuditPrepareRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<PrepareOutcome> PrepareAsync(PrepareRequest request, CancellationToken cancellationToken)
         {

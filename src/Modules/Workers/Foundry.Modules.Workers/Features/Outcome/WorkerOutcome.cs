@@ -95,6 +95,12 @@ internal abstract record WorkerOutcome
         string? ContainerOutput,
         RunResultSummary? Summary) : WorkerOutcome;
 
+    /// <summary>A retrospective run exited 0 with a schema-valid verdict. It belongs to no issue and leaves no branch.</summary>
+    internal sealed record RetrospectiveCompleted(
+        RetrospectiveVerdict Verdict,
+        string? ContainerOutput,
+        RunResultSummary? Summary) : WorkerOutcome;
+
     /// <summary>
     /// A transient or unknown provider error; the caller should not transition state and may retry.
     /// </summary>

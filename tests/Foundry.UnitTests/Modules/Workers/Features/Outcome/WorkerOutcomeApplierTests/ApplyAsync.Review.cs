@@ -115,7 +115,7 @@ public sealed partial class ApplyAsync
         // Assert
         ReviewRunCompleted completed = dispatcher.Captured.OfType<ReviewRunCompleted>().ShouldHaveSingleItem();
         completed.ShouldSatisfyAllConditions(
-            () => completed.IssueId.ShouldBe(activeRun.IssueId.Value),
+            () => completed.IssueId.ShouldBe(activeRun.SubjectIssueId.Value),
             () => completed.WorkerRunId.ShouldBe(activeRun.Id),
             () => completed.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested),
             () => completed.ReviewedCommit.ShouldBe(facts.ReviewedCommit.Value),

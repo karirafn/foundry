@@ -20,7 +20,8 @@ internal interface IResolvableRun
 
     BranchName? BranchName { get; }
 
-    MonitoredRepositoryId MonitoredRepositoryId { get; }
+    /// <summary>The repository the run works on; <see langword="null"/> for a retrospective that reads none.</summary>
+    MonitoredRepositoryId? MonitoredRepositoryId { get; }
 
     /// <summary>The open issues supplied to the run at dispatch; <see langword="null"/> when none were recorded.</summary>
     IReadOnlyList<int>? SuppliedOpenIssueNumbers { get; }
