@@ -237,12 +237,36 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("effort");
 
+                    b.Property<int?>("FiledIssueNumber")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("filed_issue_number");
+
+                    b.Property<string>("FiledIssueUrl")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("filed_issue_url");
+
                     b.Property<string>("Files")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT")
                         .HasColumnName("files")
                         .HasDefaultValueSql("'[]'");
+
+                    b.Property<string>("FilingFailureReason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("filing_failure_reason");
+
+                    b.Property<Guid?>("FilingRepositoryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("filing_repository_id");
+
+                    b.Property<string>("FilingRequestedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("filing_requested_at");
+
+                    b.Property<string>("FilingStatus")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("filing_status");
 
                     b.Property<bool>("ReRaised")
                         .HasColumnType("INTEGER")
@@ -288,6 +312,8 @@ namespace Foundry.WebApi.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("State");
+
+                    b.HasIndex("FilingRepositoryId", "FiledIssueNumber");
 
                     b.ToTable("suggestions", (string)null);
                 });
@@ -2215,6 +2241,10 @@ namespace Foundry.WebApi.Migrations
                     b.Property<DateTimeOffset>("CompletedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("completed_at");
+
+                    b.Property<bool>("PullRequestMerged")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("pull_request_merged");
 
                     b.Property<string>("PullRequestUrl")
                         .IsRequired()
