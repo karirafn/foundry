@@ -1,4 +1,5 @@
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Issues.Contracts.Events;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Commands;
@@ -36,6 +37,7 @@ using Foundry.Modules.Monitoring.Features.Webhooks.Ingress;
 using Foundry.Modules.Monitoring.Features.Webhooks.MissedChanges;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Modules.Monitoring.Features.Webhooks.Registration;
+using Foundry.Modules.Monitoring.Features.SuggestionFiling;
 using Foundry.Modules.Monitoring.Features.WorkerReactions;
 using Foundry.Modules.Monitoring.Features.Webhooks.StatusBroadcast;
 using Foundry.Modules.Monitoring.Infrastructure;
@@ -205,6 +207,7 @@ public static class MonitoringModule
         services.AddIntegrationEventHandler<IssueEnteredChecksPending, IssueEnteredChecksPendingHandler>();
         services.AddIntegrationEventHandler<IssueEnteredRebasePending, IssueEnteredRebasePendingHandler>();
         services.AddIntegrationEventHandler<IssueEnteredTriageQueue, IssueEnteredTriageQueueHandler>();
+        services.AddIntegrationEventHandler<SuggestionIssueRequested, SuggestionIssueRequestedHandler>();
         services.AddIntegrationEventHandler<IssueEnteredMergePending, IssueEnteredMergePendingHandler>();
         services.AddIntegrationEventHandler<IssueEnteredReview, IssueEnteredReviewHandler>();
         services.AddIntegrationEventHandler<IssueEnteredAwaitingInput, IssueEnteredAwaitingInputHandler>();

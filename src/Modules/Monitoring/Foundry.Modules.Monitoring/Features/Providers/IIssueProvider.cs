@@ -6,6 +6,7 @@ using Foundry.Modules.Monitoring.Features.Providers.Checks;
 using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using ProviderChecks = Foundry.Modules.Monitoring.Features.Providers.Checks.Checks;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
+using Foundry.Modules.Monitoring.Features.Providers.IssueFiling;
 using Foundry.Modules.Monitoring.Features.Providers.Merge;
 using Foundry.Modules.Monitoring.Features.Providers.RootDirectory;
 using Foundry.Modules.Monitoring.Features.Providers.TrackerReads;
@@ -237,6 +238,46 @@ internal interface IIssueProvider
         CancellationToken cancellationToken)
         => Task.FromResult(Result.Fail(
             RunPublishingErrors.Permanent("This provider does not support replacing pull request descriptions.")));
+
+    /// <summary>
+    /// Lists the names of every label the repository defines (paged). A failure carries the
+    /// <see cref="RunPublishingErrors"/> codes; this call never retries.
+    /// </summary>
+    /// <remarks>Providers without a label listing keep this default, which fails permanently without any
+    /// provider call.</remarks>
+    Task<Result<IReadOnlyList<string>>> ListLabelsAsync(
+        RepositorySlug slug,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<IReadOnlyList<string>>.Fail(
+            RunPublishingErrors.Permanent("This provider does not support listing labels.")));
+
+    /// <summary>
+    /// Creates an issue with <paramref name="labels"/> and returns its number, web URL and the labels read back from the
+    /// provider's response, which may lack some requested ones: GitHub drops labels silently for a token without push
+    /// access. A failure carries the <see cref="RunPublishingErrors"/> codes; this call never retries.
+    /// </summary>
+    /// <remarks>Providers without issue creation keep this default, which fails permanently without any
+    /// provider call.</remarks>
+    Task<Result<FiledIssue>> CreateIssueAsync(
+        RepositorySlug slug,
+        string title,
+        string body,
+        IReadOnlyList<string> labels,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<FiledIssue>.Fail(
+            RunPublishingErrors.Permanent("This provider does not support creating issues.")));
+
+    /// <summary>
+    /// Searches the repository's 100 most recently created issues, in any state and never a pull/merge request, for one
+    /// whose body contains <paramref name="marker"/>. A failure carries the <see cref="RunPublishingErrors"/> codes.
+    /// </summary>
+    /// <remarks>Providers without the search keep this default, which fails permanently without any provider call.</remarks>
+    Task<Result<MarkerSearch>> FindIssueByMarkerAsync(
+        RepositorySlug slug,
+        string marker,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<MarkerSearch>.Fail(
+            RunPublishingErrors.Permanent("This provider does not support searching issues.")));
 
     /// <summary>
     /// Marks the draft pull/merge request at <paramref name="pullRequestUrl"/> ready for review. One that is
