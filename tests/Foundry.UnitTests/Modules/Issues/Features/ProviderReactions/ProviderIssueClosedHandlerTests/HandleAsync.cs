@@ -100,7 +100,7 @@ public sealed class HandleAsync : IAsyncDisposable
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();
 
-        ProviderIssueClosed @event = new(RepositoryId: repositoryId, IssueNumber: 7);
+        ProviderIssueClosed @event = new(RepositoryId: repositoryId, IssueNumber: 7, PullRequestMerged: false);
 
         // Act
         await _sut.HandleAsync(@event, CancellationToken.None);
@@ -128,7 +128,7 @@ public sealed class HandleAsync : IAsyncDisposable
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();
 
-        ProviderIssueClosed @event = new(RepositoryId: repositoryId, IssueNumber: 7);
+        ProviderIssueClosed @event = new(RepositoryId: repositoryId, IssueNumber: 7, PullRequestMerged: false);
 
         // Act
         await _sut.HandleAsync(@event, CancellationToken.None);
@@ -142,6 +142,25 @@ public sealed class HandleAsync : IAsyncDisposable
         issue.ShouldBeOfType<CompletedIssue>().PullRequestUrl.ShouldBe("https://github.com/owner/repo/pull/12");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhenReviewIssue_RecordsWhetherThePullRequestMerged(bool merged)
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        SeedReviewIssue(repositoryId, issueNumber: 1);
+
+        // Act
+        await _sut.HandleAsync(new ProviderIssueClosed(repositoryId, 1, merged), CancellationToken.None);
+
+        // Assert
+        _dbContext.ChangeTracker.Clear();
+        Issue? issue = await _dbContext.Set<Issue>()
+            .FirstOrDefaultAsync(i => i.MonitoredRepositoryId == repositoryId, TestContext.Current.CancellationToken);
+        issue.ShouldBeOfType<CompletedIssue>().PullRequestMerged.ShouldBe(merged);
+    }
+
     [Fact]
     public async Task WhenReviewIssue_TransitionsToCompletedIssue()
     {
@@ -151,7 +170,8 @@ public sealed class HandleAsync : IAsyncDisposable
 
         ProviderIssueClosed @event = new(
             RepositoryId: repositoryId,
-            IssueNumber: 1);
+            IssueNumber: 1,
+            PullRequestMerged: false);
 
         // Act
         await _sut.HandleAsync(@event, CancellationToken.None);
@@ -174,7 +194,8 @@ public sealed class HandleAsync : IAsyncDisposable
 
         ProviderIssueClosed @event = new(
             RepositoryId: repositoryId,
-            IssueNumber: 5);
+            IssueNumber: 5,
+            PullRequestMerged: false);
 
         // Act
         await _sut.HandleAsync(@event, CancellationToken.None);
@@ -197,7 +218,8 @@ public sealed class HandleAsync : IAsyncDisposable
 
         ProviderIssueClosed @event = new(
             RepositoryId: repositoryId,
-            IssueNumber: 6);
+            IssueNumber: 6,
+            PullRequestMerged: false);
 
         // Act
         await _sut.HandleAsync(@event, CancellationToken.None);
@@ -217,7 +239,8 @@ public sealed class HandleAsync : IAsyncDisposable
 
         ProviderIssueClosed @event = new(
             RepositoryId: repositoryId,
-            IssueNumber: 2);
+            IssueNumber: 2,
+            PullRequestMerged: false);
 
         // Act
         Task act = _sut.HandleAsync(@event, CancellationToken.None);
@@ -267,7 +290,7 @@ public sealed class HandleAsync : IAsyncDisposable
             : string.Empty;
 
         // Act
-        await _sut.HandleAsync(new ProviderIssueClosed(repositoryId, 8), CancellationToken.None);
+        await _sut.HandleAsync(new ProviderIssueClosed(repositoryId, 8, PullRequestMerged: false), CancellationToken.None);
 
         // Assert
         _dbContext.ChangeTracker.Clear();
@@ -294,7 +317,7 @@ public sealed class HandleAsync : IAsyncDisposable
         };
 
         // Act
-        await _sut.HandleAsync(new ProviderIssueClosed(repositoryId, 9), CancellationToken.None);
+        await _sut.HandleAsync(new ProviderIssueClosed(repositoryId, 9, PullRequestMerged: false), CancellationToken.None);
 
         // Assert
         _dispatcher.ShouldSatisfyAllConditions(
@@ -312,7 +335,8 @@ public sealed class HandleAsync : IAsyncDisposable
 
         ProviderIssueClosed @event = new(
             RepositoryId: repositoryId,
-            IssueNumber: 3);
+            IssueNumber: 3,
+            PullRequestMerged: false);
 
         // Act
         await _sut.HandleAsync(@event, CancellationToken.None);
@@ -337,7 +361,7 @@ public sealed class HandleAsync : IAsyncDisposable
         _dbContext.ChangeTracker.Clear();
 
         // Act
-        await _sut.HandleAsync(new ProviderIssueClosed(RepositoryId: repositoryId, IssueNumber: 7), CancellationToken.None);
+        await _sut.HandleAsync(new ProviderIssueClosed(RepositoryId: repositoryId, IssueNumber: 7, PullRequestMerged: false), CancellationToken.None);
 
         // Assert
         IssueStepTransition row = await TransitionLogReader.LastAsync(_dbContext, rebasePending.Id);

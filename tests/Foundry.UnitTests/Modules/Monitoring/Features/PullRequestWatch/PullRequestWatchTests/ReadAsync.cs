@@ -24,15 +24,43 @@ public sealed class ReadAsync
     private readonly ScriptedIssueProvider _provider = new();
 
     [Fact]
-    public async Task WhenIssueClosedAndPullRequestMerged_ReturnsIssueClosedWithoutReadingPullRequest()
+    public async Task WhenIssueClosedAndPullRequestMerged_ReturnsIssueClosedWithPullRequestMerged()
     {
         _provider.IssueClosedResult = Result<bool>.Ok(true);
         _provider.PullRequestStateResult = Result<PullRequestState>.Ok(new PullRequestState.Merged());
 
         Result<PullRequestWayOut> result = await WatchAsync();
 
-        result.ShouldBeOfType<Result<PullRequestWayOut>.Success>().Value.ShouldBeOfType<PullRequestWayOut.IssueClosed>();
-        _provider.PullRequestReads.ShouldBe(0);
+        result.ShouldBeOfType<Result<PullRequestWayOut>.Success>().Value
+            .ShouldBeOfType<PullRequestWayOut.IssueClosed>().PullRequestMerged.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhenIssueClosedAndPullRequestNotMerged_ReturnsIssueClosedWithoutPullRequestMerged(bool pullRequestClosed)
+    {
+        _provider.IssueClosedResult = Result<bool>.Ok(true);
+        _provider.PullRequestStateResult = pullRequestClosed
+            ? Result<PullRequestState>.Ok(new PullRequestState.Closed())
+            : Result<PullRequestState>.Ok(new PullRequestState.Open(Head, IsDraft: false));
+
+        Result<PullRequestWayOut> result = await WatchAsync();
+
+        result.ShouldBeOfType<Result<PullRequestWayOut>.Success>().Value
+            .ShouldBeOfType<PullRequestWayOut.IssueClosed>().PullRequestMerged.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenIssueClosedAndPullRequestReadFails_ReturnsItsFailure()
+    {
+        Error error = new("PullRequest.ReadFailed", "pull request read failed");
+        _provider.IssueClosedResult = Result<bool>.Ok(true);
+        _provider.PullRequestStateResult = Result<PullRequestState>.Fail(error);
+
+        Result<PullRequestWayOut> result = await WatchAsync();
+
+        result.ShouldBeOfType<Result<PullRequestWayOut>.Failure>().Error.ShouldBe(error);
     }
 
     [Fact]

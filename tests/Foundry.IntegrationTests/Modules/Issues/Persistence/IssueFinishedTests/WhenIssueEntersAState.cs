@@ -48,6 +48,21 @@ public sealed class WhenIssueEntersAState : IAsyncDisposable
         (finished.IssueId, finished.Outcome).ShouldBe((completed.Id.Value, IssueFinished.CompletedOutcome));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhenItCompletes_CarriesWhetherItsPullRequestMerged(bool merged)
+    {
+        // Arrange
+        Issue completed = new IssueBuilder().Completed().WithPullRequestMerged(merged);
+
+        // Act
+        await AddAsync(completed);
+
+        // Assert
+        (await ReadFinishedAsync()).ShouldHaveSingleItem().PullRequestMerged.ShouldBe(merged);
+    }
+
     [Fact]
     public async Task WhenItFailsWithACategoryThatNeverRetries_WritesIssueFinishedWithTheFailedOutcome()
     {

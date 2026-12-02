@@ -16,7 +16,7 @@ public sealed class Create
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
 
         // Act
-        ProviderIssueClosed @event = new(repositoryId, IssueNumber: 7);
+        ProviderIssueClosed @event = new(repositoryId, IssueNumber: 7, PullRequestMerged: false);
 
         // Assert
         @event.ShouldBeAssignableTo<IIntegrationEvent>();

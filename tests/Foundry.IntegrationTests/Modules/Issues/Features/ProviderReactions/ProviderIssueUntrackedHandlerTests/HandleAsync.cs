@@ -1,5 +1,6 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Features.ProviderReactions;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Testing;
@@ -77,8 +78,8 @@ public sealed class HandleAsync : IAsyncDisposable
 
         // Act
         using IServiceScope scope = _factory.Services.CreateScope();
-        IIntegrationEventHandler<ProviderIssueUntracked> handler =
-            scope.ServiceProvider.GetRequiredService<IIntegrationEventHandler<ProviderIssueUntracked>>();
+        ProviderIssueUntrackedHandler handler =
+            scope.ServiceProvider.GetServices<IIntegrationEventHandler<ProviderIssueUntracked>>().OfType<ProviderIssueUntrackedHandler>().Single();
         await handler.HandleAsync(@event, TestContext.Current.CancellationToken);
 
         // Assert
@@ -101,8 +102,8 @@ public sealed class HandleAsync : IAsyncDisposable
 
         // Act
         using IServiceScope scope = _factory.Services.CreateScope();
-        IIntegrationEventHandler<ProviderIssueUntracked> handler =
-            scope.ServiceProvider.GetRequiredService<IIntegrationEventHandler<ProviderIssueUntracked>>();
+        ProviderIssueUntrackedHandler handler =
+            scope.ServiceProvider.GetServices<IIntegrationEventHandler<ProviderIssueUntracked>>().OfType<ProviderIssueUntrackedHandler>().Single();
         await handler.HandleAsync(@event, TestContext.Current.CancellationToken);
 
         // Assert

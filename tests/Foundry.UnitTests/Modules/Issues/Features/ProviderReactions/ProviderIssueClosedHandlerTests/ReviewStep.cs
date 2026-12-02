@@ -72,7 +72,7 @@ public sealed class ReviewStep : IAsyncDisposable
         Issue issue = Seed(state, repositoryId);
 
         // Act
-        await _sut.HandleAsync(new ProviderIssueClosed(repositoryId, 7), TestContext.Current.CancellationToken);
+        await _sut.HandleAsync(new ProviderIssueClosed(repositoryId, 7, PullRequestMerged: false), TestContext.Current.CancellationToken);
 
         // Assert
         _dbContext.ChangeTracker.Clear();

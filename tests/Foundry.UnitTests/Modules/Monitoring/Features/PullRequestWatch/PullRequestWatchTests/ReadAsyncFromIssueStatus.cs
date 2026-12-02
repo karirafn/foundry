@@ -25,15 +25,26 @@ public sealed class ReadAsyncFromIssueStatus
     private readonly ScriptedIssueProvider _provider = new();
 
     [Fact]
-    public async Task WhenIssueClosedAndPullRequestMerged_ReturnsIssueClosedWithoutReadingPullRequest()
+    public async Task WhenIssueClosedAndPullRequestMerged_ReturnsIssueClosedWithPullRequestMergedWithoutReadingIssue()
     {
         _provider.PullRequestStateResult = Result<PullRequestState>.Ok(new PullRequestState.Merged());
 
         Result<PullRequestWayOut> result = await WatchAsync(ClosedIssue);
 
-        result.ShouldBeOfType<Result<PullRequestWayOut>.Success>().Value.ShouldBeOfType<PullRequestWayOut.IssueClosed>();
+        result.ShouldBeOfType<Result<PullRequestWayOut>.Success>().Value
+            .ShouldBeOfType<PullRequestWayOut.IssueClosed>().PullRequestMerged.ShouldBeTrue();
         _provider.IssueReads.ShouldBe(0);
-        _provider.PullRequestReads.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task WhenIssueClosedAndPullRequestClosed_ReturnsIssueClosedWithoutPullRequestMerged()
+    {
+        _provider.PullRequestStateResult = Result<PullRequestState>.Ok(new PullRequestState.Closed());
+
+        Result<PullRequestWayOut> result = await WatchAsync(ClosedIssue);
+
+        result.ShouldBeOfType<Result<PullRequestWayOut>.Success>().Value
+            .ShouldBeOfType<PullRequestWayOut.IssueClosed>().PullRequestMerged.ShouldBeFalse();
     }
 
     [Fact]

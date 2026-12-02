@@ -12,7 +12,8 @@ internal abstract record PullRequestWayOut
     {
     }
 
-    public sealed record IssueClosed : PullRequestWayOut;
+    /// <summary>The issue was closed, and whether its pull request had merged by then.</summary>
+    public sealed record IssueClosed(bool PullRequestMerged) : PullRequestWayOut;
 
     /// <summary>The pull request was closed without being merged.</summary>
     public sealed record PullRequestClosed : PullRequestWayOut;

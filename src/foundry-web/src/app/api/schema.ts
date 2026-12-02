@@ -55,6 +55,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/suggestions/{id}/issue-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Composes the issue an open suggestion would be filed as, from its validated fields only */
+        get: operations["GetSuggestionIssuePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suggestions/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns where the suggestion's latest request to file an issue stands */
+        get: operations["GetSuggestionIssueFiling"];
+        put?: never;
+        /** Files an open suggestion as an issue with the submitted title and body; 409 while a request is pending or the target is refused */
+        post: operations["FileSuggestionIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/credentials": {
         parameters: {
             query?: never;
@@ -1401,6 +1436,19 @@ export interface components {
             /** @default false */
             isInfrastructureFailure: boolean;
         };
+        FileSuggestionIssueRequest: {
+            title: null | string;
+            body: null | string;
+        };
+        FileSuggestionIssueResponse: {
+            /** Format: uuid */
+            suggestionId: string;
+            status: string;
+        };
+        GetIssuePreviewResponse: {
+            title: string;
+            body: string;
+        };
         GlobalSettingsSummary: {
             /** Format: int32 */
             maxConcurrent: number | string;
@@ -1535,6 +1583,14 @@ export interface components {
             implementDemand: null | components["schemas"]["ImplementDemand"];
             demandReason: null | string;
             demandEscalated: boolean;
+        };
+        IssueFilingResponse: {
+            status: string;
+            /** Format: int32 */
+            issueNumber: null | number | string;
+            issueUrl: null | string;
+            message: null | string;
+            reason: null | string;
         };
         IssueKindDetails: {
             source: string;
@@ -2462,6 +2518,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetrospectiveScheduleResponse"];
+                };
+            };
+        };
+    };
+    GetSuggestionIssuePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetIssuePreviewResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSuggestionIssueFiling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueFilingResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    FileSuggestionIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileSuggestionIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileSuggestionIssueResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

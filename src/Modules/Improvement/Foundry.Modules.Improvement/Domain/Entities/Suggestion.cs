@@ -1,3 +1,5 @@
+using Foundry.Modules.Improvement.Contracts.Events;
+using Foundry.Modules.Improvement.Domain.Filing;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Contracts;
@@ -12,6 +14,10 @@ namespace Foundry.Modules.Improvement.Domain.Entities;
 internal sealed class Suggestion : AggregateRoot<SuggestionId>
 {
     private const string IssueClosedReason = "issue closed";
+
+    // The outbox dead-letters a request within about a minute of failed deliveries; past this age a pending request can
+    // only be a dead letter, so a new one is accepted. The marker search keeps a late delivery from filing a second issue.
+    private static readonly TimeSpan PendingRequestExpiry = TimeSpan.FromMinutes(15);
 
     private readonly List<Sighting> _sightings = [];
     private readonly List<SuggestionStateChange> _stateHistory = [];
@@ -77,6 +83,25 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     public int UncitedRetrospectiveVerdicts { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
+
+    /// <summary>The number of the issue filed from this suggestion; <see langword="null"/> until one is filed.</summary>
+    public int? FiledIssueNumber { get; private set; }
+
+    public string? FiledIssueUrl { get; private set; }
+
+    /// <summary>Where the operator's latest request to file an issue stands; <see langword="null"/> before any request.</summary>
+    public FilingStatus? FilingStatus { get; private set; }
+
+    /// <summary>Why the provider refused the latest filing request; set only while <see cref="FilingStatus"/> is failed.</summary>
+    public string? FilingFailureReason { get; private set; }
+
+    public DateTimeOffset? FilingRequestedAt { get; private set; }
+
+    /// <summary>
+    /// The repository the latest filing request files to: the target repository, or the Foundry repository for a Foundry
+    /// target, which the setting may later point elsewhere. A filed issue is looked up by it and its number.
+    /// </summary>
+    public MonitoredRepositoryId? FilingRepositoryId { get; private set; }
 
     public IReadOnlyList<Sighting> Sightings => _sightings;
 
@@ -194,8 +219,75 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         return TryMove(SuggestionState.Open, SuggestionState.Dismissed, dismissedAt, reason.Value);
     }
 
-    public bool MarkIssueCreated(DateTimeOffset createdAt) =>
-        TryMove(SuggestionState.Open, SuggestionState.IssueCreated, createdAt, "issue created");
+    /// <summary>
+    /// Records the operator's request to file this open suggestion as an issue on <paramref name="repositoryId"/> with
+    /// <paramref name="text"/>, and raises <see cref="SuggestionIssueRequested"/> with the trigger label and the type label.
+    /// Fails while the suggestion is not open or an earlier request is pending and younger than its expiry.
+    /// </summary>
+    public Result RequestIssue(IssueText text, MonitoredRepositoryId repositoryId, DateTimeOffset requestedAt)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        if (State != SuggestionState.Open)
+        {
+            return SuggestionFilingErrors.NotOpen(SuggestionStateTokens.Table.ToToken(State));
+        }
+
+        if (FilingStatus == ValueObjects.FilingStatus.Requested && requestedAt - FilingRequestedAt < PendingRequestExpiry)
+        {
+            return SuggestionFilingErrors.RequestPending;
+        }
+
+        FilingStatus = ValueObjects.FilingStatus.Requested;
+        FilingRequestedAt = requestedAt;
+        FilingRepositoryId = repositoryId;
+        FilingFailureReason = null;
+        AddIntegrationEvent(new SuggestionIssueRequested(
+            Id.Value,
+            repositoryId.Value,
+            text.Title,
+            text.Body,
+            [SuggestionIssueRequested.TriggerLabel, SuggestionTypeTokens.Table.ToToken(Type)]));
+        return Result.Ok();
+    }
+
+    /// <summary>
+    /// Records the filed issue and moves an open suggestion to issue created; returns <see langword="false"/> and changes
+    /// nothing in any other state. An issue the provider filed without the trigger label still counts as created.
+    /// </summary>
+    public bool MarkIssueCreated(int issueNumber, string issueUrl, bool triggerLabelApplied, DateTimeOffset createdAt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(issueUrl);
+
+        if (!TryMove(SuggestionState.Open, SuggestionState.IssueCreated, createdAt, "issue created"))
+        {
+            return false;
+        }
+
+        FiledIssueNumber = issueNumber;
+        FiledIssueUrl = issueUrl;
+        FilingStatus = triggerLabelApplied ? ValueObjects.FilingStatus.Filed : ValueObjects.FilingStatus.FiledWithoutTriggerLabel;
+        FilingFailureReason = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Records why the provider refused the pending filing request and clears it, so the operator may request again.
+    /// Returns <see langword="false"/> and changes nothing when no request is pending.
+    /// </summary>
+    public bool RecordFilingFailed(string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        if (FilingStatus != ValueObjects.FilingStatus.Requested)
+        {
+            return false;
+        }
+
+        FilingStatus = ValueObjects.FilingStatus.Failed;
+        FilingFailureReason = reason;
+        return true;
+    }
 
     public bool CloseUnmerged(DateTimeOffset closedAt) =>
         TryMove(SuggestionState.IssueCreated, SuggestionState.ClosedUnmerged, closedAt, IssueClosedReason);

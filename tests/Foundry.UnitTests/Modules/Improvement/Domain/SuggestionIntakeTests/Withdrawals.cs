@@ -116,7 +116,7 @@ public sealed class Withdrawals
     {
         // Arrange
         Suggestion suggestion = Raise(E1);
-        suggestion.MarkIssueCreated(RaisedAt.AddDays(1));
+        suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1));
 
         // Act
         IntakeResult result = Withdraw(ImprovementRole.Retrospective, Resolved(suggestion, "e1"), suggestion);

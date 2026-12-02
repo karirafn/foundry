@@ -288,8 +288,8 @@ internal sealed class RebaseStep(
         return wayOutResult switch
         {
             Result<PullRequestWayOut>.Failure failure => new StepResult.Transient(failure.Error.Message),
-            Result<PullRequestWayOut>.Success { Value: PullRequestWayOut.IssueClosed } =>
-                new StepResult.Closed(new ProviderIssueClosed(repository.Id, pending.IssueNumber)),
+            Result<PullRequestWayOut>.Success { Value: PullRequestWayOut.IssueClosed closed } =>
+                new StepResult.Closed(new ProviderIssueClosed(repository.Id, pending.IssueNumber, closed.PullRequestMerged)),
             Result<PullRequestWayOut>.Success { Value: PullRequestWayOut.PullRequestClosed } =>
                 new StepResult.Closed(new ProviderPullRequestClosed(repository.Id, pending.IssueNumber)),
 

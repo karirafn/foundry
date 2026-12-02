@@ -19,7 +19,7 @@ public sealed class Reverts
     private static Suggestion Merged()
     {
         Suggestion suggestion = Raise(E1);
-        suggestion.MarkIssueCreated(RaisedAt.AddDays(1)).ShouldBeTrue();
+        suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1)).ShouldBeTrue();
         suggestion.MarkMerged(MergedAt).ShouldBeTrue();
         return suggestion;
     }

@@ -39,7 +39,7 @@ public sealed class StateTransitions
     {
         // Arrange
         Suggestion suggestion = Raise(Entry("e1"));
-        suggestion.MarkIssueCreated(ChangedAt);
+        suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, ChangedAt);
 
         // Act
         suggestion.CloseUnmerged(ChangedAt.AddDays(1));
@@ -54,7 +54,7 @@ public sealed class StateTransitions
     {
         // Arrange
         Suggestion suggestion = Raise(Entry("e1"));
-        suggestion.MarkIssueCreated(ChangedAt);
+        suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, ChangedAt);
         suggestion.MarkMerged(ChangedAt.AddDays(1));
 
         // Act

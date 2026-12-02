@@ -29,70 +29,70 @@ internal sealed class ProviderIssueClosedHandler(
         {
             case ReviewIssue reviewIssue:
             {
-                CompletedIssue completed = reviewIssue.Complete(now);
+                CompletedIssue completed = reviewIssue.Complete(now).WithPullRequestMerged(@event.PullRequestMerged);
                 await db.TransitionAsync(reviewIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ChecksPendingIssue checksPendingIssue:
             {
-                CompletedIssue completed = checksPendingIssue.Complete(now);
+                CompletedIssue completed = checksPendingIssue.Complete(now).WithPullRequestMerged(@event.PullRequestMerged);
                 await db.TransitionAsync(checksPendingIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case RebasePendingIssue rebasePendingIssue:
             {
-                CompletedIssue completed = rebasePendingIssue.Complete(now);
+                CompletedIssue completed = rebasePendingIssue.Complete(now).WithPullRequestMerged(@event.PullRequestMerged);
                 await db.TransitionAsync(rebasePendingIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case MergePendingIssue mergePendingIssue:
             {
-                CompletedIssue completed = mergePendingIssue.Complete(now);
+                CompletedIssue completed = mergePendingIssue.Complete(now).WithPullRequestMerged(@event.PullRequestMerged);
                 await db.TransitionAsync(mergePendingIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case AwaitingInputIssue awaitingInputIssue:
             {
-                CompletedIssue completed = awaitingInputIssue.Complete(now);
+                CompletedIssue completed = awaitingInputIssue.Complete(now).WithPullRequestMerged(@event.PullRequestMerged);
                 await db.TransitionAsync(awaitingInputIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case PublishBlockedIssue publishBlockedIssue:
             {
-                CompletedIssue completed = publishBlockedIssue.Complete(now);
+                CompletedIssue completed = publishBlockedIssue.Complete(now).WithPullRequestMerged(@event.PullRequestMerged);
                 await db.TransitionAsync(publishBlockedIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ReviewQueuedIssue reviewQueuedIssue:
             {
-                CompletedIssue completed = reviewQueuedIssue.Complete(now);
+                CompletedIssue completed = reviewQueuedIssue.Complete(now).WithPullRequestMerged(@event.PullRequestMerged);
                 await db.TransitionAsync(reviewQueuedIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ReviewInProgressIssue reviewInProgressIssue:
             {
-                CompletedIssue completed = reviewInProgressIssue.Complete(now);
+                CompletedIssue completed = reviewInProgressIssue.Complete(now).WithPullRequestMerged(@event.PullRequestMerged);
                 await db.TransitionAsync(reviewInProgressIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case ReviewFailedIssue reviewFailedIssue:
             {
-                CompletedIssue completed = reviewFailedIssue.Complete(now);
+                CompletedIssue completed = reviewFailedIssue.Complete(now).WithPullRequestMerged(@event.PullRequestMerged);
                 await db.TransitionAsync(reviewFailedIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }
 
             case PublishFailedIssue publishFailedIssue:
             {
-                CompletedIssue completed = publishFailedIssue.Complete(now);
+                CompletedIssue completed = publishFailedIssue.Complete(now).WithPullRequestMerged(@event.PullRequestMerged);
                 await db.TransitionAsync(publishFailedIssue, completed, TransitionOrigin.Person, domainEventDispatcher, cancellationToken);
                 break;
             }

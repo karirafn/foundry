@@ -1,5 +1,6 @@
 using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Monitoring.Domain.Entities;
+using Foundry.Modules.Monitoring.Infrastructure.Configurations;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +13,16 @@ internal sealed class MonitoredRepositoryListQueries(DbContext db) : IMonitoredR
         List<MonitoredRepository> repositories = await db.Set<MonitoredRepository>()
             .AsNoTracking()
             .OrderBy(r => r.Position)
+            .ToListAsync(cancellationToken);
+
+        return [.. repositories.Select(r => new MonitoredRepositoryListing(r.Id, r.Slug.ToString()))];
+    }
+
+    public async Task<IReadOnlyList<MonitoredRepositoryListing>> GetRepositoriesIncludingRemovedAsync(CancellationToken cancellationToken)
+    {
+        List<MonitoredRepository> repositories = await db.Set<MonitoredRepository>()
+            .AsNoTracking()
+            .IgnoreQueryFilters([MonitoredRepositoryConfiguration.RemovedRepositoryFilter])
             .ToListAsync(cancellationToken);
 
         return [.. repositories.Select(r => new MonitoredRepositoryListing(r.Id, r.Slug.ToString()))];

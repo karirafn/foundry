@@ -23,5 +23,8 @@ public sealed class CompletedIssueConfiguration : IEntityTypeConfiguration<Compl
 
         builder.Property(i => i.CompletedAt)
             .HasColumnName("completed_at");
+
+        builder.Property(i => i.PullRequestMerged)
+            .HasColumnName("pull_request_merged");
     }
 }

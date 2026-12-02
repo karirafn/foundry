@@ -196,7 +196,7 @@ public sealed class Citations
     {
         // Arrange
         Suggestion suggestion = Raise(First);
-        suggestion.MarkIssueCreated(RaisedAt.AddDays(1));
+        suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1));
         suggestion.CloseUnmerged(ClosedAt);
 
         // Act
@@ -267,7 +267,7 @@ public sealed class Citations
     {
         // Arrange
         Suggestion suggestion = Raise(First);
-        suggestion.MarkIssueCreated(ClosedAt);
+        suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, ClosedAt);
 
         // Act
         Cite(suggestion, "e2");

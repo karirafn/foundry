@@ -9,6 +9,7 @@ using Foundry.Modules.Monitoring.Features.Providers.Checks;
 using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using ProviderChecks = Foundry.Modules.Monitoring.Features.Providers.Checks.Checks;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
+using Foundry.Modules.Monitoring.Features.Providers.IssueFiling;
 using Foundry.Modules.Monitoring.Features.Providers.Merge;
 using Foundry.Modules.Monitoring.Features.Providers.Publishing;
 using Foundry.Modules.Monitoring.Features.Providers.RootDirectory;
@@ -218,6 +219,25 @@ internal sealed partial class GitLabIssueProvider(
     {
         return httpClient.AddBlockerAsync(apiBaseUrl, slug, issueNumber, blockerNumber, token, cancellationToken);
     }
+
+    public Task<Result<IReadOnlyList<string>>> ListLabelsAsync(
+        RepositorySlug slug,
+        CancellationToken cancellationToken) =>
+        httpClient.ListLabelsAsync(apiBaseUrl, slug, token, cancellationToken);
+
+    public Task<Result<FiledIssue>> CreateIssueAsync(
+        RepositorySlug slug,
+        string title,
+        string body,
+        IReadOnlyList<string> labels,
+        CancellationToken cancellationToken) =>
+        httpClient.CreateIssueAsync(apiBaseUrl, slug, title, body, labels, token, cancellationToken);
+
+    public Task<Result<MarkerSearch>> FindIssueByMarkerAsync(
+        RepositorySlug slug,
+        string marker,
+        CancellationToken cancellationToken) =>
+        httpClient.FindIssueByMarkerAsync(apiBaseUrl, slug, marker, token, cancellationToken);
 
     public async Task<Result<string>> CreatePullRequestAsync(
         RepositorySlug slug,
