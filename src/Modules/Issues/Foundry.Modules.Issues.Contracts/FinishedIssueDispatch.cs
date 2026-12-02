@@ -20,7 +20,7 @@ public sealed record FinishedIssueDispatch(
     IReadOnlyList<IssueTransitionFact> Transitions,
     IReadOnlyList<Clarification> Clarifications,
     bool DemandEscalated,
-    string? PullRequestUrl);
+    string? PullRequestUrl = null);
 
 /// <summary>One row of an issue's step transition log: the state entered, why, in which round, by which run and actor.</summary>
 public sealed record IssueTransitionFact(

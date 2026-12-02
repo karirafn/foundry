@@ -54,14 +54,13 @@ internal sealed class MetricsPacketBuilder(
         DateTimeOffset to,
         CancellationToken cancellationToken)
     {
-        if (to <= from)
+        Result<IReadOnlyList<MetricEntry>> window = await RecomputeAsync(from, to, cancellationToken);
+
+        if (window is not Result<IReadOnlyList<MetricEntry>>.Success { Value: { } entries })
         {
-            return Result<MetricEntry>.Fail(new Error(
-                "Improvement.InvalidWindow",
-                $"A window must end after it starts; got {from:O} to {to:O}."));
+            return Result<MetricEntry>.Fail(((Result<IReadOnlyList<MetricEntry>>.Failure)window).Error);
         }
 
-        IReadOnlyList<MetricEntry> entries = await ComputeAsync(from, to, cancellationToken);
         MetricEntry? entry = entries.FirstOrDefault(e => e.Id == id);
 
         return entry is null
@@ -69,6 +68,25 @@ internal sealed class MetricsPacketBuilder(
                 "Improvement.UnknownMetricEntry",
                 $"The window {from:O} to {to:O} produces no metric entry '{id}'."))
             : Result<MetricEntry>.Ok(entry);
+    }
+
+    /// <summary>
+    /// Computes every entry over the half-open window [<paramref name="from"/>, <paramref name="to"/>) with the same
+    /// definitions, so several entries are recomputed with one read of the sources.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<MetricEntry>>> RecomputeAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        if (to <= from)
+        {
+            return Result<IReadOnlyList<MetricEntry>>.Fail(new Error(
+                "Improvement.InvalidWindow",
+                $"A window must end after it starts; got {from:O} to {to:O}."));
+        }
+
+        return Result<IReadOnlyList<MetricEntry>>.Ok(await ComputeAsync(from, to, cancellationToken));
     }
 
     private async Task<IReadOnlyList<MetricEntry>> ComputeAsync(

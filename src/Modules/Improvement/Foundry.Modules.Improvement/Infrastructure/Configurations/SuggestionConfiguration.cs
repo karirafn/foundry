@@ -1,16 +1,23 @@
 using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Foundry.Modules.Improvement.Infrastructure.Configurations;
 
 internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggestion>
 {
     private const string SuggestionIdColumn = "suggestion_id";
+
+    private static readonly ValueConverter<CommitSha, string> CommitShaConverter = new(
+        sha => sha.Value,
+        value => CommitSha.From(value));
 
     public void Configure(EntityTypeBuilder<Suggestion> builder)
     {
@@ -117,6 +124,36 @@ internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggest
             .HasConversion(new StronglyTypedIdValueConverter<MonitoredRepositoryId>())
             .HasColumnName("filing_repository_id");
 
+        builder.Property(s => s.MergedAt)
+            .HasConversion(ImprovementValueConverters.Timestamp)
+            .HasColumnType("TEXT")
+            .HasColumnName("merged_at");
+
+        builder.Property(s => s.MergedPullRequestUrl)
+            .HasColumnName("merged_pull_request_url");
+
+        builder.Property(s => s.MergeCommit)
+            .HasConversion(CommitShaConverter)
+            .HasMaxLength(64)
+            .IsUnicode(false)
+            .HasColumnName("merge_commit");
+
+        builder.Property(s => s.AfterWindowStart)
+            .HasConversion(ImprovementValueConverters.Timestamp)
+            .HasColumnType("TEXT")
+            .HasColumnName("after_window_start");
+
+        builder.Property(s => s.AfterWindowEnd)
+            .HasConversion(ImprovementValueConverters.Timestamp)
+            .HasColumnType("TEXT")
+            .HasColumnName("after_window_end");
+
+        builder.Property(s => s.Outcome)
+            .HasConversion(ImprovementValueConverters.Tokens(MeasurementOutcomeTokens.Table))
+            .HasColumnName("outcome");
+
+        builder.Ignore(s => s.CitedEntries);
+
         builder.HasIndex(s => s.State);
 
         builder.HasIndex(s => new { s.FilingRepositoryId, s.FiledIssueNumber });
@@ -155,6 +192,50 @@ internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggest
 
             sighting.Property(s => s.ReRaiseReason)
                 .HasColumnName("re_raise_reason");
+        });
+
+        builder.OwnsMany(s => s.MeasuredEntries, entry =>
+        {
+            entry.ToTable("suggestion_measured_entries");
+            entry.WithOwner().HasForeignKey(SuggestionIdColumn);
+            entry.HasKey(e => e.Id);
+
+            entry.Property(e => e.Id)
+                .ValueGeneratedNever()
+                .HasColumnName("id");
+
+            entry.Property<SuggestionId>(SuggestionIdColumn)
+                .HasConversion(new StronglyTypedIdValueConverter<SuggestionId>())
+                .HasColumnName(SuggestionIdColumn);
+
+            entry.Ignore(e => e.Before);
+            entry.Ignore(e => e.After);
+            entry.Ignore(e => e.Improved);
+
+            entry.Property(e => e.EntryId)
+                .HasColumnName("entry_id");
+
+            entry.Property(e => e.Definition)
+                .HasColumnName("definition");
+
+            entry.Property(e => e.Direction)
+                .HasConversion(ImprovementValueConverters.Tokens(MetricDirectionTokens.Table))
+                .HasColumnName("direction");
+
+            entry.Property(e => e.Decides)
+                .HasColumnName("decides");
+
+            entry.Property(e => e.BeforeValue)
+                .HasColumnName("before_value");
+
+            entry.Property(e => e.BeforeDenominator)
+                .HasColumnName("before_denominator");
+
+            entry.Property(e => e.AfterValue)
+                .HasColumnName("after_value");
+
+            entry.Property(e => e.AfterDenominator)
+                .HasColumnName("after_denominator");
         });
 
         builder.OwnsMany(s => s.StateHistory, change =>

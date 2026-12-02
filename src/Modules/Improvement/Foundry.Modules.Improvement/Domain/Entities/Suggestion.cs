@@ -1,6 +1,7 @@
 using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Improvement.Domain.Filing;
 using Foundry.Modules.Improvement.Domain.Intake;
+using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
@@ -21,6 +22,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
 
     private readonly List<Sighting> _sightings = [];
     private readonly List<SuggestionStateChange> _stateHistory = [];
+    private readonly List<MeasuredEntry> _measuredEntries = [];
 
     // Private parameterless constructor for EF Core materialization.
     private Suggestion() : base(default)
@@ -102,6 +104,40 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     /// target, which the setting may later point elsewhere. A filed issue is looked up by it and its number.
     /// </summary>
     public MonitoredRepositoryId? FilingRepositoryId { get; private set; }
+
+    /// <summary>When the filed issue completed with its pull request merged; <see langword="null"/> before that.</summary>
+    public DateTimeOffset? MergedAt { get; private set; }
+
+    /// <summary>The pull request the filed issue completed with; <see langword="null"/> before the merge or when none was linked.</summary>
+    public string? MergedPullRequestUrl { get; private set; }
+
+    /// <summary>
+    /// The commit the merge landed as; read for a Foundry target only, whose after-window starts at the first run whose
+    /// Foundry build contains it. <see langword="null"/> until the provider named it.
+    /// </summary>
+    public CommitSha? MergeCommit { get; private set; }
+
+    /// <summary>When the change took effect and the after-window started; <see langword="null"/> until then.</summary>
+    public DateTimeOffset? AfterWindowStart { get; private set; }
+
+    /// <summary>When the after-window ended; set once measured, <see langword="null"/> when no window ever started.</summary>
+    public DateTimeOffset? AfterWindowEnd { get; private set; }
+
+    /// <summary>Whether the change helped; set once measured.</summary>
+    public MeasurementOutcome? Outcome { get; private set; }
+
+    /// <summary>Each cited entry compared over the before-window and the after-window; set once measured.</summary>
+    public IReadOnlyList<MeasuredEntry> MeasuredEntries => _measuredEntries;
+
+    /// <summary>The distinct entries every sighting cited, each with the definition its latest citation recorded.</summary>
+    public IReadOnlyList<EvidenceSnapshot> CitedEntries =>
+    [
+        .. _sightings
+            .OrderByDescending(s => s.RecordedAt)
+            .SelectMany(s => s.Evidence)
+            .DistinctBy(e => e.EntryId)
+            .OrderBy(e => e.EntryId, StringComparer.Ordinal),
+    ];
 
     public IReadOnlyList<Sighting> Sightings => _sightings;
 
@@ -292,11 +328,80 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     public bool CloseUnmerged(DateTimeOffset closedAt) =>
         TryMove(SuggestionState.IssueCreated, SuggestionState.ClosedUnmerged, closedAt, IssueClosedReason);
 
-    public bool MarkMerged(DateTimeOffset mergedAt) =>
-        TryMove(SuggestionState.IssueCreated, SuggestionState.Merged, mergedAt, "merged");
+    /// <summary>
+    /// Moves a suggestion whose filed issue completed with its pull request merged to merged. A change to another
+    /// repository takes effect when it merges, so its after-window starts then; a change to Foundry takes effect only once
+    /// a run is claimed by a build that contains it (<see cref="StartAfterWindow"/>). Returns <see langword="false"/> and
+    /// changes nothing in any state but issue created.
+    /// </summary>
+    public bool MarkMerged(DateTimeOffset mergedAt, string? pullRequestUrl)
+    {
+        if (!TryMove(SuggestionState.IssueCreated, SuggestionState.Merged, mergedAt, "merged"))
+        {
+            return false;
+        }
 
-    public bool MarkMeasured(DateTimeOffset measuredAt) =>
-        TryMove(SuggestionState.Merged, SuggestionState.Measured, measuredAt, "measured");
+        MergedAt = mergedAt;
+        MergedPullRequestUrl = pullRequestUrl;
+
+        if (!Target.IsFoundry)
+        {
+            AfterWindowStart = mergedAt;
+        }
+
+        return true;
+    }
+
+    /// <summary>Records the commit a Foundry-targeted merge landed as; returns whether it was recorded.</summary>
+    public bool RecordMergeCommit(CommitSha mergeCommit)
+    {
+        if (State != SuggestionState.Merged || !Target.IsFoundry || MergeCommit is not null)
+        {
+            return false;
+        }
+
+        MergeCommit = mergeCommit;
+        return true;
+    }
+
+    /// <summary>
+    /// Starts a merged suggestion's after-window at <paramref name="start"/>, the creation of the first run whose build
+    /// contains the change. Returns <see langword="false"/> and changes nothing when it already started, the suggestion
+    /// is not merged, or <paramref name="start"/> is before the merge.
+    /// </summary>
+    public bool StartAfterWindow(DateTimeOffset start)
+    {
+        if (State != SuggestionState.Merged || AfterWindowStart is not null || start < MergedAt)
+        {
+            return false;
+        }
+
+        AfterWindowStart = start;
+        return true;
+    }
+
+    /// <summary>Records the before-and-after comparison and moves a merged suggestion to measured.</summary>
+    public bool MarkMeasured(Measurement measurement, DateTimeOffset measuredAt)
+    {
+        ArgumentNullException.ThrowIfNull(measurement);
+
+        MeasurementOutcome outcome = measurement.Outcome;
+
+        if (!TryMove(
+            SuggestionState.Merged,
+            SuggestionState.Measured,
+            measuredAt,
+            $"measured: {MeasurementOutcomeTokens.Display(outcome)}"))
+        {
+            return false;
+        }
+
+        AfterWindowStart = measurement.AfterFrom ?? AfterWindowStart;
+        AfterWindowEnd = measurement.AfterTo;
+        Outcome = outcome;
+        _measuredEntries.AddRange(measurement.Entries);
+        return true;
+    }
 
     // Closed states are those a later citation must argue its way out of; a closed-unmerged issue counts as a dismissal.
     private bool IsClosed => State is SuggestionState.Dismissed

@@ -44,7 +44,7 @@ public sealed class HandleAsync : RetrospectiveDatabase
         Suggestion withdrawn = Raise(Entry("e0"));
         Suggestion merged = Raise(Entry("e0"));
         merged.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, OpenedAt.AddDays(-3)).ShouldBeTrue();
-        merged.MarkMerged(OpenedAt.AddDays(-2)).ShouldBeTrue();
+        merged.MarkMerged(OpenedAt.AddDays(-2), pullRequestUrl: null).ShouldBeTrue();
         await StoreAsync(cited, withdrawn, merged);
         Guid repositoryId = Guid.NewGuid();
         Audit audit = await OpenAuditAsync([E1], [cited.Id.Value, withdrawn.Id.Value, merged.Id.Value], [repositoryId]);
@@ -76,7 +76,7 @@ public sealed class HandleAsync : RetrospectiveDatabase
         // Arrange
         Suggestion merged = Raise(Entry("e0"));
         merged.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, OpenedAt.AddDays(-3)).ShouldBeTrue();
-        merged.MarkMerged(OpenedAt.AddDays(-2)).ShouldBeTrue();
+        merged.MarkMerged(OpenedAt.AddDays(-2), pullRequestUrl: null).ShouldBeTrue();
         await StoreAsync(merged);
         Guid repositoryId = Guid.NewGuid();
         Audit audit = await OpenAuditAsync([E1], [merged.Id.Value], [repositoryId]);

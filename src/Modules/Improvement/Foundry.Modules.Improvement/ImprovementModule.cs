@@ -1,5 +1,6 @@
 using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Improvement.Features.Filing;
+using Foundry.Modules.Improvement.Features.Measurements;
 using Foundry.Modules.Improvement.Features.Intake;
 using Foundry.Modules.Improvement.Features.Packet;
 using Foundry.Modules.Improvement.Features.Postmortems;
@@ -42,6 +43,9 @@ public static class ImprovementModule
         services.AddIntegrationEventHandler<SuggestionIssueFilingFailed, SuggestionIssueFilingFailedHandler>();
         services.AddIntegrationEventHandler<IssueFinished, FiledIssueFinishedHandler>();
         services.AddIntegrationEventHandler<ProviderIssueUntracked, FiledIssueUntrackedHandler>();
+
+        services.AddScoped<SuggestionMeasurement>();
+        services.AddHostedService<MeasurementScheduler>();
 
         return services;
     }

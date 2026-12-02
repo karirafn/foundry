@@ -1,6 +1,8 @@
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Features.Measurements;
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Contracts.Queries;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -28,6 +30,36 @@ internal static class FiledIssueClosure
         }
 
         if (closed)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Moves the suggestion whose filed issue is <paramref name="issueNumber"/> on the repository to merged, and reads the
+    /// commit a Foundry-targeted change landed as; a failed read leaves it for the measurement to read again.
+    /// </summary>
+    public static async Task MarkMergedAsync(
+        DbContext dbContext,
+        ICommitAncestryQueries commitAncestryQueries,
+        MonitoredRepositoryId repositoryId,
+        int issueNumber,
+        string? pullRequestUrl,
+        DateTimeOffset mergedAt,
+        CancellationToken cancellationToken)
+    {
+        List<Suggestion> filed = await dbContext.Set<Suggestion>()
+            .Where(s => s.FilingRepositoryId == repositoryId && s.FiledIssueNumber == issueNumber)
+            .ToListAsync(cancellationToken);
+
+        List<Suggestion> merged = [.. filed.Where(s => s.State == SuggestionState.IssueCreated && s.MarkMerged(mergedAt, pullRequestUrl))];
+
+        foreach (Suggestion suggestion in merged)
+        {
+            await MergeCommitReader.TryRecordAsync(suggestion, commitAncestryQueries, cancellationToken);
+        }
+
+        if (merged.Count > 0)
         {
             await dbContext.SaveChangesAsync(cancellationToken);
         }
