@@ -95,7 +95,31 @@ internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggest
             .HasColumnType("TEXT")
             .HasColumnName("created_at");
 
+        builder.Property(s => s.FiledIssueNumber)
+            .HasColumnName("filed_issue_number");
+
+        builder.Property(s => s.FiledIssueUrl)
+            .HasColumnName("filed_issue_url");
+
+        builder.Property(s => s.FilingStatus)
+            .HasConversion(ImprovementValueConverters.Tokens(FilingStatusTokens.Table))
+            .HasColumnName("filing_status");
+
+        builder.Property(s => s.FilingFailureReason)
+            .HasColumnName("filing_failure_reason");
+
+        builder.Property(s => s.FilingRequestedAt)
+            .HasConversion(ImprovementValueConverters.Timestamp)
+            .HasColumnType("TEXT")
+            .HasColumnName("filing_requested_at");
+
+        builder.Property(s => s.FilingRepositoryId)
+            .HasConversion(new StronglyTypedIdValueConverter<MonitoredRepositoryId>())
+            .HasColumnName("filing_repository_id");
+
         builder.HasIndex(s => s.State);
+
+        builder.HasIndex(s => new { s.FilingRepositoryId, s.FiledIssueNumber });
 
         builder.OwnsMany(s => s.Sightings, sighting =>
         {

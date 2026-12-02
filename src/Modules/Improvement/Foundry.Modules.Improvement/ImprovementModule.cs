@@ -1,9 +1,11 @@
 using Foundry.Modules.Improvement.Contracts.Queries;
+using Foundry.Modules.Improvement.Features.Filing;
 using Foundry.Modules.Improvement.Features.Intake;
 using Foundry.Modules.Improvement.Features.Packet;
 using Foundry.Modules.Improvement.Features.Postmortems;
 using Foundry.Modules.Improvement.Features.Retrospectives;
 using Foundry.Modules.Issues.Contracts.Events;
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared.Infrastructure;
 
@@ -33,6 +35,14 @@ public static class ImprovementModule
         services.AddSingleton<RetrospectiveScheduler>();
         services.AddHostedService(provider => provider.GetRequiredService<RetrospectiveScheduler>());
 
+        services.AddScoped<FilingTargetResolver>();
+        services.AddQueryHandler<GetIssuePreview.Query, GetIssuePreview.Response, GetIssuePreview.Handler>();
+        services.AddCommandHandler<FileSuggestionIssue.Command, FileSuggestionIssue.Response, FileSuggestionIssue.Handler>();
+        services.AddIntegrationEventHandler<SuggestionIssueFiled, SuggestionIssueFiledHandler>();
+        services.AddIntegrationEventHandler<SuggestionIssueFilingFailed, SuggestionIssueFilingFailedHandler>();
+        services.AddIntegrationEventHandler<IssueFinished, FiledIssueFinishedHandler>();
+        services.AddIntegrationEventHandler<ProviderIssueUntracked, FiledIssueUntrackedHandler>();
+
         return services;
     }
 
@@ -41,6 +51,9 @@ public static class ImprovementModule
         GetIssueDiagnosis.Map(routes);
         RunRetrospective.Endpoint.Map(routes);
         GetRetrospectiveSchedule.Map(routes);
+        GetIssuePreview.Map(routes);
+        FileSuggestionIssue.Map(routes);
+        GetIssueFiling.Map(routes);
 
         return routes;
     }
