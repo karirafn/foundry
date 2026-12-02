@@ -1,0 +1,53 @@
+@use '../../../../styles/pane' as *;
+
+:host {
+  display: block;
+}
+
+.pane-postmortem {
+  margin-bottom: var(--fd-spacing-xl);
+}
+
+.pane-postmortem__heading {
+  @include pane-section-heading;
+}
+
+.pane-postmortem__facts {
+  display: grid;
+  font-size: 0.875rem;
+  gap: var(--fd-spacing-xs) var(--fd-spacing-md);
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 0;
+
+  dt {
+    color: var(--fd-text-secondary);
+  }
+
+  dd {
+    color: var(--fd-text-primary);
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.pane-postmortem__evidence,
+.pane-postmortem__friction {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-spacing-xs);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pane-postmortem__entry {
+  color: var(--fd-text-secondary);
+  font-family: var(--fd-font-mono);
+  font-size: 0.8125rem;
+}
+
+.pane-postmortem__value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}

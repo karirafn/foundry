@@ -270,4 +270,33 @@ describe('PaneActivityComponent', () => {
     // Assert
     expect(fakes.streamLog).toHaveBeenCalledTimes(1);
   });
+
+  it('reads the activity by run when it is given no issue', () => {
+    // Arrange
+    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const audit = activity({ workerRunId: 'run-audit', issueId: null, role: 'retrospective' });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [PaneActivityComponent],
+      providers: [
+        {
+          provide: WorkerSignalRService,
+          useValue: {
+            agentActivityForIssue: () => null,
+            agentActivityForRun: (runId: string) => (runId === 'run-audit' ? audit : null),
+            connectionStatus: signal<ConnectionStatus>('connected'),
+            streamLog: () => new Subject<string>(),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(PaneActivityComponent);
+
+    // Act
+    fixture.componentRef.setInput('workerRunId', 'run-audit');
+    fixture.detectChanges();
+
+    // Assert
+    expect(text((fixture.nativeElement as HTMLElement).querySelector('.pane-activity__step'))).toBe('Running unit tests');
+  });
 });

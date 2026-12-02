@@ -102,6 +102,8 @@ async function setup(withSummary = true) {
           activeAgentCount: signal(0),
           activityForIssue: () => null,
           agentActivityForIssue: () => null,
+          agentActivityForRun: () => null,
+          roleRuns: signal([]),
           connectionStatus: signal('connected'),
           activityFor: () => null,
           logStreamFor: () => null,
@@ -268,6 +270,27 @@ describe('IssuePaneComponent', () => {
 
     // Assert
     expect(el.querySelector('fd-pane-activity')).toBeNull();
+  });
+
+  it('shows a finished issue\'s stored post-mortem diagnosis', async () => {
+    // Arrange
+    const { el, httpMock, render } = await setup();
+    httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'completed' });
+
+    // Act
+    httpMock.expectOne('/api/issues/f/diagnosis').flush({
+      issueId: 'f',
+      workerRunId: 'run-pm',
+      category: 'scope',
+      summary: 'Bundled three changes.',
+      evidence: [],
+      friction: [],
+      diagnosedAt: '2026-12-01T10:00:00Z',
+    });
+    await render();
+
+    // Assert
+    expect(el.querySelector('fd-pane-postmortem .pane-postmortem__summary')?.textContent).toContain('Bundled three changes.');
   });
 
   it('shows the facts skeleton under the status skeleton while the detail loads', async () => {

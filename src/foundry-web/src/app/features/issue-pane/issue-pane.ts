@@ -24,6 +24,7 @@ import { WorkerRunDetail } from '../workers/worker-run.model';
 import { WorkerRunService } from '../workers/worker-run.service';
 import { WORKING_STATES } from '../../shared/utils/issue-state';
 import { PaneActivityComponent } from './pane-activity/pane-activity';
+import { PanePostmortemComponent } from './pane-postmortem/pane-postmortem';
 import { PaneClarificationsComponent } from './pane-clarifications/pane-clarifications';
 import { PaneFactsComponent } from './pane-facts/pane-facts';
 import { PaneReviewComponent } from './pane-review/pane-review';
@@ -34,12 +35,13 @@ export const ISSUE_PANE_TITLE_ID = 'issue-pane-title';
 
 /**
  * The issue pane's content, rendered inside `fd-side-sheet`: the header, the status line with its
- * one callout and actions, the clarification log, the facts, and, while a worker runs, its activity.
+ * one callout and actions, the clarification log, the facts, while a worker runs its activity, and the
+ * finished issue's post-mortem.
  * It loads the worker run of the selected issue for the layers below it.
  */
 @Component({
   selector: 'fd-issue-pane',
-  imports: [PaneHeaderComponent, PaneStatusComponent, PaneClarificationsComponent, PaneReviewComponent, PaneFactsComponent, PaneActivityComponent],
+  imports: [PaneHeaderComponent, PaneStatusComponent, PaneClarificationsComponent, PaneReviewComponent, PaneFactsComponent, PaneActivityComponent, PanePostmortemComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './issue-pane.html',
   styleUrl: './issue-pane.scss',

@@ -29,6 +29,7 @@
       @if (showsActivity()) {
         <fd-pane-activity [issueId]="issueId()" [workerRunId]="detail()?.stateDetails?.workerRunId ?? null" />
       }
+      <fd-pane-postmortem [issueId]="issueId()" />
     }
   </div>
 }
