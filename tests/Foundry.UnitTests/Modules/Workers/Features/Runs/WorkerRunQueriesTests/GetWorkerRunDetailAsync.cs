@@ -154,7 +154,7 @@ public sealed class GetWorkerRunDetailAsync : IAsyncDisposable
             TestContext.Current.CancellationToken);
 
         // Assert
-        WorkerRunDetail detail = result.Value;
+        WorkerRunDetail detail = result.ShouldBeOfType<Result<WorkerRunDetail>.Success>().Value;
         detail.ShouldSatisfyAllConditions(
             () => detail.IssueId.ShouldBeNull(),
             () => detail.Role.ShouldBe("retrospective"));
