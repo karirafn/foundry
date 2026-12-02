@@ -7,7 +7,7 @@ import { HistoryPageComponent } from './history-page';
 import { IssueService } from '../issue.service';
 import { IssueSignalRService } from '../../../core/services/issue-signalr.service';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
-import { provideFakeHubs } from '../../../core/testing/fake-hub-transport';
+import { FakeHubTransport, provideFakeHubs } from '../../../core/testing/fake-hub-transport';
 import { IssueSummary } from '../issue.model';
 
 // Hub handlers register here, so a test can push an IssueUpdated event to every listener.
@@ -63,6 +63,13 @@ const mockDetail = {
   clarifications: [],
 };
 
+/** A workers hub whose current activity is empty, as the pane's post-mortem section loads it. */
+function workersHubWithNoActivity(): FakeHubTransport {
+  const hub = new FakeHubTransport();
+  hub.invokeResult = () => Promise.resolve({ workerActivities: [], agentActivities: [] });
+  return hub;
+}
+
 function setup() {
   hubHandlers = [];
   TestBed.configureTestingModule({
@@ -75,7 +82,7 @@ function setup() {
       provideLocationMocks(),
       { provide: IssueSignalRService, useValue: mockIssueSignalRService },
       WorkerSignalRService,
-      provideFakeHubs(),
+      provideFakeHubs({ workers: workersHubWithNoActivity() }),
     ],
   });
   const fixture = TestBed.createComponent(HistoryPageComponent);
@@ -397,6 +404,8 @@ describe('HistoryPageComponent', () => {
       await render(fixture);
       httpMock.expectOne('/api/issues/abc123').flush(mockDetail);
       await render(fixture);
+      httpMock.expectOne('/api/issues/abc123/diagnosis').flush(null, { status: 404, statusText: 'Not Found' });
+      await render(fixture);
 
       // Assert
       const dialog = el.querySelector('[role="dialog"]')!;
@@ -417,6 +426,8 @@ describe('HistoryPageComponent', () => {
       flushRunTotals(httpMock);
       await render(fixture);
       httpMock.expectOne('/api/issues/abc123').flush(mockDetail);
+      await render(fixture);
+      httpMock.expectOne('/api/issues/abc123/diagnosis').flush(null, { status: 404, statusText: 'Not Found' });
       await render(fixture);
 
       // Assert

@@ -276,6 +276,7 @@ describe('IssuePaneComponent', () => {
     // Arrange
     const { el, httpMock, render } = await setup();
     httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'completed' });
+    await render();
 
     // Act
     httpMock.expectOne('/api/issues/f/diagnosis').flush({
