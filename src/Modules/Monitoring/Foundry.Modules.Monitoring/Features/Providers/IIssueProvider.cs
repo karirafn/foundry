@@ -70,6 +70,20 @@ internal interface IIssueProvider
         => Task.FromResult(Result<PullRequestState>.Fail(TrackerReadErrors.NotSupported()));
 
     /// <summary>
+    /// Reads the commit a merged pull/merge request at <paramref name="pullRequestUrl"/> landed as on its target branch:
+    /// GitHub's <c>merge_commit_sha</c>; GitLab's <c>merge_commit_sha</c>, else <c>squash_commit_sha</c>, else <c>sha</c>,
+    /// because a fast-forward merge lands the head itself. <see cref="MergeCommitLookup.NotLanded"/> when it has not merged or names no
+    /// valid commit.
+    /// </summary>
+    /// <remarks>Providers without a merge commit read keep this default, which fails with
+    /// <see cref="TrackerReadErrors.NotSupportedCode"/> without any provider call.</remarks>
+    Task<Result<MergeCommitLookup>> GetMergeCommitAsync(
+        RepositorySlug slug,
+        string pullRequestUrl,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<MergeCommitLookup>.Fail(TrackerReadErrors.NotSupported()));
+
+    /// <summary>
     /// Reads the description of the pull/merge request at <paramref name="pullRequestUrl"/>, live: GitHub's
     /// <c>body</c>, GitLab's <c>description</c>. A pull request without one reads as empty.
     /// </summary>

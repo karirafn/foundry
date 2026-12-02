@@ -136,6 +136,7 @@ public static class MonitoringModule
         services.AddScoped<IIssueBlockerQueries, PostExitProviderQueries>();
         services.AddScoped<IFailingJobLogQueries, PostExitProviderQueries>();
         services.AddScoped<IIssueContentQueries, PostExitProviderQueries>();
+        services.AddScoped<ICommitAncestryQueries, PostExitProviderQueries>();
         services.AddScoped<ITrackerContextQueries, TrackerContextReader>();
         services.AddScoped<IRunPublishingCommands, RunPublishingCommands>();
         services.AddScoped<BlockerLinkWriter>();

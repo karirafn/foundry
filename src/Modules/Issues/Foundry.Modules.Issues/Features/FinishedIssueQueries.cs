@@ -54,6 +54,7 @@ internal sealed class FinishedIssueQueries(
                 row.Actor?.ToString().ToLowerInvariant(),
                 row.EnteredAt))],
             issue.Clarifications,
-            issue.DemandEscalated);
+            issue.DemandEscalated,
+            issue.LinkedPullRequestUrl);
     }
 }

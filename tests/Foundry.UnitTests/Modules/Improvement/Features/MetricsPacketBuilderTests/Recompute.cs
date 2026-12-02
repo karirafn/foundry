@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 
@@ -59,5 +60,45 @@ public sealed class Recompute : MetricsPacketBuilderFixture
         // Assert
         result.ShouldBeOfType<Result<MetricEntry>.Failure>().Error.Code.ShouldBe("Improvement.InvalidWindow");
         Workers.Windows.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenASourceFigureDeclaresADirection_TheEntryCarriesIt()
+    {
+        // Arrange
+        WorkerMetricDefinition definition = WorkerMetricIds.Failures("review", "timeout");
+        Workers.Metrics.Add(new WorkerMetric(definition, 4m, 9, []));
+
+        // Act
+        Result<MetricEntry> result = await RecomputeAsync(definition.Id, From, To);
+
+        // Assert
+        result.ShouldBeOfType<Result<MetricEntry>.Success>().Value.Direction.ShouldBe(MetricDirection.LowerIsBetter);
+    }
+
+    [Fact]
+    public async Task WhenAnIssueFigureDeclaresADirection_TheEntryCarriesIt()
+    {
+        // Arrange
+        Issues.Metrics.Add(new IssueMetric(IssueMetricIds.DemandingWithoutRevision, 3m, 5, []));
+
+        // Act
+        Result<MetricEntry> result = await RecomputeAsync(IssueMetricIds.DemandingWithoutRevision.Id, From, To);
+
+        // Assert
+        result.ShouldBeOfType<Result<MetricEntry>.Success>().Value.Direction.ShouldBe(MetricDirection.HigherIsBetter);
+    }
+
+    [Theory]
+    [InlineData("improvement.cost_per_completed_issue", MetricDirection.LowerIsBetter)]
+    [InlineData("monitoring.missed_webhook_changes.review", MetricDirection.LowerIsBetter)]
+    [InlineData("settings.never_used.at_default", MetricDirection.None)]
+    public async Task WhenTheEntryIsTheModulesOwn_ItCarriesItsDeclaredDirection(string id, MetricDirection expected)
+    {
+        // Act
+        Result<MetricEntry> result = await RecomputeAsync(id, From, To);
+
+        // Assert
+        result.ShouldBeOfType<Result<MetricEntry>.Success>().Value.Direction.ShouldBe(expected);
     }
 }

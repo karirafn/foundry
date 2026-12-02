@@ -116,7 +116,8 @@ internal sealed class MetricsPacketBuilder(
                 metric.Value,
                 metric.Denominator,
                 runIds: [.. metric.RunIds.Select(r => r.Value)],
-                unknownCount: metric.UnknownCount);
+                unknownCount: metric.UnknownCount,
+                direction: metric.Direction);
         }
 
         foreach (WorkerNeverUsedTokens neverUsed in runs.NeverUsed)
@@ -141,7 +142,8 @@ internal sealed class MetricsPacketBuilder(
                 metric.Denominator,
                 issueIds: [.. metric.IssueIds.Select(i => i.Value)],
                 repositoryId: metric.RepositoryId,
-                unknownCount: metric.UnknownCount);
+                unknownCount: metric.UnknownCount,
+                direction: metric.Direction);
         }
 
         foreach (IssueNeverUsedTokens neverUsed in lifecycle.NeverUsed)
@@ -184,7 +186,8 @@ internal sealed class MetricsPacketBuilder(
             known,
             issueIds: [.. completed.Take(MetricEntry.MaxIssueIds).Select(i => i.Value)],
             unknownCount: unknown,
-            noData: completed.Count == 0);
+            noData: completed.Count == 0,
+            direction: ImprovementMetricIds.CostPerCompletedIssue.Direction);
     }
 
     private static IEnumerable<MetricEntry> MissedWebhookEntries(IReadOnlyList<MissedWebhookChangeCount> missed)
@@ -194,7 +197,13 @@ internal sealed class MetricsPacketBuilder(
             List<MissedWebhookChangeCount> rows = [.. missed.Where(m => m.Category == category)];
             PacketEntryDefinition total = ImprovementMetricIds.MissedWebhookChanges(category);
 
-            yield return Entry(total.Id, total.Definition, rows.Sum(r => r.Count), denominator: null, noData: rows.Count == 0);
+            yield return Entry(
+                total.Id,
+                total.Definition,
+                rows.Sum(r => r.Count),
+                denominator: null,
+                noData: rows.Count == 0,
+                direction: total.Direction);
 
             foreach (MissedWebhookChangeCount row in rows)
             {
@@ -204,7 +213,8 @@ internal sealed class MetricsPacketBuilder(
                     perRepository.Definition,
                     row.Count,
                     denominator: null,
-                    repositoryId: row.RepositoryId);
+                    repositoryId: row.RepositoryId,
+                    direction: perRepository.Direction);
             }
         }
     }
@@ -259,7 +269,8 @@ internal sealed class MetricsPacketBuilder(
         MonitoredRepositoryId? repositoryId = null,
         int? unknownCount = null,
         bool? noData = null,
-        IReadOnlyList<string>? items = null)
+        IReadOnlyList<string>? items = null,
+        MetricDirection direction = MetricDirection.None)
     {
         Result<MetricEntry> created = MetricEntryId.Create(id).Match(
             onSuccess: entryId => MetricEntry.Create(
@@ -272,7 +283,8 @@ internal sealed class MetricsPacketBuilder(
                 issueIds,
                 unknownCount,
                 noData ?? denominator == 0,
-                items),
+                items,
+                direction: direction),
             onFailure: Result<MetricEntry>.Fail);
 
         // A source caps its ids at the same 20 and always names its figures, so a failure here is a defect in code.

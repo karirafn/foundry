@@ -27,7 +27,8 @@ internal sealed record MetricEntry
         int? unknownCount,
         bool noData,
         IReadOnlyList<string> items,
-        bool isNew)
+        bool isNew,
+        MetricDirection direction)
     {
         Id = id;
         Definition = definition;
@@ -40,6 +41,7 @@ internal sealed record MetricEntry
         NoData = noData;
         Items = items;
         IsNew = isNew;
+        Direction = direction;
     }
 
     public MetricEntryId Id { get; }
@@ -65,6 +67,9 @@ internal sealed record MetricEntry
     /// <summary>Whether a run or issue behind the figure ended after the previous audit started.</summary>
     public bool IsNew { get; }
 
+    /// <summary>Which way the figure improves, as its definition declares; a stored packet entry reads as none.</summary>
+    public MetricDirection Direction { get; }
+
     public static Result<MetricEntry> Create(
         MetricEntryId id,
         string definition,
@@ -76,7 +81,8 @@ internal sealed record MetricEntry
         int? unknownCount = null,
         bool noData = false,
         IReadOnlyList<string>? items = null,
-        bool isNew = false)
+        bool isNew = false,
+        MetricDirection direction = MetricDirection.None)
     {
         IReadOnlyList<Guid> issues = issueIds ?? [];
 
@@ -110,9 +116,11 @@ internal sealed record MetricEntry
             unknownCount,
             noData,
             items ?? [],
-            isNew));
+            isNew,
+            direction));
     }
 
     public MetricEntry MarkedNew() =>
-        new(Id, Definition, Value, Denominator, RunIds, RepositoryId, IssueIds, UnknownCount, NoData, Items, isNew: true);
+        new(Id, Definition, Value, Denominator, RunIds, RepositoryId, IssueIds, UnknownCount, NoData, Items,
+            isNew: true, Direction);
 }

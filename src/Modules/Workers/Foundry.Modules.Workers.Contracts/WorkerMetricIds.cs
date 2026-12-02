@@ -1,3 +1,5 @@
+using Foundry.Shared;
+
 namespace Foundry.Modules.Workers.Contracts;
 
 /// <summary>A run field a spend figure is grouped by.</summary>
@@ -41,27 +43,32 @@ public static class WorkerMetricIds
     public static WorkerMetricDefinition Failures(string role, string category) => new(
         $"workers.failures.{role}.{category}",
         $"(1) {role} runs that failed in the window with category {category}; "
-        + $"denominator: {role} runs that completed or failed in the window.");
+        + $"denominator: {role} runs that completed or failed in the window.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition Verdicts(string role, string status) => new(
         $"workers.verdicts.{role}.{status}",
         $"(3) {role} runs that ended in the window with verdict state {status} (none: no verdict recorded); "
-        + $"denominator: {role} runs that completed or failed in the window.");
+        + $"denominator: {role} runs that completed or failed in the window.",
+        status == NoVerdictKey ? MetricDirection.LowerIsBetter : MetricDirection.None);
 
     public static WorkerMetricDefinition Tokens(WorkerTokenKind kind, WorkerRunDimension dimension, string key) => new(
         $"workers.tokens.{ToToken(kind)}.by_{ToToken(dimension)}.{key}",
         $"(6) {ToToken(kind)} tokens of the runs in the window whose {ToToken(dimension)} is {key}; unknown: those runs "
-        + "with no recorded count; denominator: those runs with a recorded count.");
+        + "with no recorded count; denominator: those runs with a recorded count.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition Cost(WorkerRunDimension dimension, string key) => new(
         $"workers.cost.by_{ToToken(dimension)}.{key}",
         $"(6) Cost in USD of the runs in the window whose {ToToken(dimension)} is {key}; unknown: those runs with no "
-        + "recorded cost; denominator: those runs with a recorded cost.");
+        + "recorded cost; denominator: those runs with a recorded cost.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition Turns(WorkerRunDimension dimension, string key) => new(
         $"workers.turns.by_{ToToken(dimension)}.{key}",
         $"(6) Turns of the runs in the window whose {ToToken(dimension)} is {key}; unknown: those runs with no result "
-        + "summary; denominator: those runs with a result summary.");
+        + "summary; denominator: those runs with a result summary.",
+        MetricDirection.LowerIsBetter);
 
     /// <summary>Returned once per issue with runs in the window, carrying that issue's id.</summary>
     public static WorkerMetricDefinition SpendByIssue { get; } = new(
@@ -72,42 +79,50 @@ public static class WorkerMetricIds
     public static WorkerMetricDefinition MissingBinaries(string binary) => new(
         $"workers.tool_errors.missing_binary.{binary}",
         $"(7) Times a failed Bash call reported binary {binary} not found in runs in the window; unknown: runs with no "
-        + "captured transcript; denominator: runs with a captured transcript.");
+        + "captured transcript; denominator: runs with a captured transcript.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition FailedToolCalls(string tool) => new(
         $"workers.tool_errors.failed_call.{tool}",
         $"(7) Failed {tool} tool calls in runs in the window; unknown: runs with no captured transcript; "
-        + "denominator: runs with a captured transcript.");
+        + "denominator: runs with a captured transcript.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition RunsWithMissingBinary(string binary) => new(
         $"workers.tool_errors.runs_with_missing_binary.{binary}",
         $"(7) Runs in the window in which a failed Bash call reported binary {binary} not found; unknown: runs with no "
-        + "captured transcript; denominator: runs with a captured transcript.");
+        + "captured transcript; denominator: runs with a captured transcript.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition RunsWithFailedCall(string tool) => new(
         $"workers.tool_errors.runs_with_failed_call.{tool}",
         $"(7) Runs in the window with at least one failed {tool} tool call; unknown: runs with no captured transcript; "
-        + "denominator: runs with a captured transcript.");
+        + "denominator: runs with a captured transcript.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition Friction(string category) => new(
         $"workers.friction.{category}",
         $"(8) Friction items of category {category} the verdicts of runs in the window reported; unknown: runs with no "
-        + "recorded friction; denominator: runs with recorded friction.");
+        + "recorded friction; denominator: runs with recorded friction.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition ReviewFindingsByCategory(string category) => new(
         $"workers.review.findings.by_category.{category}",
         $"(9) Findings of category {category} in the review verdicts recorded by review runs in the window; "
-        + "denominator: review runs in the window that recorded a verdict of their own.");
+        + "denominator: review runs in the window that recorded a verdict of their own.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition ReviewFindingsByPrinciple(string principle) => new(
         $"workers.review.findings.by_principle.{principle}",
         $"(9) Findings citing principle {principle} (none: no principle id) in the review verdicts recorded by review "
-        + "runs in the window; denominator: review runs in the window that recorded a verdict of their own.");
+        + "runs in the window; denominator: review runs in the window that recorded a verdict of their own.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition ReviewFindingsBySeverity(string severity) => new(
         $"workers.review.findings.by_severity.{severity}",
         $"(9) {severity} findings in the review verdicts recorded by review runs in the window; "
-        + "denominator: review runs in the window that recorded a verdict of their own.");
+        + "denominator: review runs in the window that recorded a verdict of their own.",
+        MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition ReviewOutcomes(string outcome) => new(
         $"workers.review.outcomes.{outcome}",

@@ -17,7 +17,12 @@ internal sealed class PostExitProviderQueries(
     DbContext dbContext,
     IIssueProviderFactory providerFactory,
     ICredentialResolver credentialResolver)
-    : IPostExitProviderQueries, IWorkBranchCommands, IIssueBlockerQueries, IFailingJobLogQueries, IIssueContentQueries
+    : IPostExitProviderQueries,
+        IWorkBranchCommands,
+        IIssueBlockerQueries,
+        IFailingJobLogQueries,
+        IIssueContentQueries,
+        ICommitAncestryQueries
 {
     public async Task<Result<IReadOnlyList<int>>> GetOpenBlockersAsync(
         MonitoredRepositoryId repositoryId,
@@ -199,6 +204,44 @@ internal sealed class PostExitProviderQueries(
 
         (IIssueProvider provider, MonitoredRepository repo) = resolvedSuccess.Value;
         return await provider.GetPullRequestBodyAsync(repo.Slug, pullRequestUrl, cancellationToken);
+    }
+
+    public async Task<Result<MergeCommitLookup>> GetMergeCommitAsync(
+        MonitoredRepositoryId repositoryId,
+        string pullRequestUrl,
+        CancellationToken cancellationToken)
+    {
+        Result<(IIssueProvider Provider, MonitoredRepository Repo)> resolved =
+            await ResolveAsync(repositoryId, cancellationToken);
+
+        if (resolved is not Result<(IIssueProvider, MonitoredRepository)>.Success resolvedSuccess)
+        {
+            Error error = ((Result<(IIssueProvider, MonitoredRepository)>.Failure)resolved).Error;
+            return Result<MergeCommitLookup>.Fail(error);
+        }
+
+        (IIssueProvider provider, MonitoredRepository repo) = resolvedSuccess.Value;
+        return await provider.GetMergeCommitAsync(repo.Slug, pullRequestUrl, cancellationToken);
+    }
+
+    public async Task<Result<bool>> IsAncestorAsync(
+        MonitoredRepositoryId repositoryId,
+        CommitSha ancestor,
+        CommitSha descendant,
+        CancellationToken cancellationToken)
+    {
+        Result<(IIssueProvider Provider, MonitoredRepository Repo)> resolved =
+            await ResolveAsync(repositoryId, cancellationToken);
+
+        if (resolved is not Result<(IIssueProvider, MonitoredRepository)>.Success resolvedSuccess)
+        {
+            Error error = ((Result<(IIssueProvider, MonitoredRepository)>.Failure)resolved).Error;
+            return Result<bool>.Fail(error);
+        }
+
+        // The provider compare reads any ref as its head, so a commit stands in for the branch name.
+        (IIssueProvider provider, MonitoredRepository repo) = resolvedSuccess.Value;
+        return await provider.IsAncestorAsync(repo.Slug, ancestor.Value, descendant.Value, cancellationToken);
     }
 
     private Task<Result<(IIssueProvider Provider, MonitoredRepository Repo)>> ResolveAsync(

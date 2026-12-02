@@ -1,3 +1,5 @@
+using Foundry.Shared;
+
 namespace Foundry.Modules.Issues.Contracts;
 
 /// <summary>
@@ -24,17 +26,20 @@ public static class IssueMetricIds
     public static IssueMetricDefinition QuestionRounds { get; } = new(
         "issues.questions.rounds",
         "(4) Question rounds (asked clarification rounds) asked in the window; "
-        + "denominator: issues with a transition row in the window.");
+        + "denominator: issues with a transition row in the window.",
+        MetricDirection.LowerIsBetter);
 
     public static IssueMetricDefinition BareReplies { get; } = new(
         "issues.questions.bare_replies",
         "(4) Question rounds answered in the window by a single comment of 10 characters or fewer; "
-        + "denominator: question rounds answered in the window.");
+        + "denominator: question rounds answered in the window.",
+        MetricDirection.LowerIsBetter);
 
     public static IssueMetricDefinition DemandEscalations { get; } = new(
         "issues.demand.escalations",
         "(5) Issues whose implement demand escalated to demanding in the window; unknown: escalated issues with no "
-        + "recorded escalation time or cause; denominator: issues with a transition row in the window.");
+        + "recorded escalation time or cause; denominator: issues with a transition row in the window.",
+        MetricDirection.LowerIsBetter);
 
     public static IssueMetricDefinition DemandEscalationsByCause(string cause) => new(
         $"issues.demand.escalations.{cause}",
@@ -44,7 +49,8 @@ public static class IssueMetricIds
     public static IssueMetricDefinition DemandingWithoutRevision { get; } = new(
         "issues.demand.demanding_without_revision",
         "(5) Demanding issues that entered completed in the window still in round 1, so they needed no revision; "
-        + "denominator: demanding issues that entered completed in the window.");
+        + "denominator: demanding issues that entered completed in the window.",
+        MetricDirection.HigherIsBetter);
 
     public static IssueMetricDefinition TimeInStepP50(string step) => new(
         $"issues.time_in_step.p50.{step}",
@@ -59,17 +65,20 @@ public static class IssueMetricIds
     public static IssueMetricDefinition OperatorInterventions { get; } = new(
         "issues.interventions.operator",
         "(12) Transition rows in the window an operator caused in the dashboard; unknown: rows with no recorded actor; "
-        + "denominator: rows in the window with a recorded actor.");
+        + "denominator: rows in the window with a recorded actor.",
+        MetricDirection.LowerIsBetter);
 
     public static IssueMetricDefinition OperatorInterventionsByState(string state) => new(
         $"issues.interventions.operator.{state}",
         $"(12) Transition rows in the window by which an operator put an issue in {state}; unknown: rows with no "
-        + "recorded actor; denominator: rows in the window with a recorded actor.");
+        + "recorded actor; denominator: rows in the window with a recorded actor.",
+        MetricDirection.LowerIsBetter);
 
     public static IssueMetricDefinition FlakyChecks { get; } = new(
         "issues.flaky_checks",
         "(13) Issues whose checks read passed after a checks_rerun with no revision between them in the window; "
-        + "denominator: issues with a checks_rerun row in the window.");
+        + "denominator: issues with a checks_rerun row in the window.",
+        MetricDirection.LowerIsBetter);
 
     public static IssueMetricDefinition NeverUsedStatesInWindow { get; } = new(
         "issues.never_used.states.window",

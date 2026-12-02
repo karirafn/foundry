@@ -54,6 +54,7 @@ public static class WorkersModule
     public static IServiceCollection AddWorkersModule(this IServiceCollection services)
     {
         services.AddScoped<IWorkerRunQueries, WorkerRunQueries>();
+        services.AddScoped<IRunCommitQueries, RunCommitQueries>();
         services.AddScoped<IWorkerMetricsQueries, WorkerMetricsQueries>();
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddScoped<IRunSourceTokenQueries, RunSourceTokenQueries>();

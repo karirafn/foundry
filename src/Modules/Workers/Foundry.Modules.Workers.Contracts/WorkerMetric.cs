@@ -1,3 +1,5 @@
+using Foundry.Shared;
+
 namespace Foundry.Modules.Workers.Contracts;
 
 /// <summary>
@@ -33,6 +35,7 @@ public sealed record WorkerMetric
 
         Id = definition.Id;
         Definition = definition.Definition;
+        Direction = definition.Direction;
         Value = value;
         Denominator = denominator;
         RunIds = [.. runIds.Take(MaxRunIds)];
@@ -43,6 +46,9 @@ public sealed record WorkerMetric
     public string Id { get; }
 
     public string Definition { get; }
+
+    /// <summary>Which way the figure improves, as its definition declares.</summary>
+    public MetricDirection Direction { get; }
 
     public decimal? Value { get; }
 
@@ -58,6 +64,7 @@ public sealed record WorkerMetric
         other is not null
         && Id == other.Id
         && Definition == other.Definition
+        && Direction == other.Direction
         && Value == other.Value
         && Denominator == other.Denominator
         && RunIds.SequenceEqual(other.RunIds)

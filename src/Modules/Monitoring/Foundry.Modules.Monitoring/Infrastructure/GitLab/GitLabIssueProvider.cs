@@ -127,6 +127,14 @@ internal sealed partial class GitLabIssueProvider(
         return httpClient.GetMergeRequestDescriptionAsync(apiBaseUrl, slug, pullRequestUrl, token, cancellationToken);
     }
 
+    public Task<Result<MergeCommitLookup>> GetMergeCommitAsync(
+        RepositorySlug slug,
+        string pullRequestUrl,
+        CancellationToken cancellationToken)
+    {
+        return httpClient.GetMergeRequestMergeCommitAsync(apiBaseUrl, slug, pullRequestUrl, token, cancellationToken);
+    }
+
     public async Task<Result<ReviewFeedback>> GetReviewFeedbackAsync(
         RepositorySlug slug,
         string pullRequestUrl,

@@ -1,6 +1,7 @@
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
+using Foundry.Shared;
 
 namespace Foundry.Modules.Improvement.Domain.Packet;
 
@@ -19,18 +20,21 @@ internal static class ImprovementMetricIds
         "(6) Summed cost in USD of the window's runs of the issues that entered completed in the window, over those "
         + "issues whose runs in the window all recorded a cost; value divided by denominator is the cost per completed "
         + "issue. Completed also covers issues closed without a merged pull request. Unknown: completed issues with no run "
-        + "in the window or a run with no recorded cost.");
+        + "in the window or a run with no recorded cost.",
+        MetricDirection.LowerIsBetter);
 
     public static PacketEntryDefinition MissedWebhookChanges(MissedChangeCategory category) => new(
         $"monitoring.missed_webhook_changes.{ToToken(category)}",
         $"(10) Missed Changes of category {ToToken(category)} over all repositories in the window: provider changes a "
-        + "scheduled poll found that no webhook delivery announced; no denominator.");
+        + "scheduled poll found that no webhook delivery announced; no denominator.",
+        MetricDirection.LowerIsBetter);
 
     /// <summary>One repository's share of <see cref="MissedWebhookChanges"/>; its id ends in the repository id.</summary>
     public static PacketEntryDefinition MissedWebhookChanges(MissedChangeCategory category, MonitoredRepositoryId repositoryId) => new(
         $"monitoring.missed_webhook_changes.{ToToken(category)}.{repositoryId.Value}",
         $"(10) Missed Changes of category {ToToken(category)} of repository {repositoryId.Value} in the window: provider "
-        + "changes a scheduled poll found that no webhook delivery announced; no denominator.");
+        + "changes a scheduled poll found that no webhook delivery announced; no denominator.",
+        MetricDirection.LowerIsBetter);
 
     public static PacketEntryDefinition SettingsAtDefault { get; } = new(
         "settings.never_used.at_default",
@@ -97,8 +101,8 @@ internal static class ImprovementMetricIds
     };
 }
 
-/// <summary>A packet entry's stable dotted id and the one-line definition stored beside its value.</summary>
-internal sealed record PacketEntryDefinition(string Id, string Definition);
+/// <summary>A packet entry's stable dotted id, the one-line definition stored beside its value, and which way it improves.</summary>
+internal sealed record PacketEntryDefinition(string Id, string Definition, MetricDirection Direction = MetricDirection.None);
 
 /// <summary>A family of grouped source figures sharing one id prefix, and its improvement metric group.</summary>
 internal sealed record SourceFamily(string Prefix, int Group, bool HasTotal);
