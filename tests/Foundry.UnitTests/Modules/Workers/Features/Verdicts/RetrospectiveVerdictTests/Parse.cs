@@ -132,4 +132,15 @@ public sealed class Parse
         // Assert
         verdict.ShouldBeNull();
     }
+
+    [Fact]
+    public void WhenAWithdrawalCarriesAnEmptyEvidenceList_TheVerdictIsInvalid()
+    {
+        // Act
+        RetrospectiveVerdict? verdict = RetrospectiveVerdict.TryParse(Json(Verdict(
+            withdrawals: """[{"suggestionId": "s2", "kind": "superseded", "evidence": [], "supersededBy": "s3"}]""")));
+
+        // Assert
+        verdict.ShouldBeNull();
+    }
 }

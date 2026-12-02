@@ -68,6 +68,36 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenARunWithNoIssueIsActive_StillBroadcastsTheIssueRuns()
+    {
+        // Arrange
+        await using (FoundryDbContext db = CreateDbContext())
+        {
+            StartingRun retrospective = StartingRun.BeginWithoutIssue(
+                Guid.NewGuid(),
+                WorkerRunId.New(),
+                WorkerRole.Retrospective,
+                "foundry-worker:latest",
+                new RunModel(demand: null, string.Empty, string.Empty),
+                foundryCommit: null);
+            db.Set<WorkerRun>().Add(retrospective.Activate(ContainerId.From("container-audit"), branchName: null, monitoredRepositoryId: null));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        ActiveRun run = SeedActiveRun();
+        FakeWorkerOrchestrator orchestrator = new FakeWorkerOrchestrator().WithLogLines(BashToolUse);
+        AgentActivityFollowerService sut = BuildService(orchestrator);
+
+        // Act
+        await TickUntilAsync(sut, () => _store.GetCurrent().Count > 0);
+
+        // Assert
+        _store.GetCurrent().ShouldHaveSingleItem().WorkerRunId.ShouldBe(run.Id);
+
+        await sut.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
     public async Task WhenProjectionIsUnchanged_DoesNotBroadcastAgain()
     {
         // Arrange

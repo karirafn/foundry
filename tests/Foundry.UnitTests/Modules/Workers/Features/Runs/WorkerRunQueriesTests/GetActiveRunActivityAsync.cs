@@ -159,6 +159,31 @@ public sealed class GetActiveRunActivityAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenARunWithNoIssueIsActive_ListsOnlyTheIssueRuns()
+    {
+        // Arrange
+        ActiveRun issueRun = await SeedActiveRunAsync();
+        StartingRun retrospective = StartingRun.BeginWithoutIssue(
+            Guid.NewGuid(),
+            WorkerRunId.New(),
+            WorkerRole.Retrospective,
+            "foundry-worker:latest",
+            new RunModel(demand: null, string.Empty, string.Empty),
+            foundryCommit: null);
+        _dbContext.Set<WorkerRun>().Add(retrospective.Activate(ContainerId.From("container-audit"), branchName: null, monitoredRepositoryId: null));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+        WorkerRunQueries sut = new(_dbContext);
+
+        // Act
+        IReadOnlyCollection<WorkerActivity> result = await sut.GetActiveRunActivityAsync(
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldHaveSingleItem().WorkerRunId.ShouldBe(issueRun.Id);
+    }
+
+    [Fact]
     public async Task WhenMultipleActiveRunsExist_ReturnsAllActiveRuns()
     {
         // Arrange

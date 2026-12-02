@@ -5,12 +5,13 @@ namespace Foundry.Modules.Workers.Contracts;
 /// <c>InputTokens</c> is billable input (uncached + cache-read + cache-write);
 /// <see langword="null"/> when any bucket is unknown, e.g. a run that predates cache-column persistence.
 /// <para><c>Role</c> is the Worker Role the run was dispatched with (e.g. <c>implement</c>, <c>triage</c>).</para>
+/// <para><c>IssueId</c> is <see langword="null"/> for a run with no issue (the <c>retrospective</c>).</para>
 /// <para><c>Publish</c> is set on a run that pushed commits; <c>PublishRetry</c> while its state is <c>publish_failed</c>;
 /// <c>DiscardsAt</c> while it holds unpublished work (ADR 0100), including a <c>publish_blocked</c> run (#788).</para>
 /// </remarks>
 public sealed record WorkerRunDetail(
     WorkerRunId WorkerRunId,
-    Guid IssueId,
+    Guid? IssueId,
     string Role,
     string State,
     string? FailureCategory,

@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace Foundry.Modules.Workers.Features.Dispatch;
 
 /// <summary>
-/// Starts each <see cref="StartingRun"/> that <see cref="IssueClaimedHandler"/> committed with its claim, off the outbox
+/// Starts each <see cref="StartingRun"/> committed with its subject (a claim, a finished issue or an audit), off the outbox
 /// relay so a slow start never delays event delivery. It wakes on <see cref="WorkerRunStartSignal"/> or every
 /// <see cref="Interval"/>, and starts the ready runs concurrently, each in its own scope.
 /// </summary>
@@ -79,7 +79,7 @@ internal sealed class WorkerRunStarter : PeriodicBackgroundService
         DbContext db = scope.ServiceProvider.GetRequiredService<DbContext>();
 
         List<StartingRun> ready = await db.Set<StartingRun>()
-            .Where(run => (run.Claim != null || run.FinishedIssue != null) && run.StartAttemptedAt == null)
+            .Where(run => (run.Claim != null || run.FinishedIssue != null || run.AuditId != null) && run.StartAttemptedAt == null)
             .ToListAsync(cancellationToken);
 
         foreach (StartingRun run in ready)

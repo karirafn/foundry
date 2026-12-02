@@ -1,4 +1,5 @@
 using Foundry.Modules.Credentials.Contracts.Queries;
+using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -13,7 +14,10 @@ using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
+using Foundry.Modules.Workers.Domain.Entities.States;
+using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Improvement;
 using Foundry.Shared;
 
 using Microsoft.EntityFrameworkCore;
@@ -52,7 +56,8 @@ internal sealed class ClaimedRunPipeline
         ISystemNotificationBroadcaster broadcaster,
         IWorkerHostEntryResolver hostEntryResolver,
         ILogger<WorkerRunStart> logger,
-        IDependencyScanner? dependencyScanner = null)
+        IDependencyScanner? dependencyScanner = null,
+        IRetrospectiveInputQueries? retrospectiveInputQueries = null)
     {
         _dbContext = dbContext;
         _settingsQueries = settingsQueries;
@@ -77,7 +82,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(dependencyScanner ?? new FakeDependencyScanner());
         services.AddSingleton(logger);
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
-        services.AddScoped<Foundry.Modules.Improvement.Contracts.Queries.IRetrospectiveInputQueries, Foundry.UnitTests.Fakes.Improvement.NullRetrospectiveInputQueries>();
+        services.AddSingleton(retrospectiveInputQueries ?? new NullRetrospectiveInputQueries());
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();
     }
@@ -135,5 +140,29 @@ internal sealed class ClaimedRunPipeline
     {
         public Task<FinishedIssueDispatch?> GetFinishedIssueAsync(IssueId issueId, CancellationToken cancellationToken) =>
             Task.FromResult<FinishedIssueDispatch?>(finished);
+    }
+
+    /// <summary>
+    /// Starts a retrospective the way production does once <see cref="ClaimSkippedHandler"/> has begun it: the starting
+    /// run with no issue is committed, then one <see cref="WorkerRunStarter"/> tick starts it. The run is begun here so a
+    /// test chooses the Foundry commit it records.
+    /// </summary>
+    public async Task StartRetrospectiveAsync(Guid auditId, string? foundryCommit, CancellationToken cancellationToken)
+    {
+        _dbContext.Set<WorkerRun>().Add(StartingRun.BeginWithoutIssue(
+            auditId,
+            WorkerRunId.New(),
+            WorkerRole.Retrospective,
+            "foundry-worker:latest",
+            new RunModel(demand: null, string.Empty, string.Empty),
+            foundryCommit));
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        WorkerRunStarter starter = new(
+            _services.GetRequiredService<IServiceScopeFactory>(),
+            new WorkerRunStartSignal(),
+            NullLogger<WorkerRunStarter>.Instance);
+        await starter.TickForTest(cancellationToken);
     }
 }

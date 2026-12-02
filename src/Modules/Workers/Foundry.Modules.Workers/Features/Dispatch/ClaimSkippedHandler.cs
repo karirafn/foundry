@@ -50,12 +50,13 @@ internal sealed class ClaimSkippedHandler(
 
         // With the switch off, waiting requests stay queued and start once the operator turns it back on.
         // SQLite cannot order by a DateTimeOffset column; the waiting list is short, so it is ordered here.
-        List<PendingPostmortem> pending = await settingsQueries.GetSelfImprovementEnabledAsync(cancellationToken)
+        bool selfImprovementEnabled = await settingsQueries.GetSelfImprovementEnabledAsync(cancellationToken);
+        List<PendingPostmortem> pending = selfImprovementEnabled
             ? await dbContext.Set<PendingPostmortem>().ToListAsync(cancellationToken)
             : [];
 
         // An audit runs before waiting postmortems: at most one is open, and it ends its audit either way.
-        if (await settingsQueries.GetSelfImprovementEnabledAsync(cancellationToken)
+        if (selfImprovementEnabled
             && await dbContext.Set<PendingRetrospective>().OrderBy(p => p.AuditId).FirstOrDefaultAsync(cancellationToken) is { } retrospective)
         {
             dbContext.Set<PendingRetrospective>().Remove(retrospective);

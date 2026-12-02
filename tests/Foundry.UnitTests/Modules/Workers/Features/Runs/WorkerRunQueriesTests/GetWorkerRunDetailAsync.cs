@@ -367,4 +367,31 @@ public sealed class GetWorkerRunDetailAsync : IAsyncDisposable
         WorkerRunDetail detail = result.ShouldBeOfType<Result<WorkerRunDetail>.Success>().Value;
         detail.State.ShouldBe("completed");
     }
+
+    [Fact]
+    public async Task WhenTheRunHasNoIssue_ReturnsItsDetailWithoutAnIssueId()
+    {
+        // Arrange
+        StartingRun retrospective = StartingRun.BeginWithoutIssue(
+            Guid.NewGuid(),
+            WorkerRunId.New(),
+            WorkerRole.Retrospective,
+            "foundry-worker:latest",
+            new RunModel(demand: null, string.Empty, string.Empty),
+            foundryCommit: null);
+        ActiveRun active = retrospective.Activate(ContainerId.From("container-audit"), branchName: null, monitoredRepositoryId: null);
+        _dbContext.Set<WorkerRun>().Add(active);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+        WorkerRunQueries sut = new(_dbContext);
+
+        // Act
+        Result<WorkerRunDetail> result = await sut.GetWorkerRunDetailAsync(active.Id.Value, TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRunDetail detail = result.ShouldBeOfType<Result<WorkerRunDetail>.Success>().Value;
+        detail.ShouldSatisfyAllConditions(
+            () => detail.Role.ShouldBe("retrospective"),
+            () => detail.IssueId.ShouldBeNull());
+    }
 }

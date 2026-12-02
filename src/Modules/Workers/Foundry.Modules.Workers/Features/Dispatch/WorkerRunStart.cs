@@ -431,7 +431,16 @@ internal sealed class WorkerRunStart(
             return;
         }
 
-        (AuditSourceRequest? sourceRequest, string? unavailableReason) = await ResolveAuditSourceAsync(startingRun, input.Source, cancellationToken);
+        AuditSource auditSource = await ResolveAuditSourceAsync(startingRun, input.Source, cancellationToken);
+
+        if (auditSource is AuditSource.Failed sourceFailure)
+        {
+            await FailRetrospectiveAsync(startingRun, new FailureReason.ContainerError(sourceFailure.Error.Message), cancellationToken);
+            return;
+        }
+
+        AuditSourceRequest? sourceRequest = (auditSource as AuditSource.Readable)?.Request;
+        string? unavailableReason = (auditSource as AuditSource.Unavailable)?.Reason;
         WorkerResourceLimitsSnapshot limits = await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken);
 
         AuditPrepareOutcome outcome = await publisher.PrepareAuditAsync(
@@ -501,23 +510,34 @@ internal sealed class WorkerRunStart(
     private static MonitoredRepositoryId? RepositoryOf(RetrospectiveSource source) =>
         source is RetrospectiveSource.Repository repository ? MonitoredRepositoryId.From(repository.MonitoredRepositoryId) : null;
 
+    /// <summary>What a retrospective reads besides its packet: the source, the reason it reads none, or why it cannot start.</summary>
+    private abstract record AuditSource
+    {
+        public sealed record Readable(AuditSourceRequest Request) : AuditSource;
+
+        public sealed record Unavailable(string Reason) : AuditSource;
+
+        public sealed record Failed(Error Error) : AuditSource;
+    }
+
     /// <summary>
     /// The source the retrospective reads: the Foundry repository at the commit of the running build. Returns the reason
-    /// instead when the repository is unset or removed, or the build carries no commit.
+    /// instead when the repository is unset or removed, or the build carries no commit. A set repository whose account
+    /// has no Git PAT fails the run, as it fails every other run on that repository.
     /// </summary>
-    private async Task<(AuditSourceRequest? Request, string? UnavailableReason)> ResolveAuditSourceAsync(
+    private async Task<AuditSource> ResolveAuditSourceAsync(
         StartingRun startingRun,
         RetrospectiveSource source,
         CancellationToken cancellationToken)
     {
         if (source is RetrospectiveSource.Unavailable unavailable)
         {
-            return (null, unavailable.Reason);
+            return new AuditSource.Unavailable(unavailable.Reason);
         }
 
         if (!CommitSha.TryFrom(startingRun.FoundryCommit, out CommitSha commit))
         {
-            return (null, SourceUnavailableReasons.NoRunningCommit);
+            return new AuditSource.Unavailable(SourceUnavailableReasons.NoRunningCommit);
         }
 
         MonitoredRepositoryId repositoryId = RepositoryOf(source)!.Value;
@@ -525,12 +545,12 @@ internal sealed class WorkerRunStart(
 
         if (dispatchInfo is null)
         {
-            return (null, SourceUnavailableReasons.RepositoryRemoved);
+            return new AuditSource.Unavailable(SourceUnavailableReasons.RepositoryRemoved);
         }
 
         return GitPatOf(dispatchInfo) is { } gitPat
-            ? (new AuditSourceRequest(dispatchInfo.CloneUrl, gitPat, commit), null)
-            : (null, SourceUnavailableReasons.RepositoryUnset);
+            ? new AuditSource.Readable(new AuditSourceRequest(dispatchInfo.CloneUrl, gitPat, commit))
+            : new AuditSource.Failed(EmptyGitPatError);
     }
 
     private async Task FailRetrospectiveAsync(StartingRun startingRun, FailureReason reason, CancellationToken cancellationToken)
@@ -565,7 +585,7 @@ internal sealed class WorkerRunStart(
         ClaudeCodeSettingsSnapshot claudeCode = await settingsQueries.GetClaudeCodeSettingsAsync(cancellationToken);
         Dictionary<string, string> envVars = new()
         {
-            ["SYSTEM_PROMPT"] = role.SystemPromptTemplate,
+            ["SYSTEM_PROMPT"] = SystemPromptBuilder.BuildWithoutIssue(role.SystemPromptTemplate),
             ["WORKER_PROMPT"] = role.TaskPromptTemplate,
             ["WORKER_ROLE"] = role.Role.Name,
             ["WORKER_CAPABILITY"] = role.Capability.ToName(),

@@ -156,7 +156,7 @@ internal sealed record RetrospectiveVerdict(
         List<string> evidence = [];
         if (withdrawal.ContainsKey(EvidenceProperty))
         {
-            if (ReadTexts(withdrawal[EvidenceProperty], 0, 20) is not { } read)
+            if (ReadTexts(withdrawal[EvidenceProperty], 1, 20) is not { } read)
             {
                 return null;
             }

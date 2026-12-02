@@ -559,7 +559,7 @@ internal sealed class WorkerOutcomeApplier(
         await TryDispatchSystemEventAsync(
             new WorkerAuthenticationFailedEvent(
                 activeRun.Id,
-                activeRun.SubjectIssueId.Value,
+                activeRun.IssueId?.Value,
                 failureReason.Summary),
             cancellationToken);
 
@@ -589,7 +589,7 @@ internal sealed class WorkerOutcomeApplier(
         await TryDispatchSystemEventAsync(
             new WorkerCreditsExhaustedEvent(
                 activeRun.Id,
-                activeRun.SubjectIssueId.Value),
+                activeRun.IssueId?.Value),
             cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);

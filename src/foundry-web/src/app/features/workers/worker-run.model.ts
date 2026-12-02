@@ -55,7 +55,7 @@ export interface RevertedFile {
 
 export interface WorkerRunDetail {
   readonly workerRunId: string;
-  readonly issueId: string;
+  readonly issueId: string | null;
   readonly role: string;
   readonly state: WorkerRunState;
   readonly failureCategory: string | null;

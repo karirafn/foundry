@@ -220,7 +220,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
         // The result summary is parsed when the outcome is resolved; until then the run shows no telemetry.
         return new(
             WorkerRunId: run.Id,
-            IssueId: run.SubjectIssueId.Value,
+            IssueId: run.IssueId?.Value,
             Role: run.Role.Name,
             State: state,
             FailureCategory: null,
@@ -272,7 +272,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
     private static WorkerRunDetail MapActive(ActiveRun run) =>
         new(
             WorkerRunId: run.Id,
-            IssueId: run.SubjectIssueId.Value,
+            IssueId: run.IssueId?.Value,
             Role: run.Role.Name,
             State: "running",
             FailureCategory: null,
@@ -292,7 +292,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
     private static WorkerRunDetail MapCompleted(CompletedRun run) =>
         new(
             WorkerRunId: run.Id,
-            IssueId: run.SubjectIssueId.Value,
+            IssueId: run.IssueId?.Value,
             Role: run.Role.Name,
             State: "completed",
             FailureCategory: null,
@@ -312,7 +312,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
     private static WorkerRunDetail MapFailed(FailedRun run) =>
         new(
             WorkerRunId: run.Id,
-            IssueId: run.SubjectIssueId.Value,
+            IssueId: run.IssueId?.Value,
             Role: run.Role.Name,
             State: "failed",
             FailureCategory: run.Reason.CategoryToken,
@@ -332,7 +332,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
     private static WorkerRunDetail MapStarting(StartingRun run) =>
         new(
             WorkerRunId: run.Id,
-            IssueId: run.SubjectIssueId.Value,
+            IssueId: run.IssueId?.Value,
             Role: run.Role.Name,
             State: "starting",
             FailureCategory: null,
@@ -432,6 +432,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
     {
         List<WorkerActivity> activities = await db.Set<ActiveRun>()
             .AsNoTracking()
+            .Where(r => r.IssueId != null)
             .Select(r => new WorkerActivity(
                 r.Id,
                 r.IssueId!.Value.Value,

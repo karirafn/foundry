@@ -137,6 +137,75 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenARetrospectiveWaits_StartsItUnderTheReservedRunWithNoIssue()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        Guid auditId = Guid.NewGuid();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingRetrospective>().Add(PendingRetrospective.Request(auditId, DateTimeOffset.UtcNow));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler().HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        StartingRun run = await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken);
+        run.ShouldSatisfyAllConditions(
+            () => run.Id.ShouldBe(workerRunId),
+            () => run.Role.ShouldBe(WorkerRole.Retrospective),
+            () => run.SubjectKind.ShouldBe(RunSubjectKind.None),
+            () => run.IssueId.ShouldBeNull(),
+            () => run.AuditId.ShouldBe(auditId),
+            () => run.Claim.ShouldBeNull(),
+            () => _dbContext.Set<PendingRetrospective>().Any().ShouldBeFalse(),
+            () => _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse());
+    }
+
+    [Fact]
+    public async Task WhenARetrospectiveAndAPostmortemWait_StartsTheRetrospectiveAndKeepsThePostmortemWaiting()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch finished = Finished();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingPostmortem>().Add(PendingPostmortem.Request(Guid.NewGuid(), finished.IssueId, DateTimeOffset.UtcNow));
+        _dbContext.Set<PendingRetrospective>().Add(PendingRetrospective.Request(Guid.NewGuid(), DateTimeOffset.UtcNow));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler(finished).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        (await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken)).Role.ShouldBe(WorkerRole.Retrospective);
+        _dbContext.Set<PendingPostmortem>().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task WhenSelfImprovementIsOff_KeepsTheRetrospectiveWaitingAndReleasesTheReservation()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingRetrospective>().Add(PendingRetrospective.Request(Guid.NewGuid(), DateTimeOffset.UtcNow));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler(selfImprovementEnabled: false).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
+        _dbContext.Set<PendingRetrospective>().Count().ShouldBe(1);
+        _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task WhenThePostmortemsIssueIsGone_DropsItAndReleasesTheReservation()
     {
         // Arrange

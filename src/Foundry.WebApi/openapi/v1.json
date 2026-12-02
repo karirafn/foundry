@@ -8112,7 +8112,10 @@
             "format": "uuid"
           },
           "issueId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "role": {

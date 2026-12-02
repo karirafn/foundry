@@ -2235,7 +2235,7 @@ export interface components {
             /** Format: uuid */
             workerRunId: string;
             /** Format: uuid */
-            issueId: string;
+            issueId: null | string;
             role: string;
             state: string;
             failureCategory: null | string;
