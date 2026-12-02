@@ -68,23 +68,10 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WhenARunWithNoIssueIsActive_StillBroadcastsTheIssueRuns()
+    public async Task WhenARunWithNoIssueIsActive_BroadcastsItsProjectionWithNoIssue()
     {
         // Arrange
-        await using (FoundryDbContext db = CreateDbContext())
-        {
-            StartingRun retrospective = StartingRun.BeginWithoutIssue(
-                Guid.NewGuid(),
-                WorkerRunId.New(),
-                WorkerRole.Retrospective,
-                "foundry-worker:latest",
-                new RunModel(demand: null, string.Empty, string.Empty),
-                foundryCommit: null);
-            db.Set<WorkerRun>().Add(retrospective.Activate(ContainerId.From("container-audit"), branchName: null, monitoredRepositoryId: null));
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
-
-        ActiveRun run = SeedActiveRun();
+        ActiveRun retrospective = SeedActiveRetrospectiveRun();
         FakeWorkerOrchestrator orchestrator = new FakeWorkerOrchestrator().WithLogLines(BashToolUse);
         AgentActivityFollowerService sut = BuildService(orchestrator);
 
@@ -92,9 +79,37 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         await TickUntilAsync(sut, () => _store.GetCurrent().Count > 0);
 
         // Assert
-        _store.GetCurrent().ShouldHaveSingleItem().WorkerRunId.ShouldBe(run.Id);
+        AgentActivity activity = _store.GetCurrent().ShouldHaveSingleItem();
+        activity.WorkerRunId.ShouldBe(retrospective.Id);
+        activity.IssueId.ShouldBeNull();
+        activity.Role.ShouldBe("retrospective");
 
         await sut.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task WhenARunWithNoIssueLeavesActiveRun_BroadcastsEndedWithNoIssue()
+    {
+        // Arrange
+        ActiveRun retrospective = SeedActiveRetrospectiveRun();
+        FakeWorkerOrchestrator orchestrator = new FakeWorkerOrchestrator().WithLogLines(BashToolUse);
+        AgentActivityFollowerService sut = BuildService(orchestrator);
+        await TickUntilAsync(sut, () => _store.GetCurrent().Count > 0);
+
+        await using (FoundryDbContext db = CreateDbContext())
+        {
+            WorkerRun stored = await db.Set<WorkerRun>().SingleAsync(r => r.Id == retrospective.Id, TestContext.Current.CancellationToken);
+            db.Set<WorkerRun>().Remove(stored);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        _time.Advance(ReconcileInterval);
+
+        // Act
+        await sut.ExecuteTickAsync(CancellationToken.None);
+
+        // Assert
+        _broadcaster.Ended.ShouldHaveSingleItem().ShouldBe(new AgentActivityEnded(retrospective.Id, null));
     }
 
     [Fact]
@@ -201,6 +216,22 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         }
 
         throw new TimeoutException("Condition was not met within 5 seconds.");
+    }
+
+    private ActiveRun SeedActiveRetrospectiveRun()
+    {
+        using FoundryDbContext db = CreateDbContext();
+        StartingRun starting = StartingRun.BeginWithoutIssue(
+            Guid.NewGuid(),
+            WorkerRunId.New(),
+            WorkerRole.Retrospective,
+            "foundry-worker:latest",
+            new RunModel(demand: null, string.Empty, string.Empty),
+            foundryCommit: null);
+        ActiveRun activeRun = starting.Activate(ContainerId.From("container-audit"), branchName: null, monitoredRepositoryId: null);
+        db.Set<WorkerRun>().Add(activeRun);
+        db.SaveChanges();
+        return activeRun;
     }
 
     private ActiveRun SeedActiveRun()

@@ -40,7 +40,8 @@ export interface AgentTokenTotals {
 /** Live Agent Activity projection for an active run, pushed over the worker hub. */
 export interface AgentActivity {
   readonly workerRunId: string;
-  readonly issueId: string;
+  /** Null for a run with no issue, such as an audit. */
+  readonly issueId: string | null;
   /** The run's Worker Role name; null on older payloads that predate the field. */
   readonly role: string | null;
   readonly lastEventAt: string | null;
@@ -57,7 +58,7 @@ export interface AgentActivity {
 /** Sent when a run leaves ActiveRun and its projection is disposed. */
 export interface AgentActivityEnded {
   readonly workerRunId: string;
-  readonly issueId: string;
+  readonly issueId: string | null;
 }
 
 /**

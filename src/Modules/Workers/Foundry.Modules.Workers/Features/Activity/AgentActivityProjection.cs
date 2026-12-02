@@ -102,7 +102,7 @@ internal sealed partial class AgentActivityProjection
         return true;
     }
 
-    public AgentActivity Snapshot(WorkerRunId workerRunId, Guid issueId, string role)
+    public AgentActivity Snapshot(WorkerRunId workerRunId, Guid? issueId, string role)
     {
         List<AgentTaskItem> tasks = _tasks.Select(t => t.ToItem()).ToList();
 

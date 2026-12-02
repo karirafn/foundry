@@ -20,6 +20,16 @@ internal static class AuditHistory
         return startTimes.Count == 0 ? null : startTimes.Max();
     }
 
+    /// <summary>The latest audit by start, of any result; <see langword="null"/> before the first audit.</summary>
+    public static async Task<Audit?> LatestAuditAsync(this DbContext dbContext, CancellationToken cancellationToken)
+    {
+        // Audits are few, so the latest is picked here rather than ordering by the stored text.
+        List<Audit> audits = await dbContext.Set<Audit>()
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+        return audits.MaxBy(a => a.StartedAt);
+    }
+
     public static Task<bool> IsAuditRunningAsync(this DbContext dbContext, CancellationToken cancellationToken) =>
         dbContext.Set<Audit>().AnyAsync(a => a.EndedAt == null, cancellationToken);
 
