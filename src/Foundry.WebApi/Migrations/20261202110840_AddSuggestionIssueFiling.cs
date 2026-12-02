@@ -8,6 +8,8 @@ namespace Foundry.WebApi.Migrations
     /// <inheritdoc />
     public partial class AddSuggestionIssueFiling : Migration
     {
+        private static readonly string[] FiledIssueIndexColumns = ["filing_repository_id", "filed_issue_number"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -58,7 +60,7 @@ namespace Foundry.WebApi.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_suggestions_filing_repository_id_filed_issue_number",
                 table: "suggestions",
-                columns: new[] { "filing_repository_id", "filed_issue_number" });
+                columns: FiledIssueIndexColumns);
         }
 
         /// <inheritdoc />

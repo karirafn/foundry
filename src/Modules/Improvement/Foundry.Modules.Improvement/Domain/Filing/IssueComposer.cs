@@ -141,7 +141,7 @@ internal static class IssueComposer
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderByDescending(slug => slug.Length)
                 .Select(slug => new Regex(
-                    $@"(?<![\w.\-/]){Regex.Escape(slug.Trim())}(?![\w\-/]|\.\w)",
+                    $@"(?<![\w.\-]){Regex.Escape(slug.Trim())}(?![\w\-]|\.\w)",
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
                     MatchTimeout)),
         ];
