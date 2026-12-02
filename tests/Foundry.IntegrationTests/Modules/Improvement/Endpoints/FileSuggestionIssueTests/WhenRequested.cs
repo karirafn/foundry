@@ -9,7 +9,6 @@ using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Settings.Domain.Entities;
-using Foundry.Shared;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,6 +29,7 @@ public sealed class WhenRequested : IAsyncDisposable
 
     private readonly FoundryWebAppFactory _factory;
     private readonly HttpClient _client;
+    private int _nextPosition;
 
     public WhenRequested()
     {
@@ -72,6 +72,28 @@ public sealed class WhenRequested : IAsyncDisposable
         body.RootElement.ShouldSatisfyAllConditions(
             root => root.GetProperty("title").GetString().ShouldBe("Name the test command in the issue template"),
             root => root.GetProperty("body").GetString()!.ShouldStartWith("## Summary"));
+    }
+
+    [Fact]
+    public async Task WhenTheSummaryNamesARemovedRepository_PreviewLeavesItsSlugOut()
+    {
+        // Arrange
+        MonitoredRepository foundry = await SeedRepositoryAsync("owner/foundry");
+        await SetFoundryRepositoryAsync(foundry.Id.Value);
+        MonitoredRepository customer = await SeedRepositoryAsync("customer/private-app");
+        await RemoveAsync(customer.Id);
+        Guid suggestionId = await SeedSuggestionAsync(target: null, summary: "Runs on customer/private-app guess the test command.");
+
+        // Act
+        HttpResponseMessage response = await GetPreviewAsync(suggestionId);
+
+        // Assert
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        string preview = body.RootElement.GetProperty("body").GetString()!;
+        preview.ShouldSatisfyAllConditions(
+            () => preview.ShouldNotContain("customer/private-app", Case.Insensitive),
+            () => preview.ShouldContain("Runs on a monitored repository guess the test command."));
     }
 
     [Fact]
@@ -252,7 +274,7 @@ public sealed class WhenRequested : IAsyncDisposable
         using IServiceScope scope = _factory.Services.CreateScope();
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
         MonitoredRepository repository = MonitoredRepository.Create(
-            RepositorySlug.Create(slug).ValueOrThrow(), "github.com", pollInterval: null).ValueOrThrow();
+            RepositorySlug.Create(slug).ValueOrThrow(), "github.com", pollInterval: null, position: _nextPosition++).ValueOrThrow();
         repository.SetEligibility(eligibility ?? new RepositoryEligibility.Eligible());
         dbContext.Set<MonitoredRepository>().Add(repository);
         await dbContext.SaveChangesAsync(Ct);
@@ -285,7 +307,7 @@ public sealed class WhenRequested : IAsyncDisposable
         MonitoredRepository repository = await dbContext.Set<MonitoredRepository>()
             .IgnoreQueryFilters()
             .SingleAsync(r => r.Id == repositoryId, Ct);
-        repository.Restore(null, 0, MonitoredRepository.DefaultMaxConcurrentWorkers, false, false, false, false)
+        repository.Restore(null, repository.Position, MonitoredRepository.DefaultMaxConcurrentWorkers, false, false, false, false)
             .IsSuccess.ShouldBeTrue();
 
         // The eligibility probe after a re-add finds the repository eligible again.
@@ -294,7 +316,7 @@ public sealed class WhenRequested : IAsyncDisposable
     }
 
     /// <summary>Raises one open suggestion through intake, citing an entry of the target repository when there is one.</summary>
-    private async Task<Guid> SeedSuggestionAsync(Guid? target)
+    private async Task<Guid> SeedSuggestionAsync(Guid? target, string summary = "Runs guess the test command.")
     {
         MonitoredRepositoryId? repositoryId = target is { } id ? MonitoredRepositoryId.From(id) : null;
         MetricEntryId entryId = MetricEntryId.Create("e1").ValueOrThrow();
@@ -303,7 +325,7 @@ public sealed class WhenRequested : IAsyncDisposable
         SuggestionProposal proposal = new(
             repositoryId,
             "Name the test command in the issue template",
-            "Runs guess the test command.",
+            summary,
             "Add a test command field.",
             ["The template has a test command field."],
             "feature",

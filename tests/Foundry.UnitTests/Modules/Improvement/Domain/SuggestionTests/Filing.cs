@@ -59,6 +59,39 @@ public sealed class Filing
     }
 
     [Fact]
+    public void WhenAPendingRequestIsJustInsideItsExpiry_RefusesASecondOne()
+    {
+        // Arrange
+        Suggestion suggestion = Raise(Entry("e1"));
+        suggestion.RequestIssue(Text, Repository, RequestedAt);
+
+        // Act
+        Result result = suggestion.RequestIssue(Text, Repository, RequestedAt.AddMinutes(15).AddTicks(-1));
+
+        // Assert
+        result.ShouldBeOfType<Result.Failure>().Error.Code.ShouldBe(SuggestionFilingErrors.RequestPendingCode);
+    }
+
+    [Fact]
+    public void WhenAPendingRequestHasExpired_AcceptsANewRequestAndRaisesItAgain()
+    {
+        // Arrange
+        Suggestion suggestion = Raise(Entry("e1"));
+        suggestion.RequestIssue(Text, Repository, RequestedAt);
+        suggestion.ClearIntegrationEvents();
+        DateTimeOffset retriedAt = RequestedAt.AddMinutes(15);
+
+        // Act
+        Result result = suggestion.RequestIssue(Text, Repository, retriedAt);
+
+        // Assert
+        suggestion.ShouldSatisfyAllConditions(
+            () => result.IsSuccess.ShouldBeTrue(),
+            () => suggestion.IntegrationEvents.ShouldHaveSingleItem().ShouldBeOfType<SuggestionIssueRequested>(),
+            () => suggestion.FilingRequestedAt.ShouldBe(retriedAt));
+    }
+
+    [Fact]
     public void WhenTheSuggestionIsNotOpen_RefusesTheRequest()
     {
         // Arrange

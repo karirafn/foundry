@@ -56,7 +56,7 @@ internal static class GetIssuePreview
             MonitoredRepositoryId repositoryId = ((Result<MonitoredRepositoryId>.Success)resolved).Value;
 
             IReadOnlyList<MonitoredRepositoryListing> repositories =
-                await repositoryListQueries.GetMonitoredRepositoriesAsync(cancellationToken);
+                await repositoryListQueries.GetRepositoriesIncludingRemovedAsync(cancellationToken);
             List<string> otherSlugs = [.. repositories.Where(r => r.Id != repositoryId).Select(r => r.Slug)];
 
             return IssueComposer.Compose(suggestion, otherSlugs) switch

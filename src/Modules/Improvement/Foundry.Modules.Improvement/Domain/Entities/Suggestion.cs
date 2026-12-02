@@ -15,6 +15,10 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
 {
     private const string IssueClosedReason = "issue closed";
 
+    // The outbox dead-letters a request within about a minute of failed deliveries; past this age a pending request can
+    // only be a dead letter, so a new one is accepted. The marker search keeps a late delivery from filing a second issue.
+    private static readonly TimeSpan PendingRequestExpiry = TimeSpan.FromMinutes(15);
+
     private readonly List<Sighting> _sightings = [];
     private readonly List<SuggestionStateChange> _stateHistory = [];
 
@@ -218,7 +222,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     /// <summary>
     /// Records the operator's request to file this open suggestion as an issue on <paramref name="repositoryId"/> with
     /// <paramref name="text"/>, and raises <see cref="SuggestionIssueRequested"/> with the trigger label and the type label.
-    /// Fails while the suggestion is not open or an earlier request is still pending.
+    /// Fails while the suggestion is not open or an earlier request is pending and younger than its expiry.
     /// </summary>
     public Result RequestIssue(IssueText text, MonitoredRepositoryId repositoryId, DateTimeOffset requestedAt)
     {
@@ -229,7 +233,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
             return SuggestionFilingErrors.NotOpen(SuggestionStateTokens.Table.ToToken(State));
         }
 
-        if (FilingStatus == ValueObjects.FilingStatus.Requested)
+        if (FilingStatus == ValueObjects.FilingStatus.Requested && requestedAt - FilingRequestedAt < PendingRequestExpiry)
         {
             return SuggestionFilingErrors.RequestPending;
         }
