@@ -90,6 +90,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists suggestions in ranking order (benefit, then sightings, then effort, then age), filtered by state and target */
+        get: operations["ListSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suggestions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns a suggestion's reasons, cited metric snapshots, sightings and measurement */
+        get: operations["GetSuggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suggestions/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismisses an open suggestion with a reason of 1 to 300 characters; 409 when it is not open */
+        post: operations["DismissSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/credentials": {
         parameters: {
             query?: never;
@@ -1417,6 +1468,9 @@ export interface components {
             /** Format: date-time */
             diagnosedAt: string;
         };
+        DismissSuggestionRequest: {
+            reason: null | string;
+        };
         DispatchCapacity: {
             /** Format: int32 */
             maxConcurrent: number | string;
@@ -1448,6 +1502,75 @@ export interface components {
         GetIssuePreviewResponse: {
             title: string;
             body: string;
+        };
+        GetSuggestionCitedMetric: {
+            label: string;
+            definition: string;
+            /** Format: double */
+            value: null | number | string;
+            /** Format: double */
+            denominator: null | number | string;
+        };
+        GetSuggestionMeasuredMetric: {
+            label: string;
+            definition: string;
+            decides: boolean;
+            /** Format: double */
+            beforeValue: null | number | string;
+            /** Format: double */
+            beforeDenominator: null | number | string;
+            /** Format: double */
+            afterValue: null | number | string;
+            /** Format: double */
+            afterDenominator: null | number | string;
+        };
+        GetSuggestionMeasurementRecord: {
+            outcome: string;
+            /** Format: date-time */
+            afterWindowStart: null | string;
+            /** Format: date-time */
+            afterWindowEnd: null | string;
+            entries: components["schemas"]["GetSuggestionMeasuredMetric"][];
+        };
+        GetSuggestionResponse: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            state: string;
+            stateReason: string;
+            /** Format: date-time */
+            stateChangedAt: string;
+            /** Format: uuid */
+            targetRepositoryId: null | string;
+            targetName: string;
+            type: string;
+            /** Format: int32 */
+            benefit: number | string;
+            effort: string;
+            confidence: string;
+            /** Format: int32 */
+            sightings: number | string;
+            reRaised: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            summary: string;
+            change: string;
+            acceptanceCriteria: string[];
+            files: string[];
+            /** Format: uuid */
+            revertOf: null | string;
+            citedMetrics: components["schemas"]["GetSuggestionCitedMetric"][];
+            sightingHistory: components["schemas"]["GetSuggestionSightingRecord"][];
+            measurement: null | components["schemas"]["GetSuggestionMeasurementRecord"];
+            filedIssueUrl: null | string;
+        };
+        GetSuggestionSightingRecord: {
+            /** Format: date-time */
+            recordedAt: string;
+            role: string;
+            /** Format: uuid */
+            workerRunId: null | string;
+            counted: boolean;
         };
         GlobalSettingsSummary: {
             /** Format: int32 */
@@ -1695,6 +1818,10 @@ export interface components {
             actor: string;
             status: string;
             phase: null | string;
+        };
+        ListSuggestionsResponse: {
+            items: components["schemas"]["SuggestionSummary"][];
+            nextCursor: null | string;
         };
         MergeWaitDetails: {
             /** Format: int32 */
@@ -2034,6 +2161,28 @@ export interface components {
         };
         SubmitLoginCodeRequest: {
             code: string;
+        };
+        SuggestionSummary: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            state: string;
+            stateReason: string;
+            /** Format: date-time */
+            stateChangedAt: string;
+            /** Format: uuid */
+            targetRepositoryId: null | string;
+            targetName: string;
+            type: string;
+            /** Format: int32 */
+            benefit: number | string;
+            effort: string;
+            confidence: string;
+            /** Format: int32 */
+            sightings: number | string;
+            reRaised: boolean;
+            /** Format: date-time */
+            createdAt: string;
         };
         SystemStatus: {
             dockerAvailable: boolean;
@@ -2624,6 +2773,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileSuggestionIssueResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListSuggestions: {
+        parameters: {
+            query?: {
+                state?: string[];
+                target?: string;
+                cursor?: string;
+                limit?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSuggestionsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetSuggestionResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DismissSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissSuggestionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionSummary"];
                 };
             };
             /** @description Bad Request */
