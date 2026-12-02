@@ -17,7 +17,7 @@
       }
     </span>
 
-    <ul class="progress-band__rows" aria-label="Issues in progress">
+    <ul class="progress-band__rows" aria-label="Runs in progress">
       @for (item of rows(); track item.issue.id) {
         <li class="progress-band__item" [class.fd-board-collapse]="item.phase === 'collapse'">
           <fd-lifecycle-row
@@ -26,6 +26,15 @@
             [tasksExpanded]="board.tasksExpanded(item.issue.id)"
             (tasksToggled)="board.toggleTasks(item.issue.id)"
             (open)="open.emit({ id: item.issue.id, invoker: $event })"
+          />
+        </li>
+      }
+      @for (run of roleRuns(); track 'run:' + run.workerRunId) {
+        <li class="progress-band__item">
+          <fd-role-run-row
+            [item]="run"
+            [issueNumber]="issueNumber(run.issueId)"
+            (open)="run.issueId !== null && open.emit({ id: run.issueId, invoker: $event })"
           />
         </li>
       }

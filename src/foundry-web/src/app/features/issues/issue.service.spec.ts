@@ -5,7 +5,7 @@ import { IssueService } from './issue.service';
 import { IssueSignalRService } from '../../core/services/issue-signalr.service';
 import { IssueSummary, IssueDetail, RevisionTriggerKind } from './issue.model';
 import { vi } from 'vitest';
-import { Observable } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import type { components } from '../../api/schema';
 
 type SchemaTokenTotal = components['schemas']['TokenTotal'];
@@ -225,6 +225,30 @@ describe('IssueService', () => {
 
     // Assert
     expect(service.isEmpty()).toBe(false);
+  });
+
+  it('should fetch an issue\'s number without touching the selected detail', async () => {
+    // Arrange
+    const result = firstValueFrom(service.fetchIssueNumber('abc123'));
+
+    // Act
+    httpMock.expectOne('/api/issues/abc123').flush({ ...mockSummary, issueNumber: 77 });
+
+    // Assert
+    expect(await result).toBe(77);
+    expect(service.issueDetail()).toBeNull();
+  });
+
+  it('should return a null issue number when the issue cannot be loaded', async () => {
+    // Arrange
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const result = firstValueFrom(service.fetchIssueNumber('abc123'));
+
+    // Act
+    httpMock.expectOne('/api/issues/abc123').flush(null, { status: 404, statusText: 'Not Found' });
+
+    // Assert
+    expect(await result).toBeNull();
   });
 
   // Cycle 5: loadDetail fetches issue detail and updates signals

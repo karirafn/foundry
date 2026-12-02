@@ -1,0 +1,17 @@
+<div class="role-run-row">
+  <div class="role-run-row__head">
+    <button
+      #button
+      type="button"
+      class="role-run-row__title"
+      [attr.aria-haspopup]="item().role === 'postmortem' ? 'dialog' : null"
+      [attr.aria-label]="accessibleName()"
+      (click)="pressed(button)"
+    >
+      {{ label() }}
+    </button>
+  </div>
+  @if (summary(); as text) {
+    <p class="role-run-row__status">{{ text }}</p>
+  }
+</div>

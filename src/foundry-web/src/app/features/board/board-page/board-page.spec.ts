@@ -1,3 +1,4 @@
+import { Subject } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { WritableSignal, signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
@@ -61,6 +62,7 @@ interface Harness {
   } | null>;
   capacityError: WritableSignal<string | null>;
   activities: WritableSignal<ReadonlyMap<string, AgentActivity>>;
+  roleRuns: WritableSignal<readonly AgentActivity[]>;
   render: () => Promise<void>;
   fixture: ComponentFixture<BoardPageComponent>;
 }
@@ -76,6 +78,7 @@ async function setup(url = '/'): Promise<Harness> {
   } | null>(null);
   const capacityError = signal<string | null>(null);
   const activities = signal<ReadonlyMap<string, AgentActivity>>(new Map());
+  const roleRuns = signal<readonly AgentActivity[]>([]);
   TestBed.configureTestingModule({
     imports: [BoardPageComponent],
     providers: [
@@ -99,6 +102,10 @@ async function setup(url = '/'): Promise<Harness> {
           activeAgentCount: signal(0),
           activityForIssue: () => null,
           agentActivityForIssue: (id: string) => activities().get(id) ?? null,
+          agentActivityForRun: (id: string) => roleRuns().find((r) => r.workerRunId === id) ?? null,
+          roleRuns,
+          connectionStatus: signal('connected'),
+          streamLog: () => new Subject<string>(),
         },
       },
       {
@@ -148,6 +155,7 @@ async function setup(url = '/'): Promise<Harness> {
     capacity,
     capacityError,
     activities,
+    roleRuns,
     render,
     fixture,
   };
@@ -261,7 +269,7 @@ describe('BoardPageComponent', () => {
       'board-band-blocked',
     ]);
     expect(idsIn(el, '[aria-label="Issues that need you"]')).toEqual(['n']);
-    expect(idsIn(el, '[aria-label="Issues in progress"]')).toEqual(['w']);
+    expect(idsIn(el, '[aria-label="Runs in progress"]')).toEqual(['w']);
     expect(idsIn(el, '[aria-label="Pipeline in dispatch order"]')).toEqual(['p']);
     expect(idsIn(el, '[aria-label="Blocked issues"]')).toEqual(['b']);
   });
@@ -553,7 +561,7 @@ describe('BoardPageComponent', () => {
       const { el } = await loaded([item('w', 3, { runKind: 'deploy' })]);
 
       // Assert
-      expect(idsIn(el, '[aria-label="Issues in progress"]')).toEqual(['w']);
+      expect(idsIn(el, '[aria-label="Runs in progress"]')).toEqual(['w']);
       expect(el.querySelector('fd-run-kind-tag')).toBeNull();
     });
 
@@ -837,7 +845,7 @@ describe('BoardPageComponent', () => {
 
       // Assert
       expect(el.querySelector('h3')).toBeNull();
-      expect(idsIn(el, '[aria-label="Issues in progress"]')).toEqual(['s']);
+      expect(idsIn(el, '[aria-label="Runs in progress"]')).toEqual(['s']);
       expect(text(el.querySelector('.lifecycle-row__doing'))).toBe('Waiting for checks');
     });
 
@@ -866,6 +874,78 @@ describe('BoardPageComponent', () => {
       expect(text(h.el.querySelector('#board-band-progress'))).toBe(
         'In progress·, Slots unavailable',
       );
+    });
+
+    describe('runs of the improvement roles', () => {
+      const postmortem = (issueId: string): AgentActivity =>
+        activity(issueId, { workerRunId: `run-pm-${issueId}`, role: 'postmortem' });
+      const audit = activity('', { workerRunId: 'run-audit', issueId: null, role: 'retrospective' });
+
+      it('shows a running audit as an Audit row while no issue is in progress', async () => {
+        // Arrange
+        const h = await loaded([]);
+
+        // Act
+        h.roleRuns.set([audit]);
+        h.capacity.set({ maxConcurrent: 2, occupiedSlots: 1, freeSlots: 1 });
+        await h.render();
+
+        // Assert
+        const list = h.el.querySelector('[aria-label="Runs in progress"]')!;
+        expect(text(list.querySelector('fd-role-run-row button'))).toBe('Audit');
+        expect(h.el.querySelectorAll('.progress-band__pip--busy')).toHaveLength(1);
+      });
+
+      it('labels a post-mortem row with the number of the issue it explains', async () => {
+        // Arrange
+        const h = await loaded([]);
+
+        // Act
+        h.roleRuns.set([postmortem('done-1')]);
+        await h.render();
+        h.httpMock.expectOne('/api/issues/done-1').flush({ id: 'done-1', issueNumber: 321 });
+        await h.render();
+
+        // Assert
+        const button = h.el.querySelector('fd-role-run-row button')!;
+        expect(text(button)).toBe('Post-mortem #321');
+        expect(button.getAttribute('aria-label')).toBe('Post-mortem #321, open issue');
+      });
+
+      it('lists the role rows after the issue rows, one per run', async () => {
+        // Arrange
+        const h = await loaded([item('w', 3)]);
+
+        // Act
+        h.roleRuns.set([postmortem('done-1'), audit]);
+        h.capacity.set({ maxConcurrent: 4, occupiedSlots: 3, freeSlots: 1 });
+        await h.render();
+        h.httpMock.expectOne('/api/issues/done-1').flush({ id: 'done-1', issueNumber: 321 });
+        await h.render();
+
+        // Assert
+        const rows = [...h.el.querySelectorAll('[aria-label="Runs in progress"] > li')];
+        expect(rows.map((r) => r.querySelector('fd-role-run-row') === null ? 'issue' : text(r.querySelector('button'))))
+          .toEqual(['issue', 'Post-mortem #321', 'Audit']);
+        expect(h.el.querySelectorAll('.progress-band__pip--busy')).toHaveLength(3);
+      });
+
+      it('opens the issue pane when a post-mortem row is pressed', async () => {
+        // Arrange
+        const h = await loaded([]);
+        h.roleRuns.set([postmortem('done-1')]);
+        await h.render();
+        h.httpMock.expectOne('/api/issues/done-1').flush({ id: 'done-1', issueNumber: 321 });
+        await h.render();
+
+        // Act
+        (h.el.querySelector('fd-role-run-row button') as HTMLButtonElement).click();
+        await h.render();
+
+        // Assert
+        h.httpMock.expectOne('/api/issues/done-1');
+        expect(h.el.querySelector('[role="dialog"] fd-issue-pane')).not.toBeNull();
+      });
     });
 
     it('is hidden when nothing runs', async () => {

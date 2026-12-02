@@ -1,0 +1,111 @@
+import { Component, input, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { page } from 'vitest/browser';
+import { AgentActivity } from '../../../../core/models/agent-activity.model';
+import { WorkerSignalRService } from '../../../../core/services/worker-signalr.service';
+import { RoleRunItem } from './role-run.model';
+import { RoleRunRowComponent } from './role-run-row';
+
+const LONG_STEP = `Reading the metrics packet and the source of every module ${'Supercalifragilistic'.repeat(4)}`;
+
+function activity(): AgentActivity {
+  const task = { id: '1', subject: LONG_STEP, activeForm: LONG_STEP, status: 'in_progress' };
+  return {
+    workerRunId: 'run-audit',
+    issueId: null,
+    role: 'retrospective',
+    lastEventAt: null,
+    tasks: [task],
+    currentTask: task,
+    completedTaskCount: 0,
+    subagents: [],
+    inFlightTool: null,
+    tokens: { inputTokens: 0, outputTokens: null },
+    backgroundTasks: [],
+  };
+}
+
+@Component({
+  selector: 'fd-role-run-row-layout-host',
+  imports: [RoleRunRowComponent],
+  template: `<div style="padding: 24px"><fd-role-run-row [item]="item()" [issueNumber]="1234567" /></div>`,
+})
+class HostComponent {
+  readonly item = input.required<RoleRunItem>();
+}
+
+function render(item: RoleRunItem): HTMLElement {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: WorkerSignalRService, useValue: { agentActivityForRun: () => activity(), roleRuns: signal([]) } },
+    ],
+  });
+  const fixture = TestBed.createComponent(HostComponent);
+  fixture.componentRef.setInput('item', item);
+  fixture.detectChanges();
+  return fixture.nativeElement as HTMLElement;
+}
+
+function luminance(rgb: string): number {
+  const [r, g, b] = (rgb.match(/[\d.]+/g) ?? []).slice(0, 3).map((v) => {
+    const c = Number(v) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(foreground: Element, background: Element): number {
+  const a = luminance(getComputedStyle(foreground).color);
+  const b = luminance(getComputedStyle(background).backgroundColor);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+const AUDIT: RoleRunItem = { workerRunId: 'run-audit', role: 'retrospective', issueId: null };
+const POSTMORTEM: RoleRunItem = { workerRunId: 'run-pm', role: 'postmortem', issueId: 'issue-1' };
+
+// Runs in a real browser (test-layout target); jsdom would measure every box as 0.
+describe('role run row layout', () => {
+  const original = { width: window.innerWidth, height: window.innerHeight };
+  afterEach(async () => page.viewport(original.width, original.height));
+
+  it.each([360, 1280])('fits a long status in the row at %ipx without scrolling', async (width) => {
+    // Arrange
+    await page.viewport(width, 800);
+
+    // Act
+    const el = render(AUDIT);
+
+    // Assert
+    const row = el.querySelector<HTMLElement>('.role-run-row')!;
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  });
+
+  it.each([360, 1280])('makes the whole row a target of at least 44px at %ipx', async (width) => {
+    // Arrange
+    await page.viewport(width, 800);
+
+    // Act
+    const el = render(POSTMORTEM);
+
+    // Assert
+    const button = el.querySelector<HTMLElement>('.role-run-row__title')!;
+    const target = getComputedStyle(button, '::after');
+    const row = el.querySelector<HTMLElement>('.role-run-row')!;
+    expect(target.position).toBe('absolute');
+    expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  });
+
+  it('keeps the label and the status at AA contrast on the card', async () => {
+    // Act
+    const el = render(AUDIT);
+
+    // Assert
+    const row = el.querySelector('.role-run-row')!;
+    expect(contrast(el.querySelector('.role-run-row__title')!, row)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(el.querySelector('.role-run-row__status')!, row)).toBeGreaterThanOrEqual(4.5);
+  });
+});

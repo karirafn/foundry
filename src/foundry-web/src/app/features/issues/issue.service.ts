@@ -311,6 +311,14 @@ export class IssueService {
     this.loadResolved();
   }
 
+  /** The issue's number, read from its detail without selecting it; null when it cannot be loaded. */
+  fetchIssueNumber(id: string): Observable<number | null> {
+    return this._http.get<IssueDetail>(`/api/issues/${encodeURIComponent(id)}`).pipe(
+      map((detail) => detail.issueNumber),
+      catchError(() => of(null)),
+    );
+  }
+
   loadDetail(id: string): void {
     this._detailSub?.unsubscribe();
     this._detailErrorSignal.set(null);

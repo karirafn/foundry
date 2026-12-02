@@ -25,6 +25,7 @@ import { IssueService } from '../../issues/issue.service';
 import { BlockedBandComponent } from '../blocked-band/blocked-band';
 import { BoardRepositoriesService } from '../board-repositories.service';
 import { BoardStateService } from '../board-state.service';
+import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { CardOpened, TRIGGER_LABEL, buildBoardBands } from '../board.model';
 import { DispatchControlsComponent } from '../dispatch-controls/dispatch-controls';
 import { NeedsBandComponent } from '../needs-band/needs-band';
@@ -87,10 +88,13 @@ export class BoardPageComponent implements OnInit {
     () => this._narrow() && this.selection.isOpen(),
   );
 
+  private readonly _workerSignalR = inject(WorkerSignalRService);
+
   protected readonly loading: Signal<boolean> = this.issueService.initialLoading;
 
   protected readonly empty: Signal<boolean> = computed(
-    () => !this.loading() && this.issueService.loadError() === null && this.board.itemCount() === 0,
+    () => !this.loading() && this.issueService.loadError() === null && this.board.itemCount() === 0
+      && this._workerSignalR.roleRuns().length === 0,
   );
 
   protected readonly emptyAnnouncement: Signal<string> = computed(() =>
