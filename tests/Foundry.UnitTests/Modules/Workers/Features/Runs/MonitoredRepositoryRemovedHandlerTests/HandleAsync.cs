@@ -217,6 +217,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         ServiceProvider services = new ServiceCollection()
             .AddSingleton<IIntegrationEventDispatcher>(_events)
+            .AddSingleton(TimeProvider.System)
             .AddTransient<IDomainEventHandler<Foundry.Modules.Workers.Domain.Events.WorkerRunFailed>, WorkerRunFailedBridgeHandler>()
             .BuildServiceProvider();
         MonitoredRepositoryRemovedHandler sut = new(

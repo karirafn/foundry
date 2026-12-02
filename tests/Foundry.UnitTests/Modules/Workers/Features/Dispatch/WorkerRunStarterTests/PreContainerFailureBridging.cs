@@ -95,6 +95,7 @@ public sealed class PreContainerFailureBridging : IAsyncDisposable
     {
         ServiceCollection services = new();
         services.AddScoped<IDomainEventDispatcher, DomainEventDispatcher>();
+        services.AddSingleton(TimeProvider.System);
         services.AddScoped<IDomainEventHandler<DomainWorkerRunFailed>, WorkerRunFailedBridgeHandler>();
         services.AddScoped<IIntegrationEventDispatcher>(_ => integrationEventDispatcher);
         _serviceProvider = services.BuildServiceProvider();
