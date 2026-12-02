@@ -12,6 +12,7 @@ using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.UnitTests.Modules.Improvement.Features.Retrospectives;
+using Foundry.UnitTests.Modules.Improvement.Features.Suggestions;
 using Foundry.WebApi.Persistence;
 
 using Shouldly;
@@ -234,7 +235,7 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             new EmptyWebhookMetrics(),
             settings,
             dbContext);
-        SuggestionMeasurement sut = new(dbContext, builder, _runs, _ancestry, settings);
+        SuggestionMeasurement sut = new(dbContext, new RecordingSuggestionBroadcaster().UpdatesFor(dbContext), builder, _runs, _ancestry, settings);
         await sut.MeasureAsync(now, Ct);
     }
 

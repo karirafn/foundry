@@ -24,14 +24,16 @@ public sealed class Citations
         Suggestion suggestion,
         string entryId,
         string? reason = null,
-        Dictionary<Guid, DateTimeOffset>? endTimes = null) =>
+        Dictionary<Guid, DateTimeOffset>? endTimes = null,
+        Guid? roleRun = null) =>
         TakeIn(
             ImprovementRole.Postmortem,
             Citing(new SuggestionCitation(suggestion.Id.Value, [entryId], reason)),
             [First, Later],
             stored: [suggestion],
             runEndTimes: endTimes,
-            at: CitedAt);
+            at: CitedAt,
+            workerRunId: roleRun);
 
     private static Dictionary<Guid, DateTimeOffset> LaterRunEndedAt(DateTimeOffset endedAt) => new() { [LaterRun] = endedAt };
 
@@ -46,6 +48,35 @@ public sealed class Citations
 
         // Assert
         suggestion.SightingCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public void WhenAnOpenSuggestionIsCited_TheSightingRecordsTheCitingRoleRun()
+    {
+        // Arrange
+        Suggestion suggestion = Raise(First);
+        Guid roleRun = Guid.NewGuid();
+
+        // Act
+        Cite(suggestion, "e2", roleRun: roleRun);
+
+        // Assert
+        suggestion.Sightings[^1].WorkerRunId.ShouldBe(roleRun);
+    }
+
+    [Fact]
+    public void WhenADismissedSuggestionIsReopened_TheSightingRecordsTheCitingRoleRun()
+    {
+        // Arrange
+        Suggestion suggestion = Raise(First);
+        suggestion.Dismiss(Text("Not worth it"), ClosedAt);
+        Guid roleRun = Guid.NewGuid();
+
+        // Act
+        Cite(suggestion, "e2", "The failures doubled since.", LaterRunEndedAt(ClosedAt.AddHours(1)), roleRun);
+
+        // Assert
+        suggestion.Sightings[^1].WorkerRunId.ShouldBe(roleRun);
     }
 
     [Fact]

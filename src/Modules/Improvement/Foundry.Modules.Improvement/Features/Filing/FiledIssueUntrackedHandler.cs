@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 
@@ -12,11 +13,13 @@ namespace Foundry.Modules.Improvement.Features.Filing;
 [IntegrationEventHandlerIdentity("Improvement.FiledIssueUntracked")]
 internal sealed class FiledIssueUntrackedHandler(
     DbContext dbContext,
+    SuggestionUpdates updates,
     TimeProvider timeProvider) : IIntegrationEventHandler<ProviderIssueUntracked>
 {
     public Task HandleAsync(ProviderIssueUntracked @event, CancellationToken cancellationToken) =>
         FiledIssueClosure.CloseUnmergedAsync(
             dbContext,
+            updates,
             @event.RepositoryId,
             @event.IssueNumber,
             timeProvider.GetUtcNow(),

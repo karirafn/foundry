@@ -1,6 +1,7 @@
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Workers.Contracts.Queries;
 
 using Microsoft.EntityFrameworkCore;
@@ -15,11 +16,13 @@ namespace Foundry.Modules.Improvement.Features.Intake;
 internal sealed partial class VerdictIntake(
     DbContext dbContext,
     IWorkerRunQueries workerRunQueries,
+    SuggestionUpdates updates,
     TimeProvider timeProvider,
     ILogger<VerdictIntake> logger)
 {
     public async Task<IntakeResult> TakeInAsync(
         ImprovementRole role,
+        Guid workerRunId,
         ImprovementVerdict verdict,
         IReadOnlyList<MetricEntry> suppliedEntries,
         IReadOnlySet<SuggestionId> givenSuggestionIds,
@@ -41,10 +44,10 @@ internal sealed partial class VerdictIntake(
 
         IntakeResult result = SuggestionIntake.TakeIn(
             verdict,
-            new IntakeContext(role, suppliedEntries, givenSuggestionIds, stored, runEndTimes, timeProvider.GetUtcNow()));
+            new IntakeContext(role, workerRunId, suppliedEntries, givenSuggestionIds, stored, runEndTimes, timeProvider.GetUtcNow()));
 
         dbContext.Set<Suggestion>().AddRange(result.Raised);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await updates.SaveAsync(cancellationToken);
 
         string roleToken = ImprovementRoleTokens.Table.ToToken(role);
         foreach (IntakeDrop drop in result.Drops)

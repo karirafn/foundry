@@ -1,0 +1,292 @@
+<header class="suggestion-sheet__header">
+  @if (heading(); as h) {
+    <h2 [id]="titleId" class="suggestion-sheet__title" tabindex="-1">{{ h.title }}</h2>
+    <p class="suggestion-sheet__subtitle">
+      <span class="suggestion-sheet__target">{{ h.targetName }}</span>
+      <span class="suggestion-sheet__tag" [attr.data-state]="h.state">{{
+        stateLabels[h.state]
+      }}</span>
+      @if (h.reRaised) {
+        <span class="suggestion-sheet__tag suggestion-sheet__tag--reraised">Re-raised</span>
+      }
+      @if (h.sightings === 1) {
+        <span class="suggestion-sheet__tag suggestion-sheet__tag--once">Seen once</span>
+      }
+    </p>
+  } @else {
+    <h2 [id]="titleId" class="suggestion-sheet__title" tabindex="-1" aria-busy="true">
+      Loading suggestion…
+    </h2>
+  }
+</header>
+
+@if (loadError(); as error) {
+  <div class="suggestion-sheet__error" role="alert">
+    @if (missing()) {
+      <span>This suggestion no longer exists.</span>
+    } @else {
+      <span>{{ error }}</span>
+      <button type="button" class="suggestion-sheet__button" (click)="retry()">Retry</button>
+    }
+  </div>
+}
+
+@if (heading(); as h) {
+  <dl class="suggestion-sheet__facts">
+    <div class="suggestion-sheet__fact">
+      <dt>Type</dt>
+      <dd>{{ typeLabels[h.type] }}</dd>
+    </div>
+    <div class="suggestion-sheet__fact">
+      <dt>Benefit</dt>
+      <dd>{{ h.benefit }}/5</dd>
+    </div>
+    <div class="suggestion-sheet__fact">
+      <dt>Effort</dt>
+      <dd>{{ h.effort }}</dd>
+    </div>
+    <div class="suggestion-sheet__fact">
+      <dt>Confidence</dt>
+      <dd>{{ confidenceLabels[h.confidence] }}</dd>
+    </div>
+    <div class="suggestion-sheet__fact">
+      <dt>Sightings</dt>
+      <dd>{{ h.sightings === 1 ? 'Seen once' : h.sightings }}</dd>
+    </div>
+    <div class="suggestion-sheet__fact">
+      <dt>Raised</dt>
+      <dd>{{ h.createdAt | date: 'medium' }}</dd>
+    </div>
+    <div class="suggestion-sheet__fact suggestion-sheet__fact--wide">
+      <dt>State</dt>
+      <dd>
+        {{ stateLabels[h.state] }} since {{ h.stateChangedAt | date: 'medium' }}
+        @if (h.stateReason) {
+          <span class="suggestion-sheet__state-reason">{{ h.stateReason }}</span>
+        }
+      </dd>
+    </div>
+    @if (detail()?.revertOf; as revertOf) {
+      <div class="suggestion-sheet__fact suggestion-sheet__fact--wide">
+        <dt>Reverts</dt>
+        <dd class="suggestion-sheet__mono">{{ revertOf }}</dd>
+      </div>
+    }
+  </dl>
+
+  @if (isOpen()) {
+    <div class="suggestion-sheet__actions">
+      <button
+        type="button"
+        class="suggestion-sheet__button suggestion-sheet__button--primary"
+        [disabled]="createDisabled()"
+        (click)="requestIssue()"
+      >
+        {{ previewLoading() ? 'Preparing…' : 'Create issue' }}
+      </button>
+      <button
+        type="button"
+        class="suggestion-sheet__button"
+        [disabled]="dismissing() || creating()"
+        (click)="requestDismiss()"
+      >
+        Dismiss
+      </button>
+    </div>
+  }
+  <p class="suggestion-sheet__action-error" role="alert">{{ actionError() ?? '' }}</p>
+}
+
+<div class="suggestion-sheet__filing" tabindex="-1" aria-live="polite">
+  @if (filing(); as f) {
+    <h3 class="suggestion-sheet__heading">Issue</h3>
+    @switch (f.status) {
+      @case ('requested') {
+        <p class="suggestion-sheet__filing-line">Filing the issue…</p>
+      }
+      @case ('filed') {
+        <p class="suggestion-sheet__filing-line">
+          Issue filed
+          @if (f.issueUrl | safeHref; as href) {
+            <a
+              class="suggestion-sheet__link"
+              [href]="href"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ f.issueNumber !== null ? '#' + f.issueNumber : 'View issue' }}</a
+            >
+          }
+        </p>
+      }
+      @case ('filed_without_trigger_label') {
+        <p class="suggestion-sheet__filing-line suggestion-sheet__filing-line--warning">
+          Issue filed without trigger label
+          @if (f.issueUrl | safeHref; as href) {
+            <a
+              class="suggestion-sheet__link"
+              [href]="href"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ f.issueNumber !== null ? '#' + f.issueNumber : 'View issue' }}</a
+            >
+          }
+        </p>
+        @if (f.message) {
+          <p class="suggestion-sheet__filing-remedy">{{ f.message }}</p>
+        }
+      }
+      @case ('failed') {
+        <p class="suggestion-sheet__filing-line suggestion-sheet__filing-line--failed">
+          Filing the issue failed{{ f.reason ? ': ' + f.reason : '.' }}
+        </p>
+      }
+    }
+  } @else if (detail()?.filedIssueUrl | safeHref; as href) {
+    <h3 class="suggestion-sheet__heading">Issue</h3>
+    <p class="suggestion-sheet__filing-line">
+      <a class="suggestion-sheet__link" [href]="href" target="_blank" rel="noopener noreferrer"
+        >View filed issue</a
+      >
+    </p>
+  }
+</div>
+
+@if (detail(); as d) {
+  <section class="suggestion-sheet__section" aria-labelledby="suggestion-reasoning-heading">
+    <h3 id="suggestion-reasoning-heading" class="suggestion-sheet__heading">
+      The role's reasoning
+    </h3>
+    <p class="suggestion-sheet__note">
+      Written by the improvement role. Foundry has not verified it.
+    </p>
+
+    <h4 class="suggestion-sheet__subheading">Summary</h4>
+    <p class="suggestion-sheet__prose">{{ d.summary }}</p>
+
+    <h4 class="suggestion-sheet__subheading">Proposed change</h4>
+    <p class="suggestion-sheet__prose">{{ d.change }}</p>
+
+    @if (d.acceptanceCriteria.length > 0) {
+      <h4 class="suggestion-sheet__subheading">Acceptance criteria</h4>
+      <ul class="suggestion-sheet__list">
+        @for (criterion of d.acceptanceCriteria; track $index) {
+          <li>{{ criterion }}</li>
+        }
+      </ul>
+    }
+
+    @if (d.files.length > 0) {
+      <h4 class="suggestion-sheet__subheading">Files</h4>
+      <ul class="suggestion-sheet__list suggestion-sheet__list--files">
+        @for (file of d.files; track $index) {
+          <li class="suggestion-sheet__mono">{{ file }}</li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section class="suggestion-sheet__section" aria-labelledby="suggestion-metrics-heading">
+    <h3 id="suggestion-metrics-heading" class="suggestion-sheet__heading">Cited metrics</h3>
+    @if (d.citedMetrics.length === 0) {
+      <p class="suggestion-sheet__note">The role cited no metrics.</p>
+    } @else {
+      <p class="suggestion-sheet__note">Figures from the stored snapshot the role was given.</p>
+      <ul class="suggestion-sheet__metrics">
+        @for (metric of d.citedMetrics; track $index) {
+          <li class="suggestion-sheet__metric">
+            <span class="suggestion-sheet__metric-label">{{ metric.label }}</span>
+            <span class="suggestion-sheet__figure">{{
+              figure(metric.value, metric.denominator)
+            }}</span>
+            <span class="suggestion-sheet__metric-definition">{{ metric.definition }}</span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section class="suggestion-sheet__section" aria-labelledby="suggestion-sightings-heading">
+    <h3 id="suggestion-sightings-heading" class="suggestion-sheet__heading">Sightings</h3>
+    <ol class="suggestion-sheet__sightings">
+      @for (sighting of d.sightingHistory; track $index) {
+        <li class="suggestion-sheet__sighting">
+          <span>{{ sighting.recordedAt | date: 'medium' }}</span>
+          <span>{{ roleLabels[sighting.role] }}</span>
+          <span class="suggestion-sheet__run">
+            <span class="sr-only">Run </span
+            ><span class="suggestion-sheet__mono">{{ sighting.workerRunId ?? '—' }}</span>
+          </span>
+          @if (!sighting.counted) {
+            <span class="suggestion-sheet__tag">Not counted</span>
+          }
+        </li>
+      }
+    </ol>
+  </section>
+
+  @if (d.measurement; as m) {
+    <section class="suggestion-sheet__section" aria-labelledby="suggestion-measurement-heading">
+      <h3 id="suggestion-measurement-heading" class="suggestion-sheet__heading">Measurement</h3>
+      <p class="suggestion-sheet__outcome">
+        Outcome: <strong>{{ outcomeLabels[m.outcome] }}</strong>
+      </p>
+      <p class="suggestion-sheet__note">
+        After window:
+        {{ m.afterWindowStart ? (m.afterWindowStart | date: 'medium') : '—' }} to
+        {{ m.afterWindowEnd ? (m.afterWindowEnd | date: 'medium') : '—' }}
+      </p>
+      <ul class="suggestion-sheet__metrics">
+        @for (entry of m.entries; track $index) {
+          <li class="suggestion-sheet__metric">
+            <span class="suggestion-sheet__metric-label">
+              {{ entry.label }}
+              @if (entry.decides) {
+                <span class="suggestion-sheet__tag">Decides the outcome</span>
+              }
+            </span>
+            <span class="suggestion-sheet__metric-definition">{{ entry.definition }}</span>
+            <dl class="suggestion-sheet__before-after">
+              <div>
+                <dt>Before</dt>
+                <dd class="suggestion-sheet__figure">
+                  {{ figure(entry.beforeValue, entry.beforeDenominator) }}
+                </dd>
+              </div>
+              <div>
+                <dt>After</dt>
+                <dd class="suggestion-sheet__figure">
+                  {{ figure(entry.afterValue, entry.afterDenominator) }}
+                </dd>
+              </div>
+            </dl>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+} @else if (loadError() === null) {
+  <div class="suggestion-sheet__loading" role="status" aria-busy="true">
+    <span class="sr-only">Loading suggestion…</span>
+    <span class="suggestion-sheet__bar" aria-hidden="true"></span>
+    <span class="suggestion-sheet__bar suggestion-sheet__bar--short" aria-hidden="true"></span>
+    <span class="suggestion-sheet__bar" aria-hidden="true"></span>
+  </div>
+}
+
+<fd-issue-preview-dialog
+  [open]="previewOpen()"
+  [draft]="previewDraft()"
+  [submitting]="creating()"
+  [error]="createError()"
+  (confirmed)="confirmIssue($event)"
+  (dismissed)="cancelIssue()"
+/>
+
+<fd-dismiss-dialog
+  [open]="dismissOpen()"
+  [suggestionTitle]="heading()?.title ?? ''"
+  [submitting]="dismissing()"
+  [error]="dismissError()"
+  (confirmed)="confirmDismiss($event)"
+  (dismissed)="cancelDismiss()"
+/>

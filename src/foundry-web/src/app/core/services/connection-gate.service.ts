@@ -10,7 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import { LoadOutcome } from '../models/load-outcome';
-import { HUB_NAMES, HubConnections, HubName, SharedHubConnection } from './hub-connection';
+import { HUB_NAMES, HubConnections, GatedHubName, SharedHubConnection } from './hub-connection';
 import { IssueSignalRService } from './issue-signalr.service';
 import { retryDelayMs } from './retry-schedule';
 import { SystemSignalRService } from './system-signalr.service';
@@ -47,13 +47,13 @@ function wait(ms: number): Promise<void> {
  */
 @Injectable({ providedIn: 'root' })
 export class ConnectionGateService {
-  private readonly _hubs: ReadonlyMap<HubName, SharedHubConnection>;
+  private readonly _hubs: ReadonlyMap<GatedHubName, SharedHubConnection>;
 
   private readonly _stage: WritableSignal<Stage> = signal('live');
   private readonly _reloadRetryAt: WritableSignal<number | null> = signal(null);
 
   /** Which hubs are connected; the reconnect mark lights one arc for each. */
-  readonly connectedHubs: Signal<Readonly<Record<HubName, boolean>>>;
+  readonly connectedHubs: Signal<Readonly<Record<GatedHubName, boolean>>>;
 
   readonly phase: Signal<GatePhase>;
 
@@ -63,7 +63,7 @@ export class ConnectionGateService {
   /** When the next reconnect or reload attempt is due, in epoch ms; null when none is waiting. */
   readonly nextAttemptAt: Signal<number | null>;
 
-  private readonly _downSince = new Map<HubName, number>();
+  private readonly _downSince = new Map<GatedHubName, number>();
   private _graceTimer: ReturnType<typeof setTimeout> | null = null;
   private _reloadTimer: ReturnType<typeof setTimeout> | null = null;
   private _reload: GateReload | null = null;
@@ -79,7 +79,7 @@ export class ConnectionGateService {
     this._hubs = new Map(HUB_NAMES.map((hub) => [hub, connections.get(hub)]));
 
     this.connectedHubs = computed(() => {
-      const connected = {} as Record<HubName, boolean>;
+      const connected = {} as Record<GatedHubName, boolean>;
       for (const [hub, connection] of this._hubs) {
         connected[hub] = connection.status() === 'connected';
       }
@@ -167,7 +167,7 @@ export class ConnectionGateService {
     return [...this._hubs.values()].filter((connection) => connection.status() !== 'connected');
   }
 
-  private _onHubs(connected: Readonly<Record<HubName, boolean>>): void {
+  private _onHubs(connected: Readonly<Record<GatedHubName, boolean>>): void {
     const now = Date.now();
     for (const hub of HUB_NAMES) {
       if (connected[hub]) {

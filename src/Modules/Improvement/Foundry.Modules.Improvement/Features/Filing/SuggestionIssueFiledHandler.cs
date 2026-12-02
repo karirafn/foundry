@@ -1,5 +1,6 @@
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 
@@ -12,6 +13,7 @@ namespace Foundry.Modules.Improvement.Features.Filing;
 [IntegrationEventHandlerIdentity("Improvement.SuggestionIssueFiled")]
 internal sealed partial class SuggestionIssueFiledHandler(
     DbContext dbContext,
+    SuggestionUpdates updates,
     TimeProvider timeProvider,
     ILogger<SuggestionIssueFiledHandler> logger) : IIntegrationEventHandler<SuggestionIssueFiled>
 {
@@ -27,7 +29,7 @@ internal sealed partial class SuggestionIssueFiledHandler(
             return;
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await updates.SaveAsync(cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Issue {IssueUrl} was filed for suggestion {SuggestionId}, but the suggestion is gone or no longer open")]

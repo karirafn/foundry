@@ -117,6 +117,10 @@ export interface GlobalSettingsResponse {
   backstopIntervalMinutes?: number;
   /** Hours a posted question waits without input before its one reminder (ADR 0096). */
   awaitingInputReminderDelayHours?: number;
+  /** Whether the improvement roles run and raise suggestions. */
+  selfImprovementEnabled?: boolean;
+  /** The monitored repository that holds Foundry's own source; null when none is chosen. */
+  foundryRepositoryId?: string | null;
 }
 
 export interface DispatchSettings {

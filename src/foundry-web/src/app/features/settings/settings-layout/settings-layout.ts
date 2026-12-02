@@ -84,6 +84,13 @@ const HEADING_SELECTOR = 'h1, h2';
             >Worker roles</a>
             <a
               class="settings-layout__nav-link"
+              routerLink="self-improvement"
+              routerLinkActive="settings-layout__nav-link--active"
+              #selfImprovementLink="routerLinkActive"
+              [attr.aria-current]="selfImprovementLink.isActive ? 'page' : null"
+            >Self-improvement</a>
+            <a
+              class="settings-layout__nav-link"
               routerLink="provider-hosts"
               routerLinkActive="settings-layout__nav-link--active"
               #providerHostsLink="routerLinkActive"

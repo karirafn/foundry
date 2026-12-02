@@ -1,0 +1,30 @@
+@use '../../../../styles/controls' as *;
+@use '../../../../styles/settings-form' as *;
+
+.general-settings {
+  @include settings-form-section;
+  @include settings-form-field;
+  @include settings-form-field-hint;
+  @include settings-form-inputs(select);
+  @include settings-form-errors;
+  @include settings-form-save;
+
+  &__form {
+    @include settings-form-stack;
+  }
+
+  &__checkbox-label {
+    @include settings-form-checkbox-row;
+  }
+
+  &__select-input {
+    max-width: 100%;
+    min-height: 44px;
+    width: 100%;
+  }
+
+  &__field-hint,
+  &__field-error {
+    overflow-wrap: break-word;
+  }
+}

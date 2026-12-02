@@ -178,6 +178,9 @@ internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggest
                 .HasConversion(ImprovementValueConverters.Tokens(ImprovementRoleTokens.Table))
                 .HasColumnName("role");
 
+            sighting.Property(s => s.WorkerRunId)
+                .HasColumnName("worker_run_id");
+
             sighting.Property(s => s.RecordedAt)
                 .HasConversion(ImprovementValueConverters.Timestamp)
                 .HasColumnType("TEXT")

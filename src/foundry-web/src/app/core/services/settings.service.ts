@@ -36,6 +36,8 @@ const SAVE_NESTED_DOCKER_ERROR = 'Failed to save the nested Docker setting';
 const SAVE_WORKER_ENVIRONMENT_ERROR = 'Failed to save worker environment';
 const SAVE_CLAUDE_CODE_ERROR = 'Failed to save Claude Code settings';
 const SAVE_HOSTS_ERROR = 'Failed to save provider hosts';
+const SAVE_SELF_IMPROVEMENT_ERROR = 'Failed to save the self-improvement setting';
+const SAVE_FOUNDRY_REPOSITORY_ERROR = 'Failed to save the Foundry repository';
 const START_LOGIN_ERROR = 'Failed to start login';
 export const SUBMIT_CODE_ERROR = "Couldn't submit the code. Check your connection and try again.";
 
@@ -170,6 +172,24 @@ export class SettingsService {
   readonly saveImageFlagsError: Signal<string | null> = this._saveImageFlagsErrorSignal.asReadonly();
 
   /** Nested Docker for implement runs (ADR 0110): a privilege switch saved apart from the image, rebuilding nothing. */
+  private readonly _savingSelfImprovementSignal: WritableSignal<boolean> = signal(false);
+  readonly savingSelfImprovement: Signal<boolean> = this._savingSelfImprovementSignal.asReadonly();
+
+  private readonly _saveSelfImprovementSuccessSignal: WritableSignal<boolean> = signal(false);
+  readonly saveSelfImprovementSuccess: Signal<boolean> = this._saveSelfImprovementSuccessSignal.asReadonly();
+
+  private readonly _saveSelfImprovementErrorSignal: WritableSignal<string | null> = signal(null);
+  readonly saveSelfImprovementError: Signal<string | null> = this._saveSelfImprovementErrorSignal.asReadonly();
+
+  private readonly _savingFoundryRepositorySignal: WritableSignal<boolean> = signal(false);
+  readonly savingFoundryRepository: Signal<boolean> = this._savingFoundryRepositorySignal.asReadonly();
+
+  private readonly _saveFoundryRepositorySuccessSignal: WritableSignal<boolean> = signal(false);
+  readonly saveFoundryRepositorySuccess: Signal<boolean> = this._saveFoundryRepositorySuccessSignal.asReadonly();
+
+  private readonly _saveFoundryRepositoryErrorSignal: WritableSignal<string | null> = signal(null);
+  readonly saveFoundryRepositoryError: Signal<string | null> = this._saveFoundryRepositoryErrorSignal.asReadonly();
+
   private readonly _nestedDockerEnabledSignal: WritableSignal<boolean | null> = signal(null);
   readonly nestedDockerEnabled: Signal<boolean | null> = this._nestedDockerEnabledSignal.asReadonly();
 
@@ -259,6 +279,12 @@ export class SettingsService {
     this._saveNestedDockerErrorSignal.set(null);
     this._saveNestedDockerSuccessSignal.set(false);
     this._savingNestedDockerSignal.set(false);
+    this._saveSelfImprovementErrorSignal.set(null);
+    this._saveSelfImprovementSuccessSignal.set(false);
+    this._savingSelfImprovementSignal.set(false);
+    this._saveFoundryRepositoryErrorSignal.set(null);
+    this._saveFoundryRepositorySuccessSignal.set(false);
+    this._savingFoundryRepositorySignal.set(false);
     this._saveWorkerEnvironmentErrorSignal.set(null);
     this._saveWorkerEnvironmentErrorCodeSignal.set(null);
     this._saveWorkerEnvironmentSuccessSignal.set(false);
@@ -517,6 +543,45 @@ export class SettingsService {
         console.error(err);
         this._saveImageFlagsErrorSignal.set(SAVE_IMAGE_FLAGS_ERROR);
         this._savingImageFlagsSignal.set(false);
+      },
+    });
+  }
+
+  updateSelfImprovement(enabled: boolean): void {
+    this._saveSelfImprovementErrorSignal.set(null);
+    this._saveSelfImprovementSuccessSignal.set(false);
+    this._savingSelfImprovementSignal.set(true);
+
+    this._http.put<GlobalSettingsResponse>('/api/settings/self-improvement', { enabled }).subscribe({
+      next: (response) => {
+        this._settingsSignal.set(response);
+        this._savingSelfImprovementSignal.set(false);
+        this._saveSelfImprovementSuccessSignal.set(true);
+      },
+      error: (err: HttpErrorResponse) => {
+        console.error(err);
+        this._saveSelfImprovementErrorSignal.set(extractErrorMessage(err) ?? SAVE_SELF_IMPROVEMENT_ERROR);
+        this._savingSelfImprovementSignal.set(false);
+      },
+    });
+  }
+
+  /** Points Foundry at the repository holding its own source; null clears it. */
+  updateFoundryRepository(repositoryId: string | null): void {
+    this._saveFoundryRepositoryErrorSignal.set(null);
+    this._saveFoundryRepositorySuccessSignal.set(false);
+    this._savingFoundryRepositorySignal.set(true);
+
+    this._http.put<GlobalSettingsResponse>('/api/settings/foundry-repository', { repositoryId }).subscribe({
+      next: (response) => {
+        this._settingsSignal.set(response);
+        this._savingFoundryRepositorySignal.set(false);
+        this._saveFoundryRepositorySuccessSignal.set(true);
+      },
+      error: (err: HttpErrorResponse) => {
+        console.error(err);
+        this._saveFoundryRepositoryErrorSignal.set(extractErrorMessage(err) ?? SAVE_FOUNDRY_REPOSITORY_ERROR);
+        this._savingFoundryRepositorySignal.set(false);
       },
     });
   }

@@ -820,6 +820,78 @@ describe('SettingsService', () => {
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/settings/nested-docker' }));
   });
 
+  it('should PUT the switch to /api/settings/self-improvement and store the response', () => {
+    // Act
+    service.updateSelfImprovement(true);
+    const req = httpMock.expectOne('/api/settings/self-improvement');
+    const savingDuring = service.savingSelfImprovement();
+    req.flush(buildSettingsResponse({ selfImprovementEnabled: true }));
+
+    // Assert
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ enabled: true });
+    expect(savingDuring).toBe(true);
+    expect(service.settings()?.selfImprovementEnabled).toBe(true);
+    expect(service.savingSelfImprovement()).toBe(false);
+    expect(service.saveSelfImprovementSuccess()).toBe(true);
+    expect(service.saveSelfImprovementError()).toBeNull();
+  });
+
+  it('should show the problem detail when updateSelfImprovement fails', () => {
+    // Arrange
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    // Act
+    service.updateSelfImprovement(true);
+    httpMock
+      .expectOne('/api/settings/self-improvement')
+      .flush({ detail: 'Choose the Foundry repository first' }, { status: 400, statusText: 'Bad Request' });
+
+    // Assert
+    expect(service.saveSelfImprovementError()).toBe('Choose the Foundry repository first');
+    expect(service.saveSelfImprovementSuccess()).toBe(false);
+    expect(service.savingSelfImprovement()).toBe(false);
+    expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
+  });
+
+  it('should PUT the repository id to /api/settings/foundry-repository and store the response', () => {
+    // Act
+    service.updateFoundryRepository('repo-1');
+    const req = httpMock.expectOne('/api/settings/foundry-repository');
+    req.flush(buildSettingsResponse({ foundryRepositoryId: 'repo-1' }));
+
+    // Assert
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ repositoryId: 'repo-1' });
+    expect(service.settings()?.foundryRepositoryId).toBe('repo-1');
+    expect(service.saveFoundryRepositorySuccess()).toBe(true);
+  });
+
+  it('should PUT a null repository id when the Foundry repository is cleared', () => {
+    // Act
+    service.updateFoundryRepository(null);
+    const req = httpMock.expectOne('/api/settings/foundry-repository');
+    req.flush(buildSettingsResponse({ foundryRepositoryId: null }));
+
+    // Assert
+    expect(req.request.body).toEqual({ repositoryId: null });
+    expect(service.settings()?.foundryRepositoryId).toBeNull();
+  });
+
+  it('should set a fallback error when updateFoundryRepository fails without a detail', () => {
+    // Arrange
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    // Act
+    service.updateFoundryRepository('repo-1');
+    httpMock.expectOne('/api/settings/foundry-repository').flush('boom', { status: 500, statusText: 'Server Error' });
+
+    // Assert
+    expect(service.saveFoundryRepositoryError()).toBe('Failed to save the Foundry repository');
+    expect(service.savingFoundryRepository()).toBe(false);
+    expect(consoleError).toHaveBeenCalled();
+  });
+
   it('should populate imageTag from loadSettings response', () => {
     // Arrange
     // (service initialized by test setup)

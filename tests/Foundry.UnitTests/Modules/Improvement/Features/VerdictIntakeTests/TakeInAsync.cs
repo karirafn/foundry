@@ -1,8 +1,10 @@
+using Foundry.Modules.Improvement.Contracts;
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Intake;
 using Foundry.Testing;
+using Foundry.UnitTests.Modules.Improvement.Features.Suggestions;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -14,7 +16,6 @@ using Shouldly;
 using Xunit;
 
 using static Foundry.UnitTests.Modules.Improvement.Domain.IntakeBuilder;
-
 namespace Foundry.UnitTests.Modules.Improvement.Features.VerdictIntakeTests;
 
 public sealed class TakeInAsync : IAsyncDisposable
@@ -23,6 +24,7 @@ public sealed class TakeInAsync : IAsyncDisposable
 
     private readonly SqliteConnection _connection;
     private readonly StubWorkerRunQueries _workerRunQueries = new();
+    private readonly RecordingSuggestionBroadcaster _broadcaster = new();
 
     public TakeInAsync()
     {
@@ -48,8 +50,8 @@ public sealed class TakeInAsync : IAsyncDisposable
         params SuggestionId[] given)
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        VerdictIntake sut = new(dbContext, _workerRunQueries, new FixedTimeProvider(Now), NullLogger<VerdictIntake>.Instance);
-        return await sut.TakeInAsync(role, verdict, entries, given.ToHashSet(), TestContext.Current.CancellationToken);
+        VerdictIntake sut = new(dbContext, _workerRunQueries, _broadcaster.UpdatesFor(dbContext), new FixedTimeProvider(Now), NullLogger<VerdictIntake>.Instance);
+        return await sut.TakeInAsync(role, RoleRunId, verdict, entries, given.ToHashSet(), TestContext.Current.CancellationToken);
     }
 
     private async Task<Suggestion> ReadAsync(SuggestionId id)
@@ -90,7 +92,46 @@ public sealed class TakeInAsync : IAsyncDisposable
             () => snapshot.Value.ShouldBe(5m),
             () => snapshot.Denominator.ShouldBe(20m),
             () => snapshot.RunIds.ShouldBe([runId]),
+            () => stored.Sightings.ShouldHaveSingleItem().WorkerRunId.ShouldBe(RoleRunId),
             () => stored.StateHistory.ShouldHaveSingleItem().To.ShouldBe(SuggestionState.Open));
+    }
+
+    [Fact]
+    public async Task WhenAVerdictRaisesASuggestion_BroadcastsItsSummaryAfterSaving()
+    {
+        // Act
+        IntakeResult result = await TakeInVerdictAsync(ImprovementRole.Postmortem, Proposing(Proposal()), [Entry("e1", [Guid.NewGuid()])]);
+
+        // Assert
+        SuggestionSummary sent = _broadcaster.Sent.ShouldHaveSingleItem();
+        sent.ShouldSatisfyAllConditions(
+            () => sent.Id.ShouldBe(result.Raised.ShouldHaveSingleItem().Id.Value),
+            () => sent.State.ShouldBe("open"),
+            () => sent.TargetName.ShouldBe("Foundry"),
+            () => sent.Sightings.ShouldBe(1));
+    }
+
+    [Fact]
+    public async Task WhenAVerdictCitesAStoredSuggestion_BroadcastsOnlyThatSuggestion()
+    {
+        // Arrange
+        IntakeResult cited = await TakeInVerdictAsync(ImprovementRole.Postmortem, Proposing(Proposal()), [Entry("e1", [Guid.NewGuid()])]);
+        await TakeInVerdictAsync(ImprovementRole.Postmortem, Proposing(Proposal(title: "Another")), [Entry("e1", [Guid.NewGuid()])]);
+        SuggestionId id = cited.Raised.ShouldHaveSingleItem().Id;
+        int sentBefore = _broadcaster.Sent.Count;
+
+        // Act
+        await TakeInVerdictAsync(
+            ImprovementRole.Postmortem,
+            Citing(new SuggestionCitation(id.Value, ["e2"], null)),
+            [Entry("e2", [Guid.NewGuid()])],
+            id);
+
+        // Assert
+        SuggestionSummary sent = _broadcaster.Sent.Skip(sentBefore).ShouldHaveSingleItem();
+        sent.ShouldSatisfyAllConditions(
+            () => sent.Id.ShouldBe(id.Value),
+            () => sent.Sightings.ShouldBe(2));
     }
 
     [Fact]

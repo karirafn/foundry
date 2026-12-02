@@ -3,6 +3,7 @@ using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Packet;
+using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Contracts;
@@ -20,6 +21,7 @@ namespace Foundry.Modules.Improvement.Features.Measurements;
 /// </summary>
 internal sealed class SuggestionMeasurement(
     DbContext dbContext,
+    SuggestionUpdates updates,
     MetricsPacketBuilder packetBuilder,
     IRunCommitQueries runCommitQueries,
     ICommitAncestryQueries commitAncestryQueries,
@@ -58,7 +60,7 @@ internal sealed class SuggestionMeasurement(
             }
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await updates.SaveAsync(cancellationToken);
     }
 
     private async Task TryStartAsync(

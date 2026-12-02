@@ -1,0 +1,116 @@
+<section class="suggestions-page" aria-labelledby="suggestions-heading">
+  <header class="suggestions-page__header">
+    <h1 id="suggestions-heading" class="suggestions-page__heading" tabindex="-1">Suggestions</h1>
+    <p class="suggestions-page__lead">
+      Improvements the postmortem and retrospective roles raised for Foundry and the monitored
+      repositories, highest ranked first.
+    </p>
+  </header>
+
+  <div class="suggestions-page__filters">
+    <div class="suggestions-page__filter">
+      <label class="suggestions-page__filter-label" for="suggestion-state-filter">State</label>
+      <select
+        id="suggestion-state-filter"
+        class="suggestions-page__select"
+        [value]="stateFilter()"
+        (change)="setStateFilter($any($event.target).value)"
+      >
+        @for (option of stateFilters; track option.value) {
+          <option [value]="option.value" [selected]="option.value === stateFilter()">
+            {{ option.label }}
+          </option>
+        }
+      </select>
+    </div>
+    <div class="suggestions-page__filter">
+      <label class="suggestions-page__filter-label" for="suggestion-target-filter">Target</label>
+      <select
+        id="suggestion-target-filter"
+        class="suggestions-page__select"
+        [value]="targetFilter()"
+        (change)="setTargetFilter($any($event.target).value)"
+      >
+        @for (option of targetOptions(); track option.value) {
+          <option [value]="option.value" [selected]="option.value === targetFilter()">
+            {{ option.label }}
+          </option>
+        }
+      </select>
+    </div>
+  </div>
+
+  @if (stale()) {
+    <p class="suggestions-page__stale" role="status">
+      Connection lost — the list may be out of date
+    </p>
+  }
+
+  @if (loading()) {
+    <div class="suggestions-page__skeletons" role="status" aria-busy="true">
+      <span class="sr-only">Loading suggestions…</span>
+      @for (placeholder of skeletonPlaceholders; track placeholder) {
+        <div class="suggestions-page__skeleton" aria-hidden="true">
+          <span class="suggestions-page__skeleton-line"></span>
+          <span
+            class="suggestions-page__skeleton-line suggestions-page__skeleton-line--short"
+          ></span>
+        </div>
+      }
+    </div>
+  } @else if (loadError(); as error) {
+    <div class="suggestions-page__error" role="alert">
+      <span class="suggestions-page__error-message">{{ error }}</span>
+      <button class="suggestions-page__button" type="button" (click)="retryLoad()">Retry</button>
+    </div>
+  } @else if (items().length === 0) {
+    <p class="suggestions-page__empty">{{ emptyMessage() }}</p>
+  } @else {
+    <fd-suggestion-list
+      [items]="items()"
+      [showStateReason]="showStateReason()"
+      [selectedId]="selectedId()"
+      (open)="open($event)"
+    />
+  }
+
+  @if (loadMoreError(); as error) {
+    <div class="suggestions-page__load-more-error" role="alert">
+      <span>{{ error }}</span>
+      <button class="suggestions-page__button" type="button" (click)="loadMore()">Retry</button>
+    </div>
+  } @else if (hasMore() && !loading()) {
+    <button
+      type="button"
+      class="suggestions-page__button suggestions-page__load-more"
+      [disabled]="loadingMore()"
+      (click)="loadMore()"
+    >
+      @if (loadingMore()) {
+        <span class="sr-only">Loading more suggestions…</span>
+      } @else {
+        Load more
+      }
+    </button>
+  }
+
+  <!-- Always mounted so a change of text is announced. -->
+  <span aria-live="polite" class="suggestions-page__announcer sr-only">{{ announcement() }}</span>
+
+  <fd-side-sheet
+    [open]="isOpen()"
+    [labelledBy]="sheetTitleId"
+    closeLabel="Close suggestion details"
+    (dismissed)="close()"
+  >
+    <ng-template>
+      @if (paneId(); as id) {
+        <fd-suggestion-sheet
+          [suggestionId]="id"
+          [summary]="paneSummary()"
+          (changed)="applyUpdate($event)"
+        />
+      }
+    </ng-template>
+  </fd-side-sheet>
+</section>

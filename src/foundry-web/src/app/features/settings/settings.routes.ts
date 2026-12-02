@@ -69,6 +69,15 @@ export const SETTINGS_ROUTES: Routes = [
         canDeactivate: [unsavedChangesGuard],
       },
       {
+        path: 'self-improvement',
+        title: 'Self-improvement',
+        loadComponent: () =>
+          import('./self-improvement/settings-self-improvement').then(
+            (m) => m.SettingsSelfImprovementComponent,
+          ),
+        canDeactivate: [unsavedChangesGuard],
+      },
+      {
         path: 'accounts',
         title: 'Accounts',
         loadComponent: () =>

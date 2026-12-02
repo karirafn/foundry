@@ -6,6 +6,7 @@ using Foundry.Modules.Improvement.Features.Retrospectives;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Testing;
+using Foundry.UnitTests.Modules.Improvement.Features.Suggestions;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,7 +16,6 @@ using Shouldly;
 using Xunit;
 
 using static Foundry.UnitTests.Modules.Improvement.Domain.IntakeBuilder;
-
 namespace Foundry.UnitTests.Modules.Improvement.Features.Retrospectives.RetrospectiveRunCompletedHandlerTests;
 
 public sealed class HandleAsync : RetrospectiveDatabase
@@ -30,6 +30,7 @@ public sealed class HandleAsync : RetrospectiveDatabase
         VerdictIntake intake = new(
             dbContext,
             new StubWorkerRunQueries(),
+            new RecordingSuggestionBroadcaster().UpdatesFor(dbContext),
             new FixedTimeProvider(CompletedAt),
             NullLogger<VerdictIntake>.Instance);
         RetrospectiveRunCompletedHandler sut = new(dbContext, intake, NullLogger<RetrospectiveRunCompletedHandler>.Instance);

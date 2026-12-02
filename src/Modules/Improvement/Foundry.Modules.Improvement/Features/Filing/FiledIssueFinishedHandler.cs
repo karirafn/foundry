@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Features.Measurements;
+using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Contracts.Events;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -16,6 +17,7 @@ namespace Foundry.Modules.Improvement.Features.Filing;
 [IntegrationEventHandlerIdentity("Improvement.FiledIssueFinished")]
 internal sealed class FiledIssueFinishedHandler(
     DbContext dbContext,
+    SuggestionUpdates updates,
     IFinishedIssueQueries finishedIssueQueries,
     ICommitAncestryQueries commitAncestryQueries,
     TimeProvider timeProvider) : IIntegrationEventHandler<IssueFinished>
@@ -36,6 +38,7 @@ internal sealed class FiledIssueFinishedHandler(
         {
             await FiledIssueClosure.MarkMergedAsync(
                 dbContext,
+                updates,
                 commitAncestryQueries,
                 issue.MonitoredRepositoryId,
                 issue.IssueNumber,
@@ -47,6 +50,7 @@ internal sealed class FiledIssueFinishedHandler(
 
         await FiledIssueClosure.CloseUnmergedAsync(
             dbContext,
+            updates,
             issue.MonitoredRepositoryId,
             issue.IssueNumber,
             timeProvider.GetUtcNow(),

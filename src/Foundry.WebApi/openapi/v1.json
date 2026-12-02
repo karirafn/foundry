@@ -276,6 +276,189 @@
         }
       }
     },
+    "/api/suggestions": {
+      "get": {
+        "tags": [
+          "Suggestions"
+        ],
+        "summary": "Lists suggestions in ranking order (benefit, then sightings, then effort, then age), filtered by state and target",
+        "operationId": "ListSuggestions",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSuggestionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/suggestions/{id}": {
+      "get": {
+        "tags": [
+          "Suggestions"
+        ],
+        "summary": "Returns a suggestion's reasons, cited metric snapshots, sightings and measurement",
+        "operationId": "GetSuggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetSuggestionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/suggestions/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "Suggestions"
+        ],
+        "summary": "Dismisses an open suggestion with a reason of 1 to 300 characters; 409 when it is not open",
+        "operationId": "DismissSuggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissSuggestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/credentials": {
       "get": {
         "tags": [
@@ -4481,6 +4664,20 @@
           }
         }
       },
+      "DismissSuggestionRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "DispatchCapacity": {
         "required": [
           "maxConcurrent",
@@ -4605,6 +4802,304 @@
           },
           "body": {
             "type": "string"
+          }
+        }
+      },
+      "GetSuggestionCitedMetric": {
+        "required": [
+          "label",
+          "definition",
+          "value",
+          "denominator"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "string"
+          },
+          "value": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "denominator": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "GetSuggestionMeasuredMetric": {
+        "required": [
+          "label",
+          "definition",
+          "decides",
+          "beforeValue",
+          "beforeDenominator",
+          "afterValue",
+          "afterDenominator"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "string"
+          },
+          "decides": {
+            "type": "boolean"
+          },
+          "beforeValue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "beforeDenominator": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "afterValue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "afterDenominator": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "GetSuggestionMeasurementRecord": {
+        "required": [
+          "outcome",
+          "afterWindowStart",
+          "afterWindowEnd",
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          },
+          "afterWindowStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "afterWindowEnd": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GetSuggestionMeasuredMetric"
+            }
+          }
+        }
+      },
+      "GetSuggestionResponse": {
+        "required": [
+          "id",
+          "title",
+          "state",
+          "stateReason",
+          "stateChangedAt",
+          "targetRepositoryId",
+          "targetName",
+          "type",
+          "benefit",
+          "effort",
+          "confidence",
+          "sightings",
+          "reRaised",
+          "createdAt",
+          "summary",
+          "change",
+          "acceptanceCriteria",
+          "files",
+          "revertOf",
+          "citedMetrics",
+          "sightingHistory",
+          "measurement",
+          "filedIssueUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "stateReason": {
+            "type": "string"
+          },
+          "stateChangedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "targetRepositoryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "benefit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "effort": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "sightings": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reRaised": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "change": {
+            "type": "string"
+          },
+          "acceptanceCriteria": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revertOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "citedMetrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GetSuggestionCitedMetric"
+            }
+          },
+          "sightingHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GetSuggestionSightingRecord"
+            }
+          },
+          "measurement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GetSuggestionMeasurementRecord"
+              }
+            ]
+          },
+          "filedIssueUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "GetSuggestionSightingRecord": {
+        "required": [
+          "recordedAt",
+          "role",
+          "workerRunId",
+          "counted"
+        ],
+        "type": "object",
+        "properties": {
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "role": {
+            "type": "string"
+          },
+          "workerRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "counted": {
+            "type": "boolean"
           }
         }
       },
@@ -5751,6 +6246,27 @@
             "type": "string"
           },
           "phase": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ListSuggestionsResponse": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestionSummary"
+            }
+          },
+          "nextCursor": {
             "type": [
               "null",
               "string"
@@ -7160,6 +7676,86 @@
         "properties": {
           "code": {
             "type": "string"
+          }
+        }
+      },
+      "SuggestionSummary": {
+        "required": [
+          "id",
+          "title",
+          "state",
+          "stateReason",
+          "stateChangedAt",
+          "targetRepositoryId",
+          "targetName",
+          "type",
+          "benefit",
+          "effort",
+          "confidence",
+          "sightings",
+          "reRaised",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "stateReason": {
+            "type": "string"
+          },
+          "stateChangedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "targetRepositoryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "benefit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "effort": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "sightings": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reRaised": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

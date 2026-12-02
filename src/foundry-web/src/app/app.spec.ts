@@ -198,7 +198,7 @@ describe('App', () => {
     expect(compiled.querySelector('a.app-header__logo')?.getAttribute('href')).toBe('/');
   });
 
-  it('navigates between Board and History from the main nav', async () => {
+  it('navigates between Board, History and Suggestions from the main nav', async () => {
     // Arrange
     const { fixture } = setupApp();
     await fixture.whenStable();
@@ -212,6 +212,7 @@ describe('App', () => {
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
       ['Board', '/'],
       ['History', '/issues'],
+      ['Suggestions', '/suggestions'],
     ]);
   });
 

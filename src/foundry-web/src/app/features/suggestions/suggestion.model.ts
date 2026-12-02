@@ -1,0 +1,201 @@
+// Hand-written until the generated schema carries the suggestion endpoints.
+
+export type SuggestionState =
+  | 'open'
+  | 'dismissed'
+  | 'issue_created'
+  | 'merged'
+  | 'measured'
+  | 'closed_unmerged'
+  | 'withdrawn'
+  | 'stale';
+
+export type SuggestionType = 'feature' | 'bug' | 'refactor' | 'documentation';
+export type SuggestionEffort = 'S' | 'M' | 'L';
+export type SuggestionConfidence = 'low' | 'medium' | 'high';
+export type ImprovementRole = 'postmortem' | 'retrospective';
+export type MeasurementOutcome = 'helped' | 'no_improvement' | 'insufficient_data';
+
+/** One row of the ranked list. Every text field is model-written: render it as text only. */
+export interface SuggestionListItem {
+  id: string;
+  title: string;
+  state: SuggestionState;
+  /** The reason of the latest change into the current state. */
+  stateReason: string;
+  stateChangedAt: string;
+  /** Null when the suggestion targets Foundry itself. */
+  targetRepositoryId: string | null;
+  /** 'Foundry' or the repository slug. */
+  targetName: string;
+  type: SuggestionType;
+  /** 1–5. */
+  benefit: number;
+  effort: SuggestionEffort;
+  confidence: SuggestionConfidence;
+  /** Counted sightings. */
+  sightings: number;
+  reRaised: boolean;
+  createdAt: string;
+}
+
+export interface SuggestionPage {
+  items: SuggestionListItem[];
+  nextCursor: string | null;
+}
+
+export interface CitedMetric {
+  label: string;
+  definition: string;
+  value: number | null;
+  denominator: number | null;
+}
+
+export interface SuggestionSighting {
+  recordedAt: string;
+  role: ImprovementRole;
+  workerRunId: string | null;
+  counted: boolean;
+}
+
+export interface MeasurementEntry {
+  label: string;
+  definition: string;
+  decides: boolean;
+  beforeValue: number | null;
+  beforeDenominator: number | null;
+  afterValue: number | null;
+  afterDenominator: number | null;
+}
+
+export interface SuggestionMeasurement {
+  outcome: MeasurementOutcome;
+  afterWindowStart: string | null;
+  afterWindowEnd: string | null;
+  entries: MeasurementEntry[];
+}
+
+export interface SuggestionDetail extends SuggestionListItem {
+  summary: string;
+  change: string;
+  acceptanceCriteria: string[];
+  files: string[];
+  revertOf: string | null;
+  citedMetrics: CitedMetric[];
+  sightingHistory: SuggestionSighting[];
+  measurement: SuggestionMeasurement | null;
+  filedIssueUrl: string | null;
+}
+
+/** The issue Foundry would file, as the operator edits it before confirming. */
+export interface IssueDraft {
+  title: string;
+  body: string;
+}
+
+export type IssueFilingStatus = 'requested' | 'filed' | 'filed_without_trigger_label' | 'failed';
+
+export interface IssueFiling {
+  status: IssueFilingStatus;
+  issueNumber: number | null;
+  issueUrl: string | null;
+  message: string | null;
+  reason: string | null;
+}
+
+/** The state filter: one state, every state (`all`), or withdrawn and stale together. */
+export type SuggestionStateFilter =
+  'all' | 'withdrawn_stale' | Exclude<SuggestionState, 'withdrawn' | 'stale'>;
+
+/** The target filter: every target (`all`), Foundry itself, or a repository id. */
+export type SuggestionTargetFilter = string;
+
+export const ALL_TARGETS = 'all';
+export const FOUNDRY_TARGET = 'foundry';
+
+export const ISSUE_TITLE_MAX = 256;
+export const ISSUE_BODY_MAX = 20000;
+export const DISMISS_REASON_MAX = 300;
+
+export const STATE_LABELS: Readonly<Record<SuggestionState, string>> = {
+  open: 'Open',
+  dismissed: 'Dismissed',
+  issue_created: 'Issue created',
+  merged: 'Merged',
+  measured: 'Measured',
+  closed_unmerged: 'Closed unmerged',
+  withdrawn: 'Withdrawn',
+  stale: 'Stale',
+};
+
+export const STATE_FILTERS: readonly {
+  readonly value: SuggestionStateFilter;
+  readonly label: string;
+}[] = [
+  { value: 'all', label: 'All' },
+  { value: 'open', label: 'Open' },
+  { value: 'issue_created', label: 'Issue created' },
+  { value: 'merged', label: 'Merged' },
+  { value: 'measured', label: 'Measured' },
+  { value: 'dismissed', label: 'Dismissed' },
+  { value: 'closed_unmerged', label: 'Closed unmerged' },
+  { value: 'withdrawn_stale', label: 'Withdrawn / Stale' },
+];
+
+export const TYPE_LABELS: Readonly<Record<SuggestionType, string>> = {
+  feature: 'Feature',
+  bug: 'Bug',
+  refactor: 'Refactor',
+  documentation: 'Documentation',
+};
+
+export const CONFIDENCE_LABELS: Readonly<Record<SuggestionConfidence, string>> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+};
+
+export const ROLE_LABELS: Readonly<Record<ImprovementRole, string>> = {
+  postmortem: 'Postmortem',
+  retrospective: 'Retrospective',
+};
+
+export const OUTCOME_LABELS: Readonly<Record<MeasurementOutcome, string>> = {
+  helped: 'Helped',
+  no_improvement: 'No improvement',
+  insufficient_data: 'Insufficient data',
+};
+
+/** The `state` query values a state filter sends; empty for every state. */
+export function stateParams(filter: SuggestionStateFilter): SuggestionState[] {
+  if (filter === 'all') {
+    return [];
+  }
+  return filter === 'withdrawn_stale' ? ['withdrawn', 'stale'] : [filter];
+}
+
+/** Whether an item belongs in the list under the given filters. */
+export function matchesFilters(
+  item: SuggestionListItem,
+  state: SuggestionStateFilter,
+  target: SuggestionTargetFilter,
+): boolean {
+  const states = stateParams(state);
+  if (states.length > 0 && !states.includes(item.state)) {
+    return false;
+  }
+  if (target === ALL_TARGETS) {
+    return true;
+  }
+  return target === FOUNDRY_TARGET
+    ? item.targetRepositoryId === null
+    : item.targetRepositoryId === target;
+}
+
+/** A snapshot figure: "value / denominator", the value alone, or "—" when none was recorded. */
+export function formatFigure(value: number | null, denominator: number | null): string {
+  if (value === null) {
+    return '—';
+  }
+  return denominator === null ? `${value}` : `${value} / ${denominator}`;
+}

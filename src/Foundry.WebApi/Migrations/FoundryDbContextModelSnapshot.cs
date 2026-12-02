@@ -5043,6 +5043,10 @@ namespace Foundry.WebApi.Migrations
                                 .HasColumnType("TEXT")
                                 .HasColumnName("role");
 
+                            b1.Property<Guid?>("WorkerRunId")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("worker_run_id");
+
                             b1.Property<Guid>("suggestion_id")
                                 .HasColumnType("TEXT")
                                 .HasColumnName("suggestion_id");
