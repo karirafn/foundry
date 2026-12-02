@@ -8,7 +8,9 @@ namespace Foundry.Testing;
 /// exercise global-settings-dependent logic. Returns safe defaults: max concurrent =
 /// <see cref="int.MaxValue"/> (no global cap), all other values zero or empty.
 /// </summary>
-public sealed class NullGlobalSettingsQueries(bool selfImprovementEnabled = true) : IGlobalSettingsQueries
+public sealed class NullGlobalSettingsQueries(
+    bool selfImprovementEnabled = true,
+    FoundryRepositorySetting? foundryRepository = null) : IGlobalSettingsQueries
 {
     public Task<GlobalSettingsSummary?> GetSettingsAsync(CancellationToken cancellationToken)
         => Task.FromResult<GlobalSettingsSummary?>(null);
@@ -47,7 +49,7 @@ public sealed class NullGlobalSettingsQueries(bool selfImprovementEnabled = true
         => Task.FromResult(selfImprovementEnabled);
 
     public Task<FoundryRepositorySetting> GetFoundryRepositoryIdAsync(CancellationToken cancellationToken)
-        => Task.FromResult<FoundryRepositorySetting>(new FoundryRepositorySetting.Unset());
+        => Task.FromResult(foundryRepository ?? new FoundryRepositorySetting.Unset());
 
     public Task<IReadOnlyList<string>> GetSettingsAtDefaultAsync(CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlyList<string>>([]);
