@@ -1,6 +1,7 @@
 using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Improvement.Domain.Audits;
 using Foundry.Modules.Improvement.Domain.Packet;
+using Foundry.Modules.Improvement.Domain.Schedule;
 using Foundry.Modules.Improvement.Features.Packet;
 using Foundry.Modules.Improvement.Infrastructure.Configurations;
 using Foundry.Modules.Settings.Contracts.Queries;
@@ -43,16 +44,12 @@ internal static class RunRetrospective
                 return Result<Response>.Fail(RetrospectiveErrors.SelfImprovementOff);
             }
 
-            if (await dbContext.Set<Audit>().AnyAsync(a => a.EndedAt == null, cancellationToken))
+            if (await dbContext.IsAuditRunningAsync(cancellationToken))
             {
                 return Result<Response>.Fail(RetrospectiveErrors.AuditRunning);
             }
 
-            // Audits are few, so the latest start is picked here rather than ordering by the stored text.
-            List<DateTimeOffset> startTimes = await dbContext.Set<Audit>()
-                .Select(a => a.StartedAt)
-                .ToListAsync(cancellationToken);
-            DateTimeOffset? previousStartedAt = startTimes.Count == 0 ? null : startTimes.Max();
+            DateTimeOffset? previousStartedAt = await dbContext.LatestStartedAtAsync(cancellationToken);
 
             DateTimeOffset now = timeProvider.GetUtcNow();
             AuditId auditId = AuditId.New();
@@ -61,6 +58,11 @@ internal static class RunRetrospective
 
             dbContext.Set<Audit>().Add(Audit.Open(auditId, packet.Id, input, now));
             await integrationEventDispatcher.DispatchAsync([new RetrospectiveRequested(auditId.Value)], cancellationToken);
+
+            // Any opened audit, scheduled or run now, ends the wait of a due one.
+            RetrospectiveSchedule? schedule = await dbContext.Set<RetrospectiveSchedule>()
+                .SingleOrDefaultAsync(s => s.Id == RetrospectiveSchedule.SingletonId, cancellationToken);
+            schedule?.Reset();
 
             try
             {

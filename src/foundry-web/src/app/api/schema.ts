@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/retrospective/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns the last audit's start, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue */
+        get: operations["GetRetrospectiveSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/credentials": {
         parameters: {
             query?: never;
@@ -1844,6 +1861,16 @@ export interface components {
             /** Format: uuid */
             workerRunId: string;
         };
+        RetrospectiveScheduleResponse: {
+            /** Format: date-time */
+            lastAuditAt: null | string;
+            running: boolean;
+            /** Format: date-time */
+            nextDueAt: null | string;
+            /** Format: int32 */
+            issuesFinishedSince: number | string;
+            waitingForQuietQueue: boolean;
+        };
         ReviewCarry: {
             /** Format: uuid */
             runId: string;
@@ -2415,6 +2442,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetRetrospectiveSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrospectiveScheduleResponse"];
                 };
             };
         };

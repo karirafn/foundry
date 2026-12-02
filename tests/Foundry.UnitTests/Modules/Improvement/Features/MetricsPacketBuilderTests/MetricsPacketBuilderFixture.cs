@@ -117,6 +117,9 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
                     .OrderByDescending(c => c.CompletedAt)
                     .Select(c => c.Id),
             ]);
+
+        public Task<int> CountFinishedIssuesAsync(DateTimeOffset? since, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The packet builder counts no finished issues.");
     }
 
     protected sealed class StubWebhookMetrics : IWebhookMetricsQueries

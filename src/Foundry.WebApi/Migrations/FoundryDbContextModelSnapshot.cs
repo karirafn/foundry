@@ -336,6 +336,27 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("metrics_packets", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Improvement.Domain.Schedule.RetrospectiveSchedule", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<long>("DueRunningTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("due_running_time_ticks");
+
+                    b.Property<string>("DueSince")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("due_since");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("retrospective_schedule", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Issues.Domain.Entities.Issue", b =>
                 {
                     b.Property<Guid>("Id")
