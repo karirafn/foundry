@@ -1,0 +1,28 @@
+<button #button type="button" class="transcript-link" aria-haspopup="dialog" (click)="show()">
+  {{ title() }}
+</button>
+
+<dialog #dialog class="suggestion-dialog transcript-link__dialog" [attr.aria-labelledby]="titleId" (cancel)="onCancel($event)">
+  <div class="suggestion-dialog__form">
+    <h2 class="suggestion-dialog__title" [id]="titleId">{{ title() }}</h2>
+    @if (open()) {
+      @switch (transcript().kind) {
+        @case ('loading') {
+          <p class="suggestion-dialog__message" role="status">Loading the transcript…</p>
+        }
+        @case ('removed') {
+          <p class="suggestion-dialog__message transcript-link__removed">Transcript removed</p>
+        }
+        @case ('loaded') {
+          @let t = transcript();
+          @if (t.kind === 'loaded') {
+            <fd-log-view style="--fd-log-view-max-height: 60vh" mode="static" [lines]="t.lines" [label]="title()" />
+          }
+        }
+      }
+    }
+    <div class="suggestion-dialog__actions">
+      <button type="button" class="suggestion-dialog__button" (click)="close()">Close</button>
+    </div>
+  </div>
+</dialog>

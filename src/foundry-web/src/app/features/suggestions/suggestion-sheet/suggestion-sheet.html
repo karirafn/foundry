@@ -213,8 +213,11 @@
           <span>{{ sighting.recordedAt | date: 'medium' }}</span>
           <span>{{ roleLabels[sighting.role] }}</span>
           <span class="suggestion-sheet__run">
-            <span class="sr-only">Run </span
-            ><span class="suggestion-sheet__mono">{{ sighting.workerRunId ?? '—' }}</span>
+            @if (sighting.workerRunId; as runId) {
+              <fd-transcript-link [workerRunId]="runId" [role]="sighting.role" />
+            } @else {
+              <span class="sr-only">Run </span>—
+            }
           </span>
           @if (!sighting.counted) {
             <span class="suggestion-sheet__tag">Not counted</span>

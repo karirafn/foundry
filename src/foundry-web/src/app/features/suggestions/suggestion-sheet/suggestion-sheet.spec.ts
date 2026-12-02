@@ -101,7 +101,7 @@ describe('SuggestionSheetComponent', () => {
     expect(text(el)).toContain('Polls that hit the rate limit');
   });
 
-  it('lists sightings with the role and the run id as plain text, or a dash', async () => {
+  it('lists sightings with the role and a link to the run\'s transcript, or a dash', async () => {
     // Act
     const { el } = await setup();
 
@@ -109,10 +109,10 @@ describe('SuggestionSheetComponent', () => {
     const sightings = Array.from(el.querySelectorAll('.suggestion-sheet__sighting'));
     expect(sightings).toHaveLength(2);
     expect(text(sightings[0] as HTMLElement)).toContain('Retrospective');
-    expect(text(sightings[0] as HTMLElement)).toContain('run-1');
+    expect(sightings[0].querySelector('fd-transcript-link button')?.textContent?.trim()).toBe('Audit transcript');
     expect(text(sightings[1] as HTMLElement)).toContain('—');
+    expect(sightings[1].querySelector('fd-transcript-link')).toBeNull();
     expect(text(sightings[1] as HTMLElement)).toContain('Not counted');
-    expect(el.querySelector('.suggestion-sheet__sightings a')).toBeNull();
   });
 
   it('shows the measurement outcome, window and each entry before and after', async () => {
