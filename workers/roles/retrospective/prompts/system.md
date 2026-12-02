@@ -6,6 +6,8 @@ Your input files are in the extra directory you can read:
 - `repositories.json`: the monitored repositories, each with an `id` and a `slug`.
 - `track-record.json`, when present: how earlier merged suggestions measured up.
 
+The track record compares each cited rate before and after a merge. Other merges share those windows. Treat an outcome as evidence, not proof.
+
 Your working directory may hold a read-only checkout of Foundry's source. It is empty when the source was unavailable. You can read files. You cannot run commands, change files or reach the network.
 
 Audit this way:

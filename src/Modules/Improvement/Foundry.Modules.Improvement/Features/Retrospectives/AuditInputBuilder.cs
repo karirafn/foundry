@@ -5,6 +5,7 @@ using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Improvement.Domain.Audits;
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
+using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Contracts.Queries;
@@ -59,8 +60,7 @@ internal sealed class AuditInputBuilder(
         return new AuditInput(
             JsonSerializer.Serialize(new SuggestionsDocument(open, closed, merged), JsonOptions),
             JsonSerializer.Serialize(repositories.Select(r => new RepositoryDocument(r.Id.Value, r.Slug)).ToList(), JsonOptions),
-            // No suggestion keeps a track record yet.
-            TrackRecordJson: null,
+            TrackRecord.ToJson(suggestions),
             [.. open.Select(s => s.Id), .. closed.Select(s => s.Id), .. merged.Select(s => s.Id)],
             [.. repositories.Select(r => r.Id.Value)],
             source is RetrospectiveSource.Repository repository ? repository.MonitoredRepositoryId : null,

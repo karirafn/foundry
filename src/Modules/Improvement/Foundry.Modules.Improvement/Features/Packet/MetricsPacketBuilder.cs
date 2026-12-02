@@ -1,3 +1,5 @@
+using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.Packet;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Issues.Contracts;
@@ -102,6 +104,11 @@ internal sealed class MetricsPacketBuilder(
             to,
             cancellationToken);
         IReadOnlyList<string> atDefault = await settings.GetSettingsAtDefaultAsync(cancellationToken);
+        List<Suggestion> measured = await dbContext.Set<Suggestion>()
+            .AsNoTracking()
+            .Where(s => s.State == SuggestionState.Measured)
+            .ToListAsync(cancellationToken);
+        (int helped, int decided, IReadOnlyList<string> trackRecord) = TrackRecord.Count(measured);
 
         List<MetricEntry> entries =
         [
@@ -115,6 +122,13 @@ internal sealed class MetricsPacketBuilder(
                 atDefault.Count,
                 denominator: null,
                 items: atDefault),
+            Entry(
+                TrackRecord.Definition.Id,
+                TrackRecord.Definition.Definition,
+                helped,
+                decided,
+                noData: trackRecord.Count == 0,
+                items: trackRecord),
         ];
 
         entries.AddRange(EmptyFamilies(entries));

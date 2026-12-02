@@ -1,7 +1,10 @@
+using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
+using Foundry.UnitTests.Modules.Improvement.Domain.MeasurementTests;
+using Foundry.WebApi.Persistence;
 
 using Shouldly;
 
@@ -100,5 +103,39 @@ public sealed class Recompute : MetricsPacketBuilderFixture
 
         // Assert
         result.ShouldBeOfType<Result<MetricEntry>.Success>().Value.Direction.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task WhenNoSuggestionIsMeasured_TheTrackRecordEntryHasNoData()
+    {
+        // Act
+        Result<MetricEntry> result = await RecomputeAsync("improvement.track_record", From, To);
+
+        // Assert
+        MetricEntry entry = result.ShouldBeOfType<Result<MetricEntry>.Success>().Value;
+        (entry.NoData, entry.Direction, entry.Items.Count).ShouldBe((true, MetricDirection.None, 0));
+    }
+
+    [Fact]
+    public async Task WhenSuggestionsAreMeasured_TheTrackRecordEntryCountsHelpedOverDecided()
+    {
+        // Arrange
+        Suggestion helped = TrackRecordDocument.Measured(afterValue: 1m, Now.AddDays(-2));
+        Suggestion notHelped = TrackRecordDocument.Measured(afterValue: 9m, Now.AddDays(-1));
+        await using (FoundryDbContext dbContext = CreateDbContext())
+        {
+            dbContext.Set<Suggestion>().AddRange(helped, notHelped);
+            await dbContext.SaveChangesAsync(Ct);
+        }
+
+        // Act
+        Result<MetricEntry> result = await RecomputeAsync("improvement.track_record", From, To);
+
+        // Assert
+        MetricEntry entry = result.ShouldBeOfType<Result<MetricEntry>.Success>().Value;
+        entry.ShouldSatisfyAllConditions(
+            () => (entry.Value, entry.Denominator, entry.NoData).ShouldBe((1m, 2m, false)),
+            () => entry.Items.ShouldBe([$"{notHelped.Id.Value} no_improvement", $"{helped.Id.Value} helped"]),
+            () => entry.Definition.ShouldStartWith("(15) "));
     }
 }
