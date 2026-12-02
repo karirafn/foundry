@@ -12,7 +12,7 @@ function setup(log: ReturnType<WorkerRunService['getLog']>) {
   });
   const fixture = TestBed.createComponent(TranscriptLinkComponent);
   fixture.componentRef.setInput('workerRunId', 'run-1');
-  fixture.componentRef.setInput('role', 'retrospective');
+  fixture.componentRef.setInput('runRole', 'retrospective');
   fixture.detectChanges();
   document.body.appendChild(fixture.nativeElement);
   const el = fixture.nativeElement as HTMLElement;
@@ -32,7 +32,7 @@ describe('TranscriptLinkComponent', () => {
   it('names the link by the run\'s role', () => {
     // Act
     const { fixture, button } = setup(of('line'));
-    fixture.componentRef.setInput('role', 'postmortem');
+    fixture.componentRef.setInput('runRole', 'postmortem');
     fixture.detectChanges();
 
     // Assert

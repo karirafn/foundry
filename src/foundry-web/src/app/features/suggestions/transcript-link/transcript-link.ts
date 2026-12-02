@@ -42,11 +42,11 @@ const TITLES: Readonly<Record<ImprovementRole, string>> = {
 })
 export class TranscriptLinkComponent {
   readonly workerRunId: InputSignal<string> = input.required<string>();
-  readonly role: InputSignal<ImprovementRole> = input.required<ImprovementRole>();
+  readonly runRole: InputSignal<ImprovementRole> = input.required<ImprovementRole>();
 
   private readonly _runs = inject(WorkerRunService);
   protected readonly titleId = `fd-transcript-title-${nextId++}`;
-  protected readonly title: Signal<string> = computed(() => TITLES[this.role()]);
+  protected readonly title: Signal<string> = computed(() => TITLES[this.runRole()]);
 
   protected readonly open: WritableSignal<boolean> = signal(false);
   protected readonly transcript: WritableSignal<Transcript> = signal({ kind: 'loading' });

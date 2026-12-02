@@ -16,6 +16,7 @@ import { SuggestionSignalRService } from '../../../core/services/suggestion-sign
 import { SideSheetComponent } from '../../../shared/components/side-sheet/side-sheet';
 import { AccountService } from '../../settings/accounts/account.service';
 import { RepositoryService } from '../../settings/repositories/repository.service';
+import { AuditStripComponent } from '../audit-strip/audit-strip';
 import { SuggestionListComponent, SuggestionOpenRequest } from '../suggestion-list/suggestion-list';
 import {
   SUGGESTION_SHEET_TITLE_ID,
@@ -52,13 +53,13 @@ interface TargetOption {
 }
 
 /**
- * The improvement roles' suggestions, in the server's ranking (the page never re-sorts), filtered
+ * The audit's status strip, then the improvement roles' suggestions, in the server's ranking (the page never re-sorts), filtered
  * by state and target. Live `SuggestionUpdated` messages update rows in place; a row opens the
  * suggestion's side sheet, and closing the sheet returns focus to that row.
  */
 @Component({
   selector: 'fd-suggestions-page',
-  imports: [SuggestionListComponent, SideSheetComponent, SuggestionSheetComponent],
+  imports: [AuditStripComponent, SuggestionListComponent, SideSheetComponent, SuggestionSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './suggestions-page.html',
   styleUrl: './suggestions-page.scss',
