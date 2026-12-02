@@ -5,11 +5,13 @@ import {
   InputSignal,
   OutputEmitterRef,
   Signal,
+  WritableSignal,
   computed,
   effect,
   inject,
   input,
   output,
+  signal,
   untracked,
 } from '@angular/core';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
@@ -19,17 +21,19 @@ import { BoardBandComponent } from '../board-band/board-band';
 import { BoardStateService, ItemView } from '../board-state.service';
 import { CardOpened, StepItem, WorkerItem } from '../board.model';
 import { LifecycleRowComponent } from '../lifecycle-row/lifecycle-row';
+import { RoleRunItem, toRoleRunItem } from './role-run-row/role-run.model';
+import { RoleRunRowComponent } from './role-run-row/role-run-row';
 
 // Safety net for occupancy changes no live signal reports (reservations, lowered limits).
 const CAPACITY_REFRESH_MS = 30_000;
 
 /**
- * What runs now: a lifecycle row per issue a worker or Foundry's own code is on, and the dispatch
- * slots in use. Stays mounted while empty, so capacity keeps refreshing, but renders nothing then.
+ * What runs now: a lifecycle row per issue a worker or Foundry's own code is on, a row per post-mortem or
+ * audit run, and the dispatch slots in use. Stays mounted while empty, so capacity keeps refreshing, but renders nothing then.
  */
 @Component({
   selector: 'fd-progress-band',
-  imports: [BoardBandComponent, LifecycleRowComponent],
+  imports: [BoardBandComponent, LifecycleRowComponent, RoleRunRowComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './progress-band.html',
   styleUrl: './progress-band.scss',
@@ -60,9 +64,17 @@ export class ProgressBandComponent {
     return Array.from({ length: capacity.maxConcurrent }, (_, i) => i < capacity.occupiedSlots);
   });
 
+  /** The live post-mortem and audit runs; each holds a slot, so each has a row. */
+  protected readonly roleRuns: Signal<readonly RoleRunItem[]> = computed(() =>
+    this._workerSignalR.roleRuns().flatMap((a) => toRoleRunItem(a) ?? []));
+
   protected readonly empty: Signal<boolean> = computed(
-    () => this.workers().length === 0 && this.steps().length === 0,
+    () => this.workers().length === 0 && this.steps().length === 0 && this.roleRuns().length === 0,
   );
+
+  // A post-mortem's issue is finished, so it is rarely in the live list; its number is fetched once per issue.
+  private readonly _fetchedIssueNumbers: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
+  private readonly _requestedIssueNumbers = new Set<string>();
 
   // Running workers first, then the steps Foundry's code runs.
   protected readonly rows: Signal<readonly ItemView<WorkerItem | StepItem>[]> = computed(() => [
@@ -70,7 +82,33 @@ export class ProgressBandComponent {
     ...this.steps(),
   ]);
 
+  protected issueNumber(issueId: string | null): number | null {
+    if (issueId === null) {
+      return null;
+    }
+    const live = this._issueService.issues().find((i) => i.id === issueId);
+    return live?.issueNumber ?? this._fetchedIssueNumbers().get(issueId) ?? null;
+  }
+
   constructor() {
+    effect(() => {
+      for (const run of this.roleRuns()) {
+        const issueId = run.issueId;
+        if (issueId === null || this._requestedIssueNumbers.has(issueId)) {
+          continue;
+        }
+        this._requestedIssueNumbers.add(issueId);
+        this._issueService.fetchIssueNumber(issueId).subscribe((issueNumber) => {
+          if (issueNumber === null) {
+            // Lets a later row ask again rather than keep "#…" for good.
+            this._requestedIssueNumbers.delete(issueId);
+            return;
+          }
+          this._fetchedIssueNumbers.update((m) => new Map(m).set(issueId, issueNumber));
+        });
+      }
+    });
+
     // Refetch capacity whenever a run starts or ends, so the pips and slot count stay current.
     effect(() => {
       void this._workerSignalR.activeAgentCount();

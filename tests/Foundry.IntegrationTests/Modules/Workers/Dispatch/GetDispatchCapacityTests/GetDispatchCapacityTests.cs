@@ -110,6 +110,40 @@ public sealed class WhenDispatchCapacityRequested : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenAPostmortemAndAnAuditRun_CountsBothSlots()
+    {
+        // Arrange
+        await SeedSettingsAsync(maxConcurrent: 5);
+        using (IServiceScope scope = _factory.Services.CreateScope())
+        {
+            DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
+            dbContext.Set<WorkerRun>().Add(
+                StartingRun.Begin(IssueId.New(), WorkerRunId.New(), WorkerRole.Postmortem).Activate(
+                    ContainerId.From("container-capacity-postmortem"),
+                    branchName: null,
+                    monitoredRepositoryId: null));
+            dbContext.Set<WorkerRun>().Add(
+                StartingRun.BeginWithoutIssue(
+                    Guid.NewGuid(),
+                    WorkerRunId.New(),
+                    WorkerRole.Retrospective,
+                    "foundry-worker:latest",
+                    new RunModel(demand: null, string.Empty, string.Empty),
+                    foundryCommit: null).Activate(
+                    ContainerId.From("container-capacity-audit"),
+                    branchName: null,
+                    monitoredRepositoryId: null));
+            await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        // Act
+        DispatchCapacity capacity = await GetCapacityAsync();
+
+        // Assert
+        capacity.OccupiedSlots.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task WhenOccupancyExceedsLimit_ReturnsZeroFreeSlots()
     {
         // Arrange — the limit was lowered below the number of runs already in flight.

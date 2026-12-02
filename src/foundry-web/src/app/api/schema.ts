@@ -45,7 +45,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Returns the last audit's start, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue */
+        /** Returns the last audit's start and outcome, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue */
         get: operations["GetRetrospectiveSchedule"];
         put?: never;
         post?: never;
@@ -1317,6 +1317,18 @@ export interface components {
             repository: components["schemas"]["RepositorySummary"];
             branchRules: components["schemas"]["BranchRulesOutcome"];
         };
+        AuditCountsResponse: {
+            /** Format: int32 */
+            new: number | string;
+            /** Format: int32 */
+            resighted: number | string;
+            /** Format: int32 */
+            withdrawn: number | string;
+            /** Format: int32 */
+            reverts: number | string;
+            /** Format: int32 */
+            dropped: number | string;
+        };
         AvailableRepositoriesResponse: {
             hasClaims: boolean;
             repositories: components["schemas"]["AvailableRepository"][];
@@ -1813,6 +1825,17 @@ export interface components {
             questionPostStatus?: null | string;
             questionCommentUrl?: null | string;
         };
+        LastAuditResponse: {
+            /** Format: uuid */
+            workerRunId: null | string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: null | string;
+            result: string;
+            failureCategory: null | string;
+            counts: null | components["schemas"]["AuditCountsResponse"];
+        };
         LifecycleStepInfo: {
             step: string;
             actor: string;
@@ -2053,6 +2076,7 @@ export interface components {
             /** Format: int32 */
             issuesFinishedSince: number | string;
             waitingForQuietQueue: boolean;
+            lastAudit: null | components["schemas"]["LastAuditResponse"];
         };
         ReviewCarry: {
             /** Format: uuid */

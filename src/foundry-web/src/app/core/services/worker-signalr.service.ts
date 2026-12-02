@@ -20,6 +20,13 @@ interface ArrivedDuringLoad {
   readonly endedRunIds: Set<string>;
 }
 
+/** The Worker Roles that improve Foundry; their runs have no lifecycle row of their own. */
+export const IMPROVEMENT_ROLES: ReadonlySet<string> = new Set(['postmortem', 'retrospective']);
+
+function isImprovementRole(role: string | null): boolean {
+  return role !== null && IMPROVEMENT_ROLES.has(role);
+}
+
 function eventTime(activity: AgentActivity): number {
   return activity.lastEventAt === null ? 0 : Date.parse(activity.lastEventAt);
 }
@@ -37,13 +44,18 @@ export class WorkerSignalRService {
   private readonly _activityByRunIdSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly _activityByIssueIdSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
 
-  private readonly _agentActivityByIssueIdSignal: WritableSignal<ReadonlyMap<string, AgentActivity>> = signal(new Map());
+  // Keyed by run: a run with no issue (an audit) has no other key, and two runs never share one.
+  private readonly _agentActivityByRunIdSignal: WritableSignal<ReadonlyMap<string, AgentActivity>> = signal(new Map());
 
   /** Every live Agent Activity projection, one per active run, in arrival order. */
-  readonly agentActivities: Signal<readonly AgentActivity[]> = computed(() => [...this._agentActivityByIssueIdSignal().values()]);
+  readonly agentActivities: Signal<readonly AgentActivity[]> = computed(() => [...this._agentActivityByRunIdSignal().values()]);
 
   /** Number of active runs reporting Agent Activity — the "agents working" count. */
-  readonly activeAgentCount: Signal<number> = computed(() => this._agentActivityByIssueIdSignal().size);
+  readonly activeAgentCount: Signal<number> = computed(() => this._agentActivityByRunIdSignal().size);
+
+  /** The live runs of the improvement roles (post-mortems and audits), in arrival order. */
+  readonly roleRuns: Signal<readonly AgentActivity[]> = computed(() =>
+    this.agentActivities().filter((a) => isImprovementRole(a.role)));
 
   readonly connectionStatus: Signal<ConnectionStatus> = this._hub.status;
 
@@ -67,22 +79,21 @@ export class WorkerSignalRService {
     });
 
     this._hub.on<AgentActivity>('AgentActivity', (activity) => {
-      this._arrivedDuringLoad?.agentActivities.set(activity.issueId, activity);
-      const next = new Map(this._agentActivityByIssueIdSignal());
-      next.set(activity.issueId, activity);
-      this._agentActivityByIssueIdSignal.set(next);
+      this._arrivedDuringLoad?.agentActivities.set(activity.workerRunId, activity);
+      const next = new Map(this._agentActivityByRunIdSignal());
+      next.set(activity.workerRunId, activity);
+      this._agentActivityByRunIdSignal.set(next);
     });
 
     this._hub.on<AgentActivityEnded>('AgentActivityEnded', (ended) => {
       this._arrivedDuringLoad?.endedRunIds.add(ended.workerRunId);
-      const current = this._agentActivityByIssueIdSignal();
-      // A newer run for the same issue may already have replaced the entry.
-      if (current.get(ended.issueId)?.workerRunId !== ended.workerRunId) {
+      const current = this._agentActivityByRunIdSignal();
+      if (!current.has(ended.workerRunId)) {
         return;
       }
       const next = new Map(current);
-      next.delete(ended.issueId);
-      this._agentActivityByIssueIdSignal.set(next);
+      next.delete(ended.workerRunId);
+      this._agentActivityByRunIdSignal.set(next);
     });
 
     // Events may have been missed while disconnected, so every connect replaces the state.
@@ -116,9 +127,25 @@ export class WorkerSignalRService {
     return this._activityByIssueIdSignal().get(issueId) ?? null;
   }
 
-  /** Returns the live Agent Activity projection for the issue's active run, or null if none has arrived. */
+  /**
+   * Returns the live Agent Activity projection for the issue's active worker run, or null if none has arrived.
+   * A post-mortem of the issue is not its worker, so it is left out; read it by run instead. When an ended run's
+   * end was missed, the run with the latest event wins.
+   */
   agentActivityForIssue(issueId: string): AgentActivity | null {
-    return this._agentActivityByIssueIdSignal().get(issueId) ?? null;
+    let found: AgentActivity | null = null;
+    for (const activity of this._agentActivityByRunIdSignal().values()) {
+      if (activity.issueId === issueId && !isImprovementRole(activity.role)
+        && (found === null || eventTime(activity) >= eventTime(found))) {
+        found = activity;
+      }
+    }
+    return found;
+  }
+
+  /** Returns the live Agent Activity projection for the run, or null if none has arrived or it ended. */
+  agentActivityForRun(workerRunId: string): AgentActivity | null {
+    return this._agentActivityByRunIdSignal().get(workerRunId) ?? null;
   }
 
   private async _fetchActivity(): Promise<LoadOutcome> {
@@ -140,20 +167,18 @@ export class WorkerSignalRService {
     this._activityByRunIdSignal.set(new Map(current.workerActivities.map((a) => [a.workerRunId, a.lastActivityAt])));
     this._activityByIssueIdSignal.set(new Map(current.workerActivities.map((a) => [a.issueId, a.lastActivityAt])));
 
-    const next = new Map(current.agentActivities.map((a) => [a.issueId, a]));
+    const next = new Map(current.agentActivities.map((a) => [a.workerRunId, a]));
     // A message that arrived during the load may be newer than the snapshot.
-    for (const [issueId, activity] of arrived.agentActivities) {
-      const loaded = next.get(issueId);
-      if (loaded === undefined || loaded.workerRunId !== activity.workerRunId || eventTime(activity) >= eventTime(loaded)) {
-        next.set(issueId, activity);
+    for (const [runId, activity] of arrived.agentActivities) {
+      const loaded = next.get(runId);
+      if (loaded === undefined || eventTime(activity) >= eventTime(loaded)) {
+        next.set(runId, activity);
       }
     }
-    for (const [issueId, activity] of next) {
-      if (arrived.endedRunIds.has(activity.workerRunId)) {
-        next.delete(issueId);
-      }
+    for (const runId of arrived.endedRunIds) {
+      next.delete(runId);
     }
-    this._agentActivityByIssueIdSignal.set(next);
+    this._agentActivityByRunIdSignal.set(next);
   }
 
   streamLog(workerRunId: string): Observable<string> {

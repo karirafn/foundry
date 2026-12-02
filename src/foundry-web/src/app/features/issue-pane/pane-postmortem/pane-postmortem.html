@@ -1,0 +1,45 @@
+<!-- Always mounted, so the announcement is heard when the diagnosis arrives. -->
+<p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
+
+@if (shown()) {
+  <section class="pane-postmortem" [attr.aria-labelledby]="headingId">
+    <h3 class="pane-postmortem__heading" [id]="headingId">Post-mortem</h3>
+
+    @if (liveRun(); as run) {
+      <fd-pane-activity [workerRunId]="run.workerRunId" />
+    }
+
+    @if (diagnosis(); as d) {
+      <dl class="pane-postmortem__facts">
+        <dt>Category</dt>
+        <dd class="pane-postmortem__category">{{ d.category }}</dd>
+        <dt>Summary</dt>
+        <dd class="pane-postmortem__summary">{{ d.summary }}</dd>
+        @if (d.evidence.length > 0) {
+          <dt>Evidence</dt>
+          <dd>
+            <ul class="pane-postmortem__evidence">
+              @for (e of d.evidence; track e.entryId) {
+                <li>
+                  <span class="pane-postmortem__entry">{{ e.entryId }}</span>
+                  {{ e.definition }}:
+                  <span class="pane-postmortem__value">{{ e.value ?? '—' }}</span>
+                </li>
+              }
+            </ul>
+          </dd>
+        }
+        @if (d.friction.length > 0) {
+          <dt>Friction</dt>
+          <dd>
+            <ul class="pane-postmortem__friction">
+              @for (f of d.friction; track $index) {
+                <li>{{ f }}</li>
+              }
+            </ul>
+          </dd>
+        }
+      </dl>
+    }
+  </section>
+}

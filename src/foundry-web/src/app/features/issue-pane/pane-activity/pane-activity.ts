@@ -46,7 +46,8 @@ interface ElapsedDisplay {
 /**
  * What the issue's running worker is doing (#863): its current step, task progress, time since the
  * last event and, once it is quiet past the silence threshold, the background tasks it waits on. The
- * live log is collapsed behind Show log. The pane renders it only while a worker runs.
+ * live log is collapsed behind Show log. The pane renders it only while a worker runs; a post-mortem and
+ * the Suggestions tab's audit strip render it for their run.
  */
 @Component({
   selector: 'fd-pane-activity',
@@ -56,7 +57,8 @@ interface ElapsedDisplay {
   styleUrl: './pane-activity.scss',
 })
 export class PaneActivityComponent {
-  readonly issueId: InputSignal<string> = input.required<string>();
+  /** The issue whose worker this shows; null for a run with no issue, read by `workerRunId` instead. */
+  readonly issueId: InputSignal<string | null> = input<string | null>(null);
   /** The issue's run as the detail knows it; the live activity's own run wins once it arrives. */
   readonly workerRunId: InputSignal<string | null> = input<string | null>(null);
 
@@ -64,8 +66,14 @@ export class PaneActivityComponent {
 
   private readonly _workerSignalR = inject(WorkerSignalRService);
 
-  protected readonly activity: Signal<AgentActivity | null> = computed(
-    () => this._workerSignalR.agentActivityForIssue(this.issueId()));
+  protected readonly activity: Signal<AgentActivity | null> = computed(() => {
+    const issueId = this.issueId();
+    if (issueId !== null) {
+      return this._workerSignalR.agentActivityForIssue(issueId);
+    }
+    const runId = this.workerRunId();
+    return runId === null ? null : this._workerSignalR.agentActivityForRun(runId);
+  });
 
   protected readonly stale: Signal<boolean> = computed(() => this._workerSignalR.connectionStatus() !== 'connected');
 

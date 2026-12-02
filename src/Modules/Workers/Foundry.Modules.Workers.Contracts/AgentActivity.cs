@@ -4,12 +4,12 @@ namespace Foundry.Modules.Workers.Contracts;
 /// Live, in-memory projection of a running worker's stream-json events, broadcast to the
 /// dashboard as the run progresses. Presentation-only: never persisted, rebuilt from the
 /// container log after a restart. Text fields are summaries, never tool result bodies.
-/// <c>Role</c> is the Worker Role the run was dispatched with. <c>BackgroundTasks</c> is the
+/// <c>Role</c> is the Worker Role the run was dispatched with; <c>IssueId</c> is null for a run with no issue, such as a retrospective. <c>BackgroundTasks</c> is the
 /// CLI's full live set of background tasks; it outlives the turn that started them.
 /// </summary>
 public sealed record AgentActivity(
     WorkerRunId WorkerRunId,
-    Guid IssueId,
+    Guid? IssueId,
     string Role,
     DateTimeOffset? LastEventAt,
     IReadOnlyList<AgentTaskItem> Tasks,
@@ -53,7 +53,7 @@ public sealed record AgentTokenTotals(
 /// <summary>Payload broadcast when a run leaves <c>ActiveRun</c> and its projection is disposed.</summary>
 public sealed record AgentActivityEnded(
     WorkerRunId WorkerRunId,
-    Guid IssueId);
+    Guid? IssueId);
 
 /// <summary>
 /// A background task the agent started and is still running, e.g. a backgrounded shell command.

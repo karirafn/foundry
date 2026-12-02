@@ -24,6 +24,7 @@ import { Subscription } from 'rxjs';
 import { extractErrorMessage } from '../../../core/http/extract-error-message';
 import { SuggestionSignalRService } from '../../../core/services/suggestion-signalr.service';
 import { SafeHrefPipe } from '../../../shared/pipes/safe-href.pipe';
+import { TranscriptLinkComponent } from '../transcript-link/transcript-link';
 import { DismissDialogComponent } from '../dismiss-dialog/dismiss-dialog';
 import { IssuePreviewDialogComponent } from '../issue-preview-dialog/issue-preview-dialog';
 import {
@@ -61,7 +62,7 @@ const FILING_IN_PROGRESS: ReadonlySet<string> = new Set([
  */
 @Component({
   selector: 'fd-suggestion-sheet',
-  imports: [DatePipe, SafeHrefPipe, IssuePreviewDialogComponent, DismissDialogComponent],
+  imports: [DatePipe, SafeHrefPipe, IssuePreviewDialogComponent, DismissDialogComponent, TranscriptLinkComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './suggestion-sheet.html',
   styleUrl: './suggestion-sheet.scss',

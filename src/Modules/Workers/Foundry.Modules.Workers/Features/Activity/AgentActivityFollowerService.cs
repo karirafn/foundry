@@ -75,10 +75,8 @@ internal sealed class AgentActivityFollowerService(
         await using (AsyncServiceScope scope = scopeFactory.CreateAsyncScope())
         {
             DbContext db = scope.ServiceProvider.GetRequiredService<DbContext>();
-            // Live activity is shown on an issue's card; a run with no issue has no card to show it on.
             activeRuns = await db.Set<ActiveRun>()
                 .AsNoTracking()
-                .Where(r => r.IssueId != null)
                 .ToListAsync(cancellationToken);
         }
 
@@ -110,7 +108,7 @@ internal sealed class AgentActivityFollowerService(
 
             _followers[run.Id] = RunFollower.Start(
                 run.Id,
-                run.SubjectIssueId.Value,
+                run.IssueId?.Value,
                 run.Role.Name,
                 run.ContainerId.Value,
                 orchestrator,
@@ -157,7 +155,7 @@ internal sealed class AgentActivityFollowerService(
         private bool _changed;
         private volatile bool _faulted;
 
-        private RunFollower(WorkerRunId workerRunId, Guid issueId, string role)
+        private RunFollower(WorkerRunId workerRunId, Guid? issueId, string role)
         {
             WorkerRunId = workerRunId;
             IssueId = issueId;
@@ -166,7 +164,7 @@ internal sealed class AgentActivityFollowerService(
 
         public WorkerRunId WorkerRunId { get; }
 
-        public Guid IssueId { get; }
+        public Guid? IssueId { get; }
 
         public string Role { get; }
 
@@ -174,7 +172,7 @@ internal sealed class AgentActivityFollowerService(
 
         public static RunFollower Start(
             WorkerRunId workerRunId,
-            Guid issueId,
+            Guid? issueId,
             string role,
             string containerId,
             IWorkerOrchestrator orchestrator,

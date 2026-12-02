@@ -1,0 +1,32 @@
+@use '../suggestion-dialog' as *;
+@use '../../../../styles/controls' as *;
+
+@include suggestion-dialog;
+
+:host {
+  display: inline;
+}
+
+.transcript-link {
+  background: transparent;
+  border: 0;
+  color: var(--fd-text-link);
+  cursor: pointer;
+  font: inherit;
+  min-height: 24px;
+  padding: 0;
+  text-align: start;
+  text-decoration: underline;
+
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.transcript-link__dialog {
+  width: 56rem;
+}

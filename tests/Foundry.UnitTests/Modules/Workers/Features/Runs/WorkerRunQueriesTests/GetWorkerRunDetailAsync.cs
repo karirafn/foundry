@@ -133,6 +133,34 @@ public sealed class GetWorkerRunDetailAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenARunHasNoIssue_ReturnsItWithNoIssue()
+    {
+        // Arrange
+        ActiveRun audit = StartingRun.BeginWithoutIssue(
+            Guid.NewGuid(),
+            WorkerRunId.New(),
+            WorkerRole.Retrospective,
+            "foundry-worker:latest",
+            new RunModel(demand: null, string.Empty, string.Empty),
+            foundryCommit: null).Activate(ContainerId.From("container-audit"), branchName: null, monitoredRepositoryId: null);
+        _dbContext.Set<WorkerRun>().Add(audit);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+        WorkerRunQueries sut = new(_dbContext);
+
+        // Act
+        Result<WorkerRunDetail> result = await sut.GetWorkerRunDetailAsync(
+            audit.Id.Value,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRunDetail detail = result.ShouldBeOfType<Result<WorkerRunDetail>.Success>().Value;
+        detail.ShouldSatisfyAllConditions(
+            () => detail.IssueId.ShouldBeNull(),
+            () => detail.Role.ShouldBe("retrospective"));
+    }
+
+    [Fact]
     public async Task WhenRunDoesNotExist_ReturnsNotFound()
     {
         // Arrange

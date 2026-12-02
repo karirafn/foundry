@@ -237,6 +237,80 @@ describe('WorkerSignalRService', () => {
     });
   });
 
+  describe('runs of the improvement roles', () => {
+    it('should hold an activity with no issue by its run id', () => {
+      // Arrange
+      const { svc, hub } = setup();
+      const audit = buildAgentActivity({ workerRunId: 'run-audit', issueId: null, role: 'retrospective' });
+
+      // Act
+      hub.emit('AgentActivity', audit);
+
+      // Assert
+      expect(svc.agentActivityForRun('run-audit')).toEqual(audit);
+    });
+
+    it('should hold two runs with no issue side by side', () => {
+      // Arrange
+      const { svc, hub } = setup();
+
+      // Act
+      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-a', issueId: null, role: 'retrospective' }));
+      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-b', issueId: null, role: 'retrospective' }));
+
+      // Assert
+      expect(svc.activeAgentCount()).toBe(2);
+    });
+
+    it('should list only post-mortem and audit runs as role runs', () => {
+      // Arrange
+      const { svc, hub } = setup();
+
+      // Act
+      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-impl', issueId: 'issue-1', role: 'implement' }));
+      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-pm', issueId: 'issue-2', role: 'postmortem' }));
+      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-audit', issueId: null, role: 'retrospective' }));
+
+      // Assert
+      expect(svc.roleRuns().map((a) => a.workerRunId)).toEqual(['run-pm', 'run-audit']);
+    });
+
+    it('should drop a run with no issue when its end arrives', () => {
+      // Arrange
+      const { svc, hub } = setup();
+      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-audit', issueId: null, role: 'retrospective' }));
+
+      // Act
+      hub.emit('AgentActivityEnded', { workerRunId: 'run-audit', issueId: null });
+
+      // Assert
+      expect(svc.agentActivityForRun('run-audit')).toBeNull();
+    });
+
+    it('should not report an issue\'s post-mortem as the issue\'s worker activity', () => {
+      // Arrange
+      const { svc, hub } = setup();
+
+      // Act
+      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-pm', issueId: 'issue-1', role: 'postmortem' }));
+
+      // Assert
+      expect(svc.agentActivityForIssue('issue-1')).toBeNull();
+    });
+
+    it('should load runs with no issue from the current activity', async () => {
+      // Arrange
+      const audit = buildAgentActivity({ workerRunId: 'run-audit', issueId: null, role: 'retrospective' });
+      const { svc } = setup({ workerActivities: [], agentActivities: [audit] });
+
+      // Act
+      await svc.loadActivity();
+
+      // Assert
+      expect(svc.agentActivityForRun('run-audit')).toEqual(audit);
+    });
+  });
+
   // Cycle 1: service constructs without error
   it('should create the service', () => {
     // Arrange / Act

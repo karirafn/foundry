@@ -1,0 +1,61 @@
+<section class="audit-strip" aria-labelledby="audit-strip-heading">
+  <h2 id="audit-strip-heading" class="audit-strip__heading">Audit status</h2>
+
+  <!-- Always mounted; its text changes only when an audit starts or finishes. -->
+  <p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
+
+  @if (running()) {
+    @if (liveAudit(); as audit) {
+      <fd-pane-activity [workerRunId]="audit.workerRunId" />
+    } @else {
+      <p class="audit-strip__line">Audit starting…</p>
+    }
+  } @else {
+    <div class="audit-strip__lines">
+      @if (lastAudit(); as last) {
+        <p class="audit-strip__line audit-strip__last">
+          Last audit
+          <time [attr.datetime]="last.startedAt">{{ last.startedAt | date: 'medium' }}</time>:
+          <span class="audit-strip__result">{{ lastResult() }}</span>
+          @if (transcriptRunId(); as runId) {
+            <span aria-hidden="true">·</span>
+            <fd-transcript-link [workerRunId]="runId" runRole="retrospective" />
+          }
+        </p>
+      } @else if (schedule() !== null) {
+        <p class="audit-strip__line audit-strip__last">No audit yet</p>
+      }
+      @if (schedule(); as s) {
+        <p class="audit-strip__line audit-strip__due">
+          @if (s.nextDueAt; as due) {
+            Next audit due <time [attr.datetime]="due">{{ due | date: 'medium' }}</time>
+          } @else {
+            First audit due once 20 issues finish
+          }
+        </p>
+        @if (s.waitingForQuietQueue) {
+          <p class="audit-strip__line audit-strip__waiting">Waiting for a quiet queue</p>
+        }
+      }
+      @if (loadFailed()) {
+        <p class="audit-strip__line audit-strip__error" role="alert">Failed to load the audit schedule</p>
+      }
+    </div>
+  }
+
+  <div class="audit-strip__actions">
+    <button
+      type="button"
+      class="audit-strip__run"
+      [disabled]="runDisabled()"
+      [attr.aria-describedby]="switchOff() ? 'audit-strip-switch-off' : null"
+      (click)="runNow()"
+    >
+      {{ starting() ? 'Starting…' : 'Run audit now' }}
+    </button>
+    @if (switchOff()) {
+      <span id="audit-strip-switch-off" class="audit-strip__hint">Self-improvement is off</span>
+    }
+  </div>
+  <p class="audit-strip__error" role="alert">{{ runError() ?? '' }}</p>
+</section>

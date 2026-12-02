@@ -6,6 +6,10 @@ import {
   TestRequest,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
+import { NEVER } from 'rxjs';
+import { SettingsService } from '../../../core/services/settings.service';
+import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
+import { AuditScheduleService } from '../audit-strip/audit-schedule.service';
 import { SuggestionsPageComponent } from './suggestions-page';
 import { AccountService } from '../../settings/accounts/account.service';
 import { RepositoryService } from '../../settings/repositories/repository.service';
@@ -33,6 +37,10 @@ function setup() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideFakeSuggestionSignalR(hub),
+      // The audit strip's sources; its behaviour is covered by its own spec.
+      { provide: AuditScheduleService, useValue: { schedule: () => NEVER, runNow: () => NEVER } },
+      { provide: SettingsService, useValue: { settings: signal({ selfImprovementEnabled: true }) } },
+      { provide: WorkerSignalRService, useValue: { roleRuns: signal([]) } },
       {
         provide: AccountService,
         useValue: {
@@ -173,6 +181,17 @@ describe('SuggestionsPageComponent', () => {
     expect(options).toEqual(['All', 'Foundry', 'acme/api']);
     expect(req.request.params.get('target')).toBe('repo-1');
     expect(req.request.params.has('state')).toBe(false);
+  });
+
+  it('shows the audit status strip above the filters', async () => {
+    // Act
+    const { el } = await loaded();
+
+    // Assert
+    const strip = el.querySelector('fd-audit-strip')!;
+    const filters = el.querySelector('.suggestions-page__filters')!;
+    expect(strip.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(strip.querySelector('section')?.getAttribute('aria-labelledby')).toBe('audit-strip-heading');
   });
 
   it('labels both filters', async () => {

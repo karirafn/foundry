@@ -86,7 +86,7 @@
         "tags": [
           "Retrospective"
         ],
-        "summary": "Returns the last audit's start, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue",
+        "summary": "Returns the last audit's start and outcome, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue",
         "operationId": "GetRetrospectiveSchedule",
         "responses": {
           "200": {
@@ -3984,6 +3984,58 @@
           }
         }
       },
+      "AuditCountsResponse": {
+        "required": [
+          "new",
+          "resighted",
+          "withdrawn",
+          "reverts",
+          "dropped"
+        ],
+        "type": "object",
+        "properties": {
+          "new": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "resighted": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "withdrawn": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reverts": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "dropped": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "AvailableRepositoriesResponse": {
         "required": [
           "hasClaims",
@@ -6227,6 +6279,56 @@
           }
         }
       },
+      "LastAuditResponse": {
+        "required": [
+          "workerRunId",
+          "startedAt",
+          "endedAt",
+          "result",
+          "failureCategory",
+          "counts"
+        ],
+        "type": "object",
+        "properties": {
+          "workerRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "result": {
+            "type": "string"
+          },
+          "failureCategory": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "counts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AuditCountsResponse"
+              }
+            ]
+          }
+        }
+      },
       "LifecycleStepInfo": {
         "required": [
           "step",
@@ -7192,7 +7294,8 @@
           "running",
           "nextDueAt",
           "issuesFinishedSince",
-          "waitingForQuietQueue"
+          "waitingForQuietQueue",
+          "lastAudit"
         ],
         "type": "object",
         "properties": {
@@ -7223,6 +7326,16 @@
           },
           "waitingForQuietQueue": {
             "type": "boolean"
+          },
+          "lastAudit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LastAuditResponse"
+              }
+            ]
           }
         }
       },
