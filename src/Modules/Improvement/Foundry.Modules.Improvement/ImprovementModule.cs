@@ -30,6 +30,8 @@ public static class ImprovementModule
         services.AddIntegrationEventHandler<RetrospectiveRunStarted, RetrospectiveRunStartedHandler>();
         services.AddIntegrationEventHandler<RetrospectiveRunCompleted, RetrospectiveRunCompletedHandler>();
         services.AddIntegrationEventHandler<RetrospectiveRunFailed, RetrospectiveRunFailedHandler>();
+        services.AddSingleton<RetrospectiveScheduler>();
+        services.AddHostedService(provider => provider.GetRequiredService<RetrospectiveScheduler>());
 
         return services;
     }
@@ -38,6 +40,7 @@ public static class ImprovementModule
     {
         GetIssueDiagnosis.Map(routes);
         RunRetrospective.Endpoint.Map(routes);
+        GetRetrospectiveSchedule.Map(routes);
 
         return routes;
     }

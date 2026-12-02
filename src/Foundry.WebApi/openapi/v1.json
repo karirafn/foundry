@@ -81,6 +81,27 @@
         }
       }
     },
+    "/api/retrospective/schedule": {
+      "get": {
+        "tags": [
+          "Retrospective"
+        ],
+        "summary": "Returns the last audit's start, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue",
+        "operationId": "GetRetrospectiveSchedule",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrospectiveScheduleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/credentials": {
       "get": {
         "tags": [
@@ -6378,6 +6399,46 @@
           "workerRunId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "RetrospectiveScheduleResponse": {
+        "required": [
+          "lastAuditAt",
+          "running",
+          "nextDueAt",
+          "issuesFinishedSince",
+          "waitingForQuietQueue"
+        ],
+        "type": "object",
+        "properties": {
+          "lastAuditAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "nextDueAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "issuesFinishedSince": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "waitingForQuietQueue": {
+            "type": "boolean"
           }
         }
       },
