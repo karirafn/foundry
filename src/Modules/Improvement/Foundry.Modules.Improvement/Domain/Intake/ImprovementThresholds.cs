@@ -14,4 +14,13 @@ internal static class ImprovementThresholds
 
     /// <summary>An open suggestion no accepted citation names in this many <c>retrospective</c> verdicts in a row goes stale.</summary>
     public const int RetrospectivesUntilStale = 4;
+
+    /// <summary>A merged suggestion's after-window ends at the latest this long after it started.</summary>
+    public static readonly TimeSpan MeasurementWindow = TimeSpan.FromDays(30);
+
+    /// <summary>An after-window ends early once every candidate entry counted this many in its denominator.</summary>
+    public const int MeasurementRunTarget = 40;
+
+    /// <summary>An entry whose after-window counted fewer than this in its denominator does not decide the outcome.</summary>
+    public const int MeasurementMinimumRuns = 10;
 }

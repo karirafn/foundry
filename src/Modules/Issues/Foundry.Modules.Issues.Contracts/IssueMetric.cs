@@ -1,4 +1,5 @@
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Shared;
 
 namespace Foundry.Modules.Issues.Contracts;
 
@@ -35,6 +36,7 @@ public sealed record IssueMetric
 
         Id = definition.Id;
         Definition = definition.Definition;
+        Direction = definition.Direction;
         Value = value;
         Denominator = denominator;
         IssueIds = [.. issueIds.Take(MaxIssueIds)];
@@ -45,6 +47,9 @@ public sealed record IssueMetric
     public string Id { get; }
 
     public string Definition { get; }
+
+    /// <summary>Which way the figure improves, as its definition declares.</summary>
+    public MetricDirection Direction { get; }
 
     public decimal? Value { get; }
 
@@ -60,6 +65,7 @@ public sealed record IssueMetric
         other is not null
         && Id == other.Id
         && Definition == other.Definition
+        && Direction == other.Direction
         && Value == other.Value
         && Denominator == other.Denominator
         && IssueIds.SequenceEqual(other.IssueIds)

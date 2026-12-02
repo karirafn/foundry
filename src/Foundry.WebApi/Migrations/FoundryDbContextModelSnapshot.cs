@@ -213,6 +213,14 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("acceptance_criteria");
 
+                    b.Property<string>("AfterWindowEnd")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("after_window_end");
+
+                    b.Property<string>("AfterWindowStart")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("after_window_start");
+
                     b.Property<int>("Benefit")
                         .HasColumnType("INTEGER")
                         .HasColumnName("benefit");
@@ -267,6 +275,24 @@ namespace Foundry.WebApi.Migrations
                     b.Property<string>("FilingStatus")
                         .HasColumnType("TEXT")
                         .HasColumnName("filing_status");
+
+                    b.Property<string>("MergeCommit")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("merge_commit");
+
+                    b.Property<string>("MergedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("merged_at");
+
+                    b.Property<string>("MergedPullRequestUrl")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("merged_pull_request_url");
+
+                    b.Property<string>("Outcome")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("outcome");
 
                     b.Property<bool>("ReRaised")
                         .HasColumnType("INTEGER")
@@ -5069,6 +5095,63 @@ namespace Foundry.WebApi.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("suggestion_id");
                         });
+
+                    b.OwnsMany("Foundry.Modules.Improvement.Domain.Measurements.MeasuredEntry", "MeasuredEntries", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal?>("AfterDenominator")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("after_denominator");
+
+                            b1.Property<decimal?>("AfterValue")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("after_value");
+
+                            b1.Property<decimal?>("BeforeDenominator")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("before_denominator");
+
+                            b1.Property<decimal?>("BeforeValue")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("before_value");
+
+                            b1.Property<bool>("Decides")
+                                .HasColumnType("INTEGER")
+                                .HasColumnName("decides");
+
+                            b1.Property<string>("Definition")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("definition");
+
+                            b1.Property<string>("Direction")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("direction");
+
+                            b1.Property<string>("EntryId")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("entry_id");
+
+                            b1.Property<Guid>("suggestion_id")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("suggestion_id");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("suggestion_id");
+
+                            b1.ToTable("suggestion_measured_entries", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("suggestion_id");
+                        });
+
+                    b.Navigation("MeasuredEntries");
 
                     b.Navigation("Sightings");
 

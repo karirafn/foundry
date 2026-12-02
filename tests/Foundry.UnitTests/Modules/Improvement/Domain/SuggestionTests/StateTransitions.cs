@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 
 using Shouldly;
@@ -55,10 +56,10 @@ public sealed class StateTransitions
         // Arrange
         Suggestion suggestion = Raise(Entry("e1"));
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, ChangedAt);
-        suggestion.MarkMerged(ChangedAt.AddDays(1));
+        suggestion.MarkMerged(ChangedAt.AddDays(1), pullRequestUrl: null);
 
         // Act
-        bool measured = suggestion.MarkMeasured(ChangedAt.AddDays(2));
+        bool measured = suggestion.MarkMeasured(Measurement.WithoutWindow, ChangedAt.AddDays(2));
 
         // Assert
         measured.ShouldBeTrue();
@@ -72,7 +73,7 @@ public sealed class StateTransitions
         Suggestion suggestion = Raise(Entry("e1"));
 
         // Act
-        bool merged = suggestion.MarkMerged(ChangedAt);
+        bool merged = suggestion.MarkMerged(ChangedAt, pullRequestUrl: null);
 
         // Assert
         suggestion.ShouldSatisfyAllConditions(

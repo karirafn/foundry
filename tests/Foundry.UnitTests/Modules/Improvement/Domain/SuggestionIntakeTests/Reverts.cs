@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 
@@ -20,7 +21,7 @@ public sealed class Reverts
     {
         Suggestion suggestion = Raise(E1);
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1)).ShouldBeTrue();
-        suggestion.MarkMerged(MergedAt).ShouldBeTrue();
+        suggestion.MarkMerged(MergedAt, pullRequestUrl: null).ShouldBeTrue();
         return suggestion;
     }
 
@@ -54,7 +55,7 @@ public sealed class Reverts
     {
         // Arrange
         Suggestion measured = Merged();
-        measured.MarkMeasured(MergedAt.AddDays(1)).ShouldBeTrue();
+        measured.MarkMeasured(Measurement.WithoutWindow, MergedAt.AddDays(1)).ShouldBeTrue();
 
         // Act
         IntakeResult result = TakeInReverts(Proposing(RevertOf(measured)), measured);

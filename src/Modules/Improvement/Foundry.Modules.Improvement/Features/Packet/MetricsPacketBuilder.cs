@@ -1,3 +1,5 @@
+using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.Packet;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Issues.Contracts;
@@ -54,14 +56,13 @@ internal sealed class MetricsPacketBuilder(
         DateTimeOffset to,
         CancellationToken cancellationToken)
     {
-        if (to <= from)
+        Result<IReadOnlyList<MetricEntry>> window = await RecomputeAsync(from, to, cancellationToken);
+
+        if (window is not Result<IReadOnlyList<MetricEntry>>.Success { Value: { } entries })
         {
-            return Result<MetricEntry>.Fail(new Error(
-                "Improvement.InvalidWindow",
-                $"A window must end after it starts; got {from:O} to {to:O}."));
+            return Result<MetricEntry>.Fail(((Result<IReadOnlyList<MetricEntry>>.Failure)window).Error);
         }
 
-        IReadOnlyList<MetricEntry> entries = await ComputeAsync(from, to, cancellationToken);
         MetricEntry? entry = entries.FirstOrDefault(e => e.Id == id);
 
         return entry is null
@@ -69,6 +70,25 @@ internal sealed class MetricsPacketBuilder(
                 "Improvement.UnknownMetricEntry",
                 $"The window {from:O} to {to:O} produces no metric entry '{id}'."))
             : Result<MetricEntry>.Ok(entry);
+    }
+
+    /// <summary>
+    /// Computes every entry over the half-open window [<paramref name="from"/>, <paramref name="to"/>) with the same
+    /// definitions, so several entries are recomputed with one read of the sources.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<MetricEntry>>> RecomputeAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        if (to <= from)
+        {
+            return Result<IReadOnlyList<MetricEntry>>.Fail(new Error(
+                "Improvement.InvalidWindow",
+                $"A window must end after it starts; got {from:O} to {to:O}."));
+        }
+
+        return Result<IReadOnlyList<MetricEntry>>.Ok(await ComputeAsync(from, to, cancellationToken));
     }
 
     private async Task<IReadOnlyList<MetricEntry>> ComputeAsync(
@@ -84,6 +104,11 @@ internal sealed class MetricsPacketBuilder(
             to,
             cancellationToken);
         IReadOnlyList<string> atDefault = await settings.GetSettingsAtDefaultAsync(cancellationToken);
+        List<Suggestion> measured = await dbContext.Set<Suggestion>()
+            .AsNoTracking()
+            .Where(s => s.State == SuggestionState.Measured)
+            .ToListAsync(cancellationToken);
+        (int helped, int decided, IReadOnlyList<string> trackRecord) = TrackRecord.Count(measured);
 
         List<MetricEntry> entries =
         [
@@ -97,6 +122,13 @@ internal sealed class MetricsPacketBuilder(
                 atDefault.Count,
                 denominator: null,
                 items: atDefault),
+            Entry(
+                TrackRecord.Definition.Id,
+                TrackRecord.Definition.Definition,
+                helped,
+                decided,
+                noData: trackRecord.Count == 0,
+                items: trackRecord),
         ];
 
         entries.AddRange(EmptyFamilies(entries));
@@ -116,7 +148,8 @@ internal sealed class MetricsPacketBuilder(
                 metric.Value,
                 metric.Denominator,
                 runIds: [.. metric.RunIds.Select(r => r.Value)],
-                unknownCount: metric.UnknownCount);
+                unknownCount: metric.UnknownCount,
+                direction: metric.Direction);
         }
 
         foreach (WorkerNeverUsedTokens neverUsed in runs.NeverUsed)
@@ -141,7 +174,8 @@ internal sealed class MetricsPacketBuilder(
                 metric.Denominator,
                 issueIds: [.. metric.IssueIds.Select(i => i.Value)],
                 repositoryId: metric.RepositoryId,
-                unknownCount: metric.UnknownCount);
+                unknownCount: metric.UnknownCount,
+                direction: metric.Direction);
         }
 
         foreach (IssueNeverUsedTokens neverUsed in lifecycle.NeverUsed)
@@ -184,7 +218,8 @@ internal sealed class MetricsPacketBuilder(
             known,
             issueIds: [.. completed.Take(MetricEntry.MaxIssueIds).Select(i => i.Value)],
             unknownCount: unknown,
-            noData: completed.Count == 0);
+            noData: completed.Count == 0,
+            direction: ImprovementMetricIds.CostPerCompletedIssue.Direction);
     }
 
     private static IEnumerable<MetricEntry> MissedWebhookEntries(IReadOnlyList<MissedWebhookChangeCount> missed)
@@ -194,7 +229,13 @@ internal sealed class MetricsPacketBuilder(
             List<MissedWebhookChangeCount> rows = [.. missed.Where(m => m.Category == category)];
             PacketEntryDefinition total = ImprovementMetricIds.MissedWebhookChanges(category);
 
-            yield return Entry(total.Id, total.Definition, rows.Sum(r => r.Count), denominator: null, noData: rows.Count == 0);
+            yield return Entry(
+                total.Id,
+                total.Definition,
+                rows.Sum(r => r.Count),
+                denominator: null,
+                noData: rows.Count == 0,
+                direction: total.Direction);
 
             foreach (MissedWebhookChangeCount row in rows)
             {
@@ -204,7 +245,8 @@ internal sealed class MetricsPacketBuilder(
                     perRepository.Definition,
                     row.Count,
                     denominator: null,
-                    repositoryId: row.RepositoryId);
+                    repositoryId: row.RepositoryId,
+                    direction: perRepository.Direction);
             }
         }
     }
@@ -259,7 +301,8 @@ internal sealed class MetricsPacketBuilder(
         MonitoredRepositoryId? repositoryId = null,
         int? unknownCount = null,
         bool? noData = null,
-        IReadOnlyList<string>? items = null)
+        IReadOnlyList<string>? items = null,
+        MetricDirection direction = MetricDirection.None)
     {
         Result<MetricEntry> created = MetricEntryId.Create(id).Match(
             onSuccess: entryId => MetricEntry.Create(
@@ -272,7 +315,8 @@ internal sealed class MetricsPacketBuilder(
                 issueIds,
                 unknownCount,
                 noData ?? denominator == 0,
-                items),
+                items,
+                direction: direction),
             onFailure: Result<MetricEntry>.Fail);
 
         // A source caps its ids at the same 20 and always names its figures, so a failure here is a defect in code.

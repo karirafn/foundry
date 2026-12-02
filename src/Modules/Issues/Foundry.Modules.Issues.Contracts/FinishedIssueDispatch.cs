@@ -6,6 +6,7 @@ namespace Foundry.Modules.Issues.Contracts;
 /// <summary>
 /// What a run for a finished issue needs to start without claiming it: the issue, its repository, and the facts its
 /// postmortem reads. <paramref name="Transitions"/> is the issue's step transition log in the order it was written.
+/// <paramref name="PullRequestUrl"/> is the pull request it completed with; <see langword="null"/> when it has none.
 /// </summary>
 public sealed record FinishedIssueDispatch(
     IssueId IssueId,
@@ -18,7 +19,8 @@ public sealed record FinishedIssueDispatch(
     string IssueApiUrl,
     IReadOnlyList<IssueTransitionFact> Transitions,
     IReadOnlyList<Clarification> Clarifications,
-    bool DemandEscalated);
+    bool DemandEscalated,
+    string? PullRequestUrl = null);
 
 /// <summary>One row of an issue's step transition log: the state entered, why, in which round, by which run and actor.</summary>
 public sealed record IssueTransitionFact(

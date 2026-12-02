@@ -26,7 +26,15 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
     private const int IssueNumber = 31;
     private const string IssueUrl = "https://github.com/owner/repo/issues/31";
 
+    private const string PullRequestUrl = "https://github.com/owner/repo/pull/32";
+
     private static readonly MonitoredRepositoryId Repository = MonitoredRepositoryId.New();
+
+    private static readonly DateTimeOffset FinishedAt = OpenedAt.AddDays(2);
+
+    private static readonly CommitSha MergeCommit = CommitSha.From("ca8061f07b5114e99b114023e6bf6e0b97a5ad06");
+
+    private readonly StubCommitAncestryQueries _ancestry = new();
 
     [Theory]
     [InlineData(true, "filed")]
@@ -88,19 +96,65 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
         stored.StateHistory[^1].Reason.ShouldBe("issue closed");
     }
 
-    [Theory]
-    [InlineData(IssueFinished.CompletedOutcome, true)]
-    [InlineData(IssueFinished.FailedOutcome, false)]
-    public async Task WhenTheFiledIssueMergedOrFailed_TheSuggestionStaysIssueCreated(string outcome, bool merged)
+    [Fact]
+    public async Task WhenTheFiledIssueFailed_TheSuggestionStaysIssueCreated()
     {
         // Arrange
         await StoreFiledAsync();
 
         // Act
-        await FinishAsync(outcome, merged);
+        await FinishAsync(IssueFinished.FailedOutcome, pullRequestMerged: false);
 
         // Assert
         (await ReadSuggestionsAsync()).ShouldHaveSingleItem().State.ShouldBe(SuggestionState.IssueCreated);
+    }
+
+    [Fact]
+    public async Task WhenTheFiledIssueCompletesMerged_TheSuggestionMovesToMergedWithTheMergeTime()
+    {
+        // Arrange
+        await StoreFiledAsync();
+
+        // Act
+        await FinishAsync(IssueFinished.CompletedOutcome, pullRequestMerged: true);
+
+        // Assert
+        Suggestion stored = (await ReadSuggestionsAsync()).ShouldHaveSingleItem();
+        stored.ShouldSatisfyAllConditions(
+            () => stored.State.ShouldBe(SuggestionState.Merged),
+            () => stored.MergedAt.ShouldBe(FinishedAt),
+            () => stored.MergedPullRequestUrl.ShouldBe(PullRequestUrl),
+            () => stored.StateHistory[^1].ChangedAt.ShouldBe(FinishedAt));
+    }
+
+    [Fact]
+    public async Task WhenAFoundrySuggestionMerges_ReadsAndKeepsTheMergeCommitFromTheFilingRepository()
+    {
+        // Arrange
+        await StoreFiledAsync();
+        _ancestry.MergeCommit = Result<MergeCommitLookup>.Ok(new MergeCommitLookup.Landed(MergeCommit));
+
+        // Act
+        await FinishAsync(IssueFinished.CompletedOutcome, pullRequestMerged: true);
+
+        // Assert
+        (await ReadSuggestionsAsync()).ShouldHaveSingleItem().MergeCommit.ShouldBe(MergeCommit);
+        _ancestry.MergeCommitReads.ShouldBe([(Repository, PullRequestUrl)]);
+    }
+
+    [Fact]
+    public async Task WhenTheMergeCommitReadFails_TheSuggestionStillMergesWithoutIt()
+    {
+        // Arrange
+        await StoreFiledAsync();
+        _ancestry.MergeCommit = Result<MergeCommitLookup>.Fail(new Error("Provider.Transient", "unavailable"));
+
+        // Act
+        await FinishAsync(IssueFinished.CompletedOutcome, pullRequestMerged: true);
+
+        // Assert
+        Suggestion stored = (await ReadSuggestionsAsync()).ShouldHaveSingleItem();
+        (stored.State, stored.MergeCommit).ShouldBe((SuggestionState.Merged, null));
     }
 
     [Fact]
@@ -140,7 +194,7 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
     private async Task FinishAsync(string outcome, bool pullRequestMerged)
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        FiledIssueFinishedHandler sut = new(dbContext, new StubFinishedIssueQueries(), new FixedTimeProvider(OpenedAt.AddDays(2)));
+        FiledIssueFinishedHandler sut = new(dbContext, new StubFinishedIssueQueries(), _ancestry, new FixedTimeProvider(FinishedAt));
         await sut.HandleAsync(new IssueFinished(Guid.NewGuid(), outcome, Guid.NewGuid(), pullRequestMerged), Ct);
     }
 
@@ -176,6 +230,7 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
                 "https://example.test/api/issues/31",
                 [],
                 [],
-                false));
+                false,
+                PullRequestUrl));
     }
 }
