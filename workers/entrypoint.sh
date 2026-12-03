@@ -53,9 +53,9 @@ prepare_csharp_lsp() {
     fi
 
     local -a targets=()
-    mapfile -d '' -t targets < <(find "$root" -name node_modules -prune -o -type f \( -name '*.sln' -o -name '*.slnx' \) -print0 | sort -z)
+    mapfile -d '' -t targets < <(find_build_files "$root" '*.sln' '*.slnx')
     if (( ${#targets[@]} == 0 )); then
-        mapfile -d '' -t targets < <(find "$root" -name node_modules -prune -o -type f \( -name '*.csproj' -o -name '*.fsproj' \) -print0 | sort -z)
+        mapfile -d '' -t targets < <(find_build_files "$root" '*.csproj' '*.fsproj')
     fi
     if (( ${#targets[@]} == 0 )); then
         echo "C# LSP: disabled (no solution or project files)" >&2
@@ -109,6 +109,53 @@ remove_restore_log() {
     if [[ "$1" != /dev/null ]]; then
         rm -f "$1"
     fi
+}
+
+# find_build_files <root> <name-pattern>...: prints, NUL-separated and sorted, every
+# file under <root> (node_modules pruned) whose name matches one of the patterns.
+find_build_files() {
+    local root="$1"
+    shift
+    local -a names=()
+    local pattern
+    for pattern in "$@"; do
+        (( ${#names[@]} > 0 )) && names+=(-o)
+        names+=(-name "$pattern")
+    done
+    find "$root" -name node_modules -prune -o -type f \( "${names[@]}" \) -print0 | sort -z
+}
+
+# ---------------------------------------------------------------------------
+# prepare_language_plugins <languages_dir> <workspace_root>
+#
+# Decides which language plugins (ADR 0135) claude loads, recorded in the
+# LANGUAGE_PLUGIN_ARGS array that both claude invocations (the initial -p run
+# and the transient-error -c resume) expand verbatim.  A language plugin carries
+# the Language Skills its Language Rules name, so it is loaded only for roles
+# that carry Language Rules (WORKER_LANGUAGE_RULES=on) and only when the
+# repository holds that language's project files: for C#, a *.sln, *.slnx or
+# *.csproj.  Whether csharp-ls or the restore worked does not matter.  A plugin
+# missing from the image prints a warning and is skipped: the guidance is
+# advisory, so its absence never stops a run.
+# ---------------------------------------------------------------------------
+prepare_language_plugins() {
+    local languages_dir="$1"
+    local root="$2"
+    LANGUAGE_PLUGIN_ARGS=()
+
+    [[ "${WORKER_LANGUAGE_RULES:-}" == "on" ]] || return 0
+
+    local -a project_files=()
+    mapfile -d '' -t project_files < <(find_build_files "$root" '*.sln' '*.slnx' '*.csproj')
+    (( ${#project_files[@]} > 0 )) || return 0
+
+    local plugin_dir="$languages_dir/csharp"
+    if [[ ! -f "$plugin_dir/.claude-plugin/plugin.json" ]]; then
+        echo "WARNING: language plugin $plugin_dir is missing from this image; continuing without it." >&2
+        return 0
+    fi
+    LANGUAGE_PLUGIN_ARGS=(--plugin-dir "$plugin_dir")
+    echo "Language plugins: csharp" >&2
 }
 
 # ---------------------------------------------------------------------------
@@ -885,6 +932,12 @@ else
     prepare_csharp_lsp "$WORKSPACE_DIR" || exit 1
 fi
 
+# The language plugins (ADR 0135) are decided from the same project-file discovery;
+# the Language Rules themselves reach the run through the shared plugin's hook.
+# FOUNDRY_LANGUAGES_DIR only redirects the baked folder for the bats suite.
+readonly WORKER_LANGUAGES_DIR="${FOUNDRY_LANGUAGES_DIR:-/opt/foundry/languages}"
+prepare_language_plugins "$WORKER_LANGUAGES_DIR" "$WORKSPACE_DIR"
+
 # ---------------------------------------------------------------------------
 # Run bundle (ADR 0100, ADR 0101)
 #
@@ -1207,7 +1260,8 @@ run_claude -p "$WORKER_PROMPT" \
     --max-turns "$CLAUDE_MAX_TURNS" \
     "${ROLE_PLUGIN_ARGS[@]}" \
     "${VERDICT_SCHEMA_ARGS[@]}" \
-    "${CSHARP_LSP_PLUGIN_ARGS[@]}"
+    "${CSHARP_LSP_PLUGIN_ARGS[@]}" \
+    "${LANGUAGE_PLUGIN_ARGS[@]}"
 run_status=$CLAUDE_STATUS
 
 if is_transient_api_error "$(cat "$CLAUDE_OUTPUT_FILE")"; then
@@ -1216,6 +1270,8 @@ if is_transient_api_error "$(cat "$CLAUDE_OUTPUT_FILE")"; then
     # intentionally omitted: -c restores the original session (system prompt
     # included) and re-appending would duplicate it.  The C# LSP decision is
     # reused as-is (plugins are not part of the session); no second restore.
+    # The language plugins are passed again for the same reason; the Language
+    # Rules hook keeps its delivery state on disk, so nothing is injected twice.
     # The role plugins and the verdict schema are passed again for the same
     # reason, so the resume's result event carries the role's verdict too.
     run_claude -c -p "$WORKER_PROMPT" \
@@ -1227,7 +1283,8 @@ if is_transient_api_error "$(cat "$CLAUDE_OUTPUT_FILE")"; then
         --max-turns "$CLAUDE_MAX_TURNS" \
         "${ROLE_PLUGIN_ARGS[@]}" \
         "${VERDICT_SCHEMA_ARGS[@]}" \
-        "${CSHARP_LSP_PLUGIN_ARGS[@]}"
+        "${CSHARP_LSP_PLUGIN_ARGS[@]}" \
+        "${LANGUAGE_PLUGIN_ARGS[@]}"
     run_status=$CLAUDE_STATUS
 fi
 

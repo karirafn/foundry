@@ -18,7 +18,8 @@ public sealed record WorkerRole
         WorkerCapability.Restricted,
         // Triage judges an issue before any code exists; Testing and Code lines can only be judged in a diff.
         PrincipleSectionSet.Of(PrincipleSection.Design, PrincipleSection.DomainModelling),
-        carriesDecisionRule: true);
+        carriesDecisionRule: true,
+        carriesLanguageRules: false);
 
     public static readonly WorkerRole Implement = new(
         "implement",
@@ -28,7 +29,8 @@ public sealed record WorkerRole
             PrincipleSection.Design,
             PrincipleSection.Code,
             PrincipleSection.DomainModelling),
-        carriesDecisionRule: true);
+        carriesDecisionRule: true,
+        carriesLanguageRules: true);
 
     /// <summary>
     /// Judges whether an implementation pull request is correct and meets its issue (ADR 0113). Returns a verdict only.
@@ -38,7 +40,8 @@ public sealed record WorkerRole
         WorkerCapability.Restricted,
         // The reviewer judges against exactly the sections the implementer received, never a rule it was not given.
         Implement.PrincipleSections,
-        carriesDecisionRule: true);
+        carriesDecisionRule: true,
+        carriesLanguageRules: Implement.CarriesLanguageRules);
 
     /// <summary>
     /// Diagnoses why the runs behind one finished issue went badly. Its run never claims the issue it reads, so the issue
@@ -49,6 +52,7 @@ public sealed record WorkerRole
         WorkerCapability.Restricted,
         PrincipleSectionSet.None,
         carriesDecisionRule: false,
+        carriesLanguageRules: false,
         RunSubjectKind.FinishedIssue);
 
     /// <summary>
@@ -60,6 +64,7 @@ public sealed record WorkerRole
         WorkerCapability.Restricted,
         PrincipleSectionSet.None,
         carriesDecisionRule: false,
+        carriesLanguageRules: false,
         RunSubjectKind.None);
 
     /// <summary>Every role Foundry can dispatch, in display order.</summary>
@@ -70,12 +75,14 @@ public sealed record WorkerRole
         WorkerCapability capability,
         PrincipleSectionSet principleSections,
         bool carriesDecisionRule,
+        bool carriesLanguageRules,
         RunSubjectKind subjectKind = RunSubjectKind.ClaimedIssue)
     {
         Name = name;
         Capability = capability;
         PrincipleSections = principleSections;
         CarriesDecisionRule = carriesDecisionRule;
+        CarriesLanguageRules = carriesLanguageRules;
         SubjectKind = subjectKind;
     }
 
@@ -93,6 +100,12 @@ public sealed record WorkerRole
     public bool CarriesDecisionRule { get; }
 
     /// <summary>
+    /// Whether runs of this role get the Language Rules under <c>workers/languages/</c> (ADR 0135): the container carries
+    /// <c>WORKER_LANGUAGE_RULES=on</c>, which arms the shared plugin's loader hook and the language plugins.
+    /// </summary>
+    public bool CarriesLanguageRules { get; }
+
+    /// <summary>
     /// Whether a run of this role claims its issue and reports its outcome to it. A role that does not claim reads a
     /// finished issue and never moves it.
     /// </summary>
@@ -104,11 +117,17 @@ public sealed record WorkerRole
     /// <summary>
     /// Rehydrates a role recorded on a worker run. Unknown names are kept as recorded so history from a role
     /// that was later removed still loads; such a role is never dispatched, is <see cref="WorkerCapability.Restricted"/>
-    /// so it can never be mistaken for one with full access, and carries no principle sections and no decision rule.
+    /// so it can never be mistaken for one with full access, and carries no principle sections, no decision rule and no
+    /// Language Rules.
     /// </summary>
     public static WorkerRole FromStored(string name) =>
         All.FirstOrDefault(role => string.Equals(role.Name, name, StringComparison.Ordinal))
-            ?? new WorkerRole(name, WorkerCapability.Restricted, PrincipleSectionSet.None, carriesDecisionRule: false);
+            ?? new WorkerRole(
+                name,
+                WorkerCapability.Restricted,
+                PrincipleSectionSet.None,
+                carriesDecisionRule: false,
+                carriesLanguageRules: false);
 
     public override string ToString() => Name;
 }

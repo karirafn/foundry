@@ -115,6 +115,10 @@ setup() {
     unset FOUNDRY_NESTED_DOCKER
     export WORKER_CAPABILITY="full"
     unset REVIEW_COMMIT RUN_SUBJECT SOURCE_COMMIT
+    # Roles that carry Language Rules get WORKER_LANGUAGE_RULES=on from Foundry; tests that need it set it themselves.
+    # The image bakes the language folders at /opt/foundry/languages; the entrypoint reads the repository's copy.
+    unset WORKER_LANGUAGE_RULES
+    export FOUNDRY_LANGUAGES_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)/languages"
 
     # The suite also runs inside a live worker, whose /workspace is the agent's own
     # checkout (and whose image restores any solution found there).  Redirect the
@@ -1910,7 +1914,7 @@ written_settings() {
 # entrypoint declares at its call site (the timeout is shortened by tests).
 load_prepare_csharp_lsp() {
     local func_body
-    func_body="$(awk '/^(prepare_csharp_lsp|remove_restore_log|fail_bootstrap)\(\)/,/^\}/' "$ENTRYPOINT" "$PACKAGE_SOURCES")"
+    func_body="$(awk '/^(prepare_csharp_lsp|remove_restore_log|find_build_files|fail_bootstrap)\(\)/,/^\}/' "$ENTRYPOINT" "$PACKAGE_SOURCES")"
     eval "$func_body"
     CSHARP_LSP_RESTORE_TIMEOUT_SECONDS=300
     CSHARP_LSP_PLUGIN_DIR=/opt/claude-plugins/csharp-lsp
@@ -2187,6 +2191,106 @@ EOF
 
     [ "$status" -eq 0 ]
     [ "$(cat "$order_file")" = "$(printf '%s\n' 'dotnet GIT_PAT=unset' claude claude)" ]
+}
+
+# ---------------------------------------------------------------------------
+# Language plugins (prepare_language_plugins, ADR 0135): the csharp plugin of
+# Language Skills is loaded for roles that carry Language Rules, when the
+# repository holds a solution or C# project, whatever the C# LSP decided.
+# ---------------------------------------------------------------------------
+
+load_prepare_language_plugins() {
+    local func_body
+    func_body="$(awk '/^(prepare_language_plugins|find_build_files)\(\)/,/^\}/' "$ENTRYPOINT")"
+    eval "$func_body"
+}
+
+@test "language plugins: a csproj with language rules on loads the csharp plugin" {
+    load_prepare_language_plugins
+    export WORKER_LANGUAGE_RULES=on
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" src/App/App.csproj
+
+    prepare_language_plugins "$FOUNDRY_LANGUAGES_DIR" "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ "${LANGUAGE_PLUGIN_ARGS[*]}" = "--plugin-dir $FOUNDRY_LANGUAGES_DIR/csharp" ]
+    grep -qx "Language plugins: csharp" "$BATS_TEST_TMPDIR/log"
+}
+
+@test "language plugins: a solution file alone loads the csharp plugin" {
+    load_prepare_language_plugins
+    export WORKER_LANGUAGE_RULES=on
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" App.slnx
+
+    prepare_language_plugins "$FOUNDRY_LANGUAGES_DIR" "$repo" 2> /dev/null
+
+    [ "${LANGUAGE_PLUGIN_ARGS[*]}" = "--plugin-dir $FOUNDRY_LANGUAGES_DIR/csharp" ]
+}
+
+@test "language plugins: a repository without sln, slnx or csproj loads no language plugin" {
+    load_prepare_language_plugins
+    export WORKER_LANGUAGE_RULES=on
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" Lib/Lib.fsproj package.json node_modules/pkg/Pkg.csproj
+
+    prepare_language_plugins "$FOUNDRY_LANGUAGES_DIR" "$repo" 2> /dev/null
+
+    [ "${#LANGUAGE_PLUGIN_ARGS[@]}" -eq 0 ]
+}
+
+@test "language plugins: a role without language rules loads no language plugin" {
+    load_prepare_language_plugins
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" App.sln
+
+    prepare_language_plugins "$FOUNDRY_LANGUAGES_DIR" "$repo" 2> /dev/null
+
+    [ "${#LANGUAGE_PLUGIN_ARGS[@]}" -eq 0 ]
+}
+
+@test "language plugins: a plugin missing from the image is skipped with a warning" {
+    load_prepare_language_plugins
+    export WORKER_LANGUAGE_RULES=on
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" App.sln
+
+    prepare_language_plugins "$BATS_TEST_TMPDIR/no-languages" "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ "${#LANGUAGE_PLUGIN_ARGS[@]}" -eq 0 ]
+    grep -q "^WARNING: language plugin $BATS_TEST_TMPDIR/no-languages/csharp is missing" "$BATS_TEST_TMPDIR/log"
+}
+
+@test "language plugins entrypoint: the csharp plugin reaches both claude -p and the claude -c resume, even without csharp-ls" {
+    set_required_env
+    make_fake_git
+    make_fake_dotnet
+    make_fake_claude_record_args_transient_then_success
+    make_fixture_tree "$FOUNDRY_WORKSPACE_DIR" src/App/App.csproj
+    export WORKER_LANGUAGE_RULES=on
+    local safe_path
+    safe_path="$(make_sanitized_path_without csharp-ls)"
+
+    run env PATH="$safe_path" bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$BATS_TEST_TMPDIR/claude_args")" -eq 2 ]
+    [[ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args")" == *"--plugin-dir $FOUNDRY_LANGUAGES_DIR/csharp"* ]]
+    [[ "$(sed -n 2p "$BATS_TEST_TMPDIR/claude_args")" == "-c -p "*"--plugin-dir $FOUNDRY_LANGUAGES_DIR/csharp"* ]]
+}
+
+@test "language plugins entrypoint: without language rules neither claude invocation loads the csharp plugin" {
+    set_required_env
+    make_fake_git
+    make_fake_dotnet
+    make_fake_claude_record_args_transient_then_success
+    make_fixture_tree "$FOUNDRY_WORKSPACE_DIR" src/App/App.csproj
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$BATS_TEST_TMPDIR/claude_args")" -eq 2 ]
+    ! grep -q -- "--plugin-dir $FOUNDRY_LANGUAGES_DIR/csharp" "$BATS_TEST_TMPDIR/claude_args"
 }
 
 # ---------------------------------------------------------------------------

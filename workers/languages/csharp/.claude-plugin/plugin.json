@@ -1,0 +1,5 @@
+{
+  "name": "foundry-language-csharp",
+  "description": "C# Language Skills, loaded when the repository holds a .sln, .slnx or .csproj.",
+  "version": "1.0.0"
+}

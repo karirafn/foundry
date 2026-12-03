@@ -149,7 +149,7 @@ jobs:
 
       - name: Run BATS suite
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
-        run: bats workers/tests/entrypoint.bats workers/tests/shared-hooks.bats workers/tests/toolchain.bats workers/tests/install_dotnet_sdks.bats workers/tests/scan.bats
+        run: bats workers/tests/entrypoint.bats workers/tests/shared-hooks.bats workers/tests/language-rules-hook.bats workers/tests/toolchain.bats workers/tests/install_dotnet_sdks.bats workers/tests/scan.bats
 
       - name: Build publisher image
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
@@ -255,7 +255,7 @@ jobs:
 
       - name: Image test — workers get the task-list tools
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
-        run: WORKER_IMAGE=foundry-worker:ci bats workers/tests/task_tools.bats
+        run: WORKER_IMAGE=foundry-worker:ci bats workers/tests/task_tools.bats workers/tests/language_image.bats
 
       - name: Image contract check — the toolchain script reports the image's toolchain
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'

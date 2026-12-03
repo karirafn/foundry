@@ -31,6 +31,7 @@ Severity:
 - A finding is `blocking` when the change must not merge until it is fixed; otherwise it is `advisory`.
 - A `blocking` finding in `quality`, `design` or `conventions` must cite a rule in `rule`. Cite either a principle id from the engineering principles above, written as shown in its brackets (for example `design.1`), or a repository convention file. Include a verbatim quote of the convention rule. Convention files are `CLAUDE.md`, `AGENTS.md`, `.editorconfig`, a contributing guide and similar. Cite one form, never both.
 - A finding without a rule is `advisory`. Taste is never blocking.
+- A finding that cites only a Language Rule is `advisory`; a defect the rule guards against blocks through `design.1`-`design.3`.
 - Judge a principle about process (for example "a test written first") by its observable result in the diff: the test exists and covers the behaviour.
 
 Judge the work against the engineering principles above, and the repository's conventions where they differ.
