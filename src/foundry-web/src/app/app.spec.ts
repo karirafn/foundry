@@ -1,8 +1,8 @@
-import { TestBed } from '@angular/core/testing';
-import { signal, WritableSignal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Component, signal, WritableSignal } from '@angular/core';
+import { Router, Routes, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Subject } from 'rxjs';
 import { App } from './app';
 import { routes } from './app.routes';
@@ -16,6 +16,10 @@ import { UsageSnapshot } from './core/models/usage.model';
 import { FakeHubTransport, provideFakeHubs } from './core/testing/fake-hub-transport';
 import { FakeConnectionGate, provideFakeConnectionGate } from './core/testing/fake-connection-gate';
 import { AgentActivity } from './core/models/agent-activity.model';
+
+/** Stands in for a routed page whose own dependencies the shell spec does not provide. */
+@Component({ template: '' })
+class StubPageComponent {}
 
 function createMockSettingsService(isColdBuildBlocking = false) {
   return {
@@ -150,17 +154,19 @@ function setupApp(
   isColdBuildBlocking = false,
   usageSnapshot: UsageSnapshot | null = buildTestSnapshot(),
   gate = new FakeConnectionGate(),
+  appRoutes: Routes = routes,
 ) {
   const mockAccountService = createMockAccountService();
   const workerHub = new FakeHubTransport();
   workerHub.invokeResult = () => Promise.resolve({ workerActivities: [], agentActivities: [] });
+  const suggestionsHub = new FakeHubTransport();
   TestBed.configureTestingModule({
     imports: [App],
     providers: [
-      provideRouter(routes),
+      provideRouter(appRoutes),
       provideHttpClient(),
       provideHttpClientTesting(),
-      provideFakeHubs({ workers: workerHub }),
+      provideFakeHubs({ workers: workerHub, suggestions: suggestionsHub }),
       provideFakeConnectionGate(gate),
       { provide: SettingsService, useValue: createMockSettingsService(isColdBuildBlocking) },
       { provide: AccountService, useValue: mockAccountService },
@@ -172,7 +178,37 @@ function setupApp(
   });
   const fixture = TestBed.createComponent(App);
   fixture.detectChanges();
-  return { fixture, mockAccountService, workerHub };
+  return { fixture, mockAccountService, workerHub, suggestionsHub };
+}
+
+/** Answers the pending-count request the shell's count service has in flight. */
+function flushPendingCount(fixture: ComponentFixture<App>, total: number | 'error'): void {
+  const http = TestBed.inject(HttpTestingController);
+  const req = http.expectOne((r) => r.url === '/api/suggestions' && r.params.get('state') === 'open');
+  if (total === 'error') {
+    req.flush(null, { status: 500, statusText: 'Server Error' });
+  } else {
+    req.flush({ items: [], nextCursor: null, total });
+  }
+  fixture.detectChanges();
+}
+
+/** A suggestion changed: the count service refetches, and the new count is answered. */
+function pendingCountChangesTo(
+  fixture: ComponentFixture<App>,
+  suggestionsHub: FakeHubTransport,
+  total: number,
+): void {
+  suggestionsHub.emit('SuggestionUpdated', { id: 's-1', state: 'open' });
+  flushPendingCount(fixture, total);
+}
+
+function suggestionsLink(fixture: ComponentFixture<App>): HTMLAnchorElement {
+  return (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('nav a[href="/suggestions"]')!;
+}
+
+function announcement(fixture: ComponentFixture<App>): string {
+  return (fixture.nativeElement as HTMLElement).querySelector('.app__sr-announcer')?.textContent?.trim() ?? '';
 }
 
 describe('App', () => {
@@ -492,6 +528,152 @@ describe('App', () => {
 
       // Assert
       expect(compiled.querySelector('.app__sr-announcer')?.textContent?.trim()).toBe('Account added.');
+    });
+  });
+
+  describe('pending suggestions badge', () => {
+    it('hides the badge and keeps the link named Suggestions when nothing is pending', () => {
+      // Arrange
+      const { fixture } = setupApp();
+
+      // Act
+      flushPendingCount(fixture, 0);
+
+      // Assert
+      const link = suggestionsLink(fixture);
+      expect(link.querySelector('.app-header__nav-badge')).toBeNull();
+      expect(link.getAttribute('aria-label')).toBeNull();
+      expect(link.textContent?.trim()).toBe('Suggestions');
+    });
+
+    it('hides the badge when the count could not be fetched', () => {
+      // Arrange
+      const { fixture } = setupApp();
+
+      // Act
+      flushPendingCount(fixture, 'error');
+
+      // Assert
+      const link = suggestionsLink(fixture);
+      expect(link.querySelector('.app-header__nav-badge')).toBeNull();
+      expect(link.getAttribute('aria-label')).toBeNull();
+    });
+
+    it('shows the count after the link text, hidden from assistive technology, and names the link with it', () => {
+      // Arrange
+      const { fixture } = setupApp();
+
+      // Act
+      flushPendingCount(fixture, 3);
+
+      // Assert
+      const link = suggestionsLink(fixture);
+      const badge = link.querySelector('.app-header__nav-badge');
+      expect(badge?.textContent?.trim()).toBe('3');
+      expect(badge?.getAttribute('aria-hidden')).toBe('true');
+      expect(link.lastElementChild).toBe(badge);
+      expect(link.getAttribute('aria-label')).toBe('Suggestions, 3 pending');
+    });
+
+    it('caps the badge at 99+ while the accessible name carries the full number', () => {
+      // Arrange
+      const { fixture } = setupApp();
+
+      // Act
+      flushPendingCount(fixture, 120);
+
+      // Assert
+      const link = suggestionsLink(fixture);
+      expect(link.querySelector('.app-header__nav-badge')?.textContent?.trim()).toBe('99+');
+      expect(link.getAttribute('aria-label')).toBe('Suggestions, 120 pending');
+    });
+
+    it('shows 99 uncapped', () => {
+      // Arrange
+      const { fixture } = setupApp();
+
+      // Act
+      flushPendingCount(fixture, 99);
+
+      // Assert
+      expect(suggestionsLink(fixture).querySelector('.app-header__nav-badge')?.textContent?.trim()).toBe('99');
+    });
+  });
+
+  describe('pending suggestions announcement', () => {
+    it('does not announce the initial count', () => {
+      // Arrange
+      const { fixture } = setupApp();
+
+      // Act
+      flushPendingCount(fixture, 2);
+
+      // Assert
+      expect(announcement(fixture)).toBe('');
+    });
+
+    it('announces a rise in the count', () => {
+      // Arrange
+      const { fixture, suggestionsHub } = setupApp();
+      flushPendingCount(fixture, 0);
+
+      // Act
+      pendingCountChangesTo(fixture, suggestionsHub, 1);
+
+      // Assert
+      expect(announcement(fixture)).toBe('1 pending suggestion');
+    });
+
+    it('announces a rise to several with the plural', () => {
+      // Arrange
+      const { fixture, suggestionsHub } = setupApp();
+      flushPendingCount(fixture, 1);
+
+      // Act
+      pendingCountChangesTo(fixture, suggestionsHub, 3);
+
+      // Assert
+      expect(announcement(fixture)).toBe('3 pending suggestions');
+    });
+
+    it('does not announce a fall in the count', () => {
+      // Arrange
+      const { fixture, suggestionsHub } = setupApp();
+      flushPendingCount(fixture, 3);
+
+      // Act
+      pendingCountChangesTo(fixture, suggestionsHub, 2);
+
+      // Assert
+      expect(announcement(fixture)).toBe('');
+    });
+
+    it('does not announce the first count after a failed fetch', () => {
+      // Arrange
+      const { fixture, suggestionsHub } = setupApp();
+      flushPendingCount(fixture, 'error');
+
+      // Act
+      pendingCountChangesTo(fixture, suggestionsHub, 4);
+
+      // Assert
+      expect(announcement(fixture)).toBe('');
+    });
+
+    it('does not announce a rise while the Suggestions page is open', async () => {
+      // Arrange
+      const { fixture, suggestionsHub } = setupApp(false, buildTestSnapshot(), new FakeConnectionGate(), [
+        { path: 'suggestions', component: StubPageComponent },
+      ]);
+      flushPendingCount(fixture, 1);
+      await TestBed.inject(Router).navigateByUrl('/suggestions?target=foundry');
+      fixture.detectChanges();
+
+      // Act
+      pendingCountChangesTo(fixture, suggestionsHub, 2);
+
+      // Assert
+      expect(announcement(fixture)).toBe('');
     });
   });
 });

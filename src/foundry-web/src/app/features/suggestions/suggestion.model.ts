@@ -42,6 +42,8 @@ export interface SuggestionListItem {
 export interface SuggestionPage {
   items: SuggestionListItem[];
   nextCursor: string | null;
+  /** The number of suggestions matching the filter before paging. */
+  total: number;
 }
 
 export interface CitedMetric {

@@ -1936,6 +1936,11 @@ Intake (`SuggestionIntake`) keeps a proposed suggestion only when every cited en
 A closed suggestion (dismissed, closed unmerged, withdrawn or stale) reopens as re-raised only when every new cited run ended after it closed and the verdict says why its reason no longer holds.
 An open suggestion that 4 accepted `retrospective` verdicts in a row do not cite goes stale.
 
+### Pending suggestion
+
+A Suggestion in state `open`, waiting for the operator to file its issue or dismiss it; only `open` accepts those two actions (`Suggestion.RequestIssue`, `Suggestion.Dismiss`).
+The dashboard shows how many are pending on the Suggestions nav link, from the `total` of `GET /api/suggestions?state=open`.
+
 ### Sighting
 
 One role run raising or re-raising a Suggestion, with a snapshot of the cited entries (value, denominator, run ids). It counts towards the sighting count only when it brings a run id no earlier sighting cited.
