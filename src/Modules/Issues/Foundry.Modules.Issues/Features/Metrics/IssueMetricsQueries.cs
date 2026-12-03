@@ -274,7 +274,10 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
         [
             .. escalated.Where(issue => issue.DemandEscalatedAt is { } at && InWindow(at, from, to)),
         ];
-        int unknownTime = escalated.Count(issue => issue.DemandEscalatedAt is null);
+        // Legacy escalations predate the recorded time and are not backfilled; they stay unknown only
+        // while the issue still has activity in the window, so they age out like null-actor rows.
+        HashSet<IssueId> issuesWithRows = [.. rows.Select(row => row.IssueId)];
+        int unknownTime = escalated.Count(issue => issue.DemandEscalatedAt is null && issuesWithRows.Contains(issue.Id));
         int unknownCause = inWindow.Count(issue => issue.DemandEscalationCause is null);
 
         yield return new IssueMetric(
