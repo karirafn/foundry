@@ -8,6 +8,7 @@ import { buildItem } from '../testing/suggestion.fixture';
   imports: [SuggestionListComponent],
   template: `<fd-suggestion-list
     [items]="items()"
+    [view]="view()"
     [showStateReason]="showReason()"
     [selectedId]="selectedId()"
     (open)="opened.push($event)"
@@ -16,14 +17,20 @@ import { buildItem } from '../testing/suggestion.fixture';
 class HostComponent {
   readonly items = signal<SuggestionListItem[]>([]);
   readonly showReason = signal(false);
+  readonly view = signal<'pending' | 'all'>('all');
   readonly selectedId = signal<string | null>(null);
   readonly opened: SuggestionOpenRequest[] = [];
 }
 
-async function render(items: SuggestionListItem[], showReason = false) {
+async function render(
+  items: SuggestionListItem[],
+  showReason = false,
+  view: 'pending' | 'all' = 'all',
+) {
   const fixture = TestBed.createComponent(HostComponent);
   fixture.componentInstance.items.set(items);
   fixture.componentInstance.showReason.set(showReason);
+  fixture.componentInstance.view.set(view);
   await fixture.whenStable();
   return { fixture, el: fixture.nativeElement as HTMLElement, host: fixture.componentInstance };
 }
@@ -46,7 +53,7 @@ describe('SuggestionListComponent', () => {
     expect(titles).toEqual(['Low benefit first', 'High benefit second']);
   });
 
-  it('shows the title, target, type, benefit, effort, sightings and state of a row', async () => {
+  it('shows the title, target, type, sightings and state of a row', async () => {
     // Act
     const { el } = await render([
       buildItem({ targetName: 'acme/api', sightings: 3, state: 'issue_created' }),
@@ -57,9 +64,7 @@ describe('SuggestionListComponent', () => {
     expect(text).toContain('Cache the provider rate budget');
     expect(text).toContain('acme/api');
     expect(text).toContain('Refactor');
-    expect(text).toContain('Benefit 4/5');
-    expect(text).toContain('Effort M');
-    expect(text).toContain('3 sightings');
+    expect(text).toContain('Seen in 3 runs');
     expect(text).toContain('Issue created');
   });
 
@@ -130,5 +135,67 @@ describe('SuggestionListComponent', () => {
     expect(current[0].closest('[data-suggestion-id]')?.getAttribute('data-suggestion-id')).toBe(
       'b',
     );
+  });
+
+  it('renders the lead row only under Pending, with its reason', async () => {
+    // Arrange
+    const items = [
+      buildItem({ id: 'a', benefit: 5 }),
+      buildItem({ id: 'b', benefit: 3 }),
+    ];
+
+    // Act
+    const pending = await render(items, false, 'pending');
+    TestBed.resetTestingModule();
+    const all = await render(items, false, 'all');
+
+    // Assert
+    const lead = pending.el.querySelectorAll('.suggestion-row--lead');
+    expect(lead).toHaveLength(1);
+    expect(lead[0].closest('[data-suggestion-id]')?.getAttribute('data-suggestion-id')).toBe('a');
+    expect(lead[0].querySelector('.suggestion-row__lead-label')?.textContent?.trim()).toBe('Up next');
+    expect(lead[0].querySelector('.suggestion-row__lead-reason')?.textContent?.trim()).toBe(
+      'Highest benefit (5/5)',
+    );
+    expect(lead[0].textContent).toContain('Benefit 5/5');
+    expect(all.el.querySelector('.suggestion-row--lead')).toBeNull();
+  });
+
+  it('shows no reason on the lead row of a single item', async () => {
+    // Act
+    const { el } = await render([buildItem({ id: 'a' })], false, 'pending');
+
+    // Assert
+    expect(el.querySelector('.suggestion-row__lead-label')?.textContent?.trim()).toBe('Up next');
+    expect(el.querySelector('.suggestion-row__lead-reason')).toBeNull();
+  });
+
+  it('hides the state tag under Pending and shows it under All', async () => {
+    // Arrange
+    const items = [buildItem({ state: 'merged' })];
+
+    // Act
+    const pending = await render(items, false, 'pending');
+    TestBed.resetTestingModule();
+    const all = await render(items, false, 'all');
+
+    // Assert
+    expect(pending.el.querySelector('.suggestion-row__tag--state')).toBeNull();
+    const tag = all.el.querySelector('.suggestion-row__tag--state')!;
+    expect(tag.textContent?.trim()).toBe('Merged');
+    expect(tag.getAttribute('data-state')).toBe('merged');
+  });
+
+  it('names the benefit meter and the effort chip for assistive technology', async () => {
+    // Act
+    const { el } = await render([buildItem({ benefit: 4, effort: 'L' })]);
+
+    // Assert
+    const meter = el.querySelector('[role="img"]')!;
+    expect(meter.getAttribute('aria-label')).toBe('Benefit 4 of 5');
+    expect(meter.querySelectorAll('.suggestion-row__segment--filled')).toHaveLength(4);
+    const chip = el.querySelector('.suggestion-row__chip')!;
+    expect(chip.getAttribute('aria-label')).toBe('Effort large');
+    expect(chip.textContent?.trim()).toBe('L');
   });
 });
