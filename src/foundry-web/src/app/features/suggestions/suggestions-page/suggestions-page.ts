@@ -17,6 +17,7 @@ import { SideSheetComponent } from '../../../shared/components/side-sheet/side-s
 import { AccountService } from '../../settings/accounts/account.service';
 import { RepositoryService } from '../../settings/repositories/repository.service';
 import { AuditStripComponent } from '../audit-strip/audit-strip';
+import { SuggestionCountService } from '../suggestion-count.service';
 import { SuggestionListComponent, SuggestionOpenRequest } from '../suggestion-list/suggestion-list';
 import {
   SUGGESTION_SHEET_TITLE_ID,
@@ -46,6 +47,13 @@ const LOAD_MORE_ERROR = 'Failed to load more suggestions';
 const EMPTY_MESSAGE =
   'No suggestions yet. The improvement roles raise them as they review finished work.';
 const EMPTY_FILTERED_MESSAGE = 'No suggestions match these filters.';
+const EMPTY_PENDING_MESSAGE = 'Nothing waiting on you.';
+
+export type SuggestionView = 'pending' | 'all';
+
+function suggestions(count: number): string {
+  return `${count} suggestion${count === 1 ? '' : 's'}`;
+}
 
 interface TargetOption {
   readonly value: SuggestionTargetFilter;
@@ -59,7 +67,12 @@ interface TargetOption {
  */
 @Component({
   selector: 'fd-suggestions-page',
-  imports: [AuditStripComponent, SuggestionListComponent, SideSheetComponent, SuggestionSheetComponent],
+  imports: [
+    AuditStripComponent,
+    SuggestionListComponent,
+    SideSheetComponent,
+    SuggestionSheetComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './suggestions-page.html',
   styleUrl: './suggestions-page.scss',
@@ -69,12 +82,16 @@ export class SuggestionsPageComponent implements OnInit {
   private readonly _signalR = inject(SuggestionSignalRService);
   private readonly _accounts = inject(AccountService);
   private readonly _repositories = inject(RepositoryService);
+  private readonly _counts = inject(SuggestionCountService);
   private readonly _host: HTMLElement = inject(ElementRef<HTMLElement>).nativeElement;
 
-  protected readonly stateFilters = STATE_FILTERS;
+  // Pending is the open view; the State select only narrows the All view, so it never offers 'open'.
+  protected readonly stateFilters = STATE_FILTERS.filter((f) => f.value !== 'open');
+  protected readonly pendingCount: Signal<number | null> = this._counts.pendingCount;
   protected readonly skeletonPlaceholders = Array.from({ length: SKELETON_COUNT }, (_, i) => i);
   protected readonly sheetTitleId = SUGGESTION_SHEET_TITLE_ID;
 
+  protected readonly view: WritableSignal<SuggestionView> = signal('pending');
   protected readonly stateFilter: WritableSignal<SuggestionStateFilter> = signal('all');
   protected readonly targetFilter: WritableSignal<SuggestionTargetFilter> = signal(ALL_TARGETS);
 
@@ -93,14 +110,59 @@ export class SuggestionsPageComponent implements OnInit {
   protected readonly loadingMore: WritableSignal<boolean> = signal(false);
   protected readonly loadMoreError: WritableSignal<string | null> = signal(null);
 
+  private readonly _total: WritableSignal<number> = signal(0);
+  private readonly _allTotal: WritableSignal<number | null> = signal(null);
+
+  /** The one owner of which states the list shows. */
+  private readonly _effectiveState: Signal<SuggestionStateFilter> = computed(() =>
+    this.view() === 'pending' ? 'open' : this.stateFilter(),
+  );
+
   protected readonly showStateReason: Signal<boolean> = computed(
-    () => this.stateFilter() === 'withdrawn_stale',
+    () => this._effectiveState() === 'withdrawn_stale',
   );
-  protected readonly emptyMessage: Signal<string> = computed(() =>
-    this.stateFilter() === 'all' && this.targetFilter() === ALL_TARGETS
+  protected readonly targetLabel: Signal<string | null> = computed(() => {
+    const target = this.targetFilter();
+    return target === ALL_TARGETS
+      ? null
+      : (this.targetOptions().find((o) => o.value === target)?.label ?? null);
+  });
+  protected readonly emptyMessage: Signal<string> = computed(() => {
+    if (this.view() === 'pending') {
+      return EMPTY_PENDING_MESSAGE;
+    }
+    return this.stateFilter() === 'all' && this.targetFilter() === ALL_TARGETS
       ? EMPTY_MESSAGE
-      : EMPTY_FILTERED_MESSAGE,
-  );
+      : EMPTY_FILTERED_MESSAGE;
+  });
+  /** Under an empty Pending view, where the other suggestions are; null until the all-states total arrives. */
+  protected readonly emptyPendingDetail: Signal<string | null> = computed(() => {
+    const total = this._allTotal();
+    if (total === null) {
+      return null;
+    }
+    const label = this.targetLabel();
+    if (total > 0) {
+      const noun = suggestions(total);
+      return `${label === null ? noun : `${noun} for ${label}`} ${total === 1 ? 'is' : 'are'} under All`;
+    }
+    return label === null ? EMPTY_MESSAGE : `No suggestions for ${label} yet.`;
+  });
+  protected readonly showAllAction: Signal<boolean> = computed(() => (this._allTotal() ?? 0) > 0);
+  protected readonly targetResult: Signal<string | null> = computed(() => {
+    const label = this.targetLabel();
+    if (
+      label === null ||
+      this.loading() ||
+      this.loadError() !== null ||
+      this._items().length === 0
+    ) {
+      return null;
+    }
+    return this.view() === 'pending'
+      ? `${this._total()} pending for ${label}`
+      : `${suggestions(this._total())} for ${label}`;
+  });
 
   // The hub dropped or failed to start, so live updates may have been missed. 'disconnected' is only
   // the moment before the first start, so the notice does not flash on load.
@@ -129,16 +191,32 @@ export class SuggestionsPageComponent implements OnInit {
   private _invoker: HTMLElement | null = null;
 
   private _listSub: Subscription | null = null;
+  private _allTotalSub: Subscription | null = null;
 
   constructor() {
     this._signalR.updated.pipe(takeUntilDestroyed()).subscribe((item) => this.applyUpdate(item));
-    this._signalR.reconnected.pipe(takeUntilDestroyed()).subscribe(() => this._refetchLoaded());
-    inject(DestroyRef).onDestroy(() => this._listSub?.unsubscribe());
+    this._signalR.reconnected.pipe(takeUntilDestroyed()).subscribe(() => {
+      this._refetchLoaded();
+      this._refreshAllTotalWhenEmpty();
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this._listSub?.unsubscribe();
+      this._allTotalSub?.unsubscribe();
+    });
   }
 
   ngOnInit(): void {
     this._load();
     void this._loadRepositories();
+  }
+
+  protected setView(view: SuggestionView): void {
+    if (this.view() === view) {
+      return;
+    }
+    this.view.set(view);
+    this.stateFilter.set('all');
+    this._load();
   }
 
   protected setStateFilter(value: string): void {
@@ -171,6 +249,7 @@ export class SuggestionsPageComponent implements OnInit {
         const added = page.items.filter((i) => !known.has(i.id));
         this._items.update((items) => [...items, ...added]);
         this._nextCursor.set(page.nextCursor);
+        this._total.set(page.total);
         this.loadingMore.set(false);
         const total = before + added.length;
         this.announcement.set(
@@ -204,7 +283,7 @@ export class SuggestionsPageComponent implements OnInit {
   applyUpdate(item: SuggestionListItem): void {
     const items = this._items();
     const index = items.findIndex((i) => i.id === item.id);
-    const matches = matchesFilters(item, this.stateFilter(), this.targetFilter());
+    const matches = matchesFilters(item, this._effectiveState(), this.targetFilter());
     if (item.id === this._paneId()) {
       this._lastSummary.set(item);
     }
@@ -216,9 +295,13 @@ export class SuggestionsPageComponent implements OnInit {
           ? items.map((i) => (i.id === item.id ? item : i))
           : items.filter((i) => i.id !== item.id),
       );
+      if (!matches) {
+        this._total.update((t) => Math.max(0, t - 1));
+      }
       if (previous.state !== item.state) {
         this._announceState(item);
       }
+      this._refreshAllTotalWhenEmpty();
       return;
     }
 
@@ -227,6 +310,7 @@ export class SuggestionsPageComponent implements OnInit {
       this._refetchLoaded();
       this._announceState(item);
     }
+    this._refreshAllTotalWhenEmpty();
   }
 
   private _announceState(item: SuggestionListItem): void {
@@ -238,7 +322,7 @@ export class SuggestionsPageComponent implements OnInit {
   private _query(): SuggestionQuery {
     const target = this.targetFilter();
     return {
-      states: stateParams(this.stateFilter()),
+      states: stateParams(this._effectiveState()),
       target: target === ALL_TARGETS ? null : target,
       cursor: null,
     };
@@ -246,7 +330,10 @@ export class SuggestionsPageComponent implements OnInit {
 
   private _load(): void {
     this._listSub?.unsubscribe();
+    this._allTotalSub?.unsubscribe();
+    this._allTotal.set(null);
     this._items.set([]);
+    this._total.set(0);
     this._nextCursor.set(null);
     this.loadError.set(null);
     this.loadMoreError.set(null);
@@ -257,8 +344,10 @@ export class SuggestionsPageComponent implements OnInit {
       next: (page) => {
         this._items.set(page.items);
         this._nextCursor.set(page.nextCursor);
+        this._total.set(page.total);
         this.loading.set(false);
         const count = page.items.length;
+        this._refreshAllTotalWhenEmpty();
         this.announcement.set(
           count === 0 ? this.emptyMessage() : `Loaded ${count} suggestion${count === 1 ? '' : 's'}`,
         );
@@ -286,10 +375,34 @@ export class SuggestionsPageComponent implements OnInit {
       next: (page) => {
         this._items.set(page.items);
         this._nextCursor.set(page.nextCursor);
+        this._total.set(page.total);
       },
       // The rows on screen stay; the next update or reconnect refetches again.
       error: () => undefined,
     });
+  }
+
+  /**
+   * An empty Pending view matches no update, so the count of suggestions under All is refetched on every
+   * update and reconnect; the latest request wins, and a failed one leaves the count unknown.
+   */
+  private _refreshAllTotalWhenEmpty(): void {
+    if (
+      this.view() !== 'pending' ||
+      this.loading() ||
+      this.loadError() !== null ||
+      this._items().length > 0
+    ) {
+      return;
+    }
+    const target = this.targetFilter();
+    this._allTotalSub?.unsubscribe();
+    this._allTotalSub = this._service
+      .list({ states: [], target: target === ALL_TARGETS ? null : target, cursor: null, limit: 1 })
+      .subscribe({
+        next: (page) => this._allTotal.set(page.total),
+        error: () => this._allTotal.set(null),
+      });
   }
 
   private async _loadRepositories(): Promise<void> {

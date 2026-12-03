@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import {
@@ -10,6 +10,7 @@ import { NEVER } from 'rxjs';
 import { SettingsService } from '../../../core/services/settings.service';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { AuditScheduleService } from '../audit-strip/audit-schedule.service';
+import { SuggestionCountService } from '../suggestion-count.service';
 import { SuggestionsPageComponent } from './suggestions-page';
 import { AccountService } from '../../settings/accounts/account.service';
 import { RepositoryService } from '../../settings/repositories/repository.service';
@@ -29,7 +30,7 @@ const SECOND = buildItem({
   targetName: 'acme/api',
 });
 
-function setup() {
+function setup(pendingCount: WritableSignal<number | null> = signal(2)) {
   const hub = new FakeSuggestionSignalR();
   TestBed.configureTestingModule({
     imports: [SuggestionsPageComponent],
@@ -37,9 +38,13 @@ function setup() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideFakeSuggestionSignalR(hub),
+      { provide: SuggestionCountService, useValue: { pendingCount } },
       // The audit strip's sources; its behaviour is covered by its own spec.
       { provide: AuditScheduleService, useValue: { schedule: () => NEVER, runNow: () => NEVER } },
-      { provide: SettingsService, useValue: { settings: signal({ selfImprovementEnabled: true }) } },
+      {
+        provide: SettingsService,
+        useValue: { settings: signal({ selfImprovementEnabled: true }) },
+      },
       { provide: WorkerSignalRService, useValue: { roleRuns: signal([]) } },
       {
         provide: AccountService,
@@ -60,7 +65,7 @@ function setup() {
   const fixture = TestBed.createComponent(SuggestionsPageComponent);
   document.body.appendChild(fixture.nativeElement);
   const http = TestBed.inject(HttpTestingController);
-  return { fixture, http, hub, el: fixture.nativeElement as HTMLElement };
+  return { fixture, http, hub, pendingCount, el: fixture.nativeElement as HTMLElement };
 }
 
 function expectList(http: HttpTestingController): TestRequest {
@@ -86,6 +91,21 @@ function announcer(el: HTMLElement): string {
   return el.querySelector('.suggestions-page__announcer')?.textContent ?? '';
 }
 
+function viewButton(el: HTMLElement, name: string): HTMLButtonElement {
+  return Array.from(el.querySelectorAll<HTMLButtonElement>('.suggestions-page__view-button')).find(
+    (b) => b.textContent?.includes(name),
+  )!;
+}
+
+async function showAll(
+  ctx: Awaited<ReturnType<typeof loaded>>,
+  items: SuggestionListItem[] = [FIRST, SECOND],
+): Promise<void> {
+  viewButton(ctx.el, 'All').click();
+  expectList(ctx.http).flush({ items, nextCursor: null, total: items.length });
+  await ctx.fixture.whenStable();
+}
+
 function select(el: HTMLElement, id: string, value: string): void {
   const control = el.querySelector<HTMLSelectElement>(`#${id}`)!;
   control.value = value;
@@ -104,7 +124,7 @@ describe('SuggestionsPageComponent', () => {
 
     // Assert
     expect(el.querySelector('.suggestions-page__skeletons[aria-busy="true"]')).not.toBeNull();
-    expectList(http).flush({ items: [], nextCursor: null });
+    expectList(http).flush({ items: [FIRST], nextCursor: null, total: 1 });
   });
 
   it('shows the rows in the order the server ranked them', async () => {
@@ -116,13 +136,283 @@ describe('SuggestionsPageComponent', () => {
     expect(announcer(el)).toBe('Loaded 2 suggestions');
   });
 
-  it('shows the empty message when there are no suggestions', async () => {
+  it('asks for the open suggestions on the first request', async () => {
+    // Arrange
+    const { fixture, http } = setup();
+
     // Act
-    const { el } = await loaded([]);
+    fixture.detectChanges();
 
     // Assert
-    expect(el.querySelector('.suggestions-page__empty')?.textContent).toContain(
-      'No suggestions yet',
+    const req = expectList(http);
+    expect(req.request.params.getAll('state')).toEqual(['open']);
+    req.flush({ items: [FIRST], nextCursor: null, total: 1 });
+  });
+
+  it('marks Pending pressed with the global count, and All not pressed', async () => {
+    // Act
+    const { el } = await loaded();
+
+    // Assert
+    const group = el.querySelector('.suggestions-page__view')!;
+    expect(group.getAttribute('role')).toBe('group');
+    expect(group.getAttribute('aria-label')).toBe('Show');
+    expect(viewButton(el, 'Pending').getAttribute('aria-pressed')).toBe('true');
+    expect(viewButton(el, 'All').getAttribute('aria-pressed')).toBe('false');
+    expect(viewButton(el, 'Pending').querySelector('.suggestions-page__pill')?.textContent).toBe(
+      '2',
+    );
+  });
+
+  it('hides the count pill while the count is null and shows 0', async () => {
+    // Arrange
+    const ctx = await loaded();
+
+    // Act
+    ctx.pendingCount.set(null);
+    ctx.fixture.detectChanges();
+    const hidden = ctx.el.querySelector('.suggestions-page__pill');
+    ctx.pendingCount.set(0);
+    ctx.fixture.detectChanges();
+
+    // Assert
+    expect(hidden).toBeNull();
+    expect(ctx.el.querySelector('.suggestions-page__pill')?.textContent).toBe('0');
+  });
+
+  it('does not render the State select under Pending', async () => {
+    // Act
+    const { el } = await loaded();
+
+    // Assert
+    expect(el.querySelector('#suggestion-state-filter')).toBeNull();
+  });
+
+  it('shows the State select without open under All, and presses All', async () => {
+    // Arrange
+    const ctx = await loaded();
+
+    // Act
+    await showAll(ctx);
+
+    // Assert
+    const values = Array.from(
+      ctx.el.querySelectorAll<HTMLOptionElement>('#suggestion-state-filter option'),
+    ).map((o) => o.value);
+    expect(values).toEqual([
+      'all',
+      'issue_created',
+      'merged',
+      'measured',
+      'dismissed',
+      'closed_unmerged',
+      'withdrawn_stale',
+    ]);
+    expect(viewButton(ctx.el, 'All').getAttribute('aria-pressed')).toBe('true');
+    expect(viewButton(ctx.el, 'Pending').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('sends no state under All, and defaults the select back to all each time All is entered', async () => {
+    // Arrange
+    const ctx = await loaded();
+    viewButton(ctx.el, 'All').click();
+    const all = expectList(ctx.http);
+    all.flush({ items: [], nextCursor: null, total: 0 });
+    await ctx.fixture.whenStable();
+    select(ctx.el, 'suggestion-state-filter', 'merged');
+    expectList(ctx.http).flush({ items: [], nextCursor: null, total: 0 });
+    viewButton(ctx.el, 'Pending').click();
+    expectList(ctx.http).flush({ items: [FIRST], nextCursor: null, total: 1 });
+
+    // Act
+    await ctx.fixture.whenStable();
+    await showAll(ctx);
+
+    // Assert
+    expect(all.request.params.has('state')).toBe(false);
+    expect(ctx.el.querySelector<HTMLSelectElement>('#suggestion-state-filter')!.value).toBe('all');
+  });
+
+  it('shows the pending-empty first line alone until the all-states total arrives', async () => {
+    // Act
+    const { http, el } = await loaded([]);
+
+    // Assert
+    const total = http.expectOne((r) => r.url === '/api/suggestions' && !r.params.has('state'));
+    expect(total.request.params.get('limit')).toBe('1');
+    expect(el.querySelector('.suggestions-page__empty-title')?.textContent).toBe(
+      'Nothing waiting on you.',
+    );
+    expect(el.querySelector('.suggestions-page__empty-detail')).toBeNull();
+    expect(announcer(el)).toBe('Nothing waiting on you.');
+    total.flush({ items: [], nextCursor: null, total: 0 });
+  });
+
+  it('points to All when pending is empty but other suggestions exist, and Show all switches', async () => {
+    // Arrange
+    const ctx = await loaded([]);
+    ctx.http
+      .expectOne((r) => r.url === '/api/suggestions' && !r.params.has('state'))
+      .flush({ items: [FIRST], nextCursor: null, total: 3 });
+    await ctx.fixture.whenStable();
+
+    // Act
+    const detail = ctx.el.querySelector('.suggestions-page__empty-detail')?.textContent;
+    ctx.el.querySelector<HTMLButtonElement>('.suggestions-page__empty button')!.click();
+    expectList(ctx.http).flush({ items: [FIRST], nextCursor: null, total: 3 });
+    await ctx.fixture.whenStable();
+
+    // Assert
+    expect(detail).toBe('3 suggestions are under All');
+    expect(viewButton(ctx.el, 'All').getAttribute('aria-pressed')).toBe('true');
+    expect(titles(ctx.el)).toEqual(['First by rank']);
+  });
+
+  it('names the target in the pointer to All', async () => {
+    // Arrange
+    const ctx = await loaded();
+    select(ctx.el, 'suggestion-target-filter', 'repo-1');
+    expectList(ctx.http).flush({ items: [], nextCursor: null, total: 0 });
+
+    // Act
+    const total = ctx.http.expectOne((r) => r.url === '/api/suggestions' && !r.params.has('state'));
+    total.flush({ items: [SECOND], nextCursor: null, total: 1 });
+    await ctx.fixture.whenStable();
+
+    // Assert
+    expect(total.request.params.get('target')).toBe('repo-1');
+    expect(ctx.el.querySelector('.suggestions-page__empty-detail')?.textContent).toBe(
+      '1 suggestion for acme/api is under All',
+    );
+  });
+
+  it("shows today's copy when nothing exists at all", async () => {
+    // Act
+    const { http, fixture, el } = await loaded([]);
+    http
+      .expectOne((r) => r.url === '/api/suggestions' && !r.params.has('state'))
+      .flush({ items: [], nextCursor: null, total: 0 });
+    await fixture.whenStable();
+
+    // Assert
+    expect(el.querySelector('.suggestions-page__empty-detail')?.textContent).toBe(
+      'No suggestions yet. The improvement roles raise them as they review finished work.',
+    );
+    expect(el.querySelector('.suggestions-page__empty button')).toBeNull();
+  });
+
+  it('shows the target copy when nothing exists for the target', async () => {
+    // Arrange
+    const ctx = await loaded();
+    select(ctx.el, 'suggestion-target-filter', 'foundry');
+    expectList(ctx.http).flush({ items: [], nextCursor: null, total: 0 });
+
+    // Act
+    ctx.http
+      .expectOne((r) => r.url === '/api/suggestions' && !r.params.has('state'))
+      .flush({ items: [], nextCursor: null, total: 0 });
+    await ctx.fixture.whenStable();
+
+    // Assert
+    expect(ctx.el.querySelector('.suggestions-page__empty-detail')?.textContent).toBe(
+      'No suggestions for Foundry yet.',
+    );
+  });
+
+  it('shows no pointer when the all-states total fails', async () => {
+    // Act
+    const { http, fixture, el } = await loaded([]);
+    http
+      .expectOne((r) => r.url === '/api/suggestions' && !r.params.has('state'))
+      .flush({}, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+
+    // Assert
+    expect(el.querySelector('.suggestions-page__empty-title')).not.toBeNull();
+    expect(el.querySelector('.suggestions-page__empty-detail')).toBeNull();
+    expect(el.querySelector('.suggestions-page__empty button')).toBeNull();
+  });
+
+  it('refetches the all-states total on an update and on a reconnect while pending is empty', async () => {
+    // Arrange
+    const { http, hub, fixture, el } = await loaded([]);
+    const isTotal = (r: { url: string; params: { has(k: string): boolean } }): boolean =>
+      r.url === '/api/suggestions' && !r.params.has('state');
+    http.expectOne(isTotal).flush({ items: [], nextCursor: null, total: 1 });
+
+    // Act
+    hub.updated.next({ ...FIRST, state: 'merged' });
+    http.expectOne(isTotal).flush({ items: [], nextCursor: null, total: 2 });
+    hub.reconnected.next();
+    http
+      .expectOne((r) => r.url === '/api/suggestions' && r.params.has('state'))
+      .flush({ items: [], nextCursor: null, total: 0 });
+    http.expectOne(isTotal).flush({ items: [], nextCursor: null, total: 4 });
+    await fixture.whenStable();
+
+    // Assert
+    expect(el.querySelector('.suggestions-page__empty-detail')?.textContent).toBe(
+      '4 suggestions are under All',
+    );
+  });
+
+  it('shows the pending-empty view and fetches the all-states total when the last pending row is dismissed live', async () => {
+    // Arrange
+    const { http, hub, fixture, el } = await loaded([FIRST]);
+
+    // Act
+    hub.updated.next({ ...FIRST, state: 'dismissed' });
+    http
+      .expectOne((r) => r.url === '/api/suggestions' && !r.params.has('state'))
+      .flush({ items: [], nextCursor: null, total: 1 });
+    await fixture.whenStable();
+
+    // Assert
+    expect(el.querySelector('.suggestions-page__empty-title')?.textContent).toBe(
+      'Nothing waiting on you.',
+    );
+    expect(el.querySelector('.suggestions-page__empty-detail')?.textContent).toBe(
+      '1 suggestion is under All',
+    );
+  });
+
+  it('reads the result line from the list total under a target filter, per view', async () => {
+    // Arrange
+    const ctx = await loaded();
+
+    // Act
+    select(ctx.el, 'suggestion-target-filter', 'repo-1');
+    expectList(ctx.http).flush({ items: [SECOND], nextCursor: null, total: 3 });
+    await ctx.fixture.whenStable();
+    const pending = ctx.el.querySelector('.suggestions-page__result')!.textContent;
+    viewButton(ctx.el, 'All').click();
+    expectList(ctx.http).flush({ items: [SECOND], nextCursor: null, total: 1 });
+    await ctx.fixture.whenStable();
+
+    // Assert
+    expect(ctx.el.querySelector('.suggestions-page__result')?.getAttribute('role')).toBe('status');
+    expect(pending).toBe('3 pending for acme/api');
+    expect(ctx.el.querySelector('.suggestions-page__result')?.textContent).toBe(
+      '1 suggestion for acme/api',
+    );
+  });
+
+  it('shows no result line without a target filter, and counts down when a row leaves live', async () => {
+    // Arrange
+    const ctx = await loaded();
+    const without = ctx.el.querySelector('.suggestions-page__result');
+    select(ctx.el, 'suggestion-target-filter', 'repo-1');
+    expectList(ctx.http).flush({ items: [SECOND, FIRST], nextCursor: null, total: 2 });
+    await ctx.fixture.whenStable();
+
+    // Act
+    ctx.hub.updated.next({ ...SECOND, state: 'dismissed' });
+    await ctx.fixture.whenStable();
+
+    // Assert
+    expect(without).toBeNull();
+    expect(ctx.el.querySelector('.suggestions-page__result')?.textContent).toBe(
+      '1 pending for acme/api',
     );
   });
 
@@ -135,7 +425,7 @@ describe('SuggestionsPageComponent', () => {
 
     // Act
     el.querySelector<HTMLButtonElement>('.suggestions-page__error button')!.click();
-    expectList(http).flush({ items: [FIRST], nextCursor: null });
+    expectList(http).flush({ items: [FIRST], nextCursor: null, total: 1 });
     await fixture.whenStable();
 
     // Assert
@@ -144,43 +434,48 @@ describe('SuggestionsPageComponent', () => {
 
   it('sends one state for a state filter, and both withdrawn and stale for that view', async () => {
     // Arrange
-    const { fixture, http, el } = await loaded();
+    const ctx = await loaded();
+    await showAll(ctx);
+    const { fixture, http, el } = ctx;
 
     // Act
     select(el, 'suggestion-state-filter', 'dismissed');
     const dismissed = expectList(http);
-    dismissed.flush({ items: [], nextCursor: null });
+    dismissed.flush({ items: [], nextCursor: null, total: 0 });
     select(el, 'suggestion-state-filter', 'withdrawn_stale');
     const withdrawn = expectList(http);
     withdrawn.flush({
       items: [buildItem({ state: 'stale', stateReason: 'Not seen for 90 days' })],
       nextCursor: null,
+      total: 1,
     });
     await fixture.whenStable();
 
     // Assert
     expect(dismissed.request.params.getAll('state')).toEqual(['dismissed']);
     expect(withdrawn.request.params.getAll('state')).toEqual(['withdrawn', 'stale']);
-    expect(el.querySelector('.suggestion-row__reason')?.textContent?.trim()).toBe('Not seen for 90 days');
+    expect(el.querySelector('.suggestion-row__reason')?.textContent?.trim()).toBe(
+      'Not seen for 90 days',
+    );
   });
 
   it('offers All, Foundry and each monitored repository as targets', async () => {
     // Arrange
     const { fixture, http, el } = await loaded();
-    const options = Array.from(el.querySelectorAll('#suggestion-target-filter option')).map(
-      (o) => o.textContent?.trim(),
+    const options = Array.from(el.querySelectorAll('#suggestion-target-filter option')).map((o) =>
+      o.textContent?.trim(),
     );
 
     // Act
     select(el, 'suggestion-target-filter', 'repo-1');
     const req = expectList(http);
-    req.flush({ items: [SECOND], nextCursor: null });
+    req.flush({ items: [SECOND], nextCursor: null, total: 1 });
     await fixture.whenStable();
 
     // Assert
     expect(options).toEqual(['All', 'Foundry', 'acme/api']);
     expect(req.request.params.get('target')).toBe('repo-1');
-    expect(req.request.params.has('state')).toBe(false);
+    expect(req.request.params.getAll('state')).toEqual(['open']);
   });
 
   it('shows the audit status strip above the filters', async () => {
@@ -191,16 +486,24 @@ describe('SuggestionsPageComponent', () => {
     const strip = el.querySelector('fd-audit-strip')!;
     const filters = el.querySelector('.suggestions-page__filters')!;
     expect(strip.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(strip.querySelector('section')?.getAttribute('aria-labelledby')).toBe('audit-strip-heading');
+    expect(strip.querySelector('section')?.getAttribute('aria-labelledby')).toBe(
+      'audit-strip-heading',
+    );
   });
 
   it('labels both filters', async () => {
     // Act
-    const { el } = await loaded();
+    const ctx = await loaded();
+    await showAll(ctx);
+    const { el } = ctx;
 
     // Assert
-    expect(el.querySelector('label[for="suggestion-state-filter"]')?.textContent?.trim()).toBe('State');
-    expect(el.querySelector('label[for="suggestion-target-filter"]')?.textContent?.trim()).toBe('Target');
+    expect(el.querySelector('label[for="suggestion-state-filter"]')?.textContent?.trim()).toBe(
+      'State',
+    );
+    expect(el.querySelector('label[for="suggestion-target-filter"]')?.textContent?.trim()).toBe(
+      'Target',
+    );
   });
 
   it('loads more with the cursor and appends the rows', async () => {
@@ -210,7 +513,7 @@ describe('SuggestionsPageComponent', () => {
     // Act
     el.querySelector<HTMLButtonElement>('.suggestions-page__load-more')!.click();
     const req = expectList(http);
-    req.flush({ items: [SECOND], nextCursor: null });
+    req.flush({ items: [SECOND], nextCursor: null, total: 2 });
     await fixture.whenStable();
 
     // Assert
@@ -222,7 +525,9 @@ describe('SuggestionsPageComponent', () => {
 
   it('replaces an updated row in place and announces its new state', async () => {
     // Arrange
-    const { fixture, hub, el } = await loaded();
+    const ctx = await loaded();
+    await showAll(ctx);
+    const { fixture, hub, el } = ctx;
 
     // Act
     hub.updated.next({ ...FIRST, state: 'issue_created' });
@@ -234,12 +539,9 @@ describe('SuggestionsPageComponent', () => {
     expect(announcer(el)).toBe('Suggestion "First by rank" is now issue created');
   });
 
-  it('removes an updated row that no longer matches the state filter', async () => {
+  it('removes an updated row that leaves open under Pending', async () => {
     // Arrange
-    const { fixture, http, hub, el } = await loaded();
-    select(el, 'suggestion-state-filter', 'open');
-    expectList(http).flush({ items: [FIRST, SECOND], nextCursor: null });
-    await fixture.whenStable();
+    const { fixture, hub, el } = await loaded();
 
     // Act
     hub.updated.next({ ...FIRST, state: 'dismissed' });
@@ -258,7 +560,7 @@ describe('SuggestionsPageComponent', () => {
     // Act
     hub.updated.next(third);
     const req = expectList(http);
-    req.flush({ items: [third, FIRST, SECOND], nextCursor: null });
+    req.flush({ items: [third, FIRST, SECOND], nextCursor: null, total: 3 });
     await fixture.whenStable();
 
     // Assert
@@ -271,7 +573,7 @@ describe('SuggestionsPageComponent', () => {
     // Arrange
     const { fixture, http, hub, el } = await loaded();
     select(el, 'suggestion-target-filter', 'foundry');
-    expectList(http).flush({ items: [FIRST], nextCursor: null });
+    expectList(http).flush({ items: [FIRST], nextCursor: null, total: 1 });
     await fixture.whenStable();
 
     // Act
@@ -289,7 +591,7 @@ describe('SuggestionsPageComponent', () => {
     hub.reconnected.next();
 
     // Assert
-    expectList(http).flush({ items: [FIRST], nextCursor: null });
+    expectList(http).flush({ items: [FIRST], nextCursor: null, total: 1 });
   });
 
   it('says the list may be stale while the hub is disconnected', async () => {
@@ -331,7 +633,9 @@ describe('SuggestionsPageComponent', () => {
 
   it('updates the row when the sheet dismisses its suggestion', async () => {
     // Arrange
-    const { fixture, http, el } = await loaded();
+    const ctx = await loaded();
+    await showAll(ctx);
+    const { fixture, http, el } = ctx;
     el.querySelector<HTMLButtonElement>('[data-suggestion-id="a"] button')!.click();
     await fixture.whenStable();
     http.expectOne('/api/suggestions/a').flush(buildDetail({ id: 'a', title: 'First by rank' }));
