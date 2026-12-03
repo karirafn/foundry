@@ -9,6 +9,28 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/block-self-matching-probe.sh\""
           }
         ]
+      },
+      {
+        "matcher": "Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/load-language-rules.sh\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/load-language-rules.sh\"",
+            "timeout": 60
+          }
+        ]
       }
     ]
   }

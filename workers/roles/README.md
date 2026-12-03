@@ -14,7 +14,7 @@ here is one role, baked into the worker image at `/opt/foundry/roles/<role>/`:
 `shared/` is a plugin loaded for every role. The entrypoint loads the run's role and `shared` with
 `--plugin-dir`. Its `hooks/hooks.json` declares hooks that apply to every role: a PreToolUse
 hook blocks a `pgrep -f`/`pkill -f` Bash command, whose pattern matches the probing shell's own command line
-(tests: `workers/tests/shared-hooks.bats`). Role names come from Foundry's code (`WorkerRole`); a role without a folder fails the
+(tests: `workers/tests/shared-hooks.bats`), and the Language Rule loader described below. Role names come from Foundry's code (`WorkerRole`); a role without a folder fails the
 unit tests and the startup image build. A change here takes effect at the next Foundry restart.
 
 The engineering standards (the Worker Principles) live under `shared/prompts/`. `principles.md` holds only the
@@ -46,6 +46,33 @@ is required, non-blank and takes no placeholders, like the principle files: a mi
 file fails the unit tests and the startup image build. Each role's own prompt says how it applies the rule (triage
 returns its decisions in `decisions`, implement records them in the pull request `notes`/`attention`, review raises a
 decision that should have been asked as an advisory finding).
+
+## Language guidance
+
+Language-specific guidance lives beside the roles in `workers/languages/<language>/`, baked into the image at
+`/opt/foundry/languages/` (ADR 0135). Each role declares in Foundry's code (`WorkerRole.CarriesLanguageRules`)
+whether its runs get it: implement and review do (a unit test keeps review's value equal to implement's). For those
+roles the container carries `WORKER_LANGUAGE_RULES=on`; without it the hook and the language plugins are inert.
+
+- **Language Rule**: a short instruction file under `workers/languages/<language>/rules/`. Its frontmatter predicates
+  decide when Foundry's loader hook (`shared/hooks/load-language-rules.sh`) puts it in a run's context: on the first
+  Read, Edit or Write of a matching file, or by blocking the first Write of one. It is not a Claude Code
+  `.claude/rules` file, because a restricted run loads none of those. Only roles with `CarriesLanguageRules` get it.
+  The predicates come from a fixed allowlist: `extension: <bare extension>` and `min-tfm: <major>`, which the hook
+  evaluates against the file and its nearest `.csproj` (resolved with `dotnet msbuild -getProperty`), and
+  `knowledge-gap: <name> since <yyyy-mm>`, a marker only.
+- **Language Skill**: a Claude Code skill under `workers/languages/<language>/skills/`, shipped in a plugin the
+  entrypoint loads only when the repository contains that language's project files (for C#: a `.sln`, `.slnx` or
+  `.csproj`). A Language Rule tells the model when to load it.
+- **Knowledge-Gap Block**: a Language Rule or Skill marked `knowledge-gap: <name> since <yyyy-mm>` that exists only
+  because current models lack the knowledge; removed once a probe shows the worker model manages without it.
+
+The hook delivers each rule once per run, opening with `Applies to: <csproj> (<tfm>)`, and one scope line
+(`<rule> also applies to …` or `<rule> does not apply to …`) per later project the run touches. A first Write into a
+covered project not yet announced is blocked once (exit 2) with that text. Its state lives in
+`/tmp/foundry-language-rules/` (`state`, the msbuild `tfm-cache`, and `delivery.log` with one `loaded` or `failed`
+line per delivery or failure), so a `claude -c` resume never injects a rule twice. The hook fails open: any error
+injects nothing and exits 0. Tests: `workers/tests/language-rules-hook.bats`.
 
 ## Capability profiles
 

@@ -60,6 +60,7 @@ internal sealed class WorkerRunStart(
     private const string NuGetConfigVariable = "FOUNDRY_NUGET_CONFIG";
     private const string PackageProxyUrlVariable = "FOUNDRY_PACKAGE_PROXY_URL";
     private const string RunSubjectVariable = "RUN_SUBJECT";
+    private const string LanguageRulesVariable = "WORKER_LANGUAGE_RULES";
     private const string SourceCommitVariable = "SOURCE_COMMIT";
 
     private static readonly Error EmptyGitPatError =
@@ -593,6 +594,11 @@ internal sealed class WorkerRunStart(
             [RunSubjectVariable] = RunSubjectKindTokens.None,
         };
 
+        if (role.Role.CarriesLanguageRules)
+        {
+            envVars[LanguageRulesVariable] = "on";
+        }
+
         if (source is not null)
         {
             envVars[SourceCommitVariable] = source.Commit;
@@ -1017,6 +1023,11 @@ internal sealed class WorkerRunStart(
             ["WORKER_CAPABILITY"] = role.Capability.ToName(),
             ["CLAUDE_SETTINGS_JSON"] = WorkerSettingsBuilder.Build(claudeCode, runModel.Model, runModel.Effort),
         };
+
+        if (role.Role.CarriesLanguageRules)
+        {
+            envVars[LanguageRulesVariable] = "on";
+        }
 
         if (nestedDocker)
         {

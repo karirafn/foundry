@@ -39,6 +39,12 @@ COPY claude-plugins/csharp-lsp /opt/claude-plugins/csharp-lsp
 COPY roles /opt/foundry/roles
 RUN chmod -R a-w,a+rX /opt/foundry/roles
 
+# Language guidance (ADR 0135): each language's Language Rules, read by the shared plugin's loader hook, and its
+# Claude Code plugin of Language Skills, which the entrypoint loads when the repository holds that language's project
+# files. Read-only to node, like the roles.
+COPY languages /opt/foundry/languages
+RUN chmod -R a-w,a+rX /opt/foundry/languages
+
 # Toolchain report (ADR 0109): Foundry runs it as the entrypoint of a probe container against each new
 # image and gates toolchain-dependent prompt sections on what it prints. Read-only to node, like the
 # roles, so a run cannot change what a later probe reports.

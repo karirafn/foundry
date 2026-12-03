@@ -676,6 +676,8 @@ public sealed class RepositoryRoles
             () => prompt.ShouldContain("`CLAUDE.md`, `AGENTS.md`, `.editorconfig`"),
             () => prompt.ShouldContain("verbatim quote"),
             () => prompt.ShouldContain("A finding without a rule is `advisory`."),
+            () => prompt.ShouldContain(
+                "A finding that cites only a Language Rule is `advisory`; a defect the rule guards against blocks through `design.1`-`design.3`."),
             () => prompt.ShouldContain("by its observable result in the diff"),
             () => prompt.ShouldContain("`foundry-role-review:security-review`"));
     }
