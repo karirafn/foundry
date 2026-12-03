@@ -1,22 +1,46 @@
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, InputSignal, OutputEmitterRef, Signal, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { RowActionsComponent } from '../../../../shared/components/row-actions/row-actions';
 import { SpinnerComponent } from '../../../../shared/components/spinner/spinner';
 import { TooltipDirective } from '../../../../shared/directives/tooltip/tooltip.directive';
-import { PackageSourceStatusComponent } from '../package-source-status/package-source-status';
-import { PackageSource, PendingCheck, packageSourceAnchorId } from '../package-source.model';
+import {
+  PackageSource,
+  PackageSourceAccess,
+  PackageSourceProblem,
+  PackageSourceRepository,
+  PackageSourceStatusTag,
+  PendingCheck,
+  PendingCheckAction,
+  assertNever,
+  packageSourceAccess,
+  packageSourceAnchorId,
+  packageSourceProblem,
+  packageSourceStatusTag,
+} from '../package-source.model';
 
 const MAX_VISIBLE_REPOSITORIES = 4;
+
+interface PackageSourceRowView {
+  readonly source: PackageSource;
+  readonly pending: PendingCheck | null;
+  readonly status: PackageSourceStatusTag | null;
+  readonly access: PackageSourceAccess;
+  /** Null while a check is pending: the pending text replaces the access line and the problem. */
+  readonly problem: PackageSourceProblem | null;
+  readonly visibleRepositories: readonly PackageSourceRepository[];
+  readonly overflowRepositories: readonly PackageSourceRepository[];
+  readonly overflowLabel: string;
+}
 
 @Component({
   selector: 'fd-package-source-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RowActionsComponent, SpinnerComponent, TooltipDirective, PackageSourceStatusComponent],
+  imports: [DatePipe, RouterLink, SpinnerComponent, TooltipDirective],
   template: `
     @if (error()) {
       <div class="package-source-list__error" role="alert">
         <span class="package-source-list__error-message">Failed to load package sources</span>
-        <button class="package-source-list__retry-btn" type="button" (click)="retry.emit()">Retry</button>
+        <button class="package-source-list__btn package-source-list__retry-btn" type="button" (click)="retry.emit()">Retry</button>
       </div>
     }
 
@@ -44,62 +68,117 @@ const MAX_VISIBLE_REPOSITORIES = 4;
           Repositories that declare them are Ineligible and dispatch nothing until a check succeeds.
         </div>
       }
-      <ul class="package-source-list__list" role="list">
-        @for (source of _sorted(); track source.id) {
-          @let visibleRepos = source.repositories.slice(0, MAX_VISIBLE_REPOSITORIES);
-          @let overflowRepos = source.repositories.slice(MAX_VISIBLE_REPOSITORIES);
-          @let overflowLabel = overflowRepos.length + ' more repositories: ' + _slugs(overflowRepos);
+      <ul class="package-source-list__list" role="list" aria-label="Package sources">
+        @for (row of _rows(); track row.source.id) {
+          @let source = row.source;
+          @let busy = removingId() === source.id;
           <li
-            class="package-source-list__item"
-            [class.package-source-list__item--targeted]="targetUrl() === source.url"
+            class="package-source-list__row"
+            [class.package-source-list__row--targeted]="targetUrl() === source.url"
             [id]="anchorId(source.url)"
           >
-            <div class="package-source-list__title-row">
-              <span class="package-source-list__url" tabindex="-1">{{ source.url }}</span>
+            <div class="package-source-list__main">
+              <div class="package-source-list__title-line">
+                <span class="package-source-list__url" tabindex="-1">{{ source.url }}</span>
+                @if (row.status; as status) {
+                  <span class="package-source-list__status package-source-list__status--inline package-source-list__status--{{ status.tone }} package-source-list__status--{{ status.kind }}">
+                    @if (status.kind === 'checking') {<fd-spinner [size]="10" />}{{ status.label }}
+                  </span>
+                }
+              </div>
+              <p class="package-source-list__meta">
+                @if (row.pending; as pending) {
+                  {{ _pendingText(pending.action) }}
+                } @else {
+                  {{ row.access.text }}@if (row.access.checkedAt; as checkedAt) { · checked <time [attr.datetime]="checkedAt">{{ checkedAt | date: 'medium' }}</time>}
+                }
+              </p>
+              <div
+                class="package-source-list__meta package-source-list__declared"
+                role="group"
+                [attr.aria-label]="'Repositories declaring ' + source.url"
+              >
+                <span>Declared by</span>
+                @for (repo of row.visibleRepositories; track repo.id) {
+                  <a class="package-source-list__repo-link" [routerLink]="['/settings/repositories', repo.id]">{{ repo.slug }}</a>
+                }
+                @if (row.overflowRepositories.length > 0) {
+                  <span
+                    class="package-source-list__more"
+                    role="img"
+                    tabindex="0"
+                    [attr.aria-label]="row.overflowLabel"
+                    [fdTooltip]="row.overflowLabel"
+                  >+{{ row.overflowRepositories.length }}</span>
+                }
+              </div>
+            </div>
+
+            <div class="package-source-list__side">
+              @if (row.status; as status) {
+                <span class="package-source-list__status package-source-list__status--side package-source-list__status--{{ status.tone }} package-source-list__status--{{ status.kind }}">
+                  @if (status.kind === 'checking') {<fd-spinner [size]="10" />}{{ status.label }}
+                </span>
+              }
               @if (source.credential) {
-                <fd-row-actions
-                  class="package-source-list__actions"
-                  [editLabel]="'Replace credential for ' + source.url"
-                  [deleteBusy]="removingId() === source.id"
-                  [deleteLabel]="removingId() === source.id ? ('Removing credential for ' + source.url + '…') : ('Remove credential for ' + source.url)"
-                  (edit)="editCredential.emit(source)"
-                  (delete)="removeCredential.emit(source)"
-                />
+                <button
+                  type="button"
+                  class="package-source-list__icon-btn package-source-list__edit-btn"
+                  [attr.aria-label]="'Replace credential for ' + source.url"
+                  [attr.title]="'Replace credential for ' + source.url"
+                  [attr.aria-disabled]="busy ? 'true' : null"
+                  (click)="_onEdit(source)"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="package-source-list__icon-btn package-source-list__delete-btn"
+                  [attr.aria-label]="busy ? 'Removing credential for ' + source.url + '…' : 'Remove credential for ' + source.url"
+                  [attr.title]="busy ? 'Removing credential for ' + source.url + '…' : 'Remove credential for ' + source.url"
+                  [disabled]="busy"
+                  (click)="removeCredential.emit(source)"
+                >
+                  @if (busy) {
+                    <fd-spinner />
+                  } @else {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                      <path d="M10 11v6" />
+                      <path d="M14 11v6" />
+                      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                    </svg>
+                  }
+                </button>
               } @else {
                 <button
-                  class="package-source-list__add-btn"
+                  class="package-source-list__btn package-source-list__add-btn"
                   type="button"
                   [attr.aria-label]="'Add credential for ' + source.url"
                   (click)="editCredential.emit(source)"
-                >+ Add credential</button>
+                >Add credential</button>
               }
             </div>
 
-            <fd-package-source-status
-              [source]="source"
-              [pending]="pendingChecks().get(source.id) ?? null"
-              (editCredential)="editCredential.emit(source)"
-            />
-
-            <div
-              class="package-source-list__strip"
-              role="group"
-              [attr.aria-label]="'Repositories declaring ' + source.url"
-            >
-              <span class="package-source-list__strip-label">Declared by</span>
-              @for (repo of visibleRepos; track repo.id) {
-                <a class="package-source-list__chip" [routerLink]="['/settings/repositories', repo.id]">{{ repo.slug }}</a>
-              }
-              @if (overflowRepos.length > 0) {
-                <span
-                  class="package-source-list__chip"
-                  role="img"
-                  tabindex="0"
-                  [attr.aria-label]="overflowLabel"
-                  [fdTooltip]="overflowLabel"
-                >+{{ overflowRepos.length }}</span>
-              }
-            </div>
+            @if (row.problem; as problem) {
+              <div class="package-source-list__problem" role="group" [attr.aria-label]="'Problem with ' + source.url">
+                <p class="package-source-list__problem-text">{{ problem.message }}</p>
+                <div class="package-source-list__problem-actions">
+                  <button
+                    type="button"
+                    class="package-source-list__btn package-source-list__btn--primary"
+                    [attr.aria-label]="problem.actionLabel + ' for ' + source.url"
+                    (click)="editCredential.emit(source)"
+                  >{{ problem.actionLabel }}</button>
+                </div>
+              </div>
+            }
           </li>
         }
       </ul>
@@ -119,12 +198,27 @@ export class PackageSourceListComponent {
   readonly removeCredential: OutputEmitterRef<PackageSource> = output<PackageSource>();
   readonly retry: OutputEmitterRef<void> = output<void>();
 
-  protected readonly MAX_VISIBLE_REPOSITORIES = MAX_VISIBLE_REPOSITORIES;
   protected readonly anchorId = packageSourceAnchorId;
 
-  protected readonly _sorted: Signal<PackageSource[]> = computed(() =>
-    [...this.sources()].sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0)),
-  );
+  protected readonly _rows: Signal<PackageSourceRowView[]> = computed(() => {
+    const pendingChecks = this.pendingChecks();
+    return [...this.sources()]
+      .sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0))
+      .map((source) => {
+        const pending = pendingChecks.get(source.id) ?? null;
+        const overflowRepositories = source.repositories.slice(MAX_VISIBLE_REPOSITORIES);
+        return {
+          source,
+          pending,
+          status: packageSourceStatusTag(source, pending),
+          access: packageSourceAccess(source),
+          problem: pending === null ? packageSourceProblem(source) : null,
+          visibleRepositories: source.repositories.slice(0, MAX_VISIBLE_REPOSITORIES),
+          overflowRepositories,
+          overflowLabel: `${overflowRepositories.length} more repositories: ${overflowRepositories.map((r) => r.slug).join(', ')}`,
+        };
+      });
+  });
 
   protected readonly _unreachableCount: Signal<number> = computed(
     () => this.sources().filter((s) => s.status.kind === 'unreachable').length,
@@ -135,7 +229,21 @@ export class PackageSourceListComponent {
     return n === 1 ? '1 package source is unreachable.' : `${n} package sources are unreachable.`;
   });
 
-  protected _slugs(repos: { slug: string }[]): string {
-    return repos.map((r) => r.slug).join(', ');
+  protected _pendingText(action: PendingCheckAction): string {
+    switch (action) {
+      case 'saved':
+        return 'Credential saved — checking access…';
+      case 'removed':
+        return 'Credential removed — checking access…';
+      default:
+        return assertNever(action);
+    }
+  }
+
+  protected _onEdit(source: PackageSource): void {
+    if (this.removingId() === source.id) {
+      return;
+    }
+    this.editCredential.emit(source);
   }
 }

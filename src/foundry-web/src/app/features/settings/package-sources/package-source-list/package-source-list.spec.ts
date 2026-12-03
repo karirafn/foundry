@@ -66,12 +66,12 @@ describe('PackageSourceListComponent', () => {
     expect(el.querySelector('button')).toBeNull();
   });
 
-  it('lists sources sorted by URL, each card anchored by its URL', () => {
+  it('lists sources sorted by URL, each row anchored by its URL', () => {
     const { el } = render({
       sources: [makeSource({ id: 'b', url: SOURCE_URL }), makeSource({ id: 'a', url: OTHER_SOURCE_URL })],
     });
 
-    const items = Array.from(el.querySelectorAll('li.package-source-list__item'));
+    const items = Array.from(el.querySelectorAll('li.package-source-list__row'));
     expect(items.map((li) => text(li.querySelector('.package-source-list__url')))).toEqual([OTHER_SOURCE_URL, SOURCE_URL]);
     expect(items[1].id).toBe(packageSourceAnchorId(SOURCE_URL));
     expect(items[1].querySelector('.package-source-list__url')?.getAttribute('tabindex')).toBe('-1');
@@ -98,7 +98,7 @@ describe('PackageSourceListComponent', () => {
     expect(text(el.querySelector('.package-source-list__summary strong'))).toBe('2 package sources are unreachable.');
   });
 
-  it('offers + Add credential for a source without one, emitting editCredential', () => {
+  it('offers Add credential for a source without one, emitting editCredential', () => {
     const source = makeSource();
     const { fixture, el } = render({ sources: [source] });
     const emitted: PackageSource[] = [];
@@ -107,13 +107,13 @@ describe('PackageSourceListComponent', () => {
     const add = el.querySelector<HTMLButtonElement>('.package-source-list__add-btn')!;
     add.click();
 
-    expect(text(add)).toBe('+ Add credential');
+    expect(text(add)).toBe('Add credential');
     expect(add.getAttribute('aria-label')).toBe(`Add credential for ${SOURCE_URL}`);
-    expect(el.querySelector('fd-row-actions')).toBeNull();
+    expect(el.querySelector('.package-source-list__edit-btn')).toBeNull();
     expect(emitted).toEqual([source]);
   });
 
-  it('offers replace and remove row actions for a source with a credential', () => {
+  it('offers replace and remove icon buttons for a source with a credential', () => {
     const source = makeSource({ credential: CREDENTIAL });
     const { fixture, el } = render({ sources: [source] });
     const edited: PackageSource[] = [];
@@ -122,21 +122,67 @@ describe('PackageSourceListComponent', () => {
     fixture.componentInstance.removeCredential.subscribe((s) => removed.push(s));
 
     expect(el.querySelector('.package-source-list__add-btn')).toBeNull();
-    const edit = el.querySelector<HTMLButtonElement>(`[aria-label="Replace credential for ${SOURCE_URL}"]`)!;
-    edit.click();
+    el.querySelector<HTMLButtonElement>(`[aria-label="Replace credential for ${SOURCE_URL}"]`)!.click();
     el.querySelector<HTMLButtonElement>(`[aria-label="Remove credential for ${SOURCE_URL}"]`)!.click();
 
     expect(edited).toEqual([source]);
     expect(removed).toEqual([source]);
   });
 
-  it('labels the remove action as busy while the credential is being removed', () => {
-    const source = makeSource({ credential: CREDENTIAL });
-    const { el } = render({ sources: [source], removingId: source.id });
-    expect(el.querySelector(`[aria-label="Removing credential for ${SOURCE_URL}…"]`)).not.toBeNull();
+  it('titles the replace and remove icon buttons with their labels and shows their icons at rest', () => {
+    const { el } = render({ sources: [makeSource({ credential: CREDENTIAL })] });
+
+    const edit = el.querySelector<HTMLButtonElement>('.package-source-list__edit-btn')!;
+    const del = el.querySelector<HTMLButtonElement>('.package-source-list__delete-btn')!;
+
+    expect(edit.getAttribute('title')).toBe(`Replace credential for ${SOURCE_URL}`);
+    expect(del.getAttribute('title')).toBe(`Remove credential for ${SOURCE_URL}`);
+    expect(edit.querySelector('svg')).not.toBeNull();
+    expect(del.querySelector('svg')).not.toBeNull();
+    expect(del.querySelector('fd-spinner')).toBeNull();
+    expect(del.disabled).toBe(false);
   });
 
-  it('links each declaring repository and caps the chips at four', () => {
+  describe('while the credential is being removed', () => {
+    function renderRemoving() {
+      const source = makeSource({ credential: CREDENTIAL });
+      const ctx = render({ sources: [source], removingId: source.id });
+      const edited: PackageSource[] = [];
+      const removed: PackageSource[] = [];
+      ctx.fixture.componentInstance.editCredential.subscribe((s) => edited.push(s));
+      ctx.fixture.componentInstance.removeCredential.subscribe((s) => removed.push(s));
+      const del = ctx.el.querySelector<HTMLButtonElement>(`[aria-label="Removing credential for ${SOURCE_URL}…"]`)!;
+      return { ...ctx, edited, removed, del };
+    }
+
+    it('disables the delete button and shows a spinner in it', () => {
+      const { del } = renderRemoving();
+      expect(del.disabled).toBe(true);
+      expect(del.querySelector('fd-spinner')).not.toBeNull();
+    });
+
+    it('titles the delete button with the removing label in place of its icon', () => {
+      const { del } = renderRemoving();
+      expect(del.getAttribute('title')).toBe(`Removing credential for ${SOURCE_URL}…`);
+      expect(del.querySelector('svg')).toBeNull();
+    });
+
+    it('marks the edit button aria-disabled and ignores its clicks', () => {
+      const { el, edited } = renderRemoving();
+      const edit = el.querySelector<HTMLButtonElement>(`[aria-label="Replace credential for ${SOURCE_URL}"]`)!;
+      edit.click();
+      expect(edit.getAttribute('aria-disabled')).toBe('true');
+      expect(edited).toEqual([]);
+    });
+
+    it('emits nothing when the disabled delete button is clicked', () => {
+      const { del, removed } = renderRemoving();
+      del.click();
+      expect(removed).toEqual([]);
+    });
+  });
+
+  it('links each declaring repository and caps the list at four', () => {
     const repositories = Array.from({ length: 6 }, (_, i) => ({ id: `r${i}`, slug: `acme/repo-${i}` }));
     const { el } = render({ sources: [makeSource({ repositories })] });
 
@@ -150,22 +196,77 @@ describe('PackageSourceListComponent', () => {
     expect(overflow?.getAttribute('aria-label')).toBe('2 more repositories: acme/repo-4, acme/repo-5');
   });
 
-  it('marks the card the deep link targets', () => {
+  it('marks the row the deep link targets', () => {
     const { el } = render({
       sources: [makeSource(), makeSource({ id: 'x', url: OTHER_SOURCE_URL })],
       targetUrl: SOURCE_URL,
     });
 
-    expect(el.querySelector(`#${packageSourceAnchorId(SOURCE_URL)}`)?.classList).toContain('package-source-list__item--targeted');
-    expect(el.querySelector(`#${packageSourceAnchorId(OTHER_SOURCE_URL)}`)?.classList).not.toContain('package-source-list__item--targeted');
+    expect(el.querySelector(`#${packageSourceAnchorId(SOURCE_URL)}`)?.classList).toContain('package-source-list__row--targeted');
+    expect(el.querySelector(`#${packageSourceAnchorId(OTHER_SOURCE_URL)}`)?.classList).not.toContain('package-source-list__row--targeted');
   });
 
-  it('passes a pending check to the card status', () => {
-    const source = makeSource();
+  it('shows the access line with the check time and no status tag for a reachable source', () => {
+    const { el } = render({ sources: [makeSource()] });
+
+    expect(text(el.querySelector('.package-source-list__meta'))).toContain('Read via account acme-bot · gitlab.example.com · checked');
+    expect(el.querySelector('time')?.getAttribute('datetime')).toBe('2026-11-16T10:00:00Z');
+    expect(el.querySelector('.package-source-list__status')).toBeNull();
+    expect(el.querySelector('.package-source-list__problem')).toBeNull();
+  });
+
+  it('shows an Unreachable tag and a problem block with a Replace credential button', () => {
+    const source = makeSource({ status: UNREACHABLE, credential: CREDENTIAL });
+    const { fixture, el } = render({ sources: [source] });
+    const emitted: PackageSource[] = [];
+    fixture.componentInstance.editCredential.subscribe((s) => emitted.push(s));
+
+    const problem = el.querySelector('.package-source-list__problem')!;
+    const button = problem.querySelector<HTMLButtonElement>('button')!;
+    button.click();
+
+    expect(Array.from(el.querySelectorAll('.package-source-list__status')).map((t) => text(t))).toEqual(['Unreachable', 'Unreachable']);
+    expect(problem.getAttribute('aria-label')).toBe(`Problem with ${SOURCE_URL}`);
+    expect(text(problem)).toContain("Can't read this source with credential ci-reader (HTTP 401): service index returned 401.");
+    expect(button.getAttribute('aria-label')).toBe(`Replace credential for ${SOURCE_URL}`);
+    expect(emitted).toEqual([source]);
+  });
+
+  it('offers Add credential in the problem block when the unreachable source has none', () => {
+    const { el } = render({ sources: [makeSource({ status: UNREACHABLE })] });
+    const button = el.querySelector('.package-source-list__problem button');
+    expect(text(button)).toBe('Add credential');
+  });
+
+  it('shows a Not checked yet tag and no check time for an unchecked source', () => {
+    const { el } = render({ sources: [makeSource({ status: { kind: 'unchecked' }, lastCheckedAt: null })] });
+
+    expect(text(el.querySelector('.package-source-list__status'))).toBe('Not checked yet');
+    expect(text(el.querySelector('.package-source-list__meta'))).toBe('No credential registered');
+    expect(el.querySelector('time')).toBeNull();
+    expect(el.querySelector('.package-source-list__problem')).toBeNull();
+  });
+
+  it('replaces the tag, access line and problem with the pending state while a saved credential is checked', () => {
+    const source = makeSource({ status: UNREACHABLE });
     const { el } = render({
       sources: [source],
       pendingChecks: new Map([[source.id, { baseline: source.lastCheckedAt, action: 'saved' }]]),
     });
-    expect(text(el.querySelector('.package-source-status__label'))).toBe('Credential saved — checking access…');
+
+    expect(text(el.querySelector('.package-source-list__status'))).toBe('Checking…');
+    expect(el.querySelector('.package-source-list__status fd-spinner')).not.toBeNull();
+    expect(text(el.querySelector('.package-source-list__meta'))).toBe('Credential saved — checking access…');
+    expect(el.querySelector('time')).toBeNull();
+    expect(el.querySelector('.package-source-list__problem')).toBeNull();
+  });
+
+  it('says the credential was removed while a removal is checked', () => {
+    const source = makeSource();
+    const { el } = render({
+      sources: [source],
+      pendingChecks: new Map([[source.id, { baseline: source.lastCheckedAt, action: 'removed' }]]),
+    });
+    expect(text(el.querySelector('.package-source-list__meta'))).toBe('Credential removed — checking access…');
   });
 });

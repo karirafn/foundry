@@ -1,5 +1,8 @@
 import {
   isReachable,
+  packageSourceAccess,
+  packageSourceProblem,
+  packageSourceStatusTag,
   packageSourceAnchorId,
   resolvedAnnouncement,
   unreachablePackageSourceUrl,
@@ -97,5 +100,108 @@ describe('resolvedAnnouncement', () => {
   it('names the reason when unreachable without a status', () => {
     const source = makeSource({ status: { kind: 'unreachable', httpStatus: null, reason: 'probe timed out' } });
     expect(resolvedAnnouncement(source)).toBe(`${SOURCE_URL} is still unreachable: probe timed out.`);
+  });
+});
+
+const CREDENTIAL = { username: 'ci-reader', updatedAt: '2026-11-16T09:00:00Z' };
+const UNREACHABLE = { kind: 'unreachable', httpStatus: 401, reason: 'service index returned 401' } as const;
+const CONSEQUENCE = 'Repositories that declare it dispatch nothing. Foundry retries automatically after 15 minutes.';
+
+describe('packageSourceStatusTag', () => {
+  it.each([
+    { kind: 'reachableViaCredential' },
+    { kind: 'reachableViaAccount', accountName: 'acme-bot', host: 'gitlab.example.com' },
+    { kind: 'reachableAnonymously' },
+  ] as const)('returns null for $kind', (status) => {
+    expect(packageSourceStatusTag(makeSource({ status }), null)).toBeNull();
+  });
+
+  it('returns an error tag for unreachable', () => {
+    expect(packageSourceStatusTag(makeSource({ status: UNREACHABLE }), null)).toEqual({
+      kind: 'unreachable',
+      label: 'Unreachable',
+      tone: 'error',
+    });
+  });
+
+  it('returns a neutral tag for unchecked', () => {
+    expect(packageSourceStatusTag(makeSource({ status: { kind: 'unchecked' } }), null)).toEqual({
+      kind: 'unchecked',
+      label: 'Not checked yet',
+      tone: 'neutral',
+    });
+  });
+
+  it.each([{ kind: 'unreachable', httpStatus: null, reason: 'r' }, { kind: 'reachableAnonymously' }] as const)(
+    'returns the checking tag while a check is pending for $kind',
+    (status) => {
+      expect(packageSourceStatusTag(makeSource({ status }), { baseline: null, action: 'saved' })).toEqual({
+        kind: 'checking',
+        label: 'Checking…',
+        tone: 'neutral',
+      });
+    },
+  );
+});
+
+describe('packageSourceAccess', () => {
+  it('names the account and host for reachableViaAccount', () => {
+    expect(packageSourceAccess(makeSource()).text).toBe('Read via account acme-bot · gitlab.example.com');
+  });
+
+  it('names the credential for reachableViaCredential', () => {
+    const source = makeSource({ status: { kind: 'reachableViaCredential' }, credential: CREDENTIAL });
+    expect(packageSourceAccess(source).text).toBe('Credential ci-reader');
+  });
+
+  it('says no credential is needed for reachableAnonymously', () => {
+    expect(packageSourceAccess(makeSource({ status: { kind: 'reachableAnonymously' } })).text).toBe('No credential needed');
+  });
+
+  it.each([UNREACHABLE, { kind: 'unchecked' }] as const)('names the credential for $kind with one', (status) => {
+    expect(packageSourceAccess(makeSource({ status, credential: CREDENTIAL })).text).toBe('Credential ci-reader');
+  });
+
+  it.each([UNREACHABLE, { kind: 'unchecked' }] as const)('says none is registered for $kind without one', (status) => {
+    expect(packageSourceAccess(makeSource({ status })).text).toBe('No credential registered');
+  });
+
+  it('returns the last check time, or null when never checked', () => {
+    expect(packageSourceAccess(makeSource({ lastCheckedAt: '2026-11-16T10:00:00Z' })).checkedAt).toBe('2026-11-16T10:00:00Z');
+    expect(packageSourceAccess(makeSource({ lastCheckedAt: null })).checkedAt).toBeNull();
+  });
+});
+
+describe('packageSourceProblem', () => {
+  it.each([
+    { kind: 'reachableViaCredential' },
+    { kind: 'reachableViaAccount', accountName: 'a', host: 'h' },
+    { kind: 'reachableAnonymously' },
+    { kind: 'unchecked' },
+  ] as const)('returns null for $kind', (status) => {
+    expect(packageSourceProblem(makeSource({ status }))).toBeNull();
+  });
+
+  it('explains an HTTP failure with the credential and offers Replace credential', () => {
+    const source = makeSource({
+      status: { kind: 'unreachable', httpStatus: 403, reason: 'search returned 403' },
+      credential: CREDENTIAL,
+    });
+    expect(packageSourceProblem(source)).toEqual({
+      message: `Can't read this source with credential ci-reader (HTTP 403): search returned 403. ${CONSEQUENCE}`,
+      actionLabel: 'Replace credential',
+    });
+  });
+
+  it('explains an HTTP failure without a credential and offers Add credential', () => {
+    expect(packageSourceProblem(makeSource({ status: UNREACHABLE }))).toEqual({
+      message: `Can't read this source (HTTP 401): service index returned 401. ${CONSEQUENCE}`,
+      actionLabel: 'Add credential',
+    });
+  });
+
+  it('explains a transport failure without a status', () => {
+    const source = makeSource({ status: { kind: 'unreachable', httpStatus: null, reason: 'probe timed out' } });
+    expect(packageSourceProblem(source)?.message).toBe(`Can't reach this source: probe timed out. ${CONSEQUENCE}`);
   });
 });

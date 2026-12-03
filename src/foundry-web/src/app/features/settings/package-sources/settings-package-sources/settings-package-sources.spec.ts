@@ -97,7 +97,7 @@ describe('SettingsPackageSourcesComponent', () => {
       expect(document.activeElement).toBe(urlSpan(ctx.el, SOURCE_URL));
       expect(scroll).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
       expect(ctx.el.querySelector(`#${packageSourceAnchorId(SOURCE_URL)}`)?.classList).toContain(
-        'package-source-list__item--targeted',
+        'package-source-list__row--targeted',
       );
       expect(ctx.el.querySelector('.package-sources-settings__target-missing')).toBeNull();
     });
@@ -185,7 +185,7 @@ describe('SettingsPackageSourcesComponent', () => {
 
       expect(ctx.el.querySelector('fd-package-source-credential-form')).toBeNull();
       expect(document.activeElement).toBe(urlSpan(ctx.el, SOURCE_URL));
-      expect(text(ctx.el.querySelector('.package-source-status__label'))).toBe('Credential saved — checking access…');
+      expect(text(ctx.el.querySelector('.package-source-list__meta'))).toBe('Credential saved — checking access…');
       expect(text(ctx.el.querySelector('[aria-live]'))).toBe(`Credential saved for ${SOURCE_URL}. Checking access…`);
     });
 
@@ -263,7 +263,7 @@ describe('SettingsPackageSourcesComponent', () => {
       req.flush(null, { status: 204, statusText: 'No Content' });
       await settle(ctx);
 
-      expect(text(ctx.el.querySelector('.package-source-status__label'))).toBe('Credential removed — checking access…');
+      expect(text(ctx.el.querySelector('.package-source-list__meta'))).toBe('Credential removed — checking access…');
       expect(text(ctx.el.querySelector('[aria-live]'))).toBe(`Credential removed for ${SOURCE_URL}. Checking access…`);
       expect(document.activeElement).toBe(urlSpan(ctx.el, SOURCE_URL));
     });

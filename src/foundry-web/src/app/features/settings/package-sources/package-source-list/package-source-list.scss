@@ -1,28 +1,25 @@
 @use '../../../../../styles/controls' as *;
-@use '../../../../../styles/list-card' as *;
+@use '../../../../../styles/settings-list' as *;
+
+:host {
+  @include settings-list-host(package-source-list);
+}
+
+%focus-ring:focus-visible {
+  @include focus-ring;
+}
 
 .package-source-list {
   &__error {
     align-items: center;
     color: var(--fd-text-error);
     display: flex;
-    font-size: 0.875rem;
     gap: var(--fd-spacing-sm);
   }
 
-  &__retry-btn {
-    background: transparent;
-    border: 1px solid var(--fd-border-control);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-primary);
-    cursor: pointer;
-    font-size: 0.8125rem;
-    min-height: 36px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
-
-    &:focus-visible {
-      @include focus-ring;
-    }
+  &__error,
+  &__empty {
+    font-size: 0.875rem;
   }
 
   &__loading {
@@ -32,10 +29,10 @@
   }
 
   &__empty {
-    align-items: center;
-    display: flex;
-    flex-direction: column;
+    color: var(--fd-text-secondary);
+    display: grid;
     gap: var(--fd-spacing-sm);
+    justify-items: center;
     padding: var(--fd-spacing-2xl);
     text-align: center;
   }
@@ -44,22 +41,18 @@
     color: var(--fd-text-primary);
     font-size: 1rem;
     font-weight: 600;
-    margin: 0;
   }
 
+  &__empty-heading,
   &__empty-description {
-    color: var(--fd-text-secondary);
-    font-size: 0.875rem;
     margin: 0;
   }
 
-  &__empty-link {
-    color: var(--fd-text-link);
-    font-size: 0.875rem;
+  &__empty-link,
+  &__repo-link {
+    @extend %focus-ring;
 
-    &:focus-visible {
-      @include focus-ring;
-    }
+    color: var(--fd-text-link);
   }
 
   &__summary {
@@ -70,84 +63,105 @@
   }
 
   &__list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fd-spacing-sm);
-    list-style: none;
-    margin: 0;
-    padding: 0;
+    @include settings-list-container;
   }
 
-  &__item {
-    @include list-card-frame;
+  &__row {
+    @include settings-list-row(minmax(0, 1fr) auto);
 
     &--targeted {
-      border-color: var(--fd-text-link);
+      border-inline-start: 2px solid var(--fd-text-link);
     }
   }
 
-  &__title-row {
-    @include list-card-title-row;
+  &__main {
+    @include settings-list-main(1);
+  }
 
-    align-items: flex-start;
+  &__title-line,
+  &__declared {
+    @include settings-list-line;
   }
 
   &__url {
-    @include list-card-title;
+    @include settings-list-title;
+    @extend %focus-ring;
 
-    flex: 1;
-
-    &:focus-visible {
-      @include focus-ring;
-    }
+    font-weight: 600;
   }
 
-  &__actions {
-    display: flex;
-    flex-shrink: 0;
-    gap: var(--fd-spacing-sm);
+  &__meta {
+    @include settings-list-meta;
+
+    margin: 0;
   }
 
-  &__add-btn {
-    align-items: center;
-    background: transparent;
-    border: 1px solid var(--fd-text-link);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-link);
-    cursor: pointer;
-    display: inline-flex;
-    flex-shrink: 0;
-    font-size: 0.875rem;
-    font-weight: 500;
-    min-height: 36px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
-    white-space: nowrap;
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
-
-    @media (any-pointer: coarse) {
-      min-height: 44px;
-    }
-  }
-
-  &__strip {
-    @include list-card-strip;
-  }
-
-  &__strip-label {
-    color: var(--fd-text-secondary);
-  }
-
-  &__chip {
-    @include list-card-chip;
-
+  &__repo-link {
     font-family: var(--fd-font-mono);
     text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__more {
+    @include settings-list-tag;
+    @extend %focus-ring;
+
+    cursor: default;
+  }
+
+  &__side {
+    @include settings-list-side(2);
+  }
+
+  &__status {
+    @include settings-list-status;
+
+    &--error {
+      @include settings-list-status-tone(var(--fd-text-error), var(--fd-bg-error-subtle));
+    }
+
+    &--checking::before {
+      display: none;
+    }
+  }
+
+  &__icon-btn {
+    @include settings-list-icon-button;
+  }
+
+  &__edit-btn {
+    @include settings-list-icon-button-tone(
+      var(--fd-text-link),
+      color-mix(in srgb, var(--fd-text-link) 10%, transparent)
+    );
+  }
+
+  &__delete-btn {
+    @include settings-list-icon-button-tone(var(--fd-text-error), var(--fd-bg-error-subtle));
+  }
+
+  &__problem {
+    @include settings-list-problem(1, var(--fd-text-error));
+  }
+
+  &__problem-text {
+    @include settings-list-problem-text;
+  }
+
+  &__problem-actions {
+    @include settings-list-actions;
+  }
+
+  &__btn {
+    @include settings-list-button;
+  }
+
+  &__btn--primary {
+    @include settings-list-button-primary;
   }
 }
+
+@include settings-list-narrow-rows(package-source-list, package-source-list);
