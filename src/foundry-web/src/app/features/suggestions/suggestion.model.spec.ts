@@ -1,4 +1,4 @@
-import { SuggestionListItem, formatFigure, matchesFilters, stateParams } from './suggestion.model';
+import { SuggestionListItem, formatFigure, leadReason, matchesFilters, stateParams } from './suggestion.model';
 
 const ITEM: SuggestionListItem = {
   id: 's-1',
@@ -57,5 +57,46 @@ describe('suggestion model', () => {
     expect(formatFigure(3, 12)).toBe('3 / 12');
     expect(formatFigure(0.25, null)).toBe('0.25');
     expect(formatFigure(null, 12)).toBe('—');
+  });
+});
+
+describe('leadReason', () => {
+  const other: SuggestionListItem = { ...ITEM, id: 's-2' };
+
+  it('is null without a second item', () => {
+    expect(leadReason(ITEM, null)).toBeNull();
+  });
+
+  it('names the benefit when it differs', () => {
+    expect(leadReason({ ...ITEM, benefit: 5 }, other)).toBe('Highest benefit (5/5)');
+  });
+
+  it('names the sightings when benefit ties', () => {
+    expect(leadReason({ ...ITEM, sightings: 4 }, other)).toBe('Seen most often (4 runs)');
+  });
+
+  it('uses the singular for one run', () => {
+    expect(leadReason({ ...ITEM, sightings: 1 }, { ...other, sightings: 0 })).toBe(
+      'Seen most often (1 run)',
+    );
+  });
+
+  it('names the effort when benefit and sightings tie', () => {
+    expect(leadReason({ ...ITEM, effort: 'S' }, other)).toBe('Smallest effort (S)');
+  });
+
+  it('says raised first when every ranking key ties', () => {
+    expect(leadReason(ITEM, other)).toBe('Raised first');
+  });
+
+  it('says raised first when only age differs and first is older', () => {
+    expect(leadReason(ITEM, { ...other, createdAt: '2026-11-02T00:00:00Z' })).toBe('Raised first');
+  });
+
+  it('is null when first loses on the deciding key', () => {
+    expect(leadReason({ ...ITEM, benefit: 2 }, other)).toBeNull();
+    expect(leadReason({ ...ITEM, sightings: 1 }, other)).toBeNull();
+    expect(leadReason({ ...ITEM, effort: 'L' }, other)).toBeNull();
+    expect(leadReason({ ...ITEM, createdAt: '2026-11-03T00:00:00Z' }, other)).toBeNull();
   });
 });

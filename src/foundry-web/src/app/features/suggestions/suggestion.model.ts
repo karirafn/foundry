@@ -201,3 +201,39 @@ export function formatFigure(value: number | null, denominator: number | null): 
   }
   return denominator === null ? `${value}` : `${value} / ${denominator}`;
 }
+
+const EFFORT_ORDER: Readonly<Record<SuggestionEffort, number>> = { S: 0, M: 1, L: 2 };
+
+/**
+ * Why `first` ranks above `second`: the first key, in the server's order, on which they differ.
+ * Mirrors SuggestionRanking.cs (Improvement module): benefit descending, counted sightings
+ * descending, effort S < M < L, then created ascending. Null when there is no `second`, or when
+ * a stale order has `first` losing on the deciding key.
+ */
+export function leadReason(
+  first: SuggestionListItem,
+  second: SuggestionListItem | null,
+): string | null {
+  if (second === null) {
+    return null;
+  }
+  if (first.benefit !== second.benefit) {
+    return first.benefit > second.benefit ? `Highest benefit (${first.benefit}/5)` : null;
+  }
+  if (first.sightings !== second.sightings) {
+    if (first.sightings < second.sightings) {
+      return null;
+    }
+    const runs = first.sightings === 1 ? 'run' : 'runs';
+    return `Seen most often (${first.sightings} ${runs})`;
+  }
+  if (first.effort !== second.effort) {
+    return EFFORT_ORDER[first.effort] < EFFORT_ORDER[second.effort]
+      ? `Smallest effort (${first.effort})`
+      : null;
+  }
+  if (first.createdAt !== second.createdAt && first.createdAt > second.createdAt) {
+    return null;
+  }
+  return 'Raised first';
+}
