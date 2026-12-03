@@ -6,7 +6,7 @@ import { SideSheetComponent } from './side-sheet';
   imports: [SideSheetComponent],
   template: `
     <button type="button" data-issue-card="a" class="card">Card</button>
-    <div data-issue-id="b"><button type="button" class="list-card">List card</button></div>
+    <div data-issue-id="b"><button type="button" class="outside-target">List card</button></div>
     <button type="button" class="outside">Outside</button>
     <fd-side-sheet
       [open]="open()"
@@ -146,7 +146,7 @@ describe('SideSheetComponent', () => {
     const { el, host } = await setup();
 
     // Act
-    el.querySelector('.list-card')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    el.querySelector('.outside-target')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 
     // Assert
     expect(host.dismissals).toBe(0);

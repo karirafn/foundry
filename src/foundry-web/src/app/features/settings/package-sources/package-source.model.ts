@@ -101,6 +101,86 @@ export function resolvedAnnouncement(source: PackageSource): string {
   }
 }
 
+export type PackageSourceStatusTag =
+  | { readonly kind: 'unreachable'; readonly label: 'Unreachable'; readonly tone: 'error' }
+  | { readonly kind: 'unchecked'; readonly label: 'Not checked yet'; readonly tone: 'neutral' }
+  | { readonly kind: 'checking'; readonly label: 'Checking…'; readonly tone: 'neutral' };
+
+const UNREACHABLE_TAG: PackageSourceStatusTag = { kind: 'unreachable', label: 'Unreachable', tone: 'error' };
+const UNCHECKED_TAG: PackageSourceStatusTag = { kind: 'unchecked', label: 'Not checked yet', tone: 'neutral' };
+const CHECKING_TAG: PackageSourceStatusTag = { kind: 'checking', label: 'Checking…', tone: 'neutral' };
+
+/** The one status tag a source row shows, or null when the source is reachable and nothing needs attention. */
+export function packageSourceStatusTag(source: PackageSource, pending: PendingCheck | null): PackageSourceStatusTag | null {
+  if (pending !== null) {
+    return CHECKING_TAG;
+  }
+  const status = source.status;
+  switch (status.kind) {
+    case 'unreachable':
+      return UNREACHABLE_TAG;
+    case 'unchecked':
+      return UNCHECKED_TAG;
+    case 'reachableViaCredential':
+    case 'reachableViaAccount':
+    case 'reachableAnonymously':
+      return null;
+    default:
+      return assertNever(status);
+  }
+}
+
+export interface PackageSourceAccess {
+  readonly text: string;
+  /** The time of the last check, which the row formats; null when the source was never checked. */
+  readonly checkedAt: string | null;
+}
+
+export function packageSourceAccess(source: PackageSource): PackageSourceAccess {
+  const status = source.status;
+  const credential = source.credential;
+  const checkedAt = source.lastCheckedAt;
+  switch (status.kind) {
+    case 'reachableViaAccount':
+      return { text: `Read via account ${status.accountName} · ${status.host}`, checkedAt };
+    case 'reachableAnonymously':
+      return { text: 'No credential needed', checkedAt };
+    case 'reachableViaCredential':
+    case 'unreachable':
+    case 'unchecked':
+      return {
+        text: credential !== null ? `Credential ${credential.username}` : 'No credential registered',
+        checkedAt,
+      };
+    default:
+      return assertNever(status);
+  }
+}
+
+export interface PackageSourceProblem {
+  readonly message: string;
+  /** Visible button text; the button's aria-label is `${actionLabel} for ${source.url}`. */
+  readonly actionLabel: 'Replace credential' | 'Add credential';
+}
+
+const UNREACHABLE_CONSEQUENCE = 'Repositories that declare it dispatch nothing. Foundry retries automatically after 15 minutes.';
+
+export function packageSourceProblem(source: PackageSource): PackageSourceProblem | null {
+  const status = source.status;
+  if (status.kind !== 'unreachable') {
+    return null;
+  }
+  const credential = source.credential;
+  const cause =
+    status.httpStatus === null
+      ? `Can't reach this source: ${status.reason}.`
+      : `Can't read this source${credential ? ` with credential ${credential.username}` : ''} (HTTP ${status.httpStatus}): ${status.reason}.`;
+  return {
+    message: `${cause} ${UNREACHABLE_CONSEQUENCE}`,
+    actionLabel: credential ? 'Replace credential' : 'Add credential',
+  };
+}
+
 export function validateCredential(request: SaveCredentialRequest): CredentialFieldErrors {
   const errors: CredentialFieldErrors = {};
   if (request.username.length === 0) {
