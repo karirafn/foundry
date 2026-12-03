@@ -24,6 +24,13 @@ internal interface IContainerOutputParser
     Toolchain? ParseToolchain(string? fullLog);
 
     /// <summary>
+    /// Returns the language loads the container reported on its <c>FOUNDRY_LANGUAGE_RULES</c> line, or
+    /// <see langword="null"/> (unknown) unless the log holds exactly one valid line. Reads the whole log: the line is
+    /// written to stderr after <c>claude</c> exits, so it is not guaranteed to sit in the parsed tail.
+    /// </summary>
+    LanguageLoads? ParseLanguageRules(string? fullLog);
+
+    /// <summary>
     /// The plan usage the first and the last <c>rate_limit_event</c> in <paramref name="fullLog"/> reported;
     /// <see langword="null"/> when no event reported it. Reads the whole log, not its tail: a long run's tail no longer
     /// holds its first event.

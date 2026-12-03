@@ -519,6 +519,7 @@ internal sealed class WorkerRunMonitor(
             }
 
             activeRun.RecordToolchain(containerOutputParser.ParseToolchain(fullLog));
+            activeRun.RecordLanguageLoads(containerOutputParser.ParseLanguageRules(fullLog));
             activeRun.RecordPlanUsage(containerOutputParser.ParsePlanUsage(fullLog));
 
             // Counted from the whole rendered log, before Capture cuts the transcript to its head and tail.

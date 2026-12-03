@@ -325,6 +325,8 @@ public abstract class WorkerDispatchServiceTestBase : IAsyncDisposable
 
         public Toolchain? ParseToolchain(string? fullLog) => null;
 
+        public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 

@@ -258,6 +258,23 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .HasColumnType("TEXT")
             .HasColumnName("tool_errors");
 
+        builder.Ignore(r => r.LanguageLoads);
+
+        builder.Property(r => r.LanguageRulesLoaded)
+            .HasConversion(LanguageLoadsValueConverters.OptionalNamesConverter, LanguageLoadsValueConverters.OptionalNamesComparer)
+            .HasColumnType("TEXT")
+            .HasColumnName("language_rules_loaded");
+
+        builder.Property(r => r.LanguageSkillsLoaded)
+            .HasConversion(LanguageLoadsValueConverters.OptionalNamesConverter, LanguageLoadsValueConverters.OptionalNamesComparer)
+            .HasColumnType("TEXT")
+            .HasColumnName("language_skills_loaded");
+
+        builder.Property(r => r.LanguageRulesFailed)
+            .HasConversion(LanguageLoadsValueConverters.OptionalNamesConverter, LanguageLoadsValueConverters.OptionalNamesComparer)
+            .HasColumnType("TEXT")
+            .HasColumnName("language_rules_failed");
+
         builder.Property(r => r.Friction)
             .HasConversion(FrictionValueConverters.OptionalConverter, FrictionValueConverters.OptionalComparer)
             .HasColumnType("TEXT")

@@ -140,6 +140,16 @@ public static class WorkerMetricIds
         $"(9) Review runs in the window whose recorded verdict's outcome is {outcome}; "
         + "denominator: review runs in the window that recorded a verdict of their own.");
 
+    public static WorkerMetricDefinition LanguageRuleLoaded(string rule) => new(
+        $"workers.language_rules.loaded.{rule}",
+        $"(15) Runs in the window of roles that carry Language Rules whose recorded loads include rule {rule}; unknown: "
+        + "those runs with no recorded loads; denominator: those runs with recorded loads.");
+
+    public static WorkerMetricDefinition LanguageSkillLoaded(string skill) => new(
+        $"workers.language_skills.loaded.{skill}",
+        $"(15) Runs in the window of roles that carry Language Rules whose recorded loads include skill {skill}; unknown: "
+        + "those runs with no recorded loads; denominator: those runs with recorded loads.");
+
     public static WorkerMetricDefinition NeverUsedFailureCategoriesInWindow { get; } = new(
         "workers.never_used.failure_categories.window",
         "(14) Declared failure categories no run that failed in the window raised; denominator: declared categories.");

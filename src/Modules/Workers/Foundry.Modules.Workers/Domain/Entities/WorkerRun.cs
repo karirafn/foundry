@@ -285,6 +285,22 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     public ToolErrorCounts? ToolErrors { get; private set; }
 
     /// <summary>
+    /// The Language Rules and Language Skills the run loaded, and the Language Rules that failed, from its
+    /// <c>FOUNDRY_LANGUAGE_RULES</c> line. <see langword="null"/> (unknown, not none) for a run whose captured log held
+    /// no valid line (a role without Language Rules, a run stopped before it finalized, no captured log) and for runs
+    /// recorded before runs kept them.
+    /// </summary>
+    public LanguageLoads? LanguageLoads =>
+        LanguageLoads.FromStored(LanguageRulesLoaded, LanguageSkillsLoaded, LanguageRulesFailed);
+
+    // The stored form of LanguageLoads: written together by StoreLanguageLoads, so all three are null or none is.
+    internal IReadOnlyList<string>? LanguageRulesLoaded { get; private set; }
+
+    internal IReadOnlyList<string>? LanguageSkillsLoaded { get; private set; }
+
+    internal IReadOnlyList<string>? LanguageRulesFailed { get; private set; }
+
+    /// <summary>
     /// The Implement Demand an implement run was dispatched with, the effective demand at claim time;
     /// <see langword="null"/> for a triage or review run and for runs recorded before runs kept it.
     /// </summary>
@@ -344,6 +360,13 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     protected void StoreToolErrors(ToolErrorCounts? toolErrors)
     {
         ToolErrors = toolErrors;
+    }
+
+    protected void StoreLanguageLoads(LanguageLoads? languageLoads)
+    {
+        LanguageRulesLoaded = languageLoads?.Loaded;
+        LanguageSkillsLoaded = languageLoads?.Skills;
+        LanguageRulesFailed = languageLoads?.Failed;
     }
 
     protected void RefuseNeedsInput()
@@ -417,6 +440,7 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         SourceTokenHash = source.SourceTokenHash;
         StoreToolchain(source.Toolchain);
         StoreToolErrors(source.ToolErrors);
+        StoreLanguageLoads(source.LanguageLoads);
         Demand = source.Demand;
         Model = source.Model;
         Effort = source.Effort;

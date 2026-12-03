@@ -87,13 +87,19 @@ public abstract class WorkerMetricsQueriesFixture : IAsyncDisposable
         IssueId? issueId = null,
         RunModel? runModel = null,
         DispatchContext? context = null,
-        ToolErrorCounts? toolErrors = null)
+        ToolErrorCounts? toolErrors = null,
+        LanguageLoads? languageLoads = null)
     {
         ActiveRun active = Starting(role, issueId, runModel, context)
             .Activate(ContainerId.From("container-test"), BranchName.From("feat/1-test-issue"), MonitoredRepositoryId.New());
         if (toolErrors is not null)
         {
             active.RecordToolErrors(toolErrors);
+        }
+
+        if (languageLoads is not null)
+        {
+            active.RecordLanguageLoads(languageLoads);
         }
 
         return active;

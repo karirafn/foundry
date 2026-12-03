@@ -151,6 +151,8 @@ internal sealed partial class ContainerOutputParser(
 
     public Toolchain? ParseToolchain(string? fullLog) => ToolchainLineParser.Parse(fullLog);
 
+    public LanguageLoads? ParseLanguageRules(string? fullLog) => LanguageRulesLineParser.Parse(fullLog);
+
     public RunPlanUsage? ParsePlanUsage(string? fullLog)
     {
         if (string.IsNullOrWhiteSpace(fullLog))

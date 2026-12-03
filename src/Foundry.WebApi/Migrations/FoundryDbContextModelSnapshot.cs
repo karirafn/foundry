@@ -1590,6 +1590,18 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("kind");
 
+                    b.Property<string>("LanguageRulesFailed")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("language_rules_failed");
+
+                    b.Property<string>("LanguageRulesLoaded")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("language_rules_loaded");
+
+                    b.Property<string>("LanguageSkillsLoaded")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("language_skills_loaded");
+
                     b.Property<string>("Model")
                         .HasMaxLength(200)
                         .IsUnicode(false)

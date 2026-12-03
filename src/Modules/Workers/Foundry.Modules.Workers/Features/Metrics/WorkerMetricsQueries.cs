@@ -85,6 +85,7 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             .. ToolErrors(rows),
             .. Friction(rows),
             .. ReviewFindings(rows),
+            .. LanguageLoadCounts(rows),
         ];
 
         WorkerNeverUsedTokens[] neverUsed =
@@ -138,7 +139,10 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
                     run.ResultSummary != null ? (int?)run.ResultSummary.NumTurns : null,
                     run.ToolErrors,
                     run.Friction,
-                    run.ReviewVerdict))
+                    run.ReviewVerdict,
+                    run.LanguageRulesLoaded,
+                    run.LanguageSkillsLoaded,
+                    run.LanguageRulesFailed))
                 .ToListAsync(cancellationToken);
 
         List<RunRow> failed = failedIds.Count == 0
@@ -164,7 +168,10 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
                     run.ResultSummary != null ? (int?)run.ResultSummary.NumTurns : null,
                     run.ToolErrors,
                     run.Friction,
-                    run.ReviewVerdict))
+                    run.ReviewVerdict,
+                    run.LanguageRulesLoaded,
+                    run.LanguageSkillsLoaded,
+                    run.LanguageRulesFailed))
                 .ToListAsync(cancellationToken);
 
         return [.. completed.Concat(failed).OrderByDescending(row => row.EndedAt)];
@@ -367,6 +374,42 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         }
     }
 
+    /// <remarks>
+    /// Only runs of roles that carry Language Rules count; a carried approval ran no container, so it is left out. A
+    /// rule that only failed still gets an entry, with no loading run.
+    /// </remarks>
+    private static IEnumerable<WorkerMetric> LanguageLoadCounts(IReadOnlyList<RunRow> rows)
+    {
+        List<RunRow> carrying =
+        [
+            .. rows.Where(row => row.Role.CarriesLanguageRules
+                && !(row.Role == WorkerRole.Review && row.ReviewVerdict is { CarriedFrom: not null })),
+        ];
+        List<(RunRow Row, LanguageLoads Loads)> known =
+            [.. carrying.Where(row => row.LanguageLoads is not null).Select(row => (row, row.LanguageLoads!))];
+        int unknown = carrying.Count - known.Count;
+
+        IEnumerable<WorkerMetric> Loaded(
+            Func<LanguageLoads, IEnumerable<string>> named,
+            Func<LanguageLoads, IReadOnlyList<string>> loaded,
+            Func<string, WorkerMetricDefinition> definition)
+        {
+            IEnumerable<string> names = known
+                .SelectMany(entry => named(entry.Loads))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal);
+
+            foreach (string name in names)
+            {
+                List<RunRow> loading = [.. known.Where(entry => loaded(entry.Loads).Contains(name, StringComparer.Ordinal)).Select(entry => entry.Row)];
+                yield return new WorkerMetric(definition(name), loading.Count, known.Count, RunIds(loading), unknownCount: unknown);
+            }
+        }
+
+        return Loaded(loads => loads.Loaded.Concat(loads.Failed), loads => loads.Loaded, WorkerMetricIds.LanguageRuleLoaded)
+            .Concat(Loaded(loads => loads.Skills, loads => loads.Skills, WorkerMetricIds.LanguageSkillLoaded));
+    }
+
     private static string PrincipleKey(ReviewFinding finding) =>
         string.IsNullOrEmpty(finding.Rule?.Principle) ? WorkerMetricIds.NoPrincipleKey : finding.Rule.Principle;
 
@@ -400,5 +443,12 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         int? NumTurns,
         ToolErrorCounts? ToolErrors,
         IReadOnlyList<FrictionItem>? Friction,
-        RecordedReviewVerdict? ReviewVerdict);
+        RecordedReviewVerdict? ReviewVerdict,
+        IReadOnlyList<string>? LanguageRulesLoaded,
+        IReadOnlyList<string>? LanguageSkillsLoaded,
+        IReadOnlyList<string>? LanguageRulesFailed)
+    {
+        public LanguageLoads? LanguageLoads { get; } =
+            LanguageLoads.FromStored(LanguageRulesLoaded, LanguageSkillsLoaded, LanguageRulesFailed);
+    }
 }

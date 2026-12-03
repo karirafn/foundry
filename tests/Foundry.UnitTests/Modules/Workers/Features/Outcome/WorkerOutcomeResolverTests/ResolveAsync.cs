@@ -1598,6 +1598,8 @@ public sealed partial class ResolveAsync
 
         public Toolchain? ParseToolchain(string? fullLog) => null;
 
+        public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 
@@ -1611,6 +1613,8 @@ public sealed partial class ResolveAsync
         public JsonObject? ParseStructuredOutput(string? log) => null;
 
         public Toolchain? ParseToolchain(string? fullLog) => null;
+
+        public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
 
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
@@ -1626,6 +1630,8 @@ public sealed partial class ResolveAsync
 
         public Toolchain? ParseToolchain(string? fullLog) => null;
 
+        public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 
@@ -1640,6 +1646,8 @@ public sealed partial class ResolveAsync
 
         public Toolchain? ParseToolchain(string? fullLog) => null;
 
+        public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 
@@ -1653,6 +1661,8 @@ public sealed partial class ResolveAsync
         public JsonObject? ParseStructuredOutput(string? log) => null;
 
         public Toolchain? ParseToolchain(string? fullLog) => null;
+
+        public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
 
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
