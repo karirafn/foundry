@@ -43,9 +43,12 @@ case "$event:$tool" in
 esac
 
 root="${CLAUDE_PROJECT_DIR:-$cwd}"
-root="${root%/}"
 [[ -n "$root" && -n "$file_path" ]] || exit 0
 [[ "$file_path" == /* ]] || file_path="$root/$file_path"
+# Lexical normalisation, so a `..` segment cannot pass the prefix test below and reach a project outside the workspace.
+root=$(realpath -m -- "$root") || exit 0
+file_path=$(realpath -m -- "$file_path") || exit 0
+[[ "$root" == "/" ]] && root=""
 [[ "$file_path" == "$root"/* ]] || exit 0
 
 file_name="${file_path##*/}"

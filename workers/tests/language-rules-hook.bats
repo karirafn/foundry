@@ -292,6 +292,40 @@ assert_nothing_injected() {
     assert_nothing_injected
 }
 
+@test "a dot-dot path escaping the workspace to a covered project injects nothing and never runs msbuild" {
+    mkdir -p "$BATS_TEST_TMPDIR/outside"
+    printf '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>\n' \
+        > "$BATS_TEST_TMPDIR/outside/Outside.csproj"
+    local payload
+    payload=$(jq -cn --arg cwd "$WORKSPACE" --arg path "$WORKSPACE/../outside/a.cs" \
+        '{hook_event_name: "PostToolUse", tool_name: "Read", tool_input: {file_path: $path}, cwd: $cwd}')
+
+    run --separate-stderr bash "$HOOK" <<< "$payload"
+
+    assert_nothing_injected
+    [ ! -f "$BATS_TEST_TMPDIR/dotnet_calls" ]
+}
+
+@test "a dot-dot path that stays inside the workspace is normalised and still injects" {
+    make_project src/App/App.csproj TargetFramework net11.0
+
+    read_file src/Other/../App/Program.cs
+
+    [ "$status" -eq 0 ]
+    [[ "$(injected)" == "Applies to: src/App/App.csproj (net11.0)"$'\n'* ]]
+}
+
+@test "a relative file path resolves against the workspace" {
+    make_project src/App/App.csproj TargetFramework net11.0
+    local payload
+    payload=$(jq -cn --arg cwd "$WORKSPACE" \
+        '{hook_event_name: "PostToolUse", tool_name: "Read", tool_input: {file_path: "src/App/Program.cs"}, cwd: $cwd}')
+
+    run --separate-stderr bash "$HOOK" <<< "$payload"
+
+    [[ "$(injected)" == "Applies to: src/App/App.csproj (net11.0)"$'\n'* ]]
+}
+
 @test "without WORKER_LANGUAGE_RULES=on nothing is injected, as for triage, postmortem and retrospective runs" {
     unset WORKER_LANGUAGE_RULES
     make_project App.csproj TargetFramework net11.0
