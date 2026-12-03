@@ -231,6 +231,7 @@ public sealed class HandleAsync : IAsyncDisposable
         services.AddSingleton<IGlobalSettingsQueries>(new StarterStubs.StubGlobalSettingsQueries());
         services.AddSingleton<IWorkerRoleCatalogStore>(StubWorkerRoleCatalogStore.With());
         services.AddSingleton(_signal);
+        services.AddSingleton(_activitySignal);
         services.AddSingleton<ILogger<IssueClaimedHandler>>(NullLogger<IssueClaimedHandler>.Instance);
         await using ServiceProvider provider = services.BuildServiceProvider();
         IssueClaimedHandler sut = ActivatorUtilities.CreateInstance<IssueClaimedHandler>(provider);
