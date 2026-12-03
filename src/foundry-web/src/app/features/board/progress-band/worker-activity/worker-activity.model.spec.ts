@@ -147,15 +147,6 @@ describe('activityPanel', () => {
     expect(panel.starting).toBe(true);
   });
 
-  it('reads as starting for a run that has logged no event yet', () => {
-    // Act
-    const panel = activityPanel(buildActivity());
-
-    // Assert
-    expect(panel).toEqual(activityPanel(null));
-    expect(panel.starting).toBe(true);
-  });
-
   it('reads "Working" with no task list and no subagent', () => {
     // Act
     const panel = activityPanel(buildActivity({ lastEventAt: secondsBefore(5) }));

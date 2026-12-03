@@ -1154,6 +1154,26 @@ describe('BoardStateService', () => {
       expect(h.service.announcement()).toBe('#7 worker silent for 5 minutes');
     });
 
+    it('does not announce a run that has logged no event yet, however long ago it was claimed', async () => {
+      // Arrange
+      const h = setup();
+      load(h, [buildIssue({ id: 'a', issueNumber: 7 })]);
+      h.activities.update((current) =>
+        new Map(current).set(
+          'a',
+          buildActivity({ issueId: 'a', workerRunId: 'run-a', createdAt: new Date(START - 600_000).toISOString() }),
+        ),
+      );
+      TestBed.tick();
+
+      // Act
+      await vi.advanceTimersByTimeAsync(1000);
+      TestBed.tick();
+
+      // Assert
+      expect(h.service.announcement()).toBe('');
+    });
+
     it('does not announce silence for a run whose issue is not running', async () => {
       // Arrange
       const h = setup();
