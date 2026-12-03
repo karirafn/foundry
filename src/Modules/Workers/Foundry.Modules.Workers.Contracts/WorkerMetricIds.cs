@@ -34,6 +34,12 @@ public static class WorkerMetricIds
     /// <summary>The verdict state of a terminal run that recorded no verdict.</summary>
     public const string NoVerdictKey = "none";
 
+    /// <summary>The demand key of a run whose role has no demand.</summary>
+    public const string NoDemandKey = "none";
+
+    /// <summary>The kind key of a run whose role claims no issue, so it has no dispatch context.</summary>
+    public const string NoKindKey = "none";
+
     /// <summary>The principle key of a review finding that cites no principle id.</summary>
     public const string NoPrincipleKey = "none";
 
@@ -68,6 +74,11 @@ public static class WorkerMetricIds
         $"workers.turns.by_{ToToken(dimension)}.{key}",
         $"(6) Turns of the runs in the window whose {ToToken(dimension)} is {key}; unknown: those runs with no result "
         + "summary; denominator: those runs with a result summary.",
+        MetricDirection.LowerIsBetter);
+
+    public static WorkerMetricDefinition CostUnavailable(string reason) => new(
+        $"workers.cost.unavailable.{reason}",
+        $"(6) Runs in the window with no recorded cost because {reason}; denominator: runs in the window.",
         MetricDirection.LowerIsBetter);
 
     /// <summary>Returned once per issue with runs in the window, carrying that issue's id.</summary>
