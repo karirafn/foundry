@@ -1845,6 +1845,8 @@ export interface components {
         ListSuggestionsResponse: {
             items: components["schemas"]["SuggestionSummary"][];
             nextCursor: null | string;
+            /** Format: int32 */
+            total: number | string;
         };
         MergeWaitDetails: {
             /** Format: int32 */

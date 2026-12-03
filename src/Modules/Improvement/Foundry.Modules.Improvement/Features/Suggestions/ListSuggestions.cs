@@ -31,7 +31,7 @@ internal static class ListSuggestions
 
     private const string CursorPrefix = "offset:";
 
-    internal sealed record Response(IReadOnlyList<SuggestionSummary> Items, string? NextCursor);
+    internal sealed record Response(IReadOnlyList<SuggestionSummary> Items, string? NextCursor, int Total);
 
     internal sealed record Filter(IReadOnlyList<SuggestionState> States, SuggestionTarget? Target, int Offset, int Limit);
 
@@ -138,7 +138,8 @@ internal static class ListSuggestions
 
         return new Response(
             await summaries.DescribeAsync(page, cancellationToken),
-            page.Count > 0 && nextOffset < ranked.Count ? EncodeCursor(nextOffset) : null);
+            page.Count > 0 && nextOffset < ranked.Count ? EncodeCursor(nextOffset) : null,
+            ranked.Count);
     }
 
     public static void Map(IEndpointRouteBuilder routes)

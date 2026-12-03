@@ -6358,7 +6358,8 @@
       "ListSuggestionsResponse": {
         "required": [
           "items",
-          "nextCursor"
+          "nextCursor",
+          "total"
         ],
         "type": "object",
         "properties": {
@@ -6373,6 +6374,14 @@
               "null",
               "string"
             ]
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

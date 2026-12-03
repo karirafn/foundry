@@ -73,7 +73,7 @@ async function loaded(
 ) {
   const ctx = setup();
   ctx.fixture.detectChanges();
-  expectList(ctx.http).flush({ items, nextCursor } satisfies SuggestionPage);
+  expectList(ctx.http).flush({ items, nextCursor, total: items.length } satisfies SuggestionPage);
   await ctx.fixture.whenStable();
   return ctx;
 }

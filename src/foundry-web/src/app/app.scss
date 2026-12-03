@@ -69,6 +69,21 @@
   }
 }
 
+.app-header__nav-badge {
+  background: var(--fd-text-link);
+  border-radius: 10px;
+  box-sizing: border-box;
+  color: var(--fd-bg-page);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 20px;
+  margin-left: var(--fd-spacing-xs);
+  min-width: 20px;
+  padding: 0 6px;
+  text-align: center;
+}
+
 // The status cluster; the agents chip, usage widget and account chip size themselves to this
 // container (`app-header-nav`, its name from before the cluster left the nav).
 .app-header__status {

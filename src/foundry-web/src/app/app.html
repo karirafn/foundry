@@ -21,7 +21,10 @@
       routerLink="/suggestions"
       routerLinkActive="app-header__nav-link--active"
       ariaCurrentWhenActive="page"
-      >Suggestions</a
+      [attr.aria-label]="pendingSuggestions() === null ? null : 'Suggestions, ' + pendingSuggestions() + ' pending'"
+      >Suggestions@if (pendingSuggestions(); as pending) {<span class="app-header__nav-badge" aria-hidden="true">{{
+          pending > 99 ? '99+' : pending
+        }}</span>}</a
     >
   </nav>
   <div class="app-header__status">

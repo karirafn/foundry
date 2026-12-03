@@ -91,6 +91,57 @@ public sealed class WhenRequested : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenTheLimitIsSmallerThanTheMatchingSet_TheTotalCountsEveryMatch()
+    {
+        // Arrange
+        await SeedSuggestionAsync("First", benefit: 5);
+        await SeedSuggestionAsync("Second", benefit: 4);
+        await SeedSuggestionAsync("Third", benefit: 3);
+
+        // Act
+        using JsonDocument page = await GetJsonAsync("/api/suggestions?limit=1");
+
+        // Assert
+        page.RootElement.ShouldSatisfyAllConditions(
+            root => root.GetProperty("items").GetArrayLength().ShouldBe(1),
+            root => root.GetProperty("total").GetInt32().ShouldBe(3));
+    }
+
+    [Fact]
+    public async Task WhenFilteredByState_TheTotalCountsOnlyThatState()
+    {
+        // Arrange
+        Guid dismissed = await SeedSuggestionAsync("Dismissed");
+        await SeedSuggestionAsync("Open one");
+        await SeedSuggestionAsync("Open two");
+        (await DismissAsync(dismissed, "Already covered by the linter")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // Act
+        using JsonDocument page = await GetJsonAsync("/api/suggestions?state=open&limit=1");
+
+        // Assert
+        page.RootElement.GetProperty("total").GetInt32().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task WhenTheSecondPageIsRequested_TheTotalMatchesTheFirstPage()
+    {
+        // Arrange
+        await SeedSuggestionAsync("First", benefit: 5);
+        await SeedSuggestionAsync("Second", benefit: 4);
+        await SeedSuggestionAsync("Third", benefit: 3);
+        using JsonDocument page1 = await GetJsonAsync("/api/suggestions?limit=2");
+        string cursor = page1.RootElement.GetProperty("nextCursor").GetString().ShouldNotBeNull();
+
+        // Act
+        using JsonDocument page2 = await GetJsonAsync($"/api/suggestions?limit=2&cursor={Uri.EscapeDataString(cursor)}");
+
+        // Assert
+        (page1.RootElement.GetProperty("total").GetInt32(), page2.RootElement.GetProperty("total").GetInt32())
+            .ShouldBe((3, 3));
+    }
+
+    [Fact]
     public async Task WhenFilteredByTarget_ReturnsOnlyThatTarget()
     {
         // Arrange
