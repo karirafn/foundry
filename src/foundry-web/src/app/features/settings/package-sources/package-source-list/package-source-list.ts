@@ -40,7 +40,7 @@ interface PackageSourceRowView {
     @if (error()) {
       <div class="package-source-list__error" role="alert">
         <span class="package-source-list__error-message">Failed to load package sources</span>
-        <button class="package-source-list__retry-btn" type="button" (click)="retry.emit()">Retry</button>
+        <button class="package-source-list__btn package-source-list__retry-btn" type="button" (click)="retry.emit()">Retry</button>
       </div>
     }
 
@@ -141,7 +141,7 @@ interface PackageSourceRowView {
                   [attr.aria-label]="busy ? 'Removing credential for ' + source.url + '…' : 'Remove credential for ' + source.url"
                   [attr.title]="busy ? 'Removing credential for ' + source.url + '…' : 'Remove credential for ' + source.url"
                   [disabled]="busy"
-                  (click)="_onRemove(source)"
+                  (click)="removeCredential.emit(source)"
                 >
                   @if (busy) {
                     <fd-spinner />
@@ -245,12 +245,5 @@ export class PackageSourceListComponent {
       return;
     }
     this.editCredential.emit(source);
-  }
-
-  protected _onRemove(source: PackageSource): void {
-    if (this.removingId() === source.id) {
-      return;
-    }
-    this.removeCredential.emit(source);
   }
 }

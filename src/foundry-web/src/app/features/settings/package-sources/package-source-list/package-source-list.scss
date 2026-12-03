@@ -5,13 +5,21 @@
   @include settings-list-host(package-source-list);
 }
 
+%focus-ring:focus-visible {
+  @include focus-ring;
+}
+
 .package-source-list {
   &__error {
     align-items: center;
     color: var(--fd-text-error);
     display: flex;
-    font-size: 0.875rem;
     gap: var(--fd-spacing-sm);
+  }
+
+  &__error,
+  &__empty {
+    font-size: 0.875rem;
   }
 
   &__loading {
@@ -21,10 +29,10 @@
   }
 
   &__empty {
-    align-items: center;
-    display: flex;
-    flex-direction: column;
+    color: var(--fd-text-secondary);
+    display: grid;
     gap: var(--fd-spacing-sm);
+    justify-items: center;
     padding: var(--fd-spacing-2xl);
     text-align: center;
   }
@@ -33,22 +41,18 @@
     color: var(--fd-text-primary);
     font-size: 1rem;
     font-weight: 600;
-    margin: 0;
   }
 
+  &__empty-heading,
   &__empty-description {
-    color: var(--fd-text-secondary);
-    font-size: 0.875rem;
     margin: 0;
   }
 
-  &__empty-link {
-    color: var(--fd-text-link);
-    font-size: 0.875rem;
+  &__empty-link,
+  &__repo-link {
+    @extend %focus-ring;
 
-    &:focus-visible {
-      @include focus-ring;
-    }
+    color: var(--fd-text-link);
   }
 
   &__summary {
@@ -74,18 +78,16 @@
     @include settings-list-main(1);
   }
 
-  &__title-line {
+  &__title-line,
+  &__declared {
     @include settings-list-line;
   }
 
   &__url {
     @include settings-list-title;
+    @extend %focus-ring;
 
     font-weight: 600;
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 
   &__meta {
@@ -94,35 +96,20 @@
     margin: 0;
   }
 
-  &__declared {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--fd-spacing-xs) var(--fd-spacing-sm);
-  }
-
   &__repo-link {
-    color: var(--fd-text-link);
     font-family: var(--fd-font-mono);
     text-decoration: none;
 
     &:hover {
       text-decoration: underline;
     }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 
   &__more {
     @include settings-list-tag;
+    @extend %focus-ring;
 
     cursor: default;
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 
   &__side {
@@ -168,8 +155,7 @@
     @include settings-list-actions;
   }
 
-  &__btn,
-  &__retry-btn {
+  &__btn {
     @include settings-list-button;
   }
 

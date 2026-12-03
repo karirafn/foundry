@@ -129,6 +129,20 @@ describe('PackageSourceListComponent', () => {
     expect(removed).toEqual([source]);
   });
 
+  it('titles the replace and remove icon buttons with their labels and shows their icons at rest', () => {
+    const { el } = render({ sources: [makeSource({ credential: CREDENTIAL })] });
+
+    const edit = el.querySelector<HTMLButtonElement>('.package-source-list__edit-btn')!;
+    const del = el.querySelector<HTMLButtonElement>('.package-source-list__delete-btn')!;
+
+    expect(edit.getAttribute('title')).toBe(`Replace credential for ${SOURCE_URL}`);
+    expect(del.getAttribute('title')).toBe(`Remove credential for ${SOURCE_URL}`);
+    expect(edit.querySelector('svg')).not.toBeNull();
+    expect(del.querySelector('svg')).not.toBeNull();
+    expect(del.querySelector('fd-spinner')).toBeNull();
+    expect(del.disabled).toBe(false);
+  });
+
   describe('while the credential is being removed', () => {
     function renderRemoving() {
       const source = makeSource({ credential: CREDENTIAL });
@@ -145,6 +159,12 @@ describe('PackageSourceListComponent', () => {
       const { del } = renderRemoving();
       expect(del.disabled).toBe(true);
       expect(del.querySelector('fd-spinner')).not.toBeNull();
+    });
+
+    it('titles the delete button with the removing label in place of its icon', () => {
+      const { del } = renderRemoving();
+      expect(del.getAttribute('title')).toBe(`Removing credential for ${SOURCE_URL}…`);
+      expect(del.querySelector('svg')).toBeNull();
     });
 
     it('marks the edit button aria-disabled and ignores its clicks', () => {
