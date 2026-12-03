@@ -15,6 +15,7 @@ function activity(): AgentActivity {
     workerRunId: 'run-audit',
     issueId: null,
     role: 'retrospective',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: null,
     tasks: [task],
     currentTask: task,
@@ -29,7 +30,7 @@ function activity(): AgentActivity {
 @Component({
   selector: 'fd-role-run-row-layout-host',
   imports: [RoleRunRowComponent],
-  template: `<div style="padding: 24px"><fd-role-run-row [item]="item()" [issueNumber]="1234567" /></div>`,
+  template: `<div style="padding: 24px"><fd-role-run-row [item]="item()" [issueNumber]="1234567" [now]="0" /></div>`,
 })
 class HostComponent {
   readonly item = input.required<RoleRunItem>();

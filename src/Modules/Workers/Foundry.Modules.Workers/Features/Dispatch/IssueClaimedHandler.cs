@@ -4,6 +4,7 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.Activity;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
@@ -24,6 +25,7 @@ internal sealed class IssueClaimedHandler(
     IGlobalSettingsQueries settingsQueries,
     IWorkerRoleCatalogStore roleCatalog,
     WorkerRunStartSignal startSignal,
+    AgentActivityReconcileSignal activitySignal,
     ILogger<IssueClaimedHandler> logger) : IIntegrationEventHandler<IssueClaimed>
 {
     public async Task HandleAsync(IssueClaimed @event, CancellationToken cancellationToken)
@@ -75,6 +77,7 @@ internal sealed class IssueClaimedHandler(
         await dbContext.SaveChangesAsync(cancellationToken);
 
         startSignal.Signal();
+        activitySignal.Signal();
     }
 
     /// <summary>

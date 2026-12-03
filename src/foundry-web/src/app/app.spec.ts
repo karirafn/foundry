@@ -139,6 +139,7 @@ function buildAgentActivity(workerRunId: string, issueId: string): AgentActivity
     workerRunId,
     issueId,
     role: 'implement',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: null,
     tasks: [],
     currentTask: null,

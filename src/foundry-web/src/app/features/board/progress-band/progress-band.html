@@ -34,6 +34,7 @@
           <fd-role-run-row
             [item]="run"
             [issueNumber]="issueNumber(run.issueId)"
+            [now]="now()"
             (open)="run.issueId !== null && open.emit({ id: run.issueId, invoker: $event })"
           />
         </li>

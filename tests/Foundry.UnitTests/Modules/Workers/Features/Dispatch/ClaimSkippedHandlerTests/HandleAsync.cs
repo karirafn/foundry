@@ -7,6 +7,7 @@ using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.Activity;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Testing;
 using Foundry.UnitTests.Fakes.Improvement;
@@ -27,6 +28,7 @@ public sealed class HandleAsync : IAsyncDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
+    private readonly AgentActivityReconcileSignal _activitySignal = new();
 
     public HandleAsync()
     {
@@ -70,6 +72,7 @@ public sealed class HandleAsync : IAsyncDisposable
             retrospectiveInputQueries ?? new NullRetrospectiveInputQueries(),
             StubWorkerRoleCatalogStore.Empty(),
             new WorkerRunStartSignal(),
+            _activitySignal,
             NullLogger<ClaimSkippedHandler>.Instance);
 
     [Fact]
@@ -167,6 +170,57 @@ public sealed class HandleAsync : IAsyncDisposable
             () => run.Claim.ShouldBeNull(),
             () => _dbContext.Set<PendingRetrospective>().Any().ShouldBeFalse(),
             () => _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse());
+    }
+
+    [Fact]
+    public async Task WhenAPostmortemStarts_SignalsTheAgentActivityFollower()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch finished = Finished();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingPostmortem>().Add(PendingPostmortem.Request(Guid.NewGuid(), finished.IssueId, DateTimeOffset.UtcNow));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler(finished).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+
+        // Assert
+        _activitySignal.Reader.TryRead(out bool _).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WhenARetrospectiveStarts_SignalsTheAgentActivityFollower()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingRetrospective>().Add(PendingRetrospective.Request(Guid.NewGuid(), DateTimeOffset.UtcNow));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler().HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+
+        // Assert
+        _activitySignal.Reader.TryRead(out bool _).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WhenNoRunStarts_DoesNotSignalTheAgentActivityFollower()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler().HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+
+        // Assert
+        _activitySignal.Reader.TryRead(out bool _).ShouldBeFalse();
     }
 
     [Fact]

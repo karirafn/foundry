@@ -17,7 +17,7 @@ import { cardAccentFor, resolveStateDisplay } from '../../../shared/utils/state-
 import { StateBadgeComponent } from '../../../shared/components/state-badge/state-badge';
 import { SafeHrefPipe } from '../../../shared/pipes/safe-href.pipe';
 import { TickerService } from '../../../core/services/ticker.service';
-import { AGENT_SILENCE_THRESHOLD_MINUTES, AgentActivity, agentActivitySummary } from '../../../core/models/agent-activity.model';
+import { AGENT_SILENCE_THRESHOLD_MINUTES, AgentActivity, agentActivitySummary, isPreparing } from '../../../core/models/agent-activity.model';
 import { ProviderTerminology, providerTerminology } from '../../../shared/utils/provider.util';
 import { RebaseOutcomeBadge, rebaseOutcomeBadge } from '../rebase-outcome.format';
 import { MergeOutcomeBadge, mergeOutcomeBadge } from '../merge-outcome.format';
@@ -440,7 +440,7 @@ export class IssueCardComponent {
   /** One-line Agent Activity summary, e.g. "developer · Running tests (3/7)". */
   readonly _agentActivityLine = computed((): string | null => {
     const activity = this.agentActivity();
-    if (activity === null || !this._showsLiveRunLines()) {
+    if (activity === null || isPreparing(activity) || !this._showsLiveRunLines()) {
       return null;
     }
     return agentActivitySummary(activity);

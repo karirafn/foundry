@@ -16,6 +16,7 @@ function activity(done: number): AgentActivity {
     workerRunId: 'run-1',
     issueId: 'issue-1',
     role: 'implement',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: null,
     tasks,
     currentTask: tasks[done] ?? null,

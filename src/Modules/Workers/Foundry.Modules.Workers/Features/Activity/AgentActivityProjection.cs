@@ -102,7 +102,7 @@ internal sealed partial class AgentActivityProjection
         return true;
     }
 
-    public AgentActivity Snapshot(WorkerRunId workerRunId, Guid? issueId, string role)
+    public AgentActivity Snapshot(WorkerRunId workerRunId, Guid? issueId, string role, DateTimeOffset createdAt)
     {
         List<AgentTaskItem> tasks = _tasks.Select(t => t.ToItem()).ToList();
 
@@ -129,6 +129,7 @@ internal sealed partial class AgentActivityProjection
             WorkerRunId: workerRunId,
             IssueId: issueId,
             Role: role,
+            CreatedAt: createdAt,
             LastEventAt: LastEventAt,
             Tasks: tasks,
             CurrentTask: currentTask,

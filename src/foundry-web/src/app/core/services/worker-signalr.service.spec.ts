@@ -31,6 +31,7 @@ function buildAgentActivity(overrides: Partial<AgentActivity> = {}): AgentActivi
     workerRunId: 'run-1',
     issueId: 'issue-1',
     role: 'implement',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: '2026-01-01T00:00:00Z',
     tasks: [],
     currentTask: null,
@@ -234,6 +235,50 @@ describe('WorkerSignalRService', () => {
 
       // Assert
       expect(svc.agentActivityForIssue('issue-1')).toEqual(newer);
+    });
+  });
+
+  describe('a run published from its claim, before its first event', () => {
+    const bare = (overrides: Partial<AgentActivity> = {}) =>
+      buildAgentActivity({ createdAt: '2026-01-01T00:10:00Z', lastEventAt: null, ...overrides });
+
+    it('should return it for its issue and its run, and count it as working', () => {
+      // Arrange
+      const { svc, hub } = setup();
+      const run = bare();
+
+      // Act
+      hub.emit('AgentActivity', run);
+
+      // Assert
+      expect(svc.agentActivityForIssue('issue-1')).toEqual(run);
+      expect(svc.agentActivityForRun('run-1')).toEqual(run);
+      expect(svc.activeAgentCount()).toBe(1);
+    });
+
+    it('should list a preparing post-mortem among the role runs', () => {
+      // Arrange
+      const { svc, hub } = setup();
+      const postmortem = bare({ workerRunId: 'run-pm', role: 'postmortem' });
+
+      // Act
+      hub.emit('AgentActivity', postmortem);
+
+      // Assert
+      expect(svc.roleRuns()).toEqual([postmortem]);
+    });
+
+    it('should prefer a newly claimed run over an older run whose end was missed', () => {
+      // Arrange
+      const { svc, hub } = setup();
+      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-old', lastEventAt: '2026-01-01T00:05:00Z' }));
+      const claimed = bare({ workerRunId: 'run-new' });
+
+      // Act
+      hub.emit('AgentActivity', claimed);
+
+      // Assert
+      expect(svc.agentActivityForIssue('issue-1')).toEqual(claimed);
     });
   });
 

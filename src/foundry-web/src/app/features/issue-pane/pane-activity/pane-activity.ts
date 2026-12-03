@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AGENT_SILENCE_THRESHOLD_MINUTES, AgentActivity } from '../../../core/models/agent-activity.model';
+import { AGENT_SILENCE_THRESHOLD_MINUTES, AgentActivity, isPreparing } from '../../../core/models/agent-activity.model';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { LogViewComponent } from '../../../shared/components/log-view/log-view';
 import {
@@ -66,7 +66,13 @@ export class PaneActivityComponent {
 
   private readonly _workerSignalR = inject(WorkerSignalRService);
 
+  /** The run's live activity; before the run's first event it reads as none, so the pane waits for that event. */
   protected readonly activity: Signal<AgentActivity | null> = computed(() => {
+    const live = this._liveActivity();
+    return live === null || isPreparing(live) ? null : live;
+  });
+
+  private readonly _liveActivity: Signal<AgentActivity | null> = computed(() => {
     const issueId = this.issueId();
     if (issueId !== null) {
       return this._workerSignalR.agentActivityForIssue(issueId);
@@ -79,7 +85,7 @@ export class PaneActivityComponent {
 
   private readonly _now: WritableSignal<number> = signal(Date.now());
 
-  protected readonly runId: Signal<string | null> = computed(() => this.activity()?.workerRunId ?? this.workerRunId());
+  protected readonly runId: Signal<string | null> = computed(() => this._liveActivity()?.workerRunId ?? this.workerRunId());
 
   /** One stream per run, so a reload of the activity never resubscribes the log. */
   protected readonly logStream: Signal<Observable<string> | null> = computed(() => {

@@ -8,6 +8,7 @@ using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.Activity;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
 
@@ -33,6 +34,7 @@ internal sealed class ClaimSkippedHandler(
     IRetrospectiveInputQueries retrospectiveInputQueries,
     IWorkerRoleCatalogStore roleCatalog,
     WorkerRunStartSignal startSignal,
+    AgentActivityReconcileSignal activitySignal,
     ILogger<ClaimSkippedHandler> logger) : IIntegrationEventHandler<ClaimSkipped>
 {
     public async Task HandleAsync(ClaimSkipped @event, CancellationToken cancellationToken)
@@ -72,6 +74,7 @@ internal sealed class ClaimSkippedHandler(
                 dbContext.Set<WorkerRun>().Add(await BeginRetrospectiveAsync(retrospective.AuditId, @event.WorkerRunId, cancellationToken));
                 await dbContext.SaveChangesAsync(cancellationToken);
                 startSignal.Signal();
+                activitySignal.Signal();
 
                 logger.LogInformation(
                     "Started retrospective run {WorkerRunId} for audit {AuditId}.",
@@ -119,6 +122,7 @@ internal sealed class ClaimSkippedHandler(
             dbContext.Set<WorkerRun>().Add(await BeginPostmortemAsync(finished, @event.WorkerRunId, cancellationToken));
             await dbContext.SaveChangesAsync(cancellationToken);
             startSignal.Signal();
+            activitySignal.Signal();
 
             logger.LogInformation(
                 "Started postmortem run {WorkerRunId} for finished issue #{IssueNumber}.",

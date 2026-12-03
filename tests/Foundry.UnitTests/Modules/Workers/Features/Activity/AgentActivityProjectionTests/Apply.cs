@@ -437,11 +437,11 @@ public sealed class Apply
     public void Snapshot_CarriesTheRoleOfTheRun()
     {
         // Act
-        AgentActivity activity = _sut.Snapshot(WorkerRunId.New(), Guid.NewGuid(), "triage");
+        AgentActivity activity = _sut.Snapshot(WorkerRunId.New(), Guid.NewGuid(), "triage", DateTimeOffset.UnixEpoch);
 
         // Assert
         activity.Role.ShouldBe("triage");
     }
 
-    private AgentActivity Snapshot() => _sut.Snapshot(WorkerRunId.New(), Guid.NewGuid(), "implement");
+    private AgentActivity Snapshot() => _sut.Snapshot(WorkerRunId.New(), Guid.NewGuid(), "implement", DateTimeOffset.UnixEpoch);
 }

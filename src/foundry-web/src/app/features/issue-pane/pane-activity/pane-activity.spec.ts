@@ -19,6 +19,7 @@ function activity(overrides: Partial<AgentActivity> = {}): AgentActivity {
     workerRunId: 'run-1',
     issueId: 'issue-1',
     role: 'implement',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: new Date(NOW - 12_000).toISOString(),
     tasks,
     currentTask: tasks[2],
@@ -239,6 +240,17 @@ describe('PaneActivityComponent', () => {
     // Assert
     expect(text(el.querySelector('.pane-activity__waiting'))).toBe('Waiting for the first agent event.');
     expect(el.querySelector('.pane-activity__step')).toBeNull();
+  });
+
+  it('waits for the first agent event, with no elapsed time, for a run that has logged none yet', () => {
+    // Act
+    const { el } = setup(activity({ lastEventAt: null, tasks: [], currentTask: null, completedTaskCount: 0, inFlightTool: null }));
+
+    // Assert
+    expect(text(el.querySelector('.pane-activity__waiting'))).toBe('Waiting for the first agent event.');
+    expect(el.querySelector('.pane-activity__step')).toBeNull();
+    expect(el.querySelector('.pane-activity__elapsed')).toBeNull();
+    expect(text(el.querySelector('.pane-activity__announcer'))).toBe('');
   });
 
   it('streams the live log collapsed behind Show log in a bounded region', () => {

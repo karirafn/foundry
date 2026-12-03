@@ -6,6 +6,7 @@ using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Contracts.Queries;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Features.Runs;
+using Foundry.Modules.Workers.Features.Activity;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.Dispatch;
@@ -95,6 +96,7 @@ internal sealed class ClaimedRunPipeline
             _settingsQueries,
             _roleCatalog,
             signal,
+            new AgentActivityReconcileSignal(),
             NullLogger<IssueClaimedHandler>.Instance);
         await handler.HandleAsync(@event, cancellationToken);
 
@@ -127,6 +129,7 @@ internal sealed class ClaimedRunPipeline
             new NullRetrospectiveInputQueries(),
             _roleCatalog,
             signal,
+            new AgentActivityReconcileSignal(),
             NullLogger<ClaimSkippedHandler>.Instance);
         await handler.HandleAsync(new ClaimSkipped(workerRunId), cancellationToken);
 

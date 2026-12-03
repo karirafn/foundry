@@ -194,6 +194,7 @@ function activity(issueId: string, overrides: Partial<AgentActivity> = {}): Agen
     workerRunId: `run-${issueId}`,
     issueId,
     role: 'implement',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: null,
     tasks: [],
     currentTask: null,
@@ -651,12 +652,28 @@ describe('BoardPageComponent', () => {
         expect(text(panel)).not.toContain('npm test');
       });
 
-      it('has no bar without a task list', async () => {
+      it('shows the starting state for a run published from its claim that has logged no event', async () => {
         // Arrange
         const h = await loaded([item('w', 3)]);
 
         // Act
         h.activities.set(new Map([['w', activity('w')]]));
+        await h.render();
+
+        // Assert
+        const panel = h.el.querySelector('fd-worker-activity')!;
+        expect([...panel.querySelectorAll('p')].map((line) => text(line))).toEqual([
+          "Waiting for the agent's first event",
+        ]);
+        expect(h.el.querySelector('.last-event__event')).toBeNull();
+      });
+
+      it('has no bar without a task list', async () => {
+        // Arrange
+        const h = await loaded([item('w', 3)]);
+
+        // Act
+        h.activities.set(new Map([['w', activity('w', { lastEventAt: minutesAgo(0.5) })]]));
         await h.render();
 
         // Assert

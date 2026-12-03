@@ -1598,28 +1598,32 @@ Until the first Agent Activity payload arrives (e.g. during the SignalR handshak
 
 ## Agent Activity
 
-A live, in-memory projection of a running worker's stream-json events, one per `ActiveRun` — the agent's own view of its progress, read without a Foundry-defined stage vocabulary.
+A live, in-memory projection of a worker's stream-json events, one per run from the moment it is claimed and holds a Worker Slot (`StartingRun`) until it gives the slot up — the agent's own view of its progress, read without a Foundry-defined stage vocabulary.
+While the run is a `StartingRun`, and until its agent emits its first event, the projection is empty: no tasks, subagents or in-flight tool, and `LastEventAt` null. Each payload also carries `CreatedAt`, the run's claim time, which stays the same from `StartingRun` to `ActiveRun`.
 It holds the agent's task list (`TaskCreate` / `TaskUpdate`: subject, `activeForm`, status, with task ids correlated from the `TaskCreate` tool results), the current in-progress task and "N of M" completed, the active subagents (`subagent_type`, description, last tool — parallel subagents tracked separately, each removed when its `task_notification` reports completion), the in-flight tool (the name of the latest `tool_use` with no matching `tool_result`), the background tasks (each `task_type` and redacted, collapsed `description`, usually a backgrounded shell command — replaced as a whole by every `system/background_tasks_changed` event, which carries the full live set), token totals (input, output, cache read, cache creation — summed once per `message.id`, since a message is emitted once per content block with identical `usage`), and `LastEventAt`.
 Cost is not estimated live; it arrives with the final `result` event.
 
 **Follower.**
-`AgentActivityFollowerService` (not `WorkerDispatchService`) reconciles a log follower per `ActiveRun` every 10 s and flushes changed projections every 2 s.
+`AgentActivityFollowerService` (not `WorkerDispatchService`) reconciles a follower per `StartingRun` and `ActiveRun` every 10 s and flushes changed projections every 2 s.
+It is also woken by `AgentActivityReconcileSignal`, raised when a run is created (`IssueClaimedHandler`, `ClaimSkippedHandler`) and on the `WorkerRunStarted`, `WorkerRunCompleted` and `WorkerRunFailed` domain events, so it reconciles on its next 2 s tick; because those events dispatch before their transaction commits, a signalled reconcile is repeated on the following tick. The 10 s reconcile stays as the backup (a run moving from `ActiveRun` to publishing raises none of these events).
+A follower for a `StartingRun` reads no log: its empty snapshot is stored and broadcast the first time the run is seen. When the same run becomes an `ActiveRun` the follower keeps its entry and starts reading the container log, so no `AgentActivityEnded` is sent between the two states.
 Each follower reads the container log from the start, so a Foundry restart rebuilds the projection by re-attaching (cost proportional to run length — accepted).
 A repeated `system/init` or the `claude -c` transient retry continues the projection rather than resetting it; a `result` event clears the in-flight tool and subagents but keeps tasks, token totals and background tasks, because background tasks outlive the turn that started them.
-When the run leaves `ActiveRun` its follower is cancelled, its projection disposed, and an `AgentActivityEnded` payload is broadcast; a follower whose log stream faults is re-attached with a fresh projection on the next reconcile.
+When the run leaves both `StartingRun` and `ActiveRun` (including a run that fails to start) its follower is cancelled, its projection disposed, and an `AgentActivityEnded` payload is broadcast; a follower whose log stream faults is re-attached with a fresh projection on the next reconcile.
 
 **Broadcast and replay.**
-Changed snapshots are broadcast as an `AgentActivity` payload via the `WorkerHub` `AgentActivity` client method, and `WorkerHub.GetCurrentActivity()` returns the current payload for every active run to a client that has just connected ([ADR 0063](docs/adr/0063-replay-live-worker-state-over-signalr-instead-of-the-issue-read-model.md), [replay](#signalr-worker-activity-replay)).
+Changed snapshots are broadcast as an `AgentActivity` payload via the `WorkerHub` `AgentActivity` client method, and `WorkerHub.GetCurrentActivity()` returns the current payload for every run holding a slot, including the empty snapshot of a run that has not logged yet, to a client that has just connected ([ADR 0063](docs/adr/0063-replay-live-worker-state-over-signalr-instead-of-the-issue-read-model.md), [replay](#signalr-worker-activity-replay)).
 The projection is presentation-only: it is never persisted, and text fields are redacted summaries — never tool result bodies.
 
 **Dashboard display.**
 The in-progress issue card shows one line such as `developer · Running tests (3/7)`: the latest active subagent type (or `main agent`), the current task `activeForm`, and task progress; a run with no task list shows the active subagent and the in-flight tool instead.
+A run that has logged no event yet shows no activity line: issue cards, lifecycle rows and the pane lifecycle treat its empty snapshot as no snapshot. A post-mortem or audit row in the In progress band reads `Preparing · <elapsed since CreatedAt>` until the first event, and the issue pane's post-mortem section shows from the claim, waiting for the first event with no elapsed time.
 Past the 5-minute silence threshold, a run with background tasks is *waiting*, not silent: the worker card footer reads `waiting on <first description> +N more · 7m` in neutral styling (an empty description reads `a background task`; screen readers hear only the count), the issue pane heading reads `waiting 7m` above a list of every task's full description, and no silence episode starts, so the Board does not announce `worker silent`. Once the tasks finish and the run stays quiet, a normal silence episode follows.
 The worker system prompt carries one workflow-neutral line asking the agent to track its plan with its task list and keep it current.
 
 ## Active-Agents Chip
 
-The top bar shows `● N agents working` (the count of active runs reporting Agent Activity), or an idle state at zero, linking to the Board.
+The top bar shows `● N agents working` (the count of runs holding a Worker Slot, from their claim, as reported by Agent Activity), or an idle state at zero, linking to the Board.
 Count changes are announced through the shell's single polite announcer; an open issue pane announces its run's step changes politely, and token or clock ticks are never announced.
 
 ## Connection Gate
