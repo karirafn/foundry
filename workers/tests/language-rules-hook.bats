@@ -38,6 +38,7 @@ if [[ -n "\${FAKE_DOTNET_EXIT:-}" ]]; then
 fi
 single=\$(sed -n 's:.*<TargetFramework>\(.*\)</TargetFramework>.*:\1:p' "\$2")
 multi=\$(sed -n 's:.*<TargetFrameworks>\(.*\)</TargetFrameworks>.*:\1:p' "\$2")
+[[ -n "\${FAKE_DOTNET_TFM+set}" ]] && single="\$FAKE_DOTNET_TFM"
 jq -n --arg single "\$single" --arg multi "\$multi" '{Properties: {TargetFramework: \$single, TargetFrameworks: \$multi}}'
 EOF
     chmod +x "$FAKE_BIN_DIR/dotnet"
@@ -89,6 +90,17 @@ assert_nothing_injected() {
         "$hooks_json"
     [ "$status" -eq 0 ]
     bash -n "$HOOK"
+}
+
+@test "the worst case of lock wait, msbuild timeout and kill grace stays under the hooks.json timeout" {
+    local lock_wait msbuild_timeout kill_grace hook_timeout
+    lock_wait=$(sed -n 's/^flock -w \([0-9]*\) 9.*/\1/p' "$HOOK")
+    msbuild_timeout=$(sed -n 's/^readonly MSBUILD_TIMEOUT_SECONDS="${FOUNDRY_LANGUAGE_RULES_MSBUILD_TIMEOUT:-\([0-9]*\)}"/\1/p' "$HOOK")
+    kill_grace=$(sed -n 's/.*timeout --kill-after=\([0-9]*\).*/\1/p' "$HOOK")
+    hook_timeout=$(jq -r '.hooks.PostToolUse[0].hooks[0].timeout' "$SHARED_PLUGIN/hooks/hooks.json")
+    [[ "$lock_wait" =~ ^[0-9]+$ && "$msbuild_timeout" =~ ^[0-9]+$ && "$kill_grace" =~ ^[0-9]+$ && "$hook_timeout" =~ ^[0-9]+$ ]]
+
+    (( lock_wait + msbuild_timeout + kill_grace < hook_timeout ))
 }
 
 # --- injection --------------------------------------------------------------------
@@ -365,6 +377,22 @@ assert_nothing_injected() {
 
     assert_nothing_injected
     grep -q "^failed	csharp-unions	" "$FOUNDRY_LANGUAGE_RULES_DIR/delivery.log"
+}
+
+@test "a resolved target framework containing a control character is treated as unresolved" {
+    make_project App.csproj TargetFramework net11.0
+    local newline=$'net11.0\nnet9.0' tab=$'net11.0\tnet9.0'
+    local value
+    for value in "$newline" "$tab"; do
+        export FOUNDRY_LANGUAGE_RULES_DIR="$BATS_TEST_TMPDIR/state-$RANDOM"
+        export FAKE_DOTNET_TFM="$value"
+
+        read_file Program.cs
+
+        assert_nothing_injected
+        [ "$(cat "$FOUNDRY_LANGUAGE_RULES_DIR/tfm-cache")" = "$(printf '%s\t!error' "$WORKSPACE/App.csproj")" ]
+        [ "$(cat "$FOUNDRY_LANGUAGE_RULES_DIR/delivery.log")" = "$(printf 'failed\tcsharp-unions\ttarget framework of App.csproj did not resolve')" ]
+    done
 }
 
 @test "a project whose msbuild failed is not evaluated again and does not block a Write" {

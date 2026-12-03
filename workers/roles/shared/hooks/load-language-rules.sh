@@ -63,7 +63,9 @@ mkdir -p "$STATE_DIR" 2> /dev/null || exit 0
 touch "$STATE_FILE" "$TFM_CACHE" "$DELIVERY_LOG" 2> /dev/null || exit 0
 # Parallel tool calls run their hooks concurrently; one hook at a time reads and writes the state.
 exec 9> "$STATE_DIR/lock" || exit 0
-flock -w 50 9 || exit 0
+# Worst case is this wait + the msbuild timeout (20s) + its kill grace (5s) = 55s, inside the 60s hook timeout in
+# hooks.json; a longer wait lets the CLI kill the hook mid-state-update.
+flock -w 30 9 || exit 0
 
 log_delivery() {
     local IFS=$'\t'
@@ -105,7 +107,9 @@ target_frameworks() {
     else
         frameworks=""
     fi
-    [[ -n "$frameworks" ]] || frameworks="!error"
+    # A value with a newline or other control character would pass covers() on its first line and corrupt the
+    # line-based cache and delivery log.
+    [[ -n "$frameworks" && "$frameworks" != *[[:cntrl:]]* ]] || frameworks="!error"
     printf '%s\t%s\n' "$csproj" "$frameworks" >> "$TFM_CACHE"
     printf '%s\n' "$frameworks"
 }
