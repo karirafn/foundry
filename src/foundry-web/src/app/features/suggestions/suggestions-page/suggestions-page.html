@@ -10,21 +10,44 @@
   <fd-audit-strip />
 
   <div class="suggestions-page__filters">
-    <div class="suggestions-page__filter">
-      <label class="suggestions-page__filter-label" for="suggestion-state-filter">State</label>
-      <select
-        id="suggestion-state-filter"
-        class="suggestions-page__select"
-        [value]="stateFilter()"
-        (change)="setStateFilter($any($event.target).value)"
+    <div class="suggestions-page__view" role="group" aria-label="Show">
+      <button
+        type="button"
+        class="suggestions-page__view-button"
+        [attr.aria-pressed]="view() === 'pending'"
+        (click)="setView('pending')"
       >
-        @for (option of stateFilters; track option.value) {
-          <option [value]="option.value" [selected]="option.value === stateFilter()">
-            {{ option.label }}
-          </option>
+        Pending
+        @if (pendingCount() !== null) {
+          <span class="suggestions-page__pill">{{ pendingCount() }}</span>
         }
-      </select>
+      </button>
+      <button
+        type="button"
+        class="suggestions-page__view-button"
+        [attr.aria-pressed]="view() === 'all'"
+        (click)="setView('all')"
+      >
+        All
+      </button>
     </div>
+    @if (view() === 'all') {
+      <div class="suggestions-page__filter">
+        <label class="suggestions-page__filter-label" for="suggestion-state-filter">State</label>
+        <select
+          id="suggestion-state-filter"
+          class="suggestions-page__select"
+          [value]="stateFilter()"
+          (change)="setStateFilter($any($event.target).value)"
+        >
+          @for (option of stateFilters; track option.value) {
+            <option [value]="option.value" [selected]="option.value === stateFilter()">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </div>
+    }
     <div class="suggestions-page__filter">
       <label class="suggestions-page__filter-label" for="suggestion-target-filter">Target</label>
       <select
@@ -66,8 +89,21 @@
       <button class="suggestions-page__button" type="button" (click)="retryLoad()">Retry</button>
     </div>
   } @else if (items().length === 0) {
-    <p class="suggestions-page__empty">{{ emptyMessage() }}</p>
+    <div class="suggestions-page__empty">
+      <p class="suggestions-page__empty-title">{{ emptyMessage() }}</p>
+      @if (view() === 'pending' && emptyPendingDetail(); as detail) {
+        <p class="suggestions-page__empty-detail">{{ detail }}</p>
+        @if (showAllAction()) {
+          <button type="button" class="suggestions-page__button" (click)="setView('all')">
+            Show all
+          </button>
+        }
+      }
+    </div>
   } @else {
+    @if (targetResult(); as result) {
+      <p class="suggestions-page__result" role="status">{{ result }}</p>
+    }
     <fd-suggestion-list
       [items]="items()"
       [showStateReason]="showStateReason()"
