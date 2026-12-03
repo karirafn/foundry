@@ -116,7 +116,11 @@ internal sealed class AgentActivityFollowerService(
 
             if (run is not ActiveRun active)
             {
-                _followers[run.Id] = existing ?? RunFollower.Create(run.Id, run.IssueId?.Value, run.Role.Name, run.CreatedAt, publishEmpty: true);
+                if (existing is null)
+                {
+                    _followers[run.Id] = RunFollower.Create(run.Id, run.IssueId?.Value, run.Role.Name, run.CreatedAt, publishEmpty: true);
+                }
+
                 continue;
             }
 
