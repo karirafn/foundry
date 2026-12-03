@@ -28,7 +28,7 @@ function setupLoaded(catalog: WorkerRoleCatalog = buildWorkerRoleCatalog()) {
 }
 
 function cards(el: HTMLElement): HTMLElement[] {
-  return Array.from(el.querySelectorAll<HTMLElement>('fd-role-card'));
+  return Array.from(el.querySelectorAll<HTMLElement>('fd-role-list .role-list__row'));
 }
 
 function text(el: Element | null | undefined): string {
@@ -146,13 +146,13 @@ describe('SettingsWorkerRolesComponent', () => {
       );
     });
 
-    it('should show the image and the empty state, with no grid, when the image declares no roles', () => {
+    it('should show the image and the empty state, with no list, when the image declares no roles', () => {
       // Arrange / Act
       const { el } = setupLoaded(buildWorkerRoleCatalog({ roles: [] }));
 
       // Assert
       expect(el.querySelector('fd-role-image')).not.toBeNull();
-      expect(el.querySelector('fd-role-card-grid')).toBeNull();
+      expect(el.querySelector('fd-role-list')).toBeNull();
       const empty = el.querySelector('.general-settings__section-description:last-of-type')!;
       expect(text(empty)).toBe('The worker image declares no roles.');
     });
@@ -185,8 +185,8 @@ describe('SettingsWorkerRolesComponent', () => {
     });
   });
 
-  describe('grid', () => {
-    it('should render a card per role in the grid', () => {
+  describe('list', () => {
+    it('should render a row per role in one list', () => {
       // Arrange / Act
       const { el } = setupLoaded(
         buildWorkerRoleCatalog({
@@ -195,8 +195,9 @@ describe('SettingsWorkerRolesComponent', () => {
       );
 
       // Assert
-      const grid = el.querySelector('fd-role-card-grid')!;
-      expect(Array.from(grid.querySelectorAll('fd-role-card h3')).map((h) => text(h))).toEqual([
+      const list = el.querySelector('fd-role-list')!;
+      expect(list.querySelectorAll('ul')).toHaveLength(1);
+      expect(Array.from(list.querySelectorAll('.role-list__row h3')).map((h) => text(h))).toEqual([
         'implement',
         'review',
       ]);

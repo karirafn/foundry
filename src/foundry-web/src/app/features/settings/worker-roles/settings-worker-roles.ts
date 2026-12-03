@@ -1,14 +1,14 @@
 import { ChangeDetectionStrategy, Component, OnInit, Signal, inject } from '@angular/core';
 import { SpinnerComponent } from '../../../shared/components/spinner/spinner';
-import { RoleCardGridComponent } from './role-card/role-card-grid';
+import { RoleListComponent } from './role-list/role-list';
 import { RoleImageComponent } from './role-shared/role-image';
 import { WorkerRoleCatalog, WorkerRoleService } from './worker-role.service';
 
-/** The worker role catalog shipped in the worker image, as a grid of cards that open each role (ADR 0095). */
+/** The worker role catalog shipped in the worker image, as a list whose rows open each role (ADR 0095). */
 @Component({
   selector: 'fd-settings-worker-roles',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SpinnerComponent, RoleCardGridComponent, RoleImageComponent],
+  imports: [SpinnerComponent, RoleListComponent, RoleImageComponent],
   template: `
     <div class="general-settings">
       <section class="general-settings__section" aria-labelledby="worker-roles-title">
@@ -18,13 +18,13 @@ import { WorkerRoleCatalog, WorkerRoleService } from './worker-role.service';
           schema, or to change the model it runs on.
         </p>
 
-        <!-- A cached catalog stays on screen while it reloads, so coming back from a role keeps the grid. -->
+        <!-- A cached catalog stays on screen while it reloads, so coming back from a role keeps the list. -->
         @if (catalog(); as c) {
           <fd-role-image [image]="c.image" />
           @if (c.roles.length === 0) {
             <p class="general-settings__section-description">The worker image declares no roles.</p>
           } @else {
-            <fd-role-card-grid [roles]="c.roles" />
+            <fd-role-list [roles]="c.roles" />
           }
         } @else {
           @switch (roleService.status()) {
