@@ -94,6 +94,7 @@ public sealed partial class HandleAsync
             () => request.Source.ShouldNotBeNull().Commit.Value.ShouldBe(RunningCommit),
             () => request.PacketJson.ShouldBe("""{"entries": []}"""),
             () => env["WORKER_ROLE"].ShouldBe("retrospective"),
+            () => env["WORKER_CODE_INTELLIGENCE"].ShouldBe("false"),
             () => env["RUN_SUBJECT"].ShouldBe("none"),
             () => env["SOURCE_COMMIT"].ShouldBe(RunningCommit),
             () => env.ShouldNotContainKey("ISSUE_NUMBER"),

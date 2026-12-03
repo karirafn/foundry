@@ -928,6 +928,11 @@ if [[ "$RUN_HAS_NO_SUBJECT" == true ]]; then
     # A restore writes obj/ folders, which the read-only source checkout refuses.
     CSHARP_LSP_PLUGIN_ARGS=()
     echo "C# LSP: disabled (read-only workspace)" >&2
+elif [[ "${WORKER_CODE_INTELLIGENCE:-true}" == false ]]; then
+    # Foundry sets this from WorkerRole.LoadsCodeIntelligence; an older Foundry
+    # sets nothing, which keeps the restore.
+    CSHARP_LSP_PLUGIN_ARGS=()
+    echo "C# LSP: disabled (role declares no code intelligence)" >&2
 else
     prepare_csharp_lsp "$WORKSPACE_DIR" || exit 1
 fi

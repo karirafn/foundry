@@ -19,7 +19,8 @@ public sealed record WorkerRole
         // Triage judges an issue before any code exists; Testing and Code lines can only be judged in a diff.
         PrincipleSectionSet.Of(PrincipleSection.Design, PrincipleSection.DomainModelling),
         carriesDecisionRule: true,
-        carriesLanguageRules: false);
+        carriesLanguageRules: false,
+        loadsCodeIntelligence: true);
 
     public static readonly WorkerRole Implement = new(
         "implement",
@@ -30,7 +31,8 @@ public sealed record WorkerRole
             PrincipleSection.Code,
             PrincipleSection.DomainModelling),
         carriesDecisionRule: true,
-        carriesLanguageRules: true);
+        carriesLanguageRules: true,
+        loadsCodeIntelligence: true);
 
     /// <summary>
     /// Judges whether an implementation pull request is correct and meets its issue (ADR 0113). Returns a verdict only.
@@ -41,7 +43,8 @@ public sealed record WorkerRole
         // The reviewer judges against exactly the sections the implementer received, never a rule it was not given.
         Implement.PrincipleSections,
         carriesDecisionRule: true,
-        carriesLanguageRules: Implement.CarriesLanguageRules);
+        carriesLanguageRules: Implement.CarriesLanguageRules,
+        loadsCodeIntelligence: true);
 
     /// <summary>
     /// Diagnoses why the runs behind one finished issue went badly. Its run never claims the issue it reads, so the issue
@@ -53,6 +56,7 @@ public sealed record WorkerRole
         PrincipleSectionSet.None,
         carriesDecisionRule: false,
         carriesLanguageRules: false,
+        loadsCodeIntelligence: false,
         RunSubjectKind.FinishedIssue);
 
     /// <summary>
@@ -65,6 +69,7 @@ public sealed record WorkerRole
         PrincipleSectionSet.None,
         carriesDecisionRule: false,
         carriesLanguageRules: false,
+        loadsCodeIntelligence: false,
         RunSubjectKind.None);
 
     /// <summary>Every role Foundry can dispatch, in display order.</summary>
@@ -76,6 +81,7 @@ public sealed record WorkerRole
         PrincipleSectionSet principleSections,
         bool carriesDecisionRule,
         bool carriesLanguageRules,
+        bool loadsCodeIntelligence,
         RunSubjectKind subjectKind = RunSubjectKind.ClaimedIssue)
     {
         Name = name;
@@ -83,6 +89,7 @@ public sealed record WorkerRole
         PrincipleSections = principleSections;
         CarriesDecisionRule = carriesDecisionRule;
         CarriesLanguageRules = carriesLanguageRules;
+        LoadsCodeIntelligence = loadsCodeIntelligence;
         SubjectKind = subjectKind;
     }
 
@@ -106,6 +113,12 @@ public sealed record WorkerRole
     public bool CarriesLanguageRules { get; }
 
     /// <summary>
+    /// Whether a run of this role loads code intelligence: the entrypoint restores the repository and loads the C#
+    /// language server only when it does (<c>WORKER_CODE_INTELLIGENCE</c>).
+    /// </summary>
+    public bool LoadsCodeIntelligence { get; }
+
+    /// <summary>
     /// Whether a run of this role claims its issue and reports its outcome to it. A role that does not claim reads a
     /// finished issue and never moves it.
     /// </summary>
@@ -117,8 +130,8 @@ public sealed record WorkerRole
     /// <summary>
     /// Rehydrates a role recorded on a worker run. Unknown names are kept as recorded so history from a role
     /// that was later removed still loads; such a role is never dispatched, is <see cref="WorkerCapability.Restricted"/>
-    /// so it can never be mistaken for one with full access, and carries no principle sections, no decision rule and no
-    /// Language Rules.
+    /// so it can never be mistaken for one with full access, and carries no principle sections, no decision rule, no
+    /// Language Rules and no code intelligence.
     /// </summary>
     public static WorkerRole FromStored(string name) =>
         All.FirstOrDefault(role => string.Equals(role.Name, name, StringComparison.Ordinal))
@@ -127,7 +140,8 @@ public sealed record WorkerRole
                 WorkerCapability.Restricted,
                 PrincipleSectionSet.None,
                 carriesDecisionRule: false,
-                carriesLanguageRules: false);
+                carriesLanguageRules: false,
+                loadsCodeIntelligence: false);
 
     public override string ToString() => Name;
 }
