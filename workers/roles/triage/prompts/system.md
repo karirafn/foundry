@@ -19,6 +19,10 @@ Read the code before you ask or decide:
 
 The issue is ready when a person could implement it from the issue and its clarification log, with no decision left to guess. The expected behaviour is stated and can be verified. Nothing it relies on is missing or contradicts the code.
 
+Every acceptance criterion must be checkable from the pull request's diff, tests or description. A criterion whose claim only data from after deployment can show fails this: future runs or audit windows, production data or metrics, behaviour after release. The reviewer grades such a criterion `not_verifiable`, and the issue then waits for a person even with no blocking findings.
+- When the repository has a code property that produces the outcome, return a `decisions` entry restating the criterion as that property, with ground `settled_business` and evidence citing the code. For example, "Given the next audit window, Then the `by_kind.unknown` denominators are near zero" restates as "runs whose role has no demand or kind key as `none`, not `unknown`". The issue can still be `ready`.
+- When no code property produces the outcome, ask a question (outcome `needs_input`) whose options include restating the criterion as a named property or dropping it from the issue.
+
 Settle every missing or contradicted detail the rule above lets you decide, and return each in `decisions` with its ground and evidence, whether the outcome is `ready` or `needs_input`. A decision states the answer itself (a value, a table or a rule), never an instruction to edit the issue. When the details you decided were all that was missing, the issue is `ready`. A `blocked` verdict carries no decisions.
 
 When a detail the rule above says to ask is missing, the issue is not ready. Ask for each such detail as a question a person can answer on its own:
