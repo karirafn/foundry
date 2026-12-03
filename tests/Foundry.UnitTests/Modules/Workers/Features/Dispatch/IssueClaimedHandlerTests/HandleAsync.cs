@@ -64,7 +64,7 @@ public sealed class HandleAsync : IAsyncDisposable
             _signal,
             NullLogger<IssueClaimedHandler>.Instance);
 
-    private static IssueClaimed BuildEvent(WorkerRunId? workerRunId = null)
+    private static IssueClaimed BuildEvent(WorkerRunId? workerRunId = null, DispatchContext? context = null)
     {
         ClaimedIssueDispatch dispatch = new(
             IssueId.New(),
@@ -76,7 +76,7 @@ public sealed class HandleAsync : IAsyncDisposable
             BranchName.From("feat/42-test-issue"),
             MonitoredRepositoryId.New(),
             new WorkerProvider.GitHub(),
-            new DispatchContext.Fresh("feat/42-test-issue"),
+            context ?? new DispatchContext.Fresh("feat/42-test-issue"),
             "https://api.github.com/repos/owner/repo/issues/42",
             Demand: ImplementDemand.Routine);
         return new IssueClaimed(dispatch);
@@ -115,6 +115,34 @@ public sealed class HandleAsync : IAsyncDisposable
         run.ShouldSatisfyAllConditions(
             () => run.Kind.ShouldBe(DispatchContextKind.Fresh),
             () => run.FoundryCommit.ShouldBe(FoundryCommit.Value));
+    }
+
+    public static TheoryData<DispatchContext, bool> EveryContext => new()
+    {
+        { new DispatchContext.Fresh("feat/42-test-issue"), true },
+        { new DispatchContext.Revision("feat/42-test-issue", "https://github.com/owner/repo/pull/1", new RevisionTrigger.InputProvided()), true },
+        { new DispatchContext.Continuation("feat/42-test-issue"), true },
+        { new DispatchContext.Triage(), false },
+        { new DispatchContext.Review("feat/42-test-issue", "https://github.com/owner/repo/pull/1", "abc123"), false },
+    };
+
+    [Theory]
+    [MemberData(nameof(EveryContext))]
+    public async Task WhenClaimed_TheRunAlwaysRecordsKindAndModelAndAnImplementRunItsDemand(DispatchContext context, bool isImplement)
+    {
+        // Arrange
+        IssueClaimed @event = BuildEvent(context: context);
+
+        // Act
+        await BuildHandler().HandleAsync(@event, TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        WorkerRun run = await _dbContext.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken);
+        run.ShouldSatisfyAllConditions(
+            () => run.Kind.ShouldBe(DispatchContextKind.Of(context)),
+            () => run.Model.ShouldNotBeNull(),
+            () => (run.Demand is not null).ShouldBe(isImplement));
     }
 
     [Fact]

@@ -47,7 +47,7 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         {
             ImplementDemand.Routine => "routine",
             ImplementDemand.Demanding => "demanding",
-            _ => WorkerMetricIds.UnknownKey,
+            _ => row.Role == WorkerRole.Implement ? WorkerMetricIds.UnknownKey : WorkerMetricIds.NoDemandKey,
         }),
         (WorkerRunDimension.Model, row => row.Model switch
         {
@@ -55,7 +55,8 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             "" => WorkerMetricIds.DefaultModelKey,
             string model => model,
         }),
-        (WorkerRunDimension.Kind, row => row.Kind?.Name ?? WorkerMetricIds.UnknownKey),
+        (WorkerRunDimension.Kind, row => row.Kind?.Name
+            ?? (row.Role.ClaimsIssue ? WorkerMetricIds.UnknownKey : WorkerMetricIds.NoKindKey)),
     ];
 
     public async Task<WorkerRunMetrics> GetRunMetricsAsync(
@@ -80,6 +81,7 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             .. Verdicts(rows),
             .. Spend(rows),
             .. SpendByIssue(rows),
+            .. CostUnavailable(rows),
             .. ToolErrors(rows),
             .. Friction(rows),
             .. ReviewFindings(rows),
@@ -249,6 +251,23 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         decimal? value = known.Count == 0 && unknown > 0 ? null : known.Sum();
         return new WorkerMetric(definition, value, known.Count, RunIds(rows), issueId, unknown);
     }
+
+    /// <remarks>
+    /// The reason is derived from the run's state, not stored: a failed run names its failure category, a carried approval
+    /// ran no container, and any other run printed no result line.
+    /// </remarks>
+    private static IEnumerable<WorkerMetric> CostUnavailable(IReadOnlyList<RunRow> rows) =>
+        rows.Where(row => row.TotalCostUsd is null)
+            .GroupBy(UnavailableReason)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new WorkerMetric(WorkerMetricIds.CostUnavailable(group.Key), group.Count(), rows.Count, RunIds(group)));
+
+    private static string UnavailableReason(RunRow row) =>
+        row.Reason is not null
+            ? row.Reason.CategoryToken
+            : row.Role == WorkerRole.Review && row.ReviewVerdict is { CarriedFrom: not null }
+                ? "carried_approval"
+                : "no_result_summary";
 
     private static IEnumerable<WorkerMetric> ToolErrors(IReadOnlyList<RunRow> rows)
     {
