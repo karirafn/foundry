@@ -74,6 +74,25 @@ public sealed class Demand : IssueMetricsQueriesFixture
     }
 
     [Fact]
+    public async Task ALegacyEscalationWithNoActivityInTheWindowIsNotUnknown()
+    {
+        // Arrange
+        DateTimeOffset before = WindowStart.AddDays(-2);
+        ChecksPendingIssue legacy = await ChecksPendingAsync(NewIssue(at: before).FreshQueued(), before);
+        await FixChecksAsync(legacy, before.AddMinutes(30));
+        await Db.Database.ExecuteSqlRawAsync(
+            "UPDATE issues SET demand_escalated_at = NULL, demand_escalation_cause = NULL",
+            Ct);
+
+        // Act
+        IssueLifecycleMetrics metrics = await MetricsAsync();
+
+        // Assert
+        IssueMetric total = Metric(metrics, IssueMetricIds.DemandEscalations);
+        (total.Value, total.UnknownCount).ShouldBe((0m, 0));
+    }
+
+    [Fact]
     public async Task DemandingIssuesCompletedInRoundOneNeededNoRevision()
     {
         // Arrange
