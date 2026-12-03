@@ -25,13 +25,13 @@ function visibleText(el: Element | null): string {
 describe('RoleCapabilityComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('should show "Restricted" with the restricted modifier for a restricted role', () => {
+  it('should show "Restricted" as a neutral locked pill for a restricted role', () => {
     // Act
     const badge = render('restricted');
 
     // Assert
     expect(visibleText(badge)).toBe('Restricted');
-    expect(badge?.className).toBe('role-capability role-capability--restricted');
+    expect(badge?.className).toBe('role-capability role-capability--locked role-capability--neutral');
   });
 
   it('should show a decorative lock icon on the restricted badge', () => {
@@ -48,23 +48,23 @@ describe('RoleCapabilityComponent', () => {
     expect(icon?.getAttribute('stroke')).toBe('currentColor');
   });
 
-  it('should show "Full access" with the full modifier and no icon for a full role', () => {
+  it('should show "Full access" as a neutral pill and no icon for a full role', () => {
     // Act
     const badge = render('full');
 
     // Assert
     expect(visibleText(badge)).toBe('Full access');
-    expect(badge?.className).toBe('role-capability role-capability--full');
+    expect(badge?.className).toBe('role-capability role-capability--neutral');
     expect(badge?.querySelector('svg')).toBeNull();
   });
 
-  it('should show "Unknown capability" with no modifier for an unrecognised value', () => {
+  it('should show "Unknown capability" as a neutral pill for an unrecognised value', () => {
     // Act
     const badge = render('sandboxed');
 
     // Assert
     expect(visibleText(badge)).toBe('Unknown capability');
-    expect(badge?.className).toBe('role-capability');
+    expect(badge?.className).toBe('role-capability role-capability--neutral');
     expect(badge?.querySelector('svg')).toBeNull();
   });
 

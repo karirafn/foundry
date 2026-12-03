@@ -1,0 +1,95 @@
+@use '../../../../../styles/controls' as *;
+@use '../../../../../styles/settings-list' as *;
+
+:host {
+  @include settings-list-host(role-list);
+}
+
+.role-list {
+  &__list {
+    @include settings-list-container;
+  }
+
+  &__row {
+    @include settings-list-row(minmax(0, 1fr) auto);
+
+    position: relative;
+  }
+
+  &__main {
+    @include settings-list-main(1);
+  }
+
+  &__title-line {
+    @include settings-list-line;
+  }
+
+  &__title {
+    font-size: inherit;
+    margin: 0;
+    min-width: 0;
+  }
+
+  &__name {
+    @include settings-list-title;
+
+    color: var(--fd-text-primary);
+    font-weight: 600;
+    text-decoration: none;
+
+    // Stretches the link over the whole row, so the row is one target and one tab stop.
+    &::after {
+      border-radius: inherit;
+      content: '';
+      inset: 0;
+      position: absolute;
+    }
+
+    &:focus-visible {
+      outline: none;
+
+      &::after {
+        @include focus-ring;
+      }
+    }
+  }
+
+  &__row:hover &__name {
+    text-decoration: underline;
+  }
+
+  &__purpose {
+    @include settings-list-meta;
+
+    margin: 0;
+  }
+
+  &__meta {
+    @include settings-list-line;
+    @include settings-list-meta;
+  }
+
+  &__model {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &__tag {
+    @include settings-list-tag;
+  }
+
+  &__side {
+    @include settings-list-side(2);
+  }
+
+  &__chevron {
+    color: var(--fd-graphic-muted);
+    flex-shrink: 0;
+  }
+
+  &__status--inline {
+    display: none;
+  }
+}
+
+@include settings-list-narrow-rows(role-list, role-list);

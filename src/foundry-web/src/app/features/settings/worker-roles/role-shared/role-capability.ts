@@ -3,7 +3,6 @@ import { WorkerCapability } from '../worker-role.service';
 
 interface CapabilityProfile {
   readonly label: string;
-  readonly modifier: WorkerCapability;
   readonly hint: string;
 }
 
@@ -18,17 +17,15 @@ interface CapabilityDisplay {
 const CAPABILITY_PROFILES: Record<WorkerCapability, CapabilityProfile> = {
   restricted: {
     label: 'Restricted',
-    modifier: 'restricted',
     hint: 'Runs read-only: no command tools, no provider token and no branch. It returns a verdict only.',
   },
   full: {
     label: 'Full access',
-    modifier: 'full',
     hint: 'Runs with command tools and the account token, on its own branch.',
   },
 };
 
-const CAPABILITY_BADGE_CLASS = 'role-capability';
+const CAPABILITY_BADGE_CLASS = 'role-capability role-capability--neutral';
 
 const UNKNOWN_CAPABILITY: CapabilityDisplay = {
   label: 'Unknown capability',
@@ -45,7 +42,7 @@ export function capabilityHint(capability: string): string | null {
   return isWorkerCapability(capability) ? CAPABILITY_PROFILES[capability].hint : null;
 }
 
-/** A value this build doesn't know gets a neutral badge. */
+/** A value this build doesn't know gets the same neutral pill. */
 function toCapabilityDisplay(capability: string): CapabilityDisplay {
   if (!isWorkerCapability(capability)) {
     return UNKNOWN_CAPABILITY;
@@ -53,8 +50,11 @@ function toCapabilityDisplay(capability: string): CapabilityDisplay {
   const profile = CAPABILITY_PROFILES[capability];
   return {
     label: profile.label,
-    classes: `${CAPABILITY_BADGE_CLASS} ${CAPABILITY_BADGE_CLASS}--${profile.modifier}`,
-    locked: profile.modifier === 'restricted',
+    classes:
+      capability === 'restricted'
+        ? 'role-capability role-capability--locked role-capability--neutral'
+        : CAPABILITY_BADGE_CLASS,
+    locked: capability === 'restricted',
   };
 }
 
