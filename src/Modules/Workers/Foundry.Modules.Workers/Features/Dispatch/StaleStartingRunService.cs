@@ -14,8 +14,8 @@ namespace Foundry.Modules.Workers.Features.Dispatch;
 
 /// <summary>
 /// Periodic background service that detects <see cref="StartingRun"/> rows stranded in the
-/// <c>starting</c> state (i.e. the container never became active) and fails them so the
-/// associated issue can retry.
+/// <c>starting</c> state (i.e. the container never became active) and that no live <see cref="WorkerRunStarter"/> owns
+/// (see <see cref="StartingRunOwnership"/>), and fails them so the associated issue can retry.
 /// </summary>
 internal sealed class StaleStartingRunService : PeriodicBackgroundService
 {
@@ -24,15 +24,18 @@ internal sealed class StaleStartingRunService : PeriodicBackgroundService
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly StartingRunOwnership _ownership;
     private readonly ILogger<StaleStartingRunService> _log;
 
     // Explicit constructor required — PeriodicBackgroundService has a protected constructor,
     // so primary constructors are not available here.
     public StaleStartingRunService(
         IServiceScopeFactory scopeFactory,
+        StartingRunOwnership ownership,
         ILogger<StaleStartingRunService> logger) : base(logger)
     {
         _scopeFactory = scopeFactory;
+        _ownership = ownership;
         _log = logger;
     }
 
@@ -122,6 +125,12 @@ internal sealed class StaleStartingRunService : PeriodicBackgroundService
             if (startingRun.CreatedAt > cutoff)
             {
                 // Not yet stale — leave untouched.
+                continue;
+            }
+
+            if (_ownership.IsOwned(startingRun.Id))
+            {
+                // The live starter is still driving it and bounds it by WorkerRunStarter.StartDeadline.
                 continue;
             }
 

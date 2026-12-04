@@ -53,6 +53,7 @@ public sealed class WhenStartingRunIsStale : IAsyncDisposable
 
             services.AddSingleton(sp => new StaleStartingRunService(
                 sp.GetRequiredService<IServiceScopeFactory>(),
+                sp.GetRequiredService<StartingRunOwnership>(),
                 NullLogger<StaleStartingRunService>.Instance));
         });
 

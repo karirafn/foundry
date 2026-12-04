@@ -135,6 +135,7 @@ public static class WorkersModule
         services.AddScoped<WorkerRunMonitor>();
         services.AddScoped<WorkerRunStart>();
         services.AddSingleton<WorkerRunStartSignal>();
+        services.AddSingleton<StartingRunOwnership>();
         services.AddSingleton<AgentActivityReconcileSignal>();
         services.AddScoped<WorkerRunPublisher>();
         services.AddScoped<HostProber>();

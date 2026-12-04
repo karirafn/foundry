@@ -97,7 +97,8 @@ public abstract class StaleStartingRunServiceTestBase : IAsyncDisposable
     internal StaleStartingRunService BuildService(
         IWorkerOrchestrator orchestrator,
         IIntegrationEventDispatcher? integrationEventDispatcher = null,
-        IDomainEventDispatcher? domainEventDispatcher = null)
+        IDomainEventDispatcher? domainEventDispatcher = null,
+        StartingRunOwnership? ownership = null)
     {
         SqliteConnection connection = _connection;
 
@@ -130,6 +131,7 @@ public abstract class StaleStartingRunServiceTestBase : IAsyncDisposable
 
         return new StaleStartingRunService(
             sp.GetRequiredService<IServiceScopeFactory>(),
+            ownership ?? new StartingRunOwnership(),
             NullLogger<StaleStartingRunService>.Instance);
     }
 
