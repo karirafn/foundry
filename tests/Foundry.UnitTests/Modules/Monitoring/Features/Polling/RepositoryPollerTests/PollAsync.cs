@@ -1203,6 +1203,23 @@ public sealed class PollAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenPolling_AndGrantedVerdictWasCheckedAgainstTheGitLabListWithoutMarkdownUpload_UsesFullEvaluation()
+    {
+        // Arrange — the version the GitLab list had before it required create_markdown_upload.
+        MonitoredRepository repository = SeedRepository();
+        repository.SetWriteProbeVerdict(new WriteProbeVerdict.Granted { PermissionListVersion = "gitlab-9b6809462d03ef70" });
+        StubIssueProvider provider = new([]);
+
+        // Act
+        Result result = await _sut.PollAsync(repository, provider, Now, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        _eligibilityEvaluator.FullEvaluateCallCount.ShouldBe(1);
+        _eligibilityEvaluator.CheapEvaluateCallCount.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task WhenPolling_AndVerdictIsUnknownWithinCooldown_UsesCheapEvaluation()
     {
         // Arrange — Unknown stamped within the cooldown is not due; use cheap path.

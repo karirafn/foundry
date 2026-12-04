@@ -30,7 +30,7 @@ Foundry verifies this rather than assuming it:
 - **GitHub cannot report a token's permissions**, so extra permissions and "All repositories" access are not checked.
   The account form says so, and the creation link preselects exactly the list.
 - **GitLab tokens must be fine-grained**, on GitLab 19.5 or later, where `GET /personal_access_tokens/self` reports the token's `granular_scopes`.
-  Foundry checks them exactly: each project entry, or the single entry reaching all of the user's memberships (`all_memberships`), carries exactly the project permission set and may carry `read_package` for a GitLab-hosted package feed. User entries carry exactly `read_personal_access_token` and `read_user`, plus `read_project` when the token reaches all memberships, because listing member projects needs it. A group entry carries nothing but `read_package`.
+  Foundry checks them exactly: each project entry, or the single entry reaching all of the user's memberships (`all_memberships`), carries exactly the project permission set, which includes `create_markdown_upload` (Markdown Upload: Create) so the Publisher can upload pull request screenshots, and may carry `read_package` for a GitLab-hosted package feed. User entries carry exactly `read_personal_access_token` and `read_user`, plus `read_project` when the token reaches all memberships, because listing member projects needs it. A group entry carries nothing but `read_package`.
   An entry reaching personal projects or the instance is rejected, as is any missing or extra permission.
   With selected projects, a repository is covered when a project entry carries its project id; with all memberships, when GitLab resolves the project for the token. Either way its token user still needs the Maintainer role (access level 40).
   Legacy, group and project access tokens are rejected.
@@ -75,3 +75,4 @@ Its account row names the missing permissions with the remedy for its provider.
 - 2026-11-24 — GitHub account tokens must be fine-grained; Actions needs write, verified by a rerun probe (#1287)
 - 2026-11-24 — GitLab account tokens must be fine-grained and hold exactly the listed permissions on selected projects (#1288)
 - 2026-11-27 — GitLab tokens may reach all memberships; `read_package` is allowed on reach entries (#1339)
+- 2026-12-04 — GitLab account tokens also carry create_markdown_upload so the Publisher can upload pull request screenshots (#1492)

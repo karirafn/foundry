@@ -284,6 +284,21 @@ public sealed class ToEligibilityInfo
     }
 
     [Fact]
+    public void WhenDeniedVerdictNamesMarkdownUploadCreate_CannotPushDescriptionNamesItsLabel()
+    {
+        // Arrange
+        RepositoryEligibility.Ineligible ineligible = new([EligibilityViolation.CannotPush("myorg/myrepo")]);
+        WriteProbeVerdict verdict = new WriteProbeVerdict.Denied { MissingPermissions = ["create_markdown_upload"] };
+
+        // Act
+        RepositoryEligibilityInfo? result = RepositoryMappings.ToEligibilityInfo(ineligible, verdict, "gitlab");
+
+        // Assert
+        result.ShouldNotBeNull().Violations.ShouldHaveSingleItem().Description.ShouldBe(
+            "Token is missing Markdown Upload: Create for myorg/myrepo.");
+    }
+
+    [Fact]
     public void WhenDeniedVerdictHasNoMissingPermissions_CannotPushDescriptionKeepsTheGenericText()
     {
         // Arrange

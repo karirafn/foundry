@@ -190,7 +190,7 @@ internal static class TokenPermissions
     private const string GitLabRoleGroup = "Repository role";
 
     // Keys are GitLab's permission identifiers as granular_scopes[].permissions reports them. The set
-    // covers every GitLab call Foundry makes plus the Publisher's git fetch and push.
+    // covers every GitLab call Foundry makes plus the Publisher's git fetch, push and screenshot uploads.
     private static readonly IReadOnlyList<TokenPermission> GitLab =
     [
         new(
@@ -224,6 +224,7 @@ internal static class TokenPermissions
         GitLabPermission("read_commit", GitLabGrantLevel.Project, "Commit", "Read"),
         GitLabPermission("download_code", GitLabGrantLevel.Project, "Code", "Download"),
         GitLabPermission("push_code", GitLabGrantLevel.Project, "Code", "Push"),
+        GitLabPermission("create_markdown_upload", GitLabGrantLevel.Project, "Markdown Upload", "Create"),
         GitLabPermission(GitLabReadOwnTokenKey, GitLabGrantLevel.User, "Personal Access Token (System Access)", "Read"),
         GitLabPermission("read_user", GitLabGrantLevel.User, "User (System Access)", "Read"),
         GitLabPermission("read_project", GitLabGrantLevel.UserWithAllMemberships, "Project", "Read"),

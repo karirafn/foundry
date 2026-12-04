@@ -23,7 +23,7 @@ public sealed class WhenGitLabTokenIsChecked
     private const string UserJson = """{"username":"testuser"}""";
 
     private const string ConformingProjectPermissions =
-        """["read_project","read_work_item","create_work_item","read_merge_request","create_merge_request","update_merge_request","merge_merge_request","read_pipeline","read_job","run_job","read_webhook","create_webhook","update_webhook","delete_webhook","trigger_webhook","read_branch","create_branch","delete_branch","protect_branch","read_protected_branch","update_protected_branch","read_repository","read_commit","download_code","push_code"]""";
+        """["read_project","read_work_item","create_work_item","read_merge_request","create_merge_request","update_merge_request","merge_merge_request","read_pipeline","read_job","run_job","read_webhook","create_webhook","update_webhook","delete_webhook","trigger_webhook","read_branch","create_branch","delete_branch","protect_branch","read_protected_branch","update_protected_branch","read_repository","read_commit","download_code","push_code","create_markdown_upload"]""";
 
     private const string UserEntry =
         """{"access":"user","permissions":["read_personal_access_token","read_user"],"project_id":null,"group_id":null}""";
