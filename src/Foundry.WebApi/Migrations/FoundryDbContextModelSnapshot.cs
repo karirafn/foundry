@@ -388,6 +388,54 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("metrics_packets", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Improvement.Domain.Postmortems.Postmortem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("FailureCategory")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("failure_category");
+
+                    b.Property<string>("FinishedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("finished_at");
+
+                    b.Property<Guid>("IssueId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("issue_id");
+
+                    b.Property<string>("SkippedReason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("skipped_reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("TransitionId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("transition_id");
+
+                    b.Property<Guid?>("WorkerRunId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("worker_run_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TransitionId")
+                        .IsUnique();
+
+                    b.HasIndex("WorkerRunId");
+
+                    b.HasIndex("IssueId", "FinishedAt");
+
+                    b.ToTable("postmortems", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Improvement.Domain.Schedule.RetrospectiveSchedule", b =>
                 {
                     b.Property<int>("Id")
