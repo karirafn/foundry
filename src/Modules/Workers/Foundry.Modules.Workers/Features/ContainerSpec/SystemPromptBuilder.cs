@@ -46,6 +46,10 @@ internal static partial class SystemPromptBuilder
     // images whose recorded toolchain has both chromium and playwright-core).
     internal const string RenderingUiChangesSectionMarker = "Rendering UI changes:";
 
+    // Unique heading that opens the section telling the agent which screenshots to attach to the pull request (emitted
+    // only when OwesScreenshots holds).
+    internal const string PullRequestScreenshotsSectionMarker = "Screenshots for the pull request:";
+
     // The toolchain names (workers/toolchain.sh) that gate sections: a section is promised only when the image the run
     // uses reported the tool it needs (ADR 0109).
     internal const string CSharpLsTool = "csharp-ls";
@@ -126,7 +130,8 @@ internal static partial class SystemPromptBuilder
         IReadOnlyList<FailingJobLog>? failingJobLogs = null,
         IReadOnlyList<Clarification>? clarifications = null,
         TrackerContext? trackerContext = null,
-        string decisionRule = "")
+        string decisionRule = "",
+        ScreenshotRequirement screenshots = ScreenshotRequirement.None)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -136,8 +141,11 @@ internal static partial class SystemPromptBuilder
         string issueNumberStr = issueNumber.ToString(CultureInfo.InvariantCulture);
         string prePrSection = toolchain.Has(DockerTool) ? "\n\n" + BuildPrePrSection() : string.Empty;
         string csharpLspSection = CSharpLspSection(toolchain);
-        string renderingUiChangesSection = toolchain.Has(ChromiumTool) && toolchain.Has(PlaywrightCoreTool)
+        string renderingUiChangesSection = RendersUi(toolchain)
             ? "\n\n" + BuildRenderingUiChangesSection()
+            : string.Empty;
+        string pullRequestScreenshotsSection = OwesScreenshots(toolchain, context, screenshots)
+            ? "\n\n" + BuildPullRequestScreenshotsSection()
             : string.Empty;
         IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? []);
 
@@ -163,7 +171,7 @@ internal static partial class SystemPromptBuilder
 
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
                 + "\n\n" + TaskListInstruction
-                + csharpLspSection + renderingUiChangesSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes)
+                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes)
                 + clarificationSection;
 
             // A revision section budgets its own feedback against the prompt it extends, so it returns the full prompt.
@@ -638,6 +646,11 @@ internal static partial class SystemPromptBuilder
                 "Rendering UI changes",
                 PromptSectionCondition.BrowserRenderingImage,
                 BuildRenderingUiChangesSection()),
+            new(
+                "pull-request-screenshots",
+                "Screenshots for the pull request",
+                PromptSectionCondition.ScreenshotsRequired,
+                BuildPullRequestScreenshotsSection()),
             new("pre-pr", "Before you exit", PromptSectionCondition.DockerImage, BuildPrePrSection()),
             new(
                 "publishing",
@@ -784,6 +797,28 @@ internal static partial class SystemPromptBuilder
             """;
     }
 
+    private static bool RendersUi(Toolchain toolchain) => toolchain.Has(ChromiumTool) && toolchain.Has(PlaywrightCoreTool);
+
+    /// <summary>
+    /// Whether a full run owes its pull request a screenshot set: triage required one, the image can render pages, and
+    /// the run kind can change what users see. A checks fix or a conflict fix never does.
+    /// </summary>
+    internal static bool OwesScreenshots(Toolchain toolchain, DispatchContext context, ScreenshotRequirement screenshots)
+    {
+        ArgumentNullException.ThrowIfNull(toolchain);
+        ArgumentNullException.ThrowIfNull(context);
+
+        return screenshots == ScreenshotRequirement.Required && RendersUi(toolchain) && CanChangeRenderedUi(context);
+    }
+
+    private static bool CanChangeRenderedUi(DispatchContext context) => context switch
+    {
+        DispatchContext.Fresh or DispatchContext.Continuation => true,
+        DispatchContext.Revision { Trigger: RevisionTrigger.FailedChecks or RevisionTrigger.RebaseConflict } => false,
+        DispatchContext.Revision => true,
+        _ => false,
+    };
+
     // jsdom measures nothing, so a layout bug only shows in a real browser. The image's Chromium serves Playwright (it
     // downloads no browser); ES module resolution ignores NODE_PATH, hence the absolute import path.
     private static string BuildRenderingUiChangesSection()
@@ -794,7 +829,25 @@ internal static partial class SystemPromptBuilder
             - After changing a stylesheet, template or component layout, render the affected component or page in headless Chromium and measure what changed (`getBoundingClientRect`, computed styles). Measure at the narrowest and widest widths the layout supports, with empty, typical and extreme content (for example very long text or very many items).
             - When the repository has its own browser layout tests, run and extend those instead.
             - Load Playwright with `require('/opt/claude-code/node_modules/playwright-core')`, or in an ES module with `import { chromium } from '/opt/claude-code/node_modules/playwright-core/index.mjs'` (an absolute path, because ES module resolution ignores `NODE_PATH`). Launch Chromium with `chromium.launch({ executablePath: process.env.CHROME_BIN })`.
+            - For every change to rendered UI, take viewport-sized screenshots at the narrowest and widest widths the layout supports. Shoot the viewport, not the full page, unless the change sits below the fold. `Read` each image and judge it against the issue's intent and acceptance criteria: layout, spacing, overflow, alignment, states, a blank page, an error overlay, a login wall. Fix what is wrong and retake the screenshots, at most once.
             - Render only local content, and keep scratch scripts and screenshots under `/tmp`, outside the repository.
+            """;
+    }
+
+    // The Publisher uploads only the files the verdict lists, under ScreenshotFile's allowlisted names (ADR 0136). The
+    // images are visible to every reader of the repository, hence the content rules.
+    private static string BuildPullRequestScreenshotsSection()
+    {
+        return $$"""
+            {{PullRequestScreenshotsSectionMarker}}
+
+            - Triage requires screenshots of this change in the pull request. Take them in addition to the screenshots you look at above.
+            - Write each image to attach as a PNG to `/handoff/out/screenshots/`, never into the repository, under a name matching `^[a-z0-9][a-z0-9-]{0,62}\.png$`.
+            - List each image in your verdict's `pullRequest.screenshots` with its `file` name and a one-line `caption` of at most {{ScreenshotCaption.MaxLength.ToString(CultureInfo.InvariantCulture)}} characters; list at most {{ListedScreenshot.MaxCount.ToString(CultureInfo.InvariantCulture)}} images.
+            - By default, attach a before and an after image of each changed page or component at the narrowest and widest widths the layout supports. When an acceptance criterion lists the images it wants, attach exactly those.
+            - Render the before images from the default branch (`origin/HEAD`) built in a `git worktree` outside the repository, and remove the worktree afterwards.
+            - Render only the locally built app. Use fixture, seed or mock data, never real credentials or personal data. Do not capture error overlays that show configuration.
+            - When a page cannot be captured (for example it needs a sign-in or a back-end the container lacks), attach what you could capture and explain the gap in `attention`.
             """;
     }
 

@@ -342,7 +342,8 @@ internal sealed class WorkerRunPublisher(
             run.RevertedFiles,
             run.GenericFindings,
             run.FalsePositiveConfirmation,
-            run.Screenshots);
+            run.Screenshots,
+            run.ScreenshotRequirement);
 
         Result posted = await runPublishingCommands.PostRunSummaryAsync(
             run.MonitoredRepositoryId,
@@ -459,7 +460,8 @@ internal sealed class WorkerRunPublisher(
             run.RevertedFiles,
             run.GenericFindings,
             run.FalsePositiveConfirmation,
-            run.Screenshots);
+            run.Screenshots,
+            run.ScreenshotRequirement);
 
     private async Task<int> CountBranchCommitsAsync(PublishingRun run, CancellationToken cancellationToken)
     {

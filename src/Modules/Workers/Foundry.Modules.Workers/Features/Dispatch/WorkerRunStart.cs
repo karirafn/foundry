@@ -972,6 +972,8 @@ internal sealed class WorkerRunStart(
         bool nestedDocker = role.Capability.UsesDocker()
             && await settingsQueries.GetNestedDockerEnabledAsync(cancellationToken);
 
+        ScreenshotRequirement screenshots = subject.Claim?.Screenshots ?? ScreenshotRequirement.None;
+
         Result<string> systemPromptResult = restricted
             ? SystemPromptBuilder.BuildRestricted(
                 principles: content.PrinciplesFor(role.Role),
@@ -995,11 +997,21 @@ internal sealed class WorkerRunStart(
                 failingJobLogs,
                 subject.Clarifications,
                 trackerContext: trackerContext,
-                decisionRule: content.DecisionRuleFor(role.Role));
+                decisionRule: content.DecisionRuleFor(role.Role),
+                screenshots: screenshots);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {
             return Result<WorkerContainerSpec>.Fail(((Result<string>.Failure)systemPromptResult).Error);
+        }
+
+        // The run owes a screenshot set exactly when its prompt asked for one; publishing warns when none arrived.
+        if (!restricted && subject.Claim is { } claim)
+        {
+            startingRun.RecordScreenshotRequirement(
+                SystemPromptBuilder.OwesScreenshots(toolchain, claim.Context, screenshots)
+                    ? ScreenshotRequirement.Required
+                    : ScreenshotRequirement.None);
         }
 
         string systemPrompt = systemPromptSuccess.Value;

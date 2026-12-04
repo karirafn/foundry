@@ -105,6 +105,14 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
         reason => BranchDivergenceReasonTokens.ToToken(reason),
         token => DivergenceReasonFromStored(token));
 
+    private const string RequiredScreenshotsToken = "required";
+    private const string NoScreenshotsToken = "none";
+    private const int ScreenshotRequirementMaxLength = 20;
+
+    private static readonly ValueConverter<ScreenshotRequirement, string> ScreenshotRequirementConverter = new(
+        requirement => requirement == ScreenshotRequirement.Required ? RequiredScreenshotsToken : NoScreenshotsToken,
+        token => token == RequiredScreenshotsToken ? ScreenshotRequirement.Required : ScreenshotRequirement.None);
+
     private static BranchDivergenceReason DivergenceReasonFromStored(string token) =>
         BranchDivergenceReasonTokens.FromToken(token)
             ?? throw new InvalidOperationException($"Unknown stored divergence reason: {token}");
@@ -297,6 +305,12 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .HasMaxLength(ImplementTierSettingsConfiguration.DemandMaxLength)
             .IsUnicode(false)
             .HasColumnName("demand");
+
+        builder.Property(r => r.ScreenshotRequirement)
+            .HasConversion(ScreenshotRequirementConverter)
+            .HasMaxLength(ScreenshotRequirementMaxLength)
+            .IsUnicode(false)
+            .HasColumnName("screenshot_requirement");
 
         builder.Property(r => r.Model)
             .HasMaxLength(WorkerRoleSettings.MaxModelLength)
