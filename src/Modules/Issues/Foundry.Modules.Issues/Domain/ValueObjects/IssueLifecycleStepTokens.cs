@@ -21,6 +21,8 @@ internal static class IssueLifecycleStepTokens
             IssueLifecycleStep.YourReview => LifecycleStepInfo.YourReviewStep,
             IssueLifecycleStep.Merge => LifecycleStepInfo.MergeStep,
             IssueLifecycleStep.Done => LifecycleStepInfo.DoneStep,
+            IssueLifecycleStep.PostmortemQueued => LifecycleStepInfo.PostmortemQueuedStep,
+            IssueLifecycleStep.Postmortem => LifecycleStepInfo.PostmortemStep,
             _ => throw new InvalidOperationException($"Unknown lifecycle step: {step}"),
         };
 

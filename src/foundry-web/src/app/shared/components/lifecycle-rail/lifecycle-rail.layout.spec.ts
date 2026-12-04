@@ -19,6 +19,8 @@ function path(changes: Readonly<Record<string, Partial<LifecycleStep>>>): Lifecy
     ['your_review', 'person'],
     ['merge', 'code'],
     ['done', 'code'],
+    ['postmortem_queued', 'code'],
+    ['postmortem', 'claude'],
   ];
   return base.map(([step, actor]) => ({
     step,
@@ -102,7 +104,7 @@ describe('lifecycle rail layout', () => {
 
       // Assert
       const steps = [...el.querySelectorAll('.queued .rail__step')];
-      expect(steps).toHaveLength(10);
+      expect(steps).toHaveLength(11);
       for (const step of steps.slice(1)) {
         const node = step.querySelector('.rail__node')!.getBoundingClientRect();
         const line = getComputedStyle(step, '::before');
@@ -131,8 +133,8 @@ describe('lifecycle rail layout', () => {
       // Assert
       const queued = nodes(el.querySelector('.queued')!).map(centreX);
       const reviewOff = nodes(el.querySelector('.review-off')!).map(centreX);
-      expect(queued).toHaveLength(10);
-      expect(reviewOff).toHaveLength(10);
+      expect(queued).toHaveLength(11);
+      expect(reviewOff).toHaveLength(11);
       queued.forEach((x, i) => expect(Math.abs(x - reviewOff[i])).toBeLessThanOrEqual(1));
     },
   );
@@ -169,6 +171,48 @@ describe('lifecycle rail layout', () => {
       'dashed',
       'dashed',
     ]);
+  });
+
+  it.each([760, 375])(
+    'fits all 11 nodes of the horizontal rail in one row without overflow at %ipx',
+    async (width) => {
+      // Arrange
+      await page.viewport(width, 800);
+
+      // Act
+      const el = render();
+
+      // Assert
+      const list = el.querySelector('.queued .rail__steps')!;
+      const steps = [...list.querySelectorAll('.rail__step')];
+      expect(steps).toHaveLength(11);
+      expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
+      const tops = new Set(steps.map((s) => Math.round(s.getBoundingClientRect().top)));
+      expect(tops.size).toBe(1);
+      for (const step of steps) {
+        const box = step.getBoundingClientRect();
+        for (const part of step.querySelectorAll('.rail__node, .rail__label')) {
+          const inner = part.getBoundingClientRect();
+          if (inner.width === 0) {
+            continue;
+          }
+          expect(inner.left).toBeGreaterThanOrEqual(box.left - 0.5);
+          expect(inner.right).toBeLessThanOrEqual(box.right + 0.5);
+        }
+      }
+    },
+  );
+
+  it('ends the vertical rail at Post-mortem', async () => {
+    // Act
+    const el = render();
+
+    // Assert
+    const steps = [...el.querySelectorAll('.vertical li')];
+    expect(steps).toHaveLength(11);
+    const last = steps[steps.length - 1];
+    expect(last.textContent).toContain('Post-mortem');
+    expect(last.getBoundingClientRect().height).toBeGreaterThan(0);
   });
 
   it('half-fills the vertical line into the queued node', async () => {

@@ -1,7 +1,9 @@
 namespace Foundry.Modules.Issues.Domain.ValueObjects;
 
 /// <summary>
-/// One position on an issue's lifecycle path, in path order: the queue waits come before Triage, Implement and Review.
+/// One position on an issue's lifecycle path, in path order: the queue waits come before Triage, Implement, Review and
+/// Post-mortem. The steps after <see cref="Done"/> follow the issue's terminal state, and the Improvement module's
+/// postmortem record decides their status.
 /// </summary>
 public enum IssueLifecycleStep
 {
@@ -18,4 +20,6 @@ public enum IssueLifecycleStep
     YourReview,
     Merge,
     Done,
+    PostmortemQueued,
+    Postmortem,
 }

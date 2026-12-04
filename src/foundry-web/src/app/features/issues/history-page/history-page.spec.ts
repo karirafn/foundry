@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideLocationMocks } from '@angular/common/testing';
@@ -6,6 +7,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { HistoryPageComponent } from './history-page';
 import { IssueService } from '../issue.service';
 import { IssueSignalRService } from '../../../core/services/issue-signalr.service';
+import { SettingsService } from '../../../core/services/settings.service';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { FakeHubTransport, provideFakeHubs } from '../../../core/testing/fake-hub-transport';
 import { IssueSummary } from '../issue.model';
@@ -83,6 +85,7 @@ function setup() {
       { provide: IssueSignalRService, useValue: mockIssueSignalRService },
       WorkerSignalRService,
       provideFakeHubs({ workers: workersHubWithNoActivity() }),
+      { provide: SettingsService, useValue: { settings: signal(null), loadSettings: () => Promise.resolve() } },
     ],
   });
   const fixture = TestBed.createComponent(HistoryPageComponent);

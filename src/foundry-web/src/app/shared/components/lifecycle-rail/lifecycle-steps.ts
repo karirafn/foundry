@@ -4,6 +4,8 @@ export interface StepCopy {
   readonly kind: 'node' | 'wait';
   /** What the step is doing while it runs, for a row's status line. */
   readonly doing: string;
+  /** Why the step is off, when a setting other than the repository's turns it off. */
+  readonly offBecause?: string;
 }
 
 const STEPS: Readonly<Record<string, StepCopy>> = {
@@ -20,6 +22,18 @@ const STEPS: Readonly<Record<string, StepCopy>> = {
   your_review: { label: 'Your review', kind: 'node', doing: 'Waiting for your review' },
   merge: { label: 'Merge', kind: 'node', doing: 'Merging the pull request' },
   done: { label: 'Done', kind: 'node', doing: 'Done' },
+  postmortem_queued: {
+    label: 'Queued for post-mortem',
+    kind: 'wait',
+    doing: 'Queued for post-mortem',
+    offBecause: 'Self-improvement is off',
+  },
+  postmortem: {
+    label: 'Post-mortem',
+    kind: 'node',
+    doing: 'Running the post-mortem',
+    offBecause: 'Self-improvement is off',
+  },
 };
 
 /** `mark_ready` → `Mark ready`. */

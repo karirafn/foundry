@@ -6276,6 +6276,18 @@
               "null",
               "string"
             ]
+          },
+          "postmortemSkippedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postmortemFailureCategory": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -5,6 +5,10 @@
   <section class="pane-postmortem" [attr.aria-labelledby]="headingId">
     <h3 class="pane-postmortem__heading" [id]="headingId">Post-mortem</h3>
 
+    @if (line(); as l) {
+      <p class="pane-postmortem__line" [attr.data-state]="state().kind">{{ l }}</p>
+    }
+
     @if (liveRun(); as run) {
       <fd-pane-activity [workerRunId]="run.workerRunId" />
     }

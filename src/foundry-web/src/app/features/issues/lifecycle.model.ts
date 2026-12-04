@@ -54,7 +54,10 @@ export function toLifecycleStep(wire: WireLifecycleStep): LifecycleStep {
   };
 }
 
-/** The step the issue is on, or null when the path has none. */
+/**
+ * The step the issue is on, or null when the path has none. A finished issue's Post-mortem step can be current too;
+ * it comes after the issue's own step, so the first current entry is the issue's.
+ */
 export function currentStep(lifecycle: readonly LifecycleStep[] | undefined): LifecycleStep | null {
   return lifecycle?.find((s) => s.status === 'current') ?? null;
 }

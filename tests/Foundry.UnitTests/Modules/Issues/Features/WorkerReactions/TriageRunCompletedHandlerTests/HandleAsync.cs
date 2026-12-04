@@ -53,7 +53,8 @@ public sealed class HandleAsync : IAsyncDisposable
                 new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
                 new NullGlobalSettingsQueries(),
                 new NullMergeQueueQueries(),
-                new NullRepositoryLifecycleSettingsQueries()),
+                new NullRepositoryLifecycleSettingsQueries(),
+                new StubPostmortemStatusQueries()),
             _dispatcher,
             TimeProvider.System,
             NullLogger<TriageRunCompletedHandler>.Instance);

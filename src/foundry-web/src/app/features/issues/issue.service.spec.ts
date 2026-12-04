@@ -2985,6 +2985,36 @@ describe('IssueService board placement (#851)', () => {
     expect(svc.issues()[0].questionCommentUrl).toBe(commentUrl);
   });
 
+  it('maps the post-mortem skipped reason and failure category of a finished issue', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({
+      items: [{ ...placedItem, postmortemSkippedReason: 'no_friction', postmortemFailureCategory: 'timed_out' }],
+      nextCursor: null,
+    });
+
+    // Assert
+    expect([svc.issues()[0].postmortemSkippedReason, svc.issues()[0].postmortemFailureCategory]).toEqual([
+      'no_friction',
+      'timed_out',
+    ]);
+  });
+
+  it.each([[undefined], [null], ['brand_new_reason']])('reads a post-mortem skipped reason of %j as none', (postmortemSkippedReason) => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [{ ...placedItem, postmortemSkippedReason }], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0].postmortemSkippedReason).toBeNull();
+  });
+
   it.each([[undefined], [null], ['queued']])('reads a question post status of %j as none', (questionPostStatus) => {
     // Arrange
     const { svc, http } = setup();

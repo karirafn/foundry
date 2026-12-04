@@ -14,20 +14,26 @@ import {
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { AgentActivity } from '../../../core/models/agent-activity.model';
+import { SettingsService } from '../../../core/services/settings.service';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
+import { formatElapsed } from '../../../shared/utils/agent-activity-format';
+import { IssueSummary } from '../../issues/issue.model';
 import { PaneActivityComponent } from '../pane-activity/pane-activity';
 import { Diagnosis } from './diagnosis.model';
 import { DiagnosisService } from './diagnosis.service';
+import { PostmortemState, postmortemLine, postmortemState } from './postmortem-line';
 
 // The diagnosis is stored by an outbox handler after the run ends, so it can trail the run's end.
 const RETRY_INTERVAL_MS = 3_000;
 const RETRY_WINDOW_MS = 60_000;
+const TICK_MS = 1000;
 
 let nextId = 0;
 
 /**
- * The finished issue's post-mortem: its live activity while it runs, then its stored diagnosis. Renders nothing
- * when neither exists, which covers a post-mortem that failed.
+ * The finished issue's post-mortem as its served Post-mortem step declares it: a line for a skipped, queued or failed
+ * post-mortem, its live activity while it runs, then its stored diagnosis. Renders nothing while the step is upcoming
+ * or off and neither activity nor a diagnosis exists.
  */
 @Component({
   selector: 'fd-pane-postmortem',
@@ -38,11 +44,14 @@ let nextId = 0;
 })
 export class PanePostmortemComponent {
   readonly issueId: InputSignal<string> = input.required<string>();
+  /** The issue's summary, whose lifecycle declares the Post-mortem step; null while none is held. */
+  readonly summary: InputSignal<IssueSummary | null> = input<IssueSummary | null>(null);
 
   protected readonly headingId = `pane-postmortem-heading-${nextId++}`;
 
   private readonly _workerSignalR = inject(WorkerSignalRService);
   private readonly _diagnosisService = inject(DiagnosisService);
+  private readonly _settings = inject(SettingsService);
 
   protected readonly liveRun: Signal<AgentActivity | null> = computed(() => {
     const issueId = this.issueId();
@@ -55,12 +64,43 @@ export class PanePostmortemComponent {
   /** Polite live-region text: set once, when a diagnosis arrives after the run it explains ended. */
   protected readonly announcement: WritableSignal<string> = signal('');
 
-  protected readonly shown: Signal<boolean> = computed(() => this.liveRun() !== null || this.diagnosis() !== null);
+  protected readonly state: Signal<PostmortemState> = computed(() => postmortemState(this.summary()));
+
+  private readonly _now: WritableSignal<number> = signal(Date.now());
+
+  /** Null until the settings load. */
+  private readonly _selfImprovementEnabled: Signal<boolean | null> = computed(() => {
+    const settings = this._settings.settings();
+    return settings === null ? null : (settings.selfImprovementEnabled ?? false);
+  });
+
+  protected readonly line: Signal<string | null> = computed(() => {
+    const state = this.state();
+    const elapsed = state.kind === 'queued' ? formatElapsed(this._now() - Date.parse(state.since)) : null;
+    return postmortemLine(state, elapsed, this._selfImprovementEnabled());
+  });
+
+  protected readonly shown: Signal<boolean> = computed(
+    () => this.line() !== null || this.liveRun() !== null || this.diagnosis() !== null,
+  );
 
   private _fetch: Subscription | null = null;
   private _retry: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    if (this._settings.settings() === null) {
+      void this._settings.loadSettings();
+    }
+
+    effect((onCleanup) => {
+      if (this.state().kind !== 'queued') {
+        return;
+      }
+      untracked(() => this._now.set(Date.now()));
+      const timer = setInterval(() => this._now.set(Date.now()), TICK_MS);
+      onCleanup(() => clearInterval(timer));
+    });
+
     effect(() => {
       const issueId = this.issueId();
       untracked(() => {

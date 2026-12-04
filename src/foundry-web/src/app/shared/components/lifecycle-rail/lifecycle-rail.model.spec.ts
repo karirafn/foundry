@@ -223,6 +223,14 @@ describe('railView', () => {
     expect(steps.find((s) => s.step === 'rebase')?.ariaLabel).toBe(label);
   });
 
+  it('reads an off Post-mortem step as off because Self-improvement is off', () => {
+    // Act
+    const steps = railView([step('postmortem', 'off', { actor: 'claude' })], 1, null);
+
+    // Assert
+    expect(steps[0].ariaLabel).toBe('Post-mortem, by Claude, off: Self-improvement is off');
+  });
+
   it('words a step that is off', () => {
     // Act
     const steps = railView(withStatus(IMPLEMENTING, 'review', { status: 'off' }), 1, null);
@@ -418,6 +426,12 @@ describe('stepStatusText', () => {
     ['waiting', 'Waiting · 12m'],
   ] as const)('reads the current step in its %s phase as "%s"', (phase, text) => {
     expect(stepStatusText(only(step('implement', 'current', { phase })), '12m')).toBe(text);
+  });
+
+  it('reads an off Post-mortem step as off because Self-improvement is off', () => {
+    expect(stepStatusText(only(step('postmortem', 'off', { actor: 'claude' })), null)).toBe(
+      'Off: Self-improvement is off',
+    );
   });
 
   it('reads a current step with no phase as in progress', () => {

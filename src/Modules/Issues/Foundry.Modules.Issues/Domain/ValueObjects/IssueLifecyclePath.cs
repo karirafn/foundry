@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -5,7 +6,7 @@ using Foundry.Modules.Workers.Contracts;
 
 namespace Foundry.Modules.Issues.Domain.ValueObjects;
 
-/// <summary>One step on an issue's lifecycle path; <paramref name="Phase"/> is set only on the current step.</summary>
+/// <summary>One step on an issue's lifecycle path; <paramref name="Phase"/> is set only on a current step.</summary>
 public sealed record LifecyclePathStep(
     IssueLifecycleStep Step,
     LifecycleActor Actor,
@@ -14,19 +15,27 @@ public sealed record LifecyclePathStep(
 
 /// <summary>
 /// Builds an issue's whole lifecycle path: every step in order, who runs it, its status and, on the current step, its
-/// phase. The repository settings and <see cref="Issue.HasPersonFeedback"/> decide which steps are off or skipped.
+/// phase. The repository settings and <see cref="Issue.HasPersonFeedback"/> decide which steps are off or skipped. The
+/// post-mortem steps after Done take their status from the Improvement module's postmortem record of the issue's
+/// terminal entry, or from the Self-improvement setting while no such record exists.
 /// </summary>
 public static class IssueLifecyclePath
 {
-    private static readonly IssueLifecycleStep[] Steps = Enum.GetValues<IssueLifecycleStep>();
+    private static readonly IssueLifecycleStep[] IssueSteps = Enum.GetValues<IssueLifecycleStep>()
+        .Where(step => step <= IssueLifecycleStep.Done)
+        .ToArray();
 
     /// <param name="runPhase">The phase of the issue's worker run, or <see langword="null"/> when it reports none.</param>
     /// <param name="waitsToCatchUp">True when the issue's catch-up queue entry waits for its turn (ADR 0111).</param>
+    /// <param name="selfImprovementEnabled">The current Self-improvement setting.</param>
+    /// <param name="postmortem">The issue's latest postmortem record, or <see langword="null"/> when it has none.</param>
     public static IReadOnlyList<LifecyclePathStep> For(
         Issue issue,
         WorkerRunPhase? runPhase,
         bool waitsToCatchUp,
-        RepositoryLifecycleSettings settings)
+        RepositoryLifecycleSettings settings,
+        bool selfImprovementEnabled,
+        PostmortemStatusInfo? postmortem)
     {
         ArgumentNullException.ThrowIfNull(issue);
 
@@ -34,18 +43,34 @@ public static class IssueLifecyclePath
             CurrentStep(issue, runPhase),
             CurrentPhase(issue, runPhase, waitsToCatchUp),
             issue.HasPersonFeedback,
-            settings);
+            settings,
+            selfImprovementEnabled,
+            CurrentPostmortem(issue, postmortem));
     }
 
+    /// <summary>
+    /// <paramref name="postmortem"/> when it is the record of <paramref name="issue"/>'s current terminal entry, and
+    /// <see langword="null"/> for a record an earlier entry left behind before the issue was reopened.
+    /// </summary>
+    public static PostmortemStatusInfo? CurrentPostmortem(Issue issue, PostmortemStatusInfo? postmortem)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+
+        return postmortem is not null && postmortem.FinishedAt >= issue.EnteredStateAt ? postmortem : null;
+    }
+
+    /// <param name="postmortem">The record of the issue's current terminal entry, or <see langword="null"/>.</param>
     public static IReadOnlyList<LifecyclePathStep> Build(
         IssueLifecycleStep current,
         LifecyclePhase? phase,
         bool hasPersonFeedback,
-        RepositoryLifecycleSettings settings)
+        RepositoryLifecycleSettings settings,
+        bool selfImprovementEnabled,
+        PostmortemStatusInfo? postmortem)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        return Steps
+        IEnumerable<LifecyclePathStep> issueSteps = IssueSteps
             .Select(step =>
             {
                 LifecycleStepStatus status = StatusOf(step, current, hasPersonFeedback, settings);
@@ -54,9 +79,39 @@ public static class IssueLifecyclePath
                     ActorOf(step),
                     status,
                     status == LifecycleStepStatus.Current ? phase : null);
-            })
-            .ToList();
+            });
+
+        return [.. issueSteps, .. PostmortemSteps(selfImprovementEnabled, postmortem)];
     }
+
+    // A recorded status wins over the current setting: a post-mortem that ran stays done after the switch is turned
+    // off, and one queued while it is off waits for it to be turned on again.
+    private static IEnumerable<LifecyclePathStep> PostmortemSteps(
+        bool selfImprovementEnabled,
+        PostmortemStatusInfo? postmortem)
+    {
+        ((LifecycleStepStatus Status, LifecyclePhase? Phase) queued, (LifecycleStepStatus Status, LifecyclePhase? Phase) run) =
+            postmortem?.Status switch
+            {
+                null when selfImprovementEnabled => (Plain(LifecycleStepStatus.Upcoming), Plain(LifecycleStepStatus.Upcoming)),
+                null => (Plain(LifecycleStepStatus.Off), Plain(LifecycleStepStatus.Off)),
+                PostmortemStatusTokens.Skipped => (Plain(LifecycleStepStatus.Skipped), Plain(LifecycleStepStatus.Skipped)),
+                PostmortemStatusTokens.Requested => (Current(LifecyclePhase.Waiting), Plain(LifecycleStepStatus.Upcoming)),
+                PostmortemStatusTokens.Claimed => (Plain(LifecycleStepStatus.Done), Current(LifecyclePhase.Preparing)),
+                PostmortemStatusTokens.Running => (Plain(LifecycleStepStatus.Done), Current(LifecyclePhase.Running)),
+                PostmortemStatusTokens.Completed => (Plain(LifecycleStepStatus.Done), Plain(LifecycleStepStatus.Done)),
+                PostmortemStatusTokens.Failed => (Plain(LifecycleStepStatus.Done), Current(LifecyclePhase.Failed)),
+                { } unknown => throw new InvalidOperationException($"Unknown postmortem status: {unknown}"),
+            };
+
+        yield return new LifecyclePathStep(IssueLifecycleStep.PostmortemQueued, LifecycleActor.Code, queued.Status, queued.Phase);
+        yield return new LifecyclePathStep(IssueLifecycleStep.Postmortem, LifecycleActor.Claude, run.Status, run.Phase);
+    }
+
+    private static (LifecycleStepStatus, LifecyclePhase?) Plain(LifecycleStepStatus status) => (status, null);
+
+    private static (LifecycleStepStatus, LifecyclePhase?) Current(LifecyclePhase phase) =>
+        (LifecycleStepStatus.Current, phase);
 
     // Publishing is a phase of the run rather than of the issue, so a working issue whose run publishes sits on Publish.
     private static IssueLifecycleStep CurrentStep(Issue issue, WorkerRunPhase? runPhase) =>

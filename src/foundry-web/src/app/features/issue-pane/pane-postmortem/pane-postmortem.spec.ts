@@ -2,6 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { WritableSignal, signal } from '@angular/core';
 import { Observable, Subject, of } from 'rxjs';
 import { AgentActivity } from '../../../core/models/agent-activity.model';
+import { GlobalSettingsResponse } from '../../../core/models/settings.model';
+import { SettingsService } from '../../../core/services/settings.service';
+import { IssueSummary } from '../../issues/issue.model';
+import { LifecycleStep } from '../../issues/lifecycle.model';
 import { ConnectionStatus } from '../../../core/services/hub-connection';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { Diagnosis, DiagnosisLookup } from './diagnosis.model';
@@ -36,10 +40,48 @@ const DIAGNOSIS: Diagnosis = {
   diagnosedAt: '2026-12-01T10:00:00Z',
 };
 
+// A finished issue whose Post-mortem steps carry the given statuses.
+function finished(
+  queued: Partial<LifecycleStep>,
+  postmortem: Partial<LifecycleStep>,
+  overrides: Partial<IssueSummary> = {},
+): IssueSummary {
+  return {
+    id: 'issue-1',
+    issueNumber: 1,
+    title: 'Finished issue',
+    state: 'completed',
+    repositorySlug: 'acme/api',
+    detectedAt: '2026-12-01T09:00:00Z',
+    url: 'https://github.com/acme/api/issues/1',
+    stage: 'done',
+    needsAction: false,
+    awaitsDispatch: false,
+    waitsOnBlockers: false,
+    runKind: null,
+    repositoryId: 'repo-1',
+    enteredStateAt: '2026-01-01T00:00:00Z',
+    round: 1,
+    lifecycle: [
+      { step: 'done', actor: 'code', status: 'current', phase: null },
+      { step: 'postmortem_queued', actor: 'code', status: 'upcoming', phase: null, ...queued },
+      { step: 'postmortem', actor: 'claude', status: 'upcoming', phase: null, ...postmortem },
+    ],
+    ...overrides,
+  };
+}
+
 const NONE: DiagnosisLookup = { kind: 'none' };
 const FOUND: DiagnosisLookup = { kind: 'found', diagnosis: DIAGNOSIS };
 
-function setup(options: { runs?: AgentActivity[]; lookups?: Observable<DiagnosisLookup>[] } = {}) {
+interface SetupOptions {
+  runs?: AgentActivity[];
+  lookups?: Observable<DiagnosisLookup>[];
+  summary?: IssueSummary | null;
+  selfImprovementEnabled?: boolean;
+}
+
+function setup(options: SetupOptions = {}) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   const roleRuns: WritableSignal<readonly AgentActivity[]> = signal(options.runs ?? []);
   const lookups = [...(options.lookups ?? [of(NONE)])];
@@ -59,10 +101,20 @@ function setup(options: { runs?: AgentActivity[]; lookups?: Observable<Diagnosis
         },
       },
       { provide: DiagnosisService, useValue: { getDiagnosis } },
+      {
+        provide: SettingsService,
+        useValue: {
+          settings: signal({
+            selfImprovementEnabled: options.selfImprovementEnabled ?? true,
+          } as GlobalSettingsResponse),
+          loadSettings: vi.fn(),
+        },
+      },
     ],
   });
   const fixture = TestBed.createComponent(PanePostmortemComponent);
   fixture.componentRef.setInput('issueId', 'issue-1');
+  fixture.componentRef.setInput('summary', options.summary ?? null);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
   return { fixture, el, roleRuns, getDiagnosis };
@@ -173,5 +225,101 @@ describe('PanePostmortemComponent', () => {
     // One fetch on open, one when the run ends, then one per 3 s for 60 s.
     expect(getDiagnosis).toHaveBeenCalledTimes(2 + 20);
     expect(el.querySelector('section')).toBeNull();
+  });
+});
+
+describe('PanePostmortemComponent post-mortem step', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['no_friction', 'No post-mortem: the runs had no friction to judge.'],
+    ['switched_off', 'No post-mortem: Self-improvement was off.'],
+    ['untracked', 'No post-mortem: finished before post-mortems were recorded.'],
+  ] as const)('shows a skipped post-mortem with reason %s as its line', (reason, line) => {
+    // Act
+    const { el } = setup({
+      summary: finished({ status: 'skipped' }, { status: 'skipped' }, { postmortemSkippedReason: reason }),
+    });
+
+    // Assert
+    expect(text(el.querySelector('section .pane-postmortem__line'))).toBe(line);
+  });
+
+  it('shows a queued post-mortem waiting for a free slot with the time it has waited', () => {
+    // Arrange
+    const summary = finished({ status: 'current', phase: 'waiting' }, { status: 'upcoming' });
+
+    // Act
+    const { el } = setup({ summary });
+    vi.setSystemTime(Date.parse('2026-01-01T00:05:00Z'));
+    vi.advanceTimersByTime(1000);
+    TestBed.tick();
+
+    // Assert
+    expect(text(el.querySelector('.pane-postmortem__line'))).toBe('Waiting for a free slot · 5m');
+  });
+
+  it('shows a post-mortem queued while Self-improvement is off as waiting for the switch', () => {
+    // Act
+    const { el } = setup({
+      summary: finished({ status: 'current', phase: 'waiting' }, { status: 'upcoming' }),
+      selfImprovementEnabled: false,
+    });
+
+    // Assert
+    expect(text(el.querySelector('.pane-postmortem__line'))).toBe('Waiting: Self-improvement is off');
+  });
+
+  it('shows a failed post-mortem with the label of its failure category', () => {
+    // Act
+    const { el } = setup({
+      summary: finished(
+        { status: 'done' },
+        { status: 'current', phase: 'failed' },
+        { postmortemFailureCategory: 'timed_out' },
+      ),
+    });
+
+    // Assert
+    expect(text(el.querySelector('section .pane-postmortem__line'))).toBe('Post-mortem failed: TIMED OUT');
+  });
+
+  it('shows a failed post-mortem with an unknown failure category as its token', () => {
+    // Act
+    const { el } = setup({
+      summary: finished(
+        { status: 'done' },
+        { status: 'current', phase: 'failed' },
+        { postmortemFailureCategory: 'brand_new_category' },
+      ),
+    });
+
+    // Assert
+    expect(text(el.querySelector('.pane-postmortem__line'))).toBe('Post-mortem failed: brand_new_category');
+  });
+
+  it.each([
+    ['upcoming', 'upcoming'],
+    ['off', 'off'],
+  ] as const)('shows nothing while the post-mortem step is %s', (queuedStatus, status) => {
+    // Act
+    const { el } = setup({ summary: finished({ status: queuedStatus }, { status }) });
+
+    // Assert
+    expect(el.querySelector('section')).toBeNull();
+  });
+
+  it('shows the live activity and no line while the post-mortem runs', () => {
+    // Act
+    const { el } = setup({
+      summary: finished({ status: 'done' }, { status: 'current', phase: 'running' }),
+      runs: [postmortemRun()],
+    });
+
+    // Assert
+    expect(el.querySelector('fd-pane-activity')).not.toBeNull();
+    expect(el.querySelector('.pane-postmortem__line')).toBeNull();
   });
 });
