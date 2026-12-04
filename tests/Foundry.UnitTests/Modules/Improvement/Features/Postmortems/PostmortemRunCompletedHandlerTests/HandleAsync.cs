@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.Postmortems;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Intake;
 using Foundry.Modules.Improvement.Features.Postmortems;
@@ -43,7 +44,11 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         await using FoundryDbContext dbContext = CreateDbContext();
         VerdictIntake intake = new(dbContext, new StubWorkerRunQueries(), new RecordingSuggestionBroadcaster().UpdatesFor(dbContext), new FixedTimeProvider(Now), NullLogger<VerdictIntake>.Instance);
-        PostmortemRunCompletedHandler sut = new(dbContext, intake, NullLogger<PostmortemRunCompletedHandler>.Instance);
+        PostmortemRunCompletedHandler sut = new(
+            dbContext,
+            intake,
+            new PostmortemRecords(dbContext, new CapturingIntegrationEventDispatcher()),
+            NullLogger<PostmortemRunCompletedHandler>.Instance);
         await sut.HandleAsync(@event, TestContext.Current.CancellationToken);
     }
 
@@ -116,6 +121,51 @@ public sealed class HandleAsync : IAsyncDisposable
         // Assert
         (await ReadDiagnosesAsync()).ShouldBeEmpty();
         (await ReadSuggestionsAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictIsValid_EndsTheIssuesRecordCompleted()
+    {
+        // Arrange
+        PostmortemRunCompleted @event = Completed();
+        PostmortemId id = await StoreRunningRecordAsync(@event);
+
+        // Act
+        await TakeInAsync(@event);
+
+        // Assert
+        (await ReadRecordAsync(id)).Status.ShouldBe(PostmortemStatus.Completed);
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictIsRejected_EndsTheIssuesRecordFailedAsVerdictInvalid()
+    {
+        // Arrange
+        PostmortemRunCompleted @event = Completed(evidence: ["i9"]);
+        PostmortemId id = await StoreRunningRecordAsync(@event);
+
+        // Act
+        await TakeInAsync(@event);
+
+        // Assert
+        Postmortem postmortem = await ReadRecordAsync(id);
+        (postmortem.Status, postmortem.FailureCategory).ShouldBe((PostmortemStatus.Failed, "verdict_invalid"));
+    }
+
+    private async Task<PostmortemId> StoreRunningRecordAsync(PostmortemRunCompleted @event)
+    {
+        Postmortem postmortem = Postmortem.Request(PostmortemId.New(), @event.IssueId, Guid.NewGuid(), Now.AddHours(-1));
+        postmortem.Start(@event.WorkerRunId.Value);
+        await using FoundryDbContext dbContext = CreateDbContext();
+        dbContext.Set<Postmortem>().Add(postmortem);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return postmortem.Id;
+    }
+
+    private async Task<Postmortem> ReadRecordAsync(PostmortemId id)
+    {
+        await using FoundryDbContext dbContext = CreateDbContext();
+        return await dbContext.Set<Postmortem>().AsNoTracking().SingleAsync(p => p.Id == id, TestContext.Current.CancellationToken);
     }
 
     private static PostmortemRunCompleted Completed(

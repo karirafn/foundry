@@ -128,4 +128,44 @@ public sealed partial class HandleAsync
         _integrationEvents.DispatchedEvents.OfType<WorkerRunTokenRejected>().ShouldHaveSingleItem()
             .ShouldBe(new WorkerRunTokenRejected(run.Id, repositoryId.Value));
     }
+
+    [Fact]
+    public async Task WhenAPostmortemStartsItsContainer_PublishesThatItsRunStarted()
+    {
+        // Arrange
+        FinishedIssueDispatch finished = FinishedIssue();
+
+        // Act
+        await BuildHandler(roleCatalog: PostmortemCatalog())
+            .StartPostmortemAsync(finished, TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        WorkerRun run = await _dbContext.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken);
+        PostmortemRunStarted started = _integrationEvents.DispatchedEvents.OfType<PostmortemRunStarted>().ShouldHaveSingleItem();
+        (started.IssueId, started.WorkerRunId).ShouldBe((finished.IssueId.Value, run.Id));
+    }
+
+    [Fact]
+    public async Task WhenAPostmortemsContainerFailsToStart_PublishesNoStart()
+    {
+        // Act
+        await BuildHandler(
+                orchestrator: new StubWorkerOrchestrator(succeeds: false, errorMessage: "Docker daemon unreachable"),
+                roleCatalog: PostmortemCatalog())
+            .StartPostmortemAsync(FinishedIssue(), TestContext.Current.CancellationToken);
+
+        // Assert
+        _integrationEvents.DispatchedEvents.OfType<PostmortemRunStarted>().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenAnImplementRunStartsItsContainer_PublishesNoPostmortemStart()
+    {
+        // Act
+        await BuildHandler().HandleAsync(BuildEvent(), TestContext.Current.CancellationToken);
+
+        // Assert
+        _integrationEvents.DispatchedEvents.OfType<PostmortemRunStarted>().ShouldBeEmpty();
+    }
 }

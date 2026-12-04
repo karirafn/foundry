@@ -70,7 +70,8 @@ internal static class IssueFinishedRaiser
                     issue.Id.Value,
                     outcome,
                     Guid.CreateVersion7(),
-                    PullRequestMerged: issue is CompletedIssue { PullRequestMerged: true });
+                    PullRequestMerged: issue is CompletedIssue { PullRequestMerged: true },
+                    FinishedAt: issue.EnteredStateAt);
                 context.Set<OutboxMessage>().Add(OutboxMessage.Create(finished, DateTimeOffset.UtcNow));
             }
         }

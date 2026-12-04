@@ -192,14 +192,16 @@ public sealed class HandleAsync
     }
 
     [Fact]
-    public async Task WhenAPostmortemRunFails_DispatchesNothingToTheFinishedIssue()
+    public async Task WhenAPostmortemRunFails_DispatchesPostmortemRunFailedInsteadOfWorkerRunFailed()
     {
         // Arrange
+        DateTimeOffset now = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
+        IssueId issueId = IssueId.New();
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
+        WorkerRunFailedBridgeHandler sut = new(dispatcher, new FixedTimeProvider(now));
         StartingRun starting = StartingRun.BeginForFinishedIssue(
             new FinishedIssueDispatch(
-                IssueId.New(),
+                issueId,
                 7,
                 "Title",
                 "owner/repo",
@@ -222,7 +224,8 @@ public sealed class HandleAsync
         await sut.HandleAsync(domainEvent, CancellationToken.None);
 
         // Assert
-        dispatcher.Captured.ShouldBeEmpty();
+        dispatcher.Captured.ShouldHaveSingleItem().ShouldBe(
+            new PostmortemRunFailed(issueId.Value, starting.Id, "container_error", domainEvent.ReasonDescription, now));
     }
 
     [Fact]

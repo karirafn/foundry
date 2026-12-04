@@ -723,6 +723,14 @@ internal sealed class WorkerRunStart(
 
         if (startResult is Result<ContainerId>.Success success)
         {
+            if (startingRun.Role == WorkerRole.Postmortem)
+            {
+                // Dispatched before the transition so it commits in the same save.
+                await integrationEventDispatcher.DispatchAsync(
+                    [new PostmortemRunStarted(startingRun.SubjectIssueId.Value, startingRun.Id, DateTimeOffset.UtcNow)],
+                    cancellationToken);
+            }
+
             ActiveRun activeRun = startingRun.Activate(success.Value, branchName, monitoredRepositoryId);
             await dbContext.TransitionAsync(startingRun, activeRun, domainEventDispatcher, cancellationToken);
 

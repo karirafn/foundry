@@ -48,6 +48,19 @@ public sealed class WhenIssueEntersAState : IAsyncDisposable
         (finished.IssueId, finished.Outcome).ShouldBe((completed.Id.Value, IssueFinished.CompletedOutcome));
     }
 
+    [Fact]
+    public async Task WhenItCompletes_CarriesTheTimeItEnteredItsTerminalState()
+    {
+        // Arrange
+        Issue completed = new IssueBuilder().Completed();
+
+        // Act
+        await AddAsync(completed);
+
+        // Assert
+        (await ReadFinishedAsync()).ShouldHaveSingleItem().FinishedAt.ShouldBe(completed.EnteredStateAt);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
