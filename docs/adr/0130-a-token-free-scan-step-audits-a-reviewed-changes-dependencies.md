@@ -16,6 +16,7 @@ When a review's changed paths include a dependency manifest, Foundry runs a **sc
 It checks out the merge base and the reviewed commit from the base bundle and, for each, runs `dotnet list package --vulnerable --include-transitive --format json` after a restore.
 For each of the two commits it also runs `npm audit --package-lock-only --json` in the directory of every tracked `package-lock.json`, outside `node_modules`; npm posts only the lockfile's package names and versions to the npm registry, and the scan reads the findings from the audit JSON whatever npm's exit code.
 It prints raw findings and a per-tool status on stdout; C# computes the findings the change introduced, keyed by ecosystem, package and advisory, and supplies them to the reviewer with the review facts.
+The host owns the scan's time limit and passes it in as a deadline; the script bounds every tool step by its own cap or the time left, so a stalled tool reports its own failure and the remaining tools and commits still report.
 A scan failure never blocks the review; it routes an otherwise approved review to a person.
 
 ## Considered Options
@@ -36,3 +37,4 @@ A scan failure never blocks the review; it routes an otherwise approved review t
 
 ## Revisions
 - 2026-11-30 — The scan also runs npm audit --package-lock-only on every tracked package-lock.json (#1398)
+- 2026-12-04 — The host passes the scan a deadline that bounds every tool step (#1513)

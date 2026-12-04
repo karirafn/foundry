@@ -46,6 +46,17 @@ public sealed class For
     }
 
     [Fact]
+    public void PassesTheScanDeadlineAsTheSharedTimeoutMinusTheMargin()
+    {
+        // Act
+        WorkerContainerSpec spec = DependencyScanContainerSpec.For(Request(WorkerRunId.New()));
+
+        // Assert
+        spec.EnvironmentVariables[DependencyScanContainerSpec.ScanDeadlineVariable]
+            .ShouldBe(((int)(DependencyScanContainerSpec.ScanTimeout - TimeSpan.FromSeconds(60)).TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void IsHardenedLikeAWorker()
     {
         // Act
@@ -126,7 +137,7 @@ public sealed class For
 
         // Assert
         spec.EnvironmentVariables.Keys.ShouldBe(
-            ["REVIEW_COMMIT", "BASE_DEFAULT_SHA", "FOUNDRY_NUGET_CONFIG", "FOUNDRY_PACKAGE_PROXY_URL"],
+            ["REVIEW_COMMIT", "BASE_DEFAULT_SHA", "FOUNDRY_SCAN_DEADLINE_SECONDS", "FOUNDRY_NUGET_CONFIG", "FOUNDRY_PACKAGE_PROXY_URL"],
             ignoreOrder: true);
     }
 

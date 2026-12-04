@@ -15,9 +15,6 @@ internal sealed class DockerDependencyScanner(
     ILogger<DockerDependencyScanner> logger)
     : IDependencyScanner
 {
-    /// <summary>Bounds a scan whose restore hangs, so the review starts with the scan failed rather than waiting forever.</summary>
-    private static readonly TimeSpan ScanTimeout = TimeSpan.FromMinutes(15);
-
     public async Task<DependencyScanFacts> ScanAsync(DependencyScanRequest request, CancellationToken cancellationToken)
     {
         WorkerContainerSpec spec = DependencyScanContainerSpec.For(request);
@@ -32,7 +29,7 @@ internal sealed class DockerDependencyScanner(
                 logger.LogWarning(
                     "The dependency scan of run {WorkerRunId} did not finish within {Minutes} minutes.",
                     request.RunId,
-                    ScanTimeout.TotalMinutes);
+                    DependencyScanContainerSpec.ScanTimeout.TotalMinutes);
                 return DependencyScanFacts.Failed(ScanFailureReason.Timeout);
             }
 
@@ -58,7 +55,7 @@ internal sealed class DockerDependencyScanner(
 
     private async Task<bool> ExitedWithinTimeoutAsync(string containerId, CancellationToken cancellationToken)
     {
-        using CancellationTokenSource timeout = new(ScanTimeout, timeProvider);
+        using CancellationTokenSource timeout = new(DependencyScanContainerSpec.ScanTimeout, timeProvider);
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
 
         try
