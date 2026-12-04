@@ -11,9 +11,11 @@ Any death in that window — a Docker daemon crash, a host restart, or an `Issue
 Nothing reads `StartingRun` rows for recovery: the startup reconcile loads `Set<ActiveRun>()` only, and the timeout watchdog keys off `StartedAt`, which only `ActiveRun` carries.
 Recovery required editing `foundry.db` by hand.
 
+A start now runs in `WorkerRunStarter`, off the outbox relay, and steps inside `starting` (Publisher prepare, the dependency scan) can each take up to 15 minutes. A fixed age threshold therefore also failed starts that were still progressing.
+
 ## Decision
 
-A periodic sweep fails `StartingRun` rows older than a fixed threshold, and the existing failure bridge carries the issue the rest of the way.
+A periodic sweep fails `StartingRun` rows that the live `WorkerRunStarter` does not own and that are older than a fixed threshold. A start the starter owns is bounded instead by a per-start deadline the starter enforces, after which it releases the run to the sweep. The existing failure bridge carries the issue the rest of the way.
 
 `StartingRun.Fail(reason)` already raises `WorkerRunFailed` with `BranchName: null`, which `WorkerRunFailedHandler` already turns into `InProgressIssue.MarkFailed(...) → FailedIssue`, which `RetryIssue` already accepts and the dashboard already offers a Retry button for.
 The sweep therefore adds one producer to a path that is already built and tested, rather than a new route through the state machine.
@@ -39,3 +41,6 @@ Auto-retry does not apply: `TransientRetryService` retries only categories that 
 
 Reversing this decision — adding the backward transition after all — costs more than adding it now would have, because the bridge path will by then be the documented and tested one.
 That cost is accepted deliberately: the forward-only state machine is a property worth paying to keep.
+
+## Revisions
+- 2026-12-04 — The sweep skips starts the live starter owns; an owned start is bounded by a 2-hour start deadline (#1511)
