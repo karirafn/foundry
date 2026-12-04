@@ -1,1 +1,1 @@
-Audit Foundry from the supplied metrics packet and suggestions. Returning zero suggestions is a good result. Cite only supplied entry ids, and return your verdict.
+Audit Foundry from the supplied metrics packet and suggestions. Returning zero suggestions is a good result. A filed suggestion is work already filed, so record a sighting instead of proposing it again. Cite only supplied entry ids, and return your verdict.

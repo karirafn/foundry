@@ -15,6 +15,9 @@ internal static class ImprovementThresholds
     /// <summary>An open suggestion no accepted citation names in this many <c>retrospective</c> verdicts in a row goes stale.</summary>
     public const int RetrospectivesUntilStale = 4;
 
+    /// <summary>The most bytes of closed suggestions (as JSON) the <c>retrospective</c> is given; the oldest are dropped first.</summary>
+    public const int MaxClosedSuggestionsBytes = 32 * 1024;
+
     /// <summary>A merged suggestion's after-window ends at the latest this long after it started.</summary>
     public static readonly TimeSpan MeasurementWindow = TimeSpan.FromDays(30);
 
