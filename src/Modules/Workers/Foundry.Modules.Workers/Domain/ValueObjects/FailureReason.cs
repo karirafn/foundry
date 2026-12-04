@@ -20,6 +20,7 @@ namespace Foundry.Modules.Workers.Domain.ValueObjects;
 [JsonDerivedType(typeof(PackageSourceUnreachable), typeDiscriminator: FailureReason.PackageSourceUnreachableToken)]
 [JsonDerivedType(typeof(PackageRestoreFailed), typeDiscriminator: FailureReason.PackageRestoreFailedToken)]
 [JsonDerivedType(typeof(TransientApiError), typeDiscriminator: FailureReason.TransientApiErrorToken)]
+[JsonDerivedType(typeof(StartInterrupted), typeDiscriminator: FailureReason.StartInterruptedToken)]
 [JsonDerivedType(typeof(CreditsExhausted), typeDiscriminator: FailureReason.CreditsExhaustedToken)]
 [JsonDerivedType(typeof(ModelUnavailable), typeDiscriminator: FailureReason.ModelUnavailableToken)]
 [JsonDerivedType(typeof(Cancelled), typeDiscriminator: FailureReason.CancelledToken)]
@@ -46,6 +47,7 @@ public abstract record FailureReason
     public const string PackageSourceUnreachableToken = FailureCategory.PackageSourceUnreachableToken;
     public const string PackageRestoreFailedToken = FailureCategory.PackageRestoreFailedToken;
     public const string TransientApiErrorToken = FailureCategory.TransientApiErrorToken;
+    public const string StartInterruptedToken = FailureCategory.StartInterruptedToken;
     public const string CreditsExhaustedToken = FailureCategory.CreditsExhaustedToken;
     public const string ModelUnavailableToken = FailureCategory.ModelUnavailableToken;
     public const string CancelledToken = FailureCategory.CancelledToken;
@@ -77,6 +79,7 @@ public abstract record FailureReason
         PackageSourceUnreachable => PackageSourceUnreachableToken,
         PackageRestoreFailed => PackageRestoreFailedToken,
         TransientApiError => TransientApiErrorToken,
+        StartInterrupted => StartInterruptedToken,
         CreditsExhausted => CreditsExhaustedToken,
         ModelUnavailable => ModelUnavailableToken,
         Cancelled => CancelledToken,
@@ -107,6 +110,7 @@ public abstract record FailureReason
         PackageSourceUnreachable packageSourceUnreachable => $"Could not reach the package proxy: {packageSourceUnreachable.Detail}",
         PackageRestoreFailed packageRestoreFailed => $"Could not restore packages: {packageRestoreFailed.Detail}",
         TransientApiError => "Transient Anthropic API fault",
+        StartInterrupted startInterrupted => startInterrupted.Message,
         CreditsExhausted => "Credits exhausted",
         ModelUnavailable { Demand: { } demand } modelUnavailable =>
             $"The selected model is unavailable to this account. Pick another model in the '{modelUnavailable.Role}' worker role's '{TierSettingName(demand)}' setting",
@@ -184,6 +188,12 @@ public abstract record FailureReason
     public sealed record PackageRestoreFailed(string Detail) : FailureReason;
 
     public sealed record TransientApiError : FailureReason;
+
+    /// <summary>
+    /// The stale-start sweep failed a <c>StartingRun</c> that nobody owns any more (a host restart, a starter exception,
+    /// or the start deadline).
+    /// </summary>
+    public sealed record StartInterrupted(string Message) : FailureReason;
 
     public sealed record CreditsExhausted : FailureReason;
 

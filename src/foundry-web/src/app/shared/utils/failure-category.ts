@@ -16,6 +16,7 @@ export type FailureCategoryToken =
   | 'turn_limit'
   | 'auth_invalid'
   | 'transient_api_error'
+  | 'start_interrupted'
   | 'pr_closed'
   | 'cancelled'
   | 'verdict_invalid'
@@ -48,6 +49,7 @@ export const FAILURE_CATEGORY_DISPLAY = {
   turn_limit: { label: 'TURN LIMIT', cssClass: 'badge--failure-turn-limit' },
   auth_invalid: { label: 'AUTH FAILED', cssClass: 'badge--failure-auth-invalid' },
   transient_api_error: { label: 'CLAUDE API ERROR', cssClass: 'badge--failure-transient-api-error' },
+  start_interrupted: { label: 'START INTERRUPTED', cssClass: 'badge--failure-transient-api-error' },
   pr_closed: { label: 'PR CLOSED', cssClass: 'badge--failure-pr-closed' },
   cancelled: { label: 'CANCELLED', cssClass: 'badge--failure-cancelled' },
   verdict_invalid: { label: 'INVALID VERDICT', cssClass: 'badge--failure-verdict-invalid' },

@@ -47,6 +47,15 @@ describe('failure-category', () => {
     expect(display?.cssClass).toBe('badge--failure-transient-api-error');
   });
 
+  it('should return display for start_interrupted', () => {
+    // Arrange / Act
+    const display = getFailureCategoryDisplay('start_interrupted');
+
+    // Assert
+    expect(display?.label).toBe('START INTERRUPTED');
+    expect(display?.cssClass).toBe('badge--failure-transient-api-error');
+  });
+
   it('should return display for pr_closed', () => {
     // Arrange / Act
     const display = getFailureCategoryDisplay('pr_closed');

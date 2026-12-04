@@ -35,12 +35,13 @@ Adoption would require persisting them on the `starting` row — a schema change
 
 ## Consequences
 
-Recovery surfaces as a visible `FailedIssue` under "Needs attention" with a `container_error` reason, not a silent requeue.
-The operator sees that something went wrong and chooses to retry, following the precedent set by [ADR 0014](0014-remove-immediate-requeue-always-pause.md) (*Remove Immediate Requeue, Always Pause on Usage Limit*).
-Auto-retry does not apply: `TransientRetryService` retries only categories that carry an automatic-retry schedule, and `container_error` carries none, so a `container_error` failure parks until the operator acts.
+Recovery surfaces as a visible failure with a `start_interrupted` reason, not a silent requeue.
+The operator sees that something went wrong; once the automatic retries are used up, the issue parks under "Needs attention" and the operator chooses to retry, following the precedent set by [ADR 0014](0014-remove-immediate-requeue-always-pause.md).
+Auto-retry applies: the sweep fails a stale start as `start_interrupted`, whose automatic-retry schedule `TransientRetryService` honours, so an interrupted start retries twice before it parks.
 
 Reversing this decision — adding the backward transition after all — costs more than adding it now would have, because the bridge path will by then be the documented and tested one.
 That cost is accepted deliberately: the forward-only state machine is a property worth paying to keep.
 
 ## Revisions
 - 2026-12-04 — The sweep skips starts the live starter owns; an owned start is bounded by a 2-hour start deadline (#1511)
+- 2026-12-04 — A stale start fails as `start_interrupted`, which retries automatically (#1512)
