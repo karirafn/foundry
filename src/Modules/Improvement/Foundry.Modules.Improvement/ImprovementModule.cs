@@ -29,7 +29,13 @@ public static class ImprovementModule
         services.AddScoped<MetricsPacketBuilder>();
         services.AddHostedService<PacketRetentionService>();
         services.AddIntegrationEventHandler<IssueFinished, IssueFinishedHandler>();
+        services.AddScoped<PostmortemRecords>();
+        services.AddScoped<IPostmortemStatusQueries, PostmortemStatusQueries>();
         services.AddIntegrationEventHandler<PostmortemRunCompleted, PostmortemRunCompletedHandler>();
+        services.AddIntegrationEventHandler<PostmortemRunClaimed, PostmortemRunClaimedHandler>();
+        services.AddIntegrationEventHandler<PostmortemRunStarted, PostmortemRunStartedHandler>();
+        services.AddIntegrationEventHandler<PostmortemRunFailed, PostmortemRunFailedHandler>();
+        services.AddIntegrationEventHandler<PostmortemRequestDropped, PostmortemRequestDroppedHandler>();
 
         services.AddScoped<AuditInputBuilder>();
         services.AddScoped<IRetrospectiveInputQueries, RetrospectiveInputQueries>();

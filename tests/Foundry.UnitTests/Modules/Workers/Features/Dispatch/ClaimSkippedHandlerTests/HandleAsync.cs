@@ -29,6 +29,8 @@ public sealed class HandleAsync : IAsyncDisposable
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
     private readonly AgentActivityReconcileSignal _activitySignal = new();
+    private readonly CapturingIntegrationEventDispatcher _dispatcher = new();
+    private static readonly DateTimeOffset Now = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
 
     public HandleAsync()
     {
@@ -73,6 +75,8 @@ public sealed class HandleAsync : IAsyncDisposable
             StubWorkerRoleCatalogStore.Empty(),
             new WorkerRunStartSignal(),
             _activitySignal,
+            _dispatcher,
+            new FixedTimeProvider(Now),
             NullLogger<ClaimSkippedHandler>.Instance);
 
     [Fact]
@@ -282,6 +286,55 @@ public sealed class HandleAsync : IAsyncDisposable
         _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
         _dbContext.Set<PendingPostmortem>().Any().ShouldBeFalse();
         _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenAPostmortemStarts_PublishesItsClaimForTheTerminalEntry()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch finished = Finished();
+        Guid transitionId = Guid.NewGuid();
+        await SeedAsync(workerRunId, PendingPostmortem.Request(transitionId, finished.IssueId, Now.AddMinutes(-1)));
+
+        // Act
+        await BuildHandler(finished).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+
+        // Assert
+        _dispatcher.DispatchedEvents.ShouldHaveSingleItem()
+            .ShouldBe(new PostmortemRunClaimed(finished.IssueId.Value, transitionId, workerRunId, Now));
+    }
+
+    [Fact]
+    public async Task WhenThePostmortemsIssueIsGone_PublishesThatItsRequestWasDropped()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        IssueId issueId = IssueId.From(Guid.NewGuid());
+        Guid transitionId = Guid.NewGuid();
+        await SeedAsync(workerRunId, PendingPostmortem.Request(transitionId, issueId, Now.AddMinutes(-1)));
+
+        // Act
+        await BuildHandler(finished: null).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+
+        // Assert
+        _dispatcher.DispatchedEvents.ShouldHaveSingleItem()
+            .ShouldBe(new PostmortemRequestDropped(issueId.Value, transitionId, Now));
+    }
+
+    [Fact]
+    public async Task WhenThePostmortemKeepsWaiting_PublishesNothing()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        FinishedIssueDispatch finished = Finished();
+        await SeedAsync(workerRunId, PendingPostmortem.Request(Guid.NewGuid(), finished.IssueId, Now.AddMinutes(-1)));
+
+        // Act
+        await BuildHandler(finished, selfImprovementEnabled: false).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+
+        // Assert
+        _dispatcher.DispatchedEvents.ShouldBeEmpty();
     }
 
     [Fact]
@@ -518,5 +571,10 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         public Task<FinishedIssueDispatch?> GetFinishedIssueAsync(IssueId issueId, CancellationToken cancellationToken) =>
             Task.FromResult(finished.FirstOrDefault(f => f.IssueId == issueId));
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 }

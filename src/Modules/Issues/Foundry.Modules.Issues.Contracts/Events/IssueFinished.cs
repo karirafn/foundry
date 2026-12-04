@@ -12,7 +12,16 @@ namespace Foundry.Modules.Issues.Contracts.Events;
 /// Whether the issue's pull request merged: only ever true with <see cref="CompletedOutcome"/>. A completed issue whose
 /// provider issue was closed without a merge carries false.
 /// </param>
-public sealed record IssueFinished(Guid IssueId, string Outcome, Guid TransitionId, bool PullRequestMerged) : IIntegrationEvent
+/// <param name="FinishedAt">
+/// When the issue entered its terminal state, the time its terminal step transition row stores. <see langword="null"/>
+/// only in an event written before the field existed.
+/// </param>
+public sealed record IssueFinished(
+    Guid IssueId,
+    string Outcome,
+    Guid TransitionId,
+    bool PullRequestMerged,
+    DateTimeOffset? FinishedAt = null) : IIntegrationEvent
 {
     public const string CompletedOutcome = "completed";
     public const string FailedOutcome = "failed";

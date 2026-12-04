@@ -38,6 +38,7 @@ internal sealed class ClaimedRunPipeline
     private readonly DbContext _dbContext;
     private readonly IGlobalSettingsQueries _settingsQueries;
     private readonly IWorkerRoleCatalogStore _roleCatalog;
+    private readonly IIntegrationEventDispatcher _integrationEventDispatcher;
     private readonly ServiceProvider _services;
 
     public ClaimedRunPipeline(
@@ -63,6 +64,7 @@ internal sealed class ClaimedRunPipeline
         _dbContext = dbContext;
         _settingsQueries = settingsQueries;
         _roleCatalog = roleCatalog;
+        _integrationEventDispatcher = integrationEventDispatcher;
 
         ServiceCollection services = new();
         services.AddSingleton(dbContext);
@@ -130,6 +132,8 @@ internal sealed class ClaimedRunPipeline
             _roleCatalog,
             signal,
             new AgentActivityReconcileSignal(),
+            _integrationEventDispatcher,
+            TimeProvider.System,
             NullLogger<ClaimSkippedHandler>.Instance);
         await handler.HandleAsync(new ClaimSkipped(workerRunId), cancellationToken);
 

@@ -35,6 +35,8 @@ internal sealed class ClaimSkippedHandler(
     IWorkerRoleCatalogStore roleCatalog,
     WorkerRunStartSignal startSignal,
     AgentActivityReconcileSignal activitySignal,
+    IIntegrationEventDispatcher integrationEventDispatcher,
+    TimeProvider timeProvider,
     ILogger<ClaimSkippedHandler> logger) : IIntegrationEventHandler<ClaimSkipped>
 {
     public async Task HandleAsync(ClaimSkipped @event, CancellationToken cancellationToken)
@@ -100,6 +102,12 @@ internal sealed class ClaimSkippedHandler(
             if (await finishedIssueQueries.GetFinishedIssueAsync(oldest.IssueId, cancellationToken) is not { } finished)
             {
                 dbContext.Set<PendingPostmortem>().Remove(oldest);
+
+                // Enqueued now, so it commits in the same save as the removal.
+                await integrationEventDispatcher.DispatchAsync(
+                    [new PostmortemRequestDropped(oldest.IssueId.Value, oldest.TransitionId, timeProvider.GetUtcNow())],
+                    cancellationToken);
+
                 logger.LogInformation(
                     "Dropped the postmortem for issue {IssueId}: the issue or its repository no longer exists.",
                     oldest.IssueId.Value);
@@ -118,8 +126,11 @@ internal sealed class ClaimSkippedHandler(
 
             dbContext.Set<PendingPostmortem>().Remove(oldest);
 
-            // The reservation delete, the pending row delete and the run insert commit in one save.
+            // The reservation delete, the pending row delete, the run insert and its claim event commit in one save.
             dbContext.Set<WorkerRun>().Add(await BeginPostmortemAsync(finished, @event.WorkerRunId, cancellationToken));
+            await integrationEventDispatcher.DispatchAsync(
+                [new PostmortemRunClaimed(finished.IssueId.Value, oldest.TransitionId, @event.WorkerRunId, timeProvider.GetUtcNow())],
+                cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
             startSignal.Signal();
             activitySignal.Signal();

@@ -1,5 +1,6 @@
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
+using Foundry.Modules.Improvement.Domain.Postmortems;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Intake;
 using Foundry.Modules.Monitoring.Contracts;
@@ -13,12 +14,14 @@ namespace Foundry.Modules.Improvement.Features.Postmortems;
 
 /// <summary>
 /// Takes a postmortem's verdict in: stores its diagnosis with snapshots of the cited facts, and sends its suggestion,
-/// when it proposed one, through the intake rules. The run's supplied facts become the metric entries it may cite.
+/// when it proposed one, through the intake rules. The run's supplied facts become the metric entries it may cite. Its
+/// postmortem record ends completed in the same save, or failed with <c>verdict_invalid</c> when the verdict is rejected.
 /// </summary>
 [IntegrationEventHandlerIdentity("Improvement.PostmortemRunCompleted")]
 internal sealed partial class PostmortemRunCompletedHandler(
     DbContext dbContext,
     VerdictIntake intake,
+    PostmortemRecords records,
     ILogger<PostmortemRunCompletedHandler> logger) : IIntegrationEventHandler<PostmortemRunCompleted>
 {
     public async Task HandleAsync(PostmortemRunCompleted @event, CancellationToken cancellationToken)
@@ -29,6 +32,8 @@ internal sealed partial class PostmortemRunCompletedHandler(
         {
             return;
         }
+
+        Postmortem? postmortem = await records.FindForRunAsync(@event.IssueId, runId, cancellationToken);
 
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.From(@event.RepositoryId);
         List<MetricEntry> entries = [.. @event.Facts.Select(fact => ToEntry(fact, repositoryId)).OfType<MetricEntry>()];
@@ -46,17 +51,28 @@ internal sealed partial class PostmortemRunCompletedHandler(
         if (recorded is not Result<Diagnosis>.Success { Value: { } diagnosis })
         {
             LogVerdictRejected(runId, ((Result<Diagnosis>.Failure)recorded).Error.Message);
+
+            if (postmortem?.Fail(runId, FailureCategory.VerdictInvalidToken) == true)
+            {
+                await records.SaveAsync(postmortem, cancellationToken);
+            }
+
             return;
         }
 
         dbContext.Set<Diagnosis>().Add(diagnosis);
+
+        if (postmortem?.Complete(runId) == true)
+        {
+            await records.EnqueueChangesAsync(postmortem, cancellationToken);
+        }
 
         ImprovementVerdict verdict = new(
             @event.Suggestion is { } suggestion ? [ToProposal(suggestion, repositoryId)] : [],
             [],
             []);
 
-        // The intake saves the diagnosis with its own outcome, in one save.
+        // The intake saves the diagnosis and the record with its own outcome, in one save.
         await intake.TakeInAsync(ImprovementRole.Postmortem, runId, verdict, entries, new HashSet<SuggestionId>(), cancellationToken);
     }
 

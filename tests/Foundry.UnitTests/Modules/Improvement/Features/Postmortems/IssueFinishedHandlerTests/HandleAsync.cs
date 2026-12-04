@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Contracts.Events;
+using Foundry.Modules.Improvement.Domain.Postmortems;
 using Foundry.Modules.Improvement.Features.Postmortems;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Contracts.Events;
@@ -6,6 +7,7 @@ using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Testing;
+using Foundry.WebApi.Persistence;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -15,9 +17,9 @@ using Xunit;
 
 namespace Foundry.UnitTests.Modules.Improvement.Features.Postmortems.IssueFinishedHandlerTests;
 
-public sealed class HandleAsync
+public sealed class HandleAsync : PostmortemDatabase
 {
-    private readonly CapturingIntegrationEventDispatcher _dispatcher = new();
+    private static readonly DateTimeOffset Now = FinishedAt.AddMinutes(5);
 
     private async Task RunHandlerAsync(
         IssueFinished @event,
@@ -25,71 +27,131 @@ public sealed class HandleAsync
         IReadOnlyList<IssueRunFact> runs,
         bool selfImprovementEnabled = true)
     {
+        await using FoundryDbContext dbContext = CreateDbContext();
         IssueFinishedHandler sut = new(
             new NullGlobalSettingsQueries(selfImprovementEnabled),
             new StubFinishedIssueQueries(finished),
             new StubIssueRunFactQueries(runs),
-            _dispatcher,
+            RecordsFor(dbContext),
+            Dispatcher,
+            new FixedTimeProvider(Now),
             NullLogger<IssueFinishedHandler>.Instance);
 
-        await sut.HandleAsync(@event, TestContext.Current.CancellationToken);
+        await sut.HandleAsync(@event, Ct);
     }
+
+    private static IssueFinished Event(Guid issueId, DateTimeOffset? finishedAt = null) =>
+        new(issueId, IssueFinished.FailedOutcome, Guid.NewGuid(), PullRequestMerged: false, finishedAt ?? FinishedAt);
 
     [Fact]
     public async Task WhenTheRunsShowFrictionThatNeedsJudgment_RequestsOnePostmortemForTheTerminalEntry()
     {
         // Arrange
         FinishedIssueDispatch finished = Finished();
-        IssueFinished @event = new(finished.IssueId.Value, IssueFinished.FailedOutcome, Guid.NewGuid(), PullRequestMerged: false);
+        IssueFinished @event = Event(finished.IssueId.Value);
 
         // Act
         await RunHandlerAsync(@event, finished, [Run("timed_out")]);
 
         // Assert
-        PostmortemRequested requested = _dispatcher.DispatchedEvents.ShouldHaveSingleItem().ShouldBeOfType<PostmortemRequested>();
+        PostmortemRequested requested = Dispatcher.DispatchedEvents.OfType<PostmortemRequested>().ShouldHaveSingleItem();
         (requested.IssueId, requested.TransitionId).ShouldBe((@event.IssueId, @event.TransitionId));
     }
 
     [Fact]
-    public async Task WhenSelfImprovementIsOff_RequestsNoPostmortem()
+    public async Task WhenTheRunsShowFrictionThatNeedsJudgment_RecordsTheRequestAtTheFinishTime()
     {
         // Arrange
         FinishedIssueDispatch finished = Finished();
-        IssueFinished @event = new(finished.IssueId.Value, IssueFinished.FailedOutcome, Guid.NewGuid(), PullRequestMerged: false);
+        IssueFinished @event = Event(finished.IssueId.Value);
 
         // Act
-        await RunHandlerAsync(@event, finished, [Run("timed_out")], selfImprovementEnabled: false);
+        await RunHandlerAsync(@event, finished, [Run("timed_out")]);
 
         // Assert
-        _dispatcher.DispatchedEvents.ShouldBeEmpty();
+        Postmortem postmortem = (await ReadAllAsync()).ShouldHaveSingleItem();
+        postmortem.ShouldSatisfyAllConditions(
+            () => postmortem.Status.ShouldBe(PostmortemStatus.Requested),
+            () => postmortem.IssueId.ShouldBe(@event.IssueId),
+            () => postmortem.TransitionId.ShouldBe(@event.TransitionId),
+            () => postmortem.FinishedAt.ShouldBe(FinishedAt),
+            () => Dispatcher.DispatchedEvents.OfType<PostmortemStatusChanged>().ShouldHaveSingleItem()
+                .ShouldBe(new PostmortemStatusChanged(@event.IssueId, "requested", FinishedAt)));
     }
 
     [Fact]
-    public async Task WhenEveryFailureIsOneCodeAlreadyNames_RequestsNoPostmortem()
+    public async Task WhenSelfImprovementIsOff_RecordsItSkippedAsSwitchedOffAndRequestsNothing()
     {
         // Arrange
         FinishedIssueDispatch finished = Finished();
-        IssueFinished @event = new(finished.IssueId.Value, IssueFinished.FailedOutcome, Guid.NewGuid(), PullRequestMerged: false);
+
+        // Act
+        await RunHandlerAsync(Event(finished.IssueId.Value), finished, [Run("timed_out")], selfImprovementEnabled: false);
+
+        // Assert
+        AssertSkipped((await ReadAllAsync()).ShouldHaveSingleItem(), PostmortemSkippedReason.SwitchedOff);
+    }
+
+    [Fact]
+    public async Task WhenEveryFailureIsOneCodeAlreadyNames_RecordsItSkippedAsNoFrictionAndRequestsNothing()
+    {
+        // Arrange
+        FinishedIssueDispatch finished = Finished();
+
+        // Act
+        await RunHandlerAsync(Event(finished.IssueId.Value), finished, [Run("publish_failed")]);
+
+        // Assert
+        AssertSkipped((await ReadAllAsync()).ShouldHaveSingleItem(), PostmortemSkippedReason.NoFriction);
+    }
+
+    [Fact]
+    public async Task WhenTheIssueIsGone_RecordsItSkippedAsRemovedAndRequestsNothing()
+    {
+        // Act
+        await RunHandlerAsync(Event(Guid.NewGuid()), finished: null, [Run("timed_out")]);
+
+        // Assert
+        AssertSkipped((await ReadAllAsync()).ShouldHaveSingleItem(), PostmortemSkippedReason.IssueRemoved);
+    }
+
+    [Fact]
+    public async Task WhenRedelivered_AddsNothing()
+    {
+        // Arrange
+        FinishedIssueDispatch finished = Finished();
+        IssueFinished @event = Event(finished.IssueId.Value);
+        await RunHandlerAsync(@event, finished, [Run("timed_out")]);
+        int dispatchedBefore = Dispatcher.DispatchedEvents.Count;
+
+        // Act
+        await RunHandlerAsync(@event, finished, [Run("timed_out")]);
+
+        // Assert
+        (await ReadAllAsync()).ShouldHaveSingleItem();
+        Dispatcher.DispatchedEvents.Count.ShouldBe(dispatchedBefore);
+    }
+
+    [Fact]
+    public async Task WhenTheEventCarriesNoFinishTime_RecordsTheTimeItWasHandled()
+    {
+        // Arrange
+        FinishedIssueDispatch finished = Finished();
+        IssueFinished @event = Event(finished.IssueId.Value) with { FinishedAt = null };
 
         // Act
         await RunHandlerAsync(@event, finished, [Run("publish_failed")]);
 
         // Assert
-        _dispatcher.DispatchedEvents.ShouldBeEmpty();
+        (await ReadAllAsync()).ShouldHaveSingleItem().FinishedAt.ShouldBe(Now);
     }
 
-    [Fact]
-    public async Task WhenTheIssueIsGone_RequestsNoPostmortem()
-    {
-        // Arrange
-        IssueFinished @event = new(Guid.NewGuid(), IssueFinished.FailedOutcome, Guid.NewGuid(), PullRequestMerged: false);
-
-        // Act
-        await RunHandlerAsync(@event, finished: null, [Run("timed_out")]);
-
-        // Assert
-        _dispatcher.DispatchedEvents.ShouldBeEmpty();
-    }
+    private void AssertSkipped(Postmortem postmortem, PostmortemSkippedReason reason) =>
+        postmortem.ShouldSatisfyAllConditions(
+            () => postmortem.Status.ShouldBe(PostmortemStatus.Skipped),
+            () => postmortem.SkippedReason.ShouldBe(reason),
+            () => Dispatcher.DispatchedEvents.OfType<PostmortemRequested>().ShouldBeEmpty(),
+            () => Dispatcher.DispatchedEvents.OfType<PostmortemStatusChanged>().ShouldHaveSingleItem().Status.ShouldBe("skipped"));
 
     private static FinishedIssueDispatch Finished() =>
         new(
