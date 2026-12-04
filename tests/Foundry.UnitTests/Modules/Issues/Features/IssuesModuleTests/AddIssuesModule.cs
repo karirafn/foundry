@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Events;
@@ -61,6 +62,7 @@ public sealed class AddIssuesModule : IAsyncDisposable
         services.AddScoped<IGlobalSettingsQueries, NullGlobalSettingsQueries>();
         services.AddScoped<IMergeQueueQueries, NullMergeQueueQueries>();
         services.AddScoped<IRepositoryLifecycleSettingsQueries, NullRepositoryLifecycleSettingsQueries>();
+        services.AddScoped<IPostmortemStatusQueries, StubPostmortemStatusQueries>();
         services.AddScoped<IIssueBroadcaster, NullIssueBroadcaster>();
         services.AddIssuesModule();
 

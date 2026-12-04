@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { IssueSignalRService } from '../../core/services/issue-signalr.service';
+import { SettingsService } from '../../core/services/settings.service';
 import { WorkerSignalRService } from '../../core/services/worker-signalr.service';
 import { IssueSummary } from '../issues/issue.model';
 import { IssueService } from '../issues/issue.service';
@@ -92,6 +93,7 @@ async function setup(withSummary = true) {
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
+      { provide: SettingsService, useValue: { settings: signal(null), loadSettings: () => Promise.resolve() } },
       {
         provide: IssueSignalRService,
         useValue: { on: () => {}, off: () => {}, onReconnected: () => {}, connectionStatus: signal('connected') },

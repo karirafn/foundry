@@ -86,6 +86,10 @@ export interface IssueSummary {
   questionPostStatus?: QuestionPostStatus | null;
   /** The posted question comment; null until posted, or when the provider's URL form is unknown. */
   questionCommentUrl?: string | null;
+  /** Why the finished issue got no post-mortem; null when it got one, or for a reason this dashboard does not know. */
+  postmortemSkippedReason?: PostmortemSkippedReason | null;
+  /** The failure category token of the finished issue's failed post-mortem; null otherwise. */
+  postmortemFailureCategory?: string | null;
 }
 
 export interface EligibilityViolation {
@@ -133,6 +137,9 @@ export interface LegacyInputQuestion {
 }
 
 export type QuestionPostStatus = 'pending' | 'posted' | 'failed';
+
+/** Why a finished issue got no post-mortem. */
+export type PostmortemSkippedReason = 'no_friction' | 'switched_off' | 'untracked' | 'issue_removed';
 
 /** Where an awaiting-input issue goes once a reply settles; `retriage` means triage asked. */
 export type ResumeTarget = 'revision' | 'continuation' | 'fresh' | 'retriage';

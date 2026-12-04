@@ -45,6 +45,21 @@ public sealed class TimeInStep : IssueMetricsQueriesFixture
     }
 
     [Fact]
+    public async Task TheStepsAfterDoneThatNoIssueOccupiesHaveNoMetric()
+    {
+        // Arrange
+        await AddAsync(NewIssue().FreshQueued());
+
+        // Act
+        IssueLifecycleMetrics metrics = await MetricsAsync();
+
+        // Assert
+        metrics.Metrics.Select(metric => metric.Id)
+            .Where(id => id.StartsWith("issues.time_in_step.", StringComparison.Ordinal))
+            .ShouldNotContain(id => id.Contains("postmortem", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ASingleRowLogHasNoStay()
     {
         // Arrange

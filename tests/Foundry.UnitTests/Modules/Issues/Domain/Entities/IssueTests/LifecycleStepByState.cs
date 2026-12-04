@@ -122,7 +122,13 @@ public sealed class LifecycleStepByState
         Issue issue = States[state]();
 
         // Act
-        IReadOnlyList<LifecyclePathStep> path = IssueLifecyclePath.For(issue, runPhase, waitsToCatchUp, AllOn);
+        IReadOnlyList<LifecyclePathStep> path = IssueLifecyclePath.For(
+            issue,
+            runPhase,
+            waitsToCatchUp,
+            AllOn,
+            selfImprovementEnabled: true,
+            postmortem: null);
 
         // Assert
         LifecyclePathStep current = path.Single(s => s.Status == LifecycleStepStatus.Current);
@@ -140,7 +146,13 @@ public sealed class LifecycleStepByState
         Issue issue = States[state]();
 
         // Act
-        IReadOnlyList<LifecyclePathStep> path = IssueLifecyclePath.For(issue, runPhase, waitsToCatchUp, AllOn);
+        IReadOnlyList<LifecyclePathStep> path = IssueLifecyclePath.For(
+            issue,
+            runPhase,
+            waitsToCatchUp,
+            AllOn,
+            selfImprovementEnabled: true,
+            postmortem: null);
 
         // Assert
         path.Where(s => s.Status != LifecycleStepStatus.Current).ShouldAllBe(s => s.Phase == null);

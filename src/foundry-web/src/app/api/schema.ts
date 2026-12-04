@@ -1824,6 +1824,8 @@ export interface components {
             lifecycle?: null | components["schemas"]["LifecycleStepInfo"][];
             questionPostStatus?: null | string;
             questionCommentUrl?: null | string;
+            postmortemSkippedReason?: null | string;
+            postmortemFailureCategory?: null | string;
         };
         LanguageRuleEntry: {
             name: string;

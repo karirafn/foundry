@@ -359,7 +359,8 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
             }
         }
 
-        foreach (IssueLifecycleStep step in Enum.GetValues<IssueLifecycleStep>())
+        // An issue never occupies the steps after Done: the Improvement module's record decides their status.
+        foreach (IssueLifecycleStep step in Enum.GetValues<IssueLifecycleStep>().Where(step => step <= IssueLifecycleStep.Done))
         {
             List<Stay> finished = stays.GetValueOrDefault(step) ?? [];
             List<decimal> seconds = [.. finished.Select(stay => stay.Seconds).Order()];

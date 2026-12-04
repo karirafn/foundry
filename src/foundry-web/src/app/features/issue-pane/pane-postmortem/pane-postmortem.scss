@@ -51,3 +51,13 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
+
+.pane-postmortem__line {
+  color: var(--fd-text-secondary);
+  font-size: 0.875rem;
+  margin: 0;
+
+  &[data-state='failed'] {
+    color: var(--fd-text-error);
+  }
+}

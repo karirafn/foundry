@@ -56,7 +56,8 @@ public sealed class GetIssueDetailAsync_CatchUp : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             _mergeQueue,
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()

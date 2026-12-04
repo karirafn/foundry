@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 
+using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
@@ -25,7 +26,8 @@ internal sealed class IssueQueries(
     InFlightWorkerCountQuery inFlightWorkerCountQuery,
     IGlobalSettingsQueries globalSettingsQueries,
     IMergeQueueQueries mergeQueueQueries,
-    IRepositoryLifecycleSettingsQueries lifecycleSettingsQueries) : IIssueQueries
+    IRepositoryLifecycleSettingsQueries lifecycleSettingsQueries,
+    IPostmortemStatusQueries postmortemStatusQueries) : IIssueQueries
 {
     public async Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(
         MonitoredRepositoryId repositoryId,
@@ -381,6 +383,7 @@ internal sealed class IssueQueries(
             await GetCatchUpWaitingAsync(issues, cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repositoryIds, cancellationToken);
+        PostmortemStatuses postmortems = await GetPostmortemStatusesAsync(issueIds, cancellationToken);
 
         return issues
             .Select(i => ToSummary(
@@ -390,9 +393,26 @@ internal sealed class IssueQueries(
                 runAggregates,
                 runPhases,
                 catchUpWaiting,
-                lifecycleSettings))
+                lifecycleSettings,
+                postmortems))
             .ToList();
     }
+
+    // The Self-improvement setting is global, so one read serves every issue in the list.
+    private async Task<PostmortemStatuses> GetPostmortemStatusesAsync(
+        IReadOnlyCollection<Guid> issueIds,
+        CancellationToken cancellationToken)
+    {
+        bool selfImprovementEnabled = await globalSettingsQueries.GetSelfImprovementEnabledAsync(cancellationToken);
+        IReadOnlyDictionary<Guid, PostmortemStatusInfo> records =
+            await postmortemStatusQueries.GetLatestPostmortemStatusesAsync(issueIds, cancellationToken);
+
+        return new PostmortemStatuses(selfImprovementEnabled, records);
+    }
+
+    private sealed record PostmortemStatuses(
+        bool SelfImprovementEnabled,
+        IReadOnlyDictionary<Guid, PostmortemStatusInfo> Records);
 
     // Only a working issue has a run that is starting or publishing, so the other issues are never asked about.
     private async Task<IReadOnlyDictionary<Guid, WorkerRunPhase>> GetRunPhasesAsync(
@@ -499,6 +519,7 @@ internal sealed class IssueQueries(
             await GetCatchUpWaitingAsync([issue], cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repoIds, cancellationToken);
+        PostmortemStatuses postmortems = await GetPostmortemStatusesAsync([issue.Id.Value], cancellationToken);
 
         return ToSummary(
             issue,
@@ -507,7 +528,8 @@ internal sealed class IssueQueries(
             runAggregates,
             runPhases,
             catchUpWaiting,
-            lifecycleSettings);
+            lifecycleSettings,
+            postmortems);
     }
 
     private static IssueSummary ToSummary(
@@ -517,18 +539,24 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<Guid, RunAggregate> runAggregates,
         IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases,
         IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting,
-        IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings)
+        IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings,
+        PostmortemStatuses postmortems)
     {
         RebaseOutcome? rebaseOutcome = GetRebaseOutcome(issue);
         MergeOutcome? mergeOutcome = GetMergeOutcome(issue);
         ReviewOutcome? reviewOutcome = (issue as ReviewIssue)?.ReviewOutcome;
         string? publishPhase = PublishPhaseName(issue, runPhases);
         bool waitsToCatchUp = catchUpWaiting.Contains((issue.MonitoredRepositoryId, issue.IssueNumber));
+        PostmortemStatusInfo? postmortem = IssueLifecyclePath.CurrentPostmortem(
+            issue,
+            postmortems.Records.GetValueOrDefault(issue.Id.Value));
         IReadOnlyList<LifecyclePathStep> lifecycle = IssueLifecyclePath.For(
             issue,
             runPhases.TryGetValue(issue.Id.Value, out WorkerRunPhase runPhase) ? runPhase : null,
             waitsToCatchUp,
-            lifecycleSettings.GetValueOrDefault(issue.MonitoredRepositoryId) ?? RepositoryLifecycleSettings.Default);
+            lifecycleSettings.GetValueOrDefault(issue.MonitoredRepositoryId) ?? RepositoryLifecycleSettings.Default,
+            postmortems.SelfImprovementEnabled,
+            postmortem);
 
         return new IssueSummary(
             Id: issue.Id.Value,
@@ -564,7 +592,9 @@ internal sealed class IssueQueries(
             Round: issue.Round,
             Lifecycle: lifecycle.Select(ToStepInfo).ToList(),
             QuestionPostStatus: QuestionPostStatusName(issue),
-            QuestionCommentUrl: ((issue as AwaitingInputIssue)?.QuestionPost as QuestionPost.Posted)?.CommentUrl);
+            QuestionCommentUrl: ((issue as AwaitingInputIssue)?.QuestionPost as QuestionPost.Posted)?.CommentUrl,
+            PostmortemSkippedReason: postmortem?.SkippedReason,
+            PostmortemFailureCategory: postmortem?.FailureCategory);
     }
 
     private static string? QuestionPostStatusName(Issue issue) =>
@@ -1507,6 +1537,7 @@ internal sealed class IssueQueries(
             await GetCatchUpWaitingAsync(issues, cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repositoryIds, cancellationToken);
+        PostmortemStatuses postmortems = await GetPostmortemStatusesAsync(issueIds, cancellationToken);
 
         return orderedIssues
             .Select(i => ToSummary(
@@ -1516,7 +1547,8 @@ internal sealed class IssueQueries(
                 runAggregates,
                 runPhases,
                 catchUpWaiting,
-                lifecycleSettings))
+                lifecycleSettings,
+                postmortems))
             .ToList();
     }
 

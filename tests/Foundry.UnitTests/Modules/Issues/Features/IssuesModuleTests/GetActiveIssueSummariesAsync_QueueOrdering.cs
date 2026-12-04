@@ -72,7 +72,8 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             globalSettingsQueries,
             new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
 
     private FreshQueuedIssue SeedQueuedIssue(
         MonitoredRepositoryId repositoryId,

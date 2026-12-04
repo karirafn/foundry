@@ -46,7 +46,8 @@ public sealed class HandleAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             _mergeQueue,
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
         _sut = new MergeQueueChangedHandler(_dbContext, new IssueStateChangedHandler(issueQueries, _broadcaster));
     }
 

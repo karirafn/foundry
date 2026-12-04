@@ -10,6 +10,7 @@ import {
   LIVE_STATES,
   PublishPhase,
   QUEUED_TIER_STATES,
+  PostmortemSkippedReason,
   QuestionPostStatus,
   RunKind,
 } from './issue.model';
@@ -108,6 +109,17 @@ function toPublishPhase(value: string | null | undefined): PublishPhase | null {
 // Narrows the wire value to a known post status; anything else reads as none.
 function toQuestionPostStatus(value: string | null | undefined): QuestionPostStatus | null {
   return value === 'pending' || value === 'posted' || value === 'failed' ? value : null;
+}
+
+const POSTMORTEM_SKIPPED_REASONS: ReadonlySet<string> = new Set<PostmortemSkippedReason>([
+  'no_friction',
+  'switched_off',
+  'untracked',
+  'issue_removed',
+]);
+
+function toPostmortemSkippedReason(value: string | null | undefined): PostmortemSkippedReason | null {
+  return value != null && POSTMORTEM_SKIPPED_REASONS.has(value) ? (value as PostmortemSkippedReason) : null;
 }
 
 const ISSUE_STAGES: ReadonlySet<string> = new Set<IssueStage>([
@@ -475,6 +487,9 @@ export class IssueService {
       ...(updated.questionPostStatus === undefined
         ? {}
         : { questionPostStatus: toQuestionPostStatus(updated.questionPostStatus) }),
+      ...(updated.postmortemSkippedReason === undefined
+        ? {}
+        : { postmortemSkippedReason: toPostmortemSkippedReason(updated.postmortemSkippedReason) }),
     };
 
     const current = this.issues();
@@ -582,6 +597,8 @@ export class IssueService {
       round: this._toRound(i.round),
       questionPostStatus: toQuestionPostStatus(i.questionPostStatus),
       questionCommentUrl: i.questionCommentUrl ?? null,
+      postmortemSkippedReason: toPostmortemSkippedReason(i.postmortemSkippedReason),
+      postmortemFailureCategory: i.postmortemFailureCategory ?? null,
       ...(i.lifecycle ? { lifecycle: i.lifecycle.map(toLifecycleStep) } : {}),
       ...toPlacement(i),
     };

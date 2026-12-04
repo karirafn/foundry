@@ -41,6 +41,12 @@ namespace Foundry.Modules.Issues.Contracts;
 /// <see cref="QuestionPostFailed"/> for an <c>awaiting_input</c> issue and <see langword="null"/> otherwise;
 /// <paramref name="QuestionCommentUrl"/> links to the posted question comment when the provider's URL form is known.
 /// </para>
+/// <para>
+/// <paramref name="PostmortemSkippedReason"/> is why the issue's finished entry got no post-mortem (<c>no_friction</c>,
+/// <c>switched_off</c>, <c>untracked</c> or <c>issue_removed</c>), and <paramref name="PostmortemFailureCategory"/> is the
+/// failure category token of its failed post-mortem; each is <see langword="null"/> otherwise. The Improvement
+/// module's postmortem record of the issue's current terminal entry supplies both.
+/// </para>
 /// </summary>
 public sealed record IssueSummary(
     Guid Id,
@@ -74,7 +80,9 @@ public sealed record IssueSummary(
     int Round = 1,
     IReadOnlyList<LifecycleStepInfo>? Lifecycle = null,
     string? QuestionPostStatus = null,
-    string? QuestionCommentUrl = null)
+    string? QuestionCommentUrl = null,
+    string? PostmortemSkippedReason = null,
+    string? PostmortemFailureCategory = null)
 {
     public const string QuestionPostPending = "pending";
     public const string QuestionPostPosted = "posted";

@@ -52,7 +52,8 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()
@@ -374,7 +375,8 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
 
         // Act
         Result<IssueDetail> result = await sut.GetIssueDetailAsync(
@@ -422,7 +424,8 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
 
         // Act
         Result<IssueDetail> result = await sut.GetIssueDetailAsync(
@@ -468,7 +471,8 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
 
         // Act
         Result<IssueDetail> result = await sut.GetIssueDetailAsync(
@@ -512,7 +516,8 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
 
         // Act
         Result<IssueDetail> result = await sut.GetIssueDetailAsync(
@@ -560,7 +565,8 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
 
         // Act
         Result<IssueDetail> result = await sut.GetIssueDetailAsync(
@@ -603,7 +609,8 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
 
         // Act
         Result<IssueDetail> result = await sut.GetIssueDetailAsync(
@@ -635,7 +642,8 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
 
         Result<IssueDetail> result = await sut.GetIssueDetailAsync(issue.Id, TestContext.Current.CancellationToken);
 

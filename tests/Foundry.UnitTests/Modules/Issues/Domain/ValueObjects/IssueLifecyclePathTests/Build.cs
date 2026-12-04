@@ -28,6 +28,8 @@ public sealed class Build
         IssueLifecycleStep.YourReview,
         IssueLifecycleStep.Merge,
         IssueLifecycleStep.Done,
+        IssueLifecycleStep.PostmortemQueued,
+        IssueLifecycleStep.Postmortem,
     ];
 
     private static readonly IssueLifecycleStep[] CurrentSteps =
@@ -84,7 +86,9 @@ public sealed class Build
             current,
             LifecyclePhase.Running,
             hasPersonFeedback,
-            settings);
+            settings,
+            selfImprovementEnabled: true,
+            postmortem: null);
 
         // Assert
         path.Select(s => (s.Step, s.Status)).ShouldBe(Order.Zip(expected));
@@ -101,7 +105,9 @@ public sealed class Build
             IssueLifecycleStep.Checks,
             LifecyclePhase.Running,
             hasPersonFeedback: true,
-            settings);
+            settings,
+            selfImprovementEnabled: true,
+            postmortem: null);
 
         // Assert
         (StatusOf(path, IssueLifecycleStep.YourReview), StatusOf(path, IssueLifecycleStep.Merge))
@@ -119,7 +125,9 @@ public sealed class Build
             IssueLifecycleStep.Implement,
             LifecyclePhase.Running,
             hasPersonFeedback: false,
-            settings);
+            settings,
+            selfImprovementEnabled: true,
+            postmortem: null);
 
         // Assert
         (StatusOf(path, IssueLifecycleStep.ReviewQueued), StatusOf(path, IssueLifecycleStep.Review))
@@ -137,7 +145,9 @@ public sealed class Build
             IssueLifecycleStep.Queued,
             LifecyclePhase.Waiting,
             hasPersonFeedback: false,
-            settings);
+            settings,
+            selfImprovementEnabled: true,
+            postmortem: null);
 
         // Assert
         path.Select(s => s.Status).ShouldBe(
@@ -155,6 +165,8 @@ public sealed class Build
             LifecycleStepStatus.Upcoming,
             LifecycleStepStatus.Off,
             LifecycleStepStatus.Upcoming,
+            LifecycleStepStatus.Upcoming,
+            LifecycleStepStatus.Upcoming,
         ]);
     }
 
@@ -169,7 +181,9 @@ public sealed class Build
             IssueLifecycleStep.Rebase,
             LifecyclePhase.Running,
             hasPersonFeedback: false,
-            settings);
+            settings,
+            selfImprovementEnabled: true,
+            postmortem: null);
 
         // Assert
         path.Where(s => s.Phase is not null).Select(s => (s.Step, s.Phase))

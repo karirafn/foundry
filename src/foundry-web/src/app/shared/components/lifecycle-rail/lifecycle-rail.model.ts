@@ -94,6 +94,11 @@ export const PHASE_WORDS: Readonly<Record<LifecyclePhase, string>> = {
   retrying: 'retrying',
 };
 
+function statusWords(step: LifecycleStep): string {
+  const because = step.status === 'off' ? stepCopy(step.step).offBecause : undefined;
+  return because === undefined ? STATUS_WORDS[step.status] : `off: ${because}`;
+}
+
 const MOTION_RANK: Readonly<Record<Exclude<NodeMotion, null>, number>> = {
   settle: 1,
   pop: 2,
@@ -282,7 +287,7 @@ export function railView(
       leadGrow,
       line: next?.lead ?? null,
       lineGrow: next?.leadGrow ?? false,
-      ariaLabel: `${label}${badge === null ? '' : `, ×${badge}`}, by ${ACTOR_WORDS[step.actor]}, ${STATUS_WORDS[step.status]}${phase}${queued ? ', queued' : ''}`,
+      ariaLabel: `${label}${badge === null ? '' : `, ×${badge}`}, by ${ACTOR_WORDS[step.actor]}, ${statusWords(step)}${phase}${queued ? ', queued' : ''}`,
     };
   });
 }
@@ -293,6 +298,10 @@ export function railView(
  * A null `elapsed` (start unknown) leaves the time out.
  */
 export function stepStatusText(step: RailStepView, elapsed: string | null): string {
+  if (step.status === 'off' && !step.queued) {
+    const because = stepCopy(step.step).offBecause;
+    return because === undefined ? STATUS_TEXT.off : `Off: ${because}`;
+  }
   if (step.status !== 'current' && !step.queued) {
     return STATUS_TEXT[step.status];
   }

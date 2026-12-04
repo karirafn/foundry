@@ -51,7 +51,8 @@ public sealed class GetIssueDetailAsync_Demand : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries());
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries());
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()

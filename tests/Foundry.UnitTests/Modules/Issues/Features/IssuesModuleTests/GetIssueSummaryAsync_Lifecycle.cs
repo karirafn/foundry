@@ -47,7 +47,8 @@ public sealed class GetIssueSummaryAsync_Lifecycle : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             _mergeQueue,
-            _settings);
+            _settings,
+            new StubPostmortemStatusQueries());
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()
@@ -96,6 +97,8 @@ public sealed class GetIssueSummaryAsync_Lifecycle : IAsyncDisposable
             new LifecycleStepInfo("your_review", "person", "skipped", null),
             new LifecycleStepInfo("merge", "code", "upcoming", null),
             new LifecycleStepInfo("done", "code", "upcoming", null),
+            new LifecycleStepInfo("postmortem_queued", "code", "upcoming", null),
+            new LifecycleStepInfo("postmortem", "claude", "upcoming", null),
         ]);
     }
 

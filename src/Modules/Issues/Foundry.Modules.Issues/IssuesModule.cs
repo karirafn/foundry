@@ -1,4 +1,5 @@
 using Foundry.Modules.Credentials.Contracts;
+using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Events;
 using Foundry.Modules.Issues.Features;
@@ -86,6 +87,7 @@ public static class IssuesModule
         services.AddIntegrationEventHandler<RebaseResolved, RebaseResolvedHandler>();
         services.AddIntegrationEventHandler<MergeResolved, MergeResolvedHandler>();
         services.AddIntegrationEventHandler<MergeQueueChanged, MergeQueueChangedHandler>();
+        services.AddIntegrationEventHandler<PostmortemStatusChanged, PostmortemStatusChangedHandler>();
         services.AddIntegrationEventHandler<AwaitingInputArrived, AwaitingInputArrivedHandler>();
         services.AddIntegrationEventHandler<TriageFailedIssueEdited, TriageFailedIssueEditedHandler>();
         services.AddIntegrationEventHandler<IssueSpecRewritten, IssueSpecRewrittenHandler>();
