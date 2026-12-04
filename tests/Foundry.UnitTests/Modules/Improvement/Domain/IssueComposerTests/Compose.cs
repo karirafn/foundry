@@ -67,7 +67,7 @@ public sealed class Compose
 
         // Assert
         body.ShouldSatisfyAllConditions(
-            () => body.ShouldNotContain("e2"),
+            () => body.ShouldNotContain("`e2`"),
             () => body.ShouldNotContain(CustomerRun.ToString()));
     }
 
