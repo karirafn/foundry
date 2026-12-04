@@ -31,6 +31,7 @@ public static class ImprovementModule
         services.AddIntegrationEventHandler<IssueFinished, IssueFinishedHandler>();
         services.AddScoped<PostmortemRecords>();
         services.AddScoped<IPostmortemStatusQueries, PostmortemStatusQueries>();
+        services.AddScoped<IPostmortemSuggestionQueries, PostmortemSuggestionQueries>();
         services.AddIntegrationEventHandler<PostmortemRunCompleted, PostmortemRunCompletedHandler>();
         services.AddIntegrationEventHandler<PostmortemRunClaimed, PostmortemRunClaimedHandler>();
         services.AddIntegrationEventHandler<PostmortemRunStarted, PostmortemRunStartedHandler>();

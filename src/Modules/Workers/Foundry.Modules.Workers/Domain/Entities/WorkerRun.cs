@@ -235,6 +235,17 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         SuppliedPostmortemFacts = facts;
     }
 
+    /// <summary>
+    /// The suggestions a postmortem run was supplied at dispatch, by short id, which its sighting cites;
+    /// <see langword="null"/> for any other run, and for a postmortem started before suggestions were supplied.
+    /// </summary>
+    public IReadOnlyList<PostmortemSuggestionRef>? SuppliedPostmortemSuggestions { get; private set; }
+
+    protected void StoreSuppliedPostmortemSuggestions(IReadOnlyList<PostmortemSuggestionRef>? suggestions)
+    {
+        SuppliedPostmortemSuggestions = suggestions;
+    }
+
     /// <summary>The audit a retrospective run was begun for; <see langword="null"/> for any other run.</summary>
     public Guid? AuditId { get; private set; }
 
@@ -434,6 +445,7 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         StoreSuppliedOpenIssueNumbers(source.SuppliedOpenIssueNumbers);
         StoreSuppliedReviewFacts(source.SuppliedReviewFacts);
         StoreSuppliedPostmortemFacts(source.SuppliedPostmortemFacts);
+        StoreSuppliedPostmortemSuggestions(source.SuppliedPostmortemSuggestions);
         AuditId = source.AuditId;
         SuppliedSource = source.SuppliedSource;
         StoreSuppliedSpecHash(source.SuppliedSpecHash);

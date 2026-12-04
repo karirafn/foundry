@@ -39,4 +39,16 @@ public sealed class PostmortemPrompts
         // Assert
         text.ShouldContain("Returning no suggestion is a good result.");
     }
+
+    [Fact]
+    public void TheSystemPrompt_AsksForASightingWhenAListedSuggestionNamesTheCause()
+    {
+        // Act
+        string text = File.ReadAllText(Path.Combine(PromptsDirectory, "system.md"));
+
+        // Assert
+        text.ShouldSatisfyAllConditions(
+            () => text.ShouldContain("When a listed suggestion names the cause you found, return a `sighting` of it instead of a suggestion."),
+            () => text.ShouldContain("Propose one new suggestion only when no listed suggestion names the cause."));
+    }
 }

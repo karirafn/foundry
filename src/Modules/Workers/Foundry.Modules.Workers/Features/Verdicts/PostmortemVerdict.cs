@@ -9,20 +9,26 @@ namespace Foundry.Modules.Workers.Features.Verdicts;
 /// <summary>
 /// The postmortem role's typed verdict, mirroring <c>workers/roles/postmortem/verdict.schema.json</c>: a required
 /// <c>diagnosis</c> (<c>category</c>, <c>summary</c> of at most <see cref="SummaryMaxLength"/> characters, at least one
-/// <c>evidence</c> id), the shared <c>friction</c>, and an optional single <c>suggestion</c>.
+/// <c>evidence</c> id), the shared <c>friction</c>, an optional single <c>suggestion</c> and an optional single
+/// <c>sighting</c> of a supplied suggestion.
 /// </summary>
 internal sealed record PostmortemVerdict(
     PostmortemDiagnosis Diagnosis,
     PostmortemSuggestion? Suggestion,
+    PostmortemSighting? Sighting,
     IReadOnlyList<FrictionItem> Friction)
 {
     internal const int SummaryMaxLength = 300;
 
     private const string DiagnosisProperty = "diagnosis";
     private const string SuggestionProperty = "suggestion";
+    private const string SightingProperty = "sighting";
     private const string CategoryProperty = "category";
     private const string SummaryProperty = "summary";
     private const string EvidenceProperty = "evidence";
+    private const string SightingSuggestionIdProperty = "suggestionId";
+    private const string ReRaiseReasonProperty = "reRaiseReason";
+    private const int ReRaiseReasonMaxLength = 300;
 
     /// <summary>The diagnosis <c>category</c> tokens of the schema.</summary>
     internal static readonly IReadOnlySet<string> Categories = new HashSet<string>(StringComparer.Ordinal)
@@ -49,7 +55,7 @@ internal sealed record PostmortemVerdict(
     {
         ArgumentNullException.ThrowIfNull(output);
 
-        if (output.Any(property => property.Key is not (DiagnosisProperty or SuggestionProperty or VerdictFrictionReader.FrictionProperty))
+        if (output.Any(property => property.Key is not (DiagnosisProperty or SuggestionProperty or SightingProperty or VerdictFrictionReader.FrictionProperty))
             || VerdictFrictionReader.TryRead(output[VerdictFrictionReader.FrictionProperty]) is not { } friction
             || output[DiagnosisProperty] is not JsonObject diagnosisNode
             || diagnosisNode.Count != 3
@@ -73,13 +79,25 @@ internal sealed record PostmortemVerdict(
             suggestion = read;
         }
 
+        PostmortemSighting? sighting = null;
+
+        if (output.ContainsKey(SightingProperty))
+        {
+            if (TryReadSighting(output[SightingProperty]) is not { } read)
+            {
+                return null;
+            }
+
+            sighting = read;
+        }
+
         PostmortemDiagnosis diagnosis = new(
             category,
             summary,
             evidence,
             [.. friction.Select(item => new PostmortemFriction(FrictionCategoryTokens.ToToken(item.Category), item.Note))]);
 
-        return new PostmortemVerdict(diagnosis, suggestion, friction);
+        return new PostmortemVerdict(diagnosis, suggestion, sighting, friction);
     }
 
     private static PostmortemSuggestion? TryReadSuggestion(JsonNode? node)
@@ -112,6 +130,32 @@ internal sealed record PostmortemVerdict(
             effort,
             confidence,
             evidence);
+    }
+
+    private static PostmortemSighting? TryReadSighting(JsonNode? node)
+    {
+        if (node is not JsonObject sighting
+            || sighting.Any(property => property.Key is not (SightingSuggestionIdProperty or EvidenceProperty or ReRaiseReasonProperty))
+            || VerdictQuestionsReader.ReadString(sighting[SightingSuggestionIdProperty]) is not { } suggestionId
+            || !IsShortId(suggestionId, 's')
+            || ReadIds(sighting[EvidenceProperty]) is not { } evidence)
+        {
+            return null;
+        }
+
+        string? reRaiseReason = null;
+
+        if (sighting.ContainsKey(ReRaiseReasonProperty))
+        {
+            if (ReadText(sighting[ReRaiseReasonProperty], ReRaiseReasonMaxLength) is not { } reason)
+            {
+                return null;
+            }
+
+            reRaiseReason = reason;
+        }
+
+        return new PostmortemSighting(suggestionId, evidence, reRaiseReason);
     }
 
     private static string? ReadText(JsonNode? node, int maxLength) =>
@@ -150,7 +194,10 @@ internal sealed record PostmortemVerdict(
         return ids;
     }
 
-    private static bool IsFactId(string id) => id.Length > 1 && id[0] == 'i' && id.Skip(1).All(char.IsAsciiDigit);
+    private static bool IsFactId(string id) => IsShortId(id, 'i');
+
+    private static bool IsShortId(string id, char prefix) =>
+        id.Length > 1 && id[0] == prefix && id.Skip(1).All(char.IsAsciiDigit);
 
     private static int? ReadBenefit(JsonNode? node)
     {

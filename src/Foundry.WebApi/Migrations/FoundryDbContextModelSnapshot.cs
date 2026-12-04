@@ -1734,6 +1734,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("supplied_postmortem_facts");
 
+                    b.Property<string>("SuppliedPostmortemSuggestions")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("supplied_postmortem_suggestions");
+
                     b.Property<string>("SuppliedReviewFacts")
                         .HasMaxLength(2147483647)
                         .HasColumnType("TEXT")

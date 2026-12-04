@@ -221,6 +221,13 @@ public sealed class StartingRun : WorkerRun
         StoreSuppliedPostmortemFacts([.. facts]);
     }
 
+    /// <summary>Records the suggestions a postmortem run was supplied; its completion carries them to the intake.</summary>
+    public void RecordSuppliedPostmortemSuggestions(IReadOnlyList<PostmortemSuggestionRef> suggestions)
+    {
+        ArgumentNullException.ThrowIfNull(suggestions);
+        StoreSuppliedPostmortemSuggestions([.. suggestions]);
+    }
+
     /// <summary>
     /// Records the facts code computed for a review run (ADR 0114): its pull request, reviewed commit and patch-id, its
     /// classified changed paths and the flag over them, and the issue's acceptance criteria. Later states carry them, so

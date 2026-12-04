@@ -183,23 +183,6 @@ public sealed class NewSuggestions
     }
 
     [Fact]
-    public void WhenAPostmortemAlsoCitesAnExistingSuggestion_TheCitationDoesNotCountTowardsTheLimit()
-    {
-        // Arrange
-        Suggestion existing = Raise(E1);
-
-        // Act
-        IntakeResult result = TakeIn(
-            ImprovementRole.Postmortem,
-            new ImprovementVerdict([Proposal(title: "new")], [new SuggestionCitation(existing.Id.Value, ["e1"], null)], []),
-            [E1],
-            stored: [existing]);
-
-        // Assert
-        result.Raised.ShouldHaveSingleItem().Title.Value.ShouldBe("new");
-    }
-
-    [Fact]
     public void WhenARepositorySuggestionCitesAnotherRepositorysEntry_DropsItAsForeignRepositoryEntry()
     {
         // Arrange
@@ -251,5 +234,61 @@ public sealed class NewSuggestions
         // Assert
         result.Raised.ShouldHaveSingleItem().Sightings.ShouldHaveSingleItem().Evidence.ShouldHaveSingleItem()
             .RepositoryScoped.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void WhenAPostmortemProposesOneAndCitesAGivenSuggestion_KeepsTheCitationAndDropsTheProposalAsOverLimit()
+    {
+        // Arrange
+        Suggestion cited = Raise(E1);
+
+        // Act
+        IntakeResult result = TakeIn(
+            ImprovementRole.Postmortem,
+            new ImprovementVerdict([Proposal()], [new SuggestionCitation(cited.Id.Value, ["e1"], null)], []),
+            [E1],
+            stored: [cited],
+            workerRunId: Guid.NewGuid());
+
+        // Assert
+        result.ShouldSatisfyAllConditions(
+            () => result.Raised.ShouldBeEmpty(),
+            () => result.CitationsKept.ShouldBe(1),
+            () => result.Drops.ShouldHaveSingleItem().ShouldBe(new IntakeDrop(IntakeDropReason.OverLimit, "proposal 1", "limit 1")));
+    }
+
+    [Fact]
+    public void WhenAPostmortemProposesOneAndItsCitationIsDropped_StillDropsTheProposalAsOverLimit()
+    {
+        // Arrange
+        Guid unknown = Guid.NewGuid();
+
+        // Act
+        IntakeResult result = TakeIn(
+            ImprovementRole.Postmortem,
+            new ImprovementVerdict([Proposal()], [new SuggestionCitation(unknown, ["e1"], null)], []),
+            [E1]);
+
+        // Assert
+        result.ShouldSatisfyAllConditions(
+            () => result.Raised.ShouldBeEmpty(),
+            () => result.Drops.Select(d => d.Reason).ShouldBe([IntakeDropReason.UnknownSuggestionId, IntakeDropReason.OverLimit]));
+    }
+
+    [Fact]
+    public void WhenARetrospectiveProposesOneAndCitesAGivenSuggestion_RaisesTheProposal()
+    {
+        // Arrange
+        Suggestion cited = Raise(E1);
+
+        // Act
+        IntakeResult result = TakeIn(
+            ImprovementRole.Retrospective,
+            new ImprovementVerdict([Proposal(title: "new")], [new SuggestionCitation(cited.Id.Value, ["e1"], null)], []),
+            [E1],
+            stored: [cited]);
+
+        // Assert
+        result.Raised.ShouldHaveSingleItem().Title.Value.ShouldBe("new");
     }
 }

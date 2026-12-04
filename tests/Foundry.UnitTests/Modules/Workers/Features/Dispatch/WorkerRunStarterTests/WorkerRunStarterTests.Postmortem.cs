@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -8,6 +9,7 @@ using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Improvement;
 using Foundry.UnitTests.Fakes.Workers;
 
 using Microsoft.EntityFrameworkCore;
@@ -76,6 +78,30 @@ public sealed partial class HandleAsync
             () => env["WORKER_CODE_INTELLIGENCE"].ShouldBe("false"),
             () => env["SYSTEM_PROMPT"].ShouldContain("<postmortem-input issue=\"7\">"),
             () => env.ShouldNotContainKey("BRANCH_NAME"));
+    }
+
+    [Fact]
+    public async Task WhenAPostmortemStarts_SuppliesTheSuggestionsForItsRepositoryAndRecordsTheirShortIds()
+    {
+        // Arrange
+        FinishedIssueDispatch finished = FinishedIssue();
+        Guid suggestionId = Guid.NewGuid();
+        StubPostmortemSuggestionQueries suggestions = new(
+            new PostmortemSuggestionEntry.Closed(suggestionId, "dismissed", "Install the linter", "Not worth it"));
+        StubWorkerOrchestrator orchestrator = new(succeeds: true, containerId: "postmortem-1");
+
+        // Act
+        await BuildHandler(orchestrator: orchestrator, roleCatalog: PostmortemCatalog(), postmortemSuggestionQueries: suggestions)
+            .StartPostmortemAsync(finished, TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        WorkerRun run = await _dbContext.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken);
+        run.ShouldSatisfyAllConditions(
+            () => suggestions.RequestedRepositoryIds.ShouldBe([finished.MonitoredRepositoryId.Value]),
+            () => run.SuppliedPostmortemSuggestions.ShouldBe([new PostmortemSuggestionRef("s1", suggestionId)]),
+            () => orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"]
+                .ShouldContain("<suggestion id=\"s1\" state=\"dismissed\">"));
     }
 
     [Fact]

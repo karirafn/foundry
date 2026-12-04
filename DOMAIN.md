@@ -1949,6 +1949,12 @@ A closed suggestion (dismissed, closed unmerged, withdrawn or stale) reopens as 
 An open suggestion that 4 accepted `retrospective` verdicts in a row do not cite goes stale.
 While a filing request is pending (requested and younger than 15 minutes), the suggestion can be neither withdrawn nor made stale; the block lifts when the issue is created, the request fails or it expires.
 The retrospective reads open, filed, closed (with title, newest first, capped at `ImprovementThresholds.MaxClosedSuggestionsBytes`) and merged suggestions, and may cite all of them.
+The postmortem reads, when its run starts, the suggestions whose target is its issue's repository or Foundry (`IPostmortemSuggestionQueries`): open and filed ones with their summary, dismissed and closed-unmerged ones with their closing reason; withdrawn, stale, merged and measured ones are left out.
+They are numbered `s1`, `s2`, ... and kept within `ImprovementThresholds.PostmortemSuggestionsMaxBytes`, apart from the facts' budget: closed ones go first, oldest first, then open ones, lowest ranked first, then filed ones, oldest first, and at least one stays.
+The run records the supplied short ids (`worker_runs.supplied_postmortem_suggestions`), and only those suggestions may be cited.
+Instead of a new suggestion, a postmortem may return one sighting: a supplied suggestion's short id, the facts that show it and, for a closed suggestion, why its reason no longer holds.
+Intake takes the sighting in as a citation (`Suggestion.Cite`); an id the run was not supplied is dropped as `UnknownSuggestionId`.
+A verdict with both keeps the sighting and drops the suggestion as `OverLimit` (`limit 1`), whatever becomes of the sighting, so one postmortem adds one item.
 
 ### Pending suggestion
 
@@ -1961,7 +1967,7 @@ A Suggestion in state `issue_created`, whose issue exists and is open; its lifec
 
 ### Sighting
 
-One role run raising or re-raising a Suggestion, with a snapshot of the cited entries (value, denominator, run ids). It counts towards the sighting count only when it brings a run id no earlier sighting cited.
+One role run raising or re-raising a Suggestion, or citing it again, with a snapshot of the cited entries (value, denominator, run ids). It counts towards the sighting count only when it brings a run id no earlier sighting cited.
 
 ### Metric Entry
 

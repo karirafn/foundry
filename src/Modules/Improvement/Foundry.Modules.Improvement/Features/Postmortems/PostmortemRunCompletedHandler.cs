@@ -13,8 +13,9 @@ using Microsoft.Extensions.Logging;
 namespace Foundry.Modules.Improvement.Features.Postmortems;
 
 /// <summary>
-/// Takes a postmortem's verdict in: stores its diagnosis with snapshots of the cited facts, and sends its suggestion,
-/// when it proposed one, through the intake rules. The run's supplied facts become the metric entries it may cite. Its
+/// Takes a postmortem's verdict in: stores its diagnosis with snapshots of the cited facts, and sends its suggestion or
+/// its sighting of a supplied suggestion through the intake rules. The run's supplied facts become the metric entries it
+/// may cite, and its supplied suggestions the ones a sighting may name. Its
 /// postmortem record ends completed in the same save, or failed with <c>verdict_invalid</c> when the verdict is rejected.
 /// </summary>
 [IntegrationEventHandlerIdentity("Improvement.PostmortemRunCompleted")]
@@ -69,11 +70,12 @@ internal sealed partial class PostmortemRunCompletedHandler(
 
         ImprovementVerdict verdict = new(
             @event.Suggestion is { } suggestion ? [ToProposal(suggestion, repositoryId)] : [],
-            [],
+            @event.Sighting is { } sighting ? [ToCitation(sighting, @event.Suggestions)] : [],
             []);
+        HashSet<SuggestionId> given = [.. @event.Suggestions.Select(supplied => SuggestionId.From(supplied.SuggestionId))];
 
         // The intake saves the diagnosis and the record with its own outcome, in one save.
-        await intake.TakeInAsync(ImprovementRole.Postmortem, runId, verdict, entries, new HashSet<SuggestionId>(), cancellationToken);
+        await intake.TakeInAsync(ImprovementRole.Postmortem, runId, verdict, entries, given, cancellationToken);
     }
 
     private MetricEntry? ToEntry(PostmortemFact fact, MonitoredRepositoryId repositoryId)
@@ -88,6 +90,13 @@ internal sealed partial class PostmortemRunCompletedHandler(
 
         return entry.Value;
     }
+
+    // A short id the run was not supplied maps to no suggestion, so intake drops the sighting as an unknown suggestion id.
+    private static SuggestionCitation ToCitation(PostmortemSighting sighting, IReadOnlyList<PostmortemSuggestionRef> supplied) =>
+        new(
+            supplied.FirstOrDefault(s => s.Id == sighting.SuggestionId)?.SuggestionId ?? Guid.Empty,
+            sighting.Evidence,
+            sighting.ReRaiseReason);
 
     private static SuggestionProposal ToProposal(PostmortemSuggestion suggestion, MonitoredRepositoryId repositoryId) =>
         new(

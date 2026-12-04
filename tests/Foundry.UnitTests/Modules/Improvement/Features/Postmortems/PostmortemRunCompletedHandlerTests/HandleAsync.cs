@@ -15,6 +15,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 
 using Xunit;
+
+using static Foundry.UnitTests.Modules.Improvement.Domain.IntakeBuilder;
+
 namespace Foundry.UnitTests.Modules.Improvement.Features.Postmortems.PostmortemRunCompletedHandlerTests;
 
 public sealed class HandleAsync : IAsyncDisposable
@@ -22,6 +25,8 @@ public sealed class HandleAsync : IAsyncDisposable
     private static readonly DateTimeOffset Now = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
 
     private readonly SqliteConnection _connection;
+
+    private readonly StubWorkerRunQueries _runs = new();
 
     public HandleAsync()
     {
@@ -43,7 +48,7 @@ public sealed class HandleAsync : IAsyncDisposable
     private async Task TakeInAsync(PostmortemRunCompleted @event)
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        VerdictIntake intake = new(dbContext, new StubWorkerRunQueries(), new RecordingSuggestionBroadcaster().UpdatesFor(dbContext), new FixedTimeProvider(Now), NullLogger<VerdictIntake>.Instance);
+        VerdictIntake intake = new(dbContext, _runs, new RecordingSuggestionBroadcaster().UpdatesFor(dbContext), new FixedTimeProvider(Now), NullLogger<VerdictIntake>.Instance);
         PostmortemRunCompletedHandler sut = new(
             dbContext,
             intake,
@@ -152,6 +157,107 @@ public sealed class HandleAsync : IAsyncDisposable
         (postmortem.Status, postmortem.FailureCategory).ShouldBe((PostmortemStatus.Failed, "verdict_invalid"));
     }
 
+    [Fact]
+    public async Task WhenTheVerdictSightsASuppliedOpenSuggestion_RecordsTheSighting()
+    {
+        // Arrange
+        Suggestion open = await StoreAsync(Raise(Entry("i1")));
+
+        // Act
+        await TakeInAsync(Completed(sighting: new PostmortemSighting("s1", ["i1"], null), suggestions: [new PostmortemSuggestionRef("s1", open.Id.Value)]));
+
+        // Assert
+        Suggestion stored = (await ReadSuggestionsAsync()).ShouldHaveSingleItem();
+        stored.ShouldSatisfyAllConditions(
+            () => stored.Id.ShouldBe(open.Id),
+            () => stored.Sightings.Count.ShouldBe(2),
+            () => stored.SightingCount.ShouldBe(2));
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictSightsAShortIdTheRunWasNotSupplied_DropsTheSighting()
+    {
+        // Arrange
+        Suggestion open = await StoreAsync(Raise(Entry("i1")));
+
+        // Act
+        await TakeInAsync(Completed(sighting: new PostmortemSighting("s2", ["i1"], null), suggestions: [new PostmortemSuggestionRef("s1", open.Id.Value)]));
+
+        // Assert
+        (await ReadSuggestionsAsync()).ShouldHaveSingleItem().Sightings.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictHasASuggestionAndASighting_KeepsTheSightingDropsTheSuggestionAndCompletes()
+    {
+        // Arrange
+        Suggestion open = await StoreAsync(Raise(Entry("i1")));
+        PostmortemRunCompleted @event = Completed(
+            suggestion: Suggestion(),
+            sighting: new PostmortemSighting("s1", ["i1"], null),
+            suggestions: [new PostmortemSuggestionRef("s1", open.Id.Value)]);
+        PostmortemId id = await StoreRunningRecordAsync(@event);
+
+        // Act
+        await TakeInAsync(@event);
+
+        // Assert
+        Suggestion stored = (await ReadSuggestionsAsync()).ShouldHaveSingleItem();
+        stored.ShouldSatisfyAllConditions(
+            () => stored.Id.ShouldBe(open.Id),
+            () => stored.Sightings.Count.ShouldBe(2));
+        (await ReadDiagnosesAsync()).ShouldHaveSingleItem();
+        (await ReadRecordAsync(id)).Status.ShouldBe(PostmortemStatus.Completed);
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictSightsADismissedSuggestionWithANewerRunAndAReason_ReopensIt()
+    {
+        // Arrange
+        Suggestion dismissed = Raise(Entry("i1"));
+        dismissed.Dismiss(Text("Not worth it"), Now.AddDays(-2)).ShouldBeTrue();
+        await StoreAsync(dismissed);
+        Guid newerRun = Guid.NewGuid();
+        _runs.SetRunEndTime(newerRun, Now.AddDays(-1));
+
+        // Act
+        await TakeInAsync(Completed(
+            facts: [new PostmortemFact("i1", "Run timed out", 1m, [newerRun])],
+            sighting: new PostmortemSighting("s1", ["i1"], "The linter is still missing."),
+            suggestions: [new PostmortemSuggestionRef("s1", dismissed.Id.Value)]));
+
+        // Assert
+        (await ReadSuggestionsAsync()).ShouldHaveSingleItem().State.ShouldBe(SuggestionState.Open);
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictSightsADismissedSuggestionWithoutAReason_LeavesItDismissed()
+    {
+        // Arrange
+        Suggestion dismissed = Raise(Entry("i1"));
+        dismissed.Dismiss(Text("Not worth it"), Now.AddDays(-2)).ShouldBeTrue();
+        await StoreAsync(dismissed);
+        Guid newerRun = Guid.NewGuid();
+        _runs.SetRunEndTime(newerRun, Now.AddDays(-1));
+
+        // Act
+        await TakeInAsync(Completed(
+            facts: [new PostmortemFact("i1", "Run timed out", 1m, [newerRun])],
+            sighting: new PostmortemSighting("s1", ["i1"], null),
+            suggestions: [new PostmortemSuggestionRef("s1", dismissed.Id.Value)]));
+
+        // Assert
+        (await ReadSuggestionsAsync()).ShouldHaveSingleItem().State.ShouldBe(SuggestionState.Dismissed);
+    }
+
+    private async Task<Suggestion> StoreAsync(Suggestion suggestion)
+    {
+        await using FoundryDbContext dbContext = CreateDbContext();
+        dbContext.Set<Suggestion>().Add(suggestion);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return suggestion;
+    }
+
     private async Task<PostmortemId> StoreRunningRecordAsync(PostmortemRunCompleted @event)
     {
         Postmortem postmortem = Postmortem.Request(PostmortemId.New(), @event.IssueId, Guid.NewGuid(), Now.AddHours(-1));
@@ -171,7 +277,9 @@ public sealed class HandleAsync : IAsyncDisposable
     private static PostmortemRunCompleted Completed(
         IReadOnlyList<string>? evidence = null,
         PostmortemSuggestion? suggestion = null,
-        IReadOnlyList<PostmortemFact>? facts = null) =>
+        IReadOnlyList<PostmortemFact>? facts = null,
+        PostmortemSighting? sighting = null,
+        IReadOnlyList<PostmortemSuggestionRef>? suggestions = null) =>
         new(
             Guid.NewGuid(),
             WorkerRunId.New(),
@@ -182,7 +290,9 @@ public sealed class HandleAsync : IAsyncDisposable
                 evidence ?? ["i1"],
                 [new PostmortemFriction("missing_tool", "no linter")]),
             suggestion,
+            sighting,
             facts ?? [new PostmortemFact("i1", "Run timed out", 1m, [Guid.NewGuid()])],
+            suggestions ?? [],
             Now);
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
