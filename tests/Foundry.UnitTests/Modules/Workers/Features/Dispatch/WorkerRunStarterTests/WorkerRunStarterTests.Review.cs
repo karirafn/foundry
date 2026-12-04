@@ -279,6 +279,7 @@ public sealed partial class HandleAsync
         spec.ShouldSatisfyAllConditions(
             () => spec.EnvironmentVariables["WORKER_ROLE"].ShouldBe("review"),
             () => spec.EnvironmentVariables["WORKER_CAPABILITY"].ShouldBe("restricted"),
+            () => spec.EnvironmentVariables["WORKER_CODE_INTELLIGENCE"].ShouldBe("true"),
             () => spec.EnvironmentVariables["REVIEW_COMMIT"].ShouldBe(ReviewedCommitSha),
             () => spec.EnvironmentVariables.ShouldNotContainKey("BRANCH_NAME"),
             () => spec.EnvironmentVariables.ShouldNotContainKey("GIT_PAT"),

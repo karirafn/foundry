@@ -1384,6 +1384,20 @@ public sealed partial class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenDispatched_ContainerSpecTellsTheEntrypointToLoadCodeIntelligence()
+    {
+        // Arrange
+        StubWorkerOrchestrator orchestrator = new(succeeds: true, containerId: "c-code-intelligence");
+        ClaimedRunPipeline sut = BuildHandler(orchestrator: orchestrator);
+
+        // Act
+        await sut.HandleAsync(BuildEvent(), TestContext.Current.CancellationToken);
+
+        // Assert
+        orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["WORKER_CODE_INTELLIGENCE"].ShouldBe("true");
+    }
+
+    [Fact]
     public async Task WhenDispatched_TheRunRecordsItsRoleAndTheImageItRanOn()
     {
         // Arrange

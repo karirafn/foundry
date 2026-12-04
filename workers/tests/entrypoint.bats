@@ -114,7 +114,7 @@ setup() {
     # The operator switch (ADR 0110); tests that need the nested daemon set it themselves.
     unset FOUNDRY_NESTED_DOCKER
     export WORKER_CAPABILITY="full"
-    unset REVIEW_COMMIT RUN_SUBJECT SOURCE_COMMIT
+    unset REVIEW_COMMIT RUN_SUBJECT SOURCE_COMMIT WORKER_CODE_INTELLIGENCE
     # Roles that carry Language Rules get WORKER_LANGUAGE_RULES=on from Foundry; tests that need it set it themselves.
     # The image bakes the language folders at /opt/foundry/languages; the entrypoint reads the repository's copy.
     unset WORKER_LANGUAGE_RULES
@@ -2169,6 +2169,59 @@ EOF
     [[ "$output" == *"C# LSP: disabled (csharp-ls not on PATH)"* ]]
     [ ! -f "$BATS_TEST_TMPDIR/dotnet_calls" ]
     ! grep -q -- "--plugin-dir /opt/claude-plugins/csharp-lsp" "$BATS_TEST_TMPDIR/claude_args"
+}
+
+# prepare_postmortem_lsp_test — a restricted postmortem run over a repo with a solution,
+# with csharp-ls and dotnet faked so a restore would succeed.
+prepare_postmortem_lsp_test() {
+    set_required_env
+    make_role_fixture "$FOUNDRY_ROLES_DIR" postmortem
+    export WORKER_ROLE="postmortem" WORKER_CAPABILITY="restricted"
+    make_fake_git
+    make_fake_csharp_ls
+    make_fake_dotnet
+    make_fake_claude_record_args_transient_then_success
+    make_fixture_tree "$FOUNDRY_WORKSPACE_DIR" App.sln
+}
+
+@test "csharp lsp entrypoint: WORKER_CODE_INTELLIGENCE=false skips the restore and passes the csharp-lsp plugin to neither claude invocation" {
+    prepare_postmortem_lsp_test
+    export WORKER_CODE_INTELLIGENCE=false
+
+    run --separate-stderr bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [[ "$stderr" == *"C# LSP: disabled (role declares no code intelligence)"* ]]
+    [[ "$stderr" != *"C# LSP: restoring"* ]]
+    [[ "$stderr" != *"C# LSP: enabled"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/dotnet_calls" ]
+    [ "$(wc -l < "$BATS_TEST_TMPDIR/claude_args")" -eq 2 ]
+    ! grep -q -- "--plugin-dir /opt/claude-plugins/csharp-lsp" "$BATS_TEST_TMPDIR/claude_args"
+}
+
+@test "csharp lsp entrypoint: WORKER_CODE_INTELLIGENCE=true restores and enables the csharp-lsp plugin" {
+    prepare_postmortem_lsp_test
+    export WORKER_CODE_INTELLIGENCE=true
+
+    run --separate-stderr bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [[ "$stderr" == *"C# LSP: restoring App.sln"* ]]
+    [[ "$stderr" == *"C# LSP: enabled"* ]]
+    [[ "$stderr" != *"role declares no code intelligence"* ]]
+    grep -q -- "--plugin-dir /opt/claude-plugins/csharp-lsp" "$BATS_TEST_TMPDIR/claude_args"
+}
+
+@test "csharp lsp entrypoint: without WORKER_CODE_INTELLIGENCE the repo is restored and the csharp-lsp plugin is enabled" {
+    prepare_postmortem_lsp_test
+    unset WORKER_CODE_INTELLIGENCE
+
+    run --separate-stderr bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [[ "$stderr" == *"C# LSP: restoring App.sln"* ]]
+    [[ "$stderr" == *"C# LSP: enabled"* ]]
+    grep -q -- "--plugin-dir /opt/claude-plugins/csharp-lsp" "$BATS_TEST_TMPDIR/claude_args"
 }
 
 @test "csharp lsp entrypoint: the restore runs with no GIT_PAT and no provider CLI, immediately before claude" {
@@ -4336,6 +4389,18 @@ FAKE
     [ "$(cat "$BATS_TEST_TMPDIR/claude_cwd")" = "$FOUNDRY_WORKSPACE_DIR" ]
     [ -z "$(ls -A "$FOUNDRY_WORKSPACE_DIR")" ]
     [[ "$output" == *"Source: none (the workspace is empty)"* ]]
+    [[ "$output" == *"C# LSP: disabled (read-only workspace)"* ]]
+}
+
+@test "no subject: a run declaring no code intelligence still reports the read-only workspace as the LSP reason" {
+    prepare_no_subject_test
+    export WORKER_CODE_INTELLIGENCE=false
+    make_fake_claude_record_cwd
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^C# LSP: ' <<< "$output")" -eq 1 ]
     [[ "$output" == *"C# LSP: disabled (read-only workspace)"* ]]
 }
 

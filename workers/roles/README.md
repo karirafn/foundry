@@ -93,6 +93,10 @@ Each role declares the `WorkerCapability` it runs under in Foundry's code (`Work
   Referenced Issue bodies and then the open-issue list are shed before the issue's own content. The run returns its
   verdict only.
 
+Each role also declares in `WorkerRole` (`LoadsCodeIntelligence`) whether it loads code intelligence, passed to the
+entrypoint as `WORKER_CODE_INTELLIGENCE` (`true` or `false`; absent means `true`). `postmortem`, like the no-subject
+`retrospective`, declares it false and skips the C# LSP restore.
+
 ## Verdicts
 
 When a role has a `verdict.schema.json`, the entrypoint passes it to both `claude` invocations (the

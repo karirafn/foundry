@@ -62,6 +62,7 @@ internal sealed class WorkerRunStart(
     private const string RunSubjectVariable = "RUN_SUBJECT";
     private const string LanguageRulesVariable = "WORKER_LANGUAGE_RULES";
     private const string SourceCommitVariable = "SOURCE_COMMIT";
+    private const string CodeIntelligenceVariable = "WORKER_CODE_INTELLIGENCE";
 
     private static readonly Error EmptyGitPatError =
         new("Worker.EmptyGitPat", "No Git PAT configured for this account. Set the account token in Settings.");
@@ -590,6 +591,7 @@ internal sealed class WorkerRunStart(
             ["WORKER_PROMPT"] = role.TaskPromptTemplate,
             ["WORKER_ROLE"] = role.Role.Name,
             ["WORKER_CAPABILITY"] = role.Capability.ToName(),
+            [CodeIntelligenceVariable] = role.Role.LoadsCodeIntelligence ? "true" : "false",
             ["CLAUDE_SETTINGS_JSON"] = WorkerSettingsBuilder.Build(claudeCode, startingRun.Model ?? string.Empty, startingRun.Effort ?? string.Empty),
             [RunSubjectVariable] = RunSubjectKindTokens.None,
         };
@@ -1021,6 +1023,7 @@ internal sealed class WorkerRunStart(
             ["WORKER_PROMPT"] = workerPrompt,
             ["WORKER_ROLE"] = role.Role.Name,
             ["WORKER_CAPABILITY"] = role.Capability.ToName(),
+            [CodeIntelligenceVariable] = role.Role.LoadsCodeIntelligence ? "true" : "false",
             ["CLAUDE_SETTINGS_JSON"] = WorkerSettingsBuilder.Build(claudeCode, runModel.Model, runModel.Effort),
         };
 

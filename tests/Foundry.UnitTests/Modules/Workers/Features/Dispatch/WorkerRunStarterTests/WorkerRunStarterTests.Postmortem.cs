@@ -73,6 +73,7 @@ public sealed partial class HandleAsync
             () => run.Role.ShouldBe(WorkerRole.Postmortem),
             () => publisher.Requests.ShouldHaveSingleItem().RunBranch.ShouldBeNull(),
             () => env["WORKER_ROLE"].ShouldBe("postmortem"),
+            () => env["WORKER_CODE_INTELLIGENCE"].ShouldBe("false"),
             () => env["SYSTEM_PROMPT"].ShouldContain("<postmortem-input issue=\"7\">"),
             () => env.ShouldNotContainKey("BRANCH_NAME"));
     }
