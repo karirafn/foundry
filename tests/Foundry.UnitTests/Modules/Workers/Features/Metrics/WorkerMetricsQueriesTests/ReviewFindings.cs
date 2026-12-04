@@ -26,7 +26,7 @@ public sealed class ReviewFindings : WorkerMetricsQueriesFixture
                 Finding("design", rule: new JsonObject { ["principle"] = "design.1" }),
                 Finding("correctness", severity: "advisory"),
             ],
-            new() { ["correctness"] = "findings", ["design"] = "findings" }));
+            new() { ["correctness"] = "checked", ["design"] = "checked" }));
         await ReviewAsync(Recorded([], []));
         await FailAsync(Active(WorkerRole.Review), T0);
 
@@ -53,7 +53,7 @@ public sealed class ReviewFindings : WorkerMetricsQueriesFixture
     public async Task OutcomesAreCountedOverTheReviewsWithAVerdict()
     {
         // Arrange
-        CompletedRun requested = await ReviewAsync(Recorded([Finding("correctness")], new() { ["correctness"] = "findings" }));
+        CompletedRun requested = await ReviewAsync(Recorded([Finding("correctness")], new() { ["correctness"] = "checked" }));
         await ReviewAsync(Recorded([], []));
         await ReviewAsync(Recorded([], []));
 

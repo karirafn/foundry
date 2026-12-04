@@ -177,9 +177,9 @@
       "required": ["status", "note"],
       "properties": {
         "status": {
-          "description": "clear when you checked and found nothing; findings when the findings list has at least one finding in this category; not_applicable when the change gives this dimension nothing to judge.",
+          "description": "checked when you judged this dimension; every concern you have in it goes into findings with this category. not_applicable when the change gives this dimension nothing to judge. Foundry records whether the dimension has findings from the findings list.",
           "type": "string",
-          "enum": ["clear", "findings", "not_applicable"]
+          "enum": ["checked", "not_applicable"]
         },
         "note": {
           "description": "What you checked for this dimension, in a sentence or two.",

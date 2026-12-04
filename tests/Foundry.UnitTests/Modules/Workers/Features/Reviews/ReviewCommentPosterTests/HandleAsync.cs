@@ -263,7 +263,7 @@ public sealed class HandleAsync : IAsyncDisposable
         // Arrange — the carried approval's findings were posted by the review it carries
         JsonObject advisory = Finding("correctness", severity: "advisory");
         CompletedRun run = await SeedCompletedReviewAsync(
-            Verdict(findings: [advisory], dimensionStatuses: new() { ["correctness"] = "findings" }),
+            Verdict(findings: [advisory], dimensionStatuses: new() { ["correctness"] = "checked" }),
             Facts(addedLines: [new AddedLineRange("src/a.cs", 3, 3)]),
             carry: true);
         RecordingRunPublishingCommands publishing = new();
@@ -278,7 +278,7 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     private static JsonObject VerdictWith(params JsonObject[] findings) =>
-        Verdict(findings: [.. findings], dimensionStatuses: new() { ["correctness"] = "findings" });
+        Verdict(findings: [.. findings], dimensionStatuses: new() { ["correctness"] = "checked" });
 
     private static JsonObject FindingAt(int line, string body)
     {

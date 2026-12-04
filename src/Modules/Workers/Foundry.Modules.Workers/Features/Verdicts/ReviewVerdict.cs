@@ -8,6 +8,16 @@ using Foundry.Modules.Workers.Domain.ValueObjects;
 namespace Foundry.Modules.Workers.Features.Verdicts;
 
 /// <summary>
+/// A reviewer's answer for one dimension. Whether the dimension has findings is not the reviewer's to answer: code
+/// derives the recorded <see cref="ReviewDimensionStatus"/> from the findings and criteria.
+/// </summary>
+internal enum ReviewDimensionAnswer
+{
+    Checked,
+    NotApplicable,
+}
+
+/// <summary>
 /// The review role's typed verdict, mirroring <c>workers/roles/review/verdict.schema.json</c> (ADR 0113): a summary,
 /// findings, an answer for each of the seven dimensions, an answer per acceptance criterion, a tests assessment, and an
 /// answer per introduced dependency finding.
@@ -105,12 +115,11 @@ internal sealed partial record ReviewVerdict(
     ];
 
     /// <summary>The schema's dimension <c>status</c> tokens.</summary>
-    internal static readonly IReadOnlyDictionary<string, ReviewDimensionStatus> DimensionStatusTokens =
-        new Dictionary<string, ReviewDimensionStatus>(StringComparer.Ordinal)
+    internal static readonly IReadOnlyDictionary<string, ReviewDimensionAnswer> DimensionAnswerTokens =
+        new Dictionary<string, ReviewDimensionAnswer>(StringComparer.Ordinal)
         {
-            ["clear"] = ReviewDimensionStatus.Clear,
-            ["findings"] = ReviewDimensionStatus.Findings,
-            ["not_applicable"] = ReviewDimensionStatus.NotApplicable,
+            ["checked"] = ReviewDimensionAnswer.Checked,
+            ["not_applicable"] = ReviewDimensionAnswer.NotApplicable,
         };
 
     /// <summary>The schema's criterion <c>status</c> tokens.</summary>
@@ -162,8 +171,8 @@ internal sealed partial record ReviewVerdict(
         if (!HasExactly(output, TopLevelProperties, TopLevelProperties)
             || VerdictQuestionsReader.ReadString(output[SummaryProperty]) is not { Length: > 0 } summary
             || ReadFindings(output[FindingsProperty]) is not { } findings
-            || ReadDimensions(output[DimensionsProperty]) is not { } dimensions
             || ReadCriteria(output[CriteriaProperty]) is not { } criteria
+            || ReadDimensions(output[DimensionsProperty], findings, criteria) is not { } dimensions
             || ReadTests(output[TestsProperty]) is not { } tests
             || ReadScanFindings(output[ScanFindingsProperty]) is not { } scanFindings
             || VerdictFrictionReader.TryRead(output[VerdictFrictionReader.FrictionProperty]) is not { } friction)
@@ -275,7 +284,6 @@ internal sealed partial record ReviewVerdict(
 
             List<ReviewVerdictAdjustment> adjustments = [];
 
-            AdjustDimensions(verdict, adjustments);
             ReviewVerdict adjusted = WithRulesAdjusted(verdict, principleIds, adjustments);
             adjusted = WithCriteriaAdjusted(adjusted, facts, adjustments);
             adjusted = WithScanFindingsAdjusted(adjusted, facts, adjustments);
@@ -338,32 +346,6 @@ internal sealed partial record ReviewVerdict(
             }
 
             return ReviewVerdictOutcome.Approved;
-        }
-    }
-
-    // Rows that change no field: the verdict is kept, and only the cap on its outcome applies. An unmet criterion is the
-    // criteria dimension's finding even without a finding in that category.
-    private static void AdjustDimensions(ReviewVerdict verdict, List<ReviewVerdictAdjustment> adjustments)
-    {
-        foreach (ReviewDimension dimension in verdict.Dimensions)
-        {
-            bool hasFinding = verdict.Findings.Any(finding => finding.Category == dimension.Category)
-                || (dimension.Category == ReviewCategory.Criteria
-                    && verdict.Criteria.Any(answer => answer.Status == ReviewCriterionStatus.Unmet));
-            bool hasBlocking = verdict.Findings.Any(finding =>
-                finding.Category == dimension.Category && finding.Severity == ReviewSeverity.Blocking);
-
-            if (dimension.Status == ReviewDimensionStatus.Findings && !hasFinding)
-            {
-                adjustments.Add(Adjustment(
-                    $"Review verdict marks the '{TokenOf(dimension.Category)}' dimension as findings but lists no finding in it; the verdict is kept"));
-            }
-
-            if (dimension.Status != ReviewDimensionStatus.Findings && hasBlocking)
-            {
-                adjustments.Add(Adjustment(
-                    $"Review verdict marks the '{TokenOf(dimension.Category)}' dimension as {StatusToken(dimension.Status)} beside a blocking finding in it; the finding still requests changes"));
-            }
         }
     }
 
@@ -604,9 +586,6 @@ internal sealed partial record ReviewVerdict(
     private static string TokenOf(ReviewCategory category) =>
         CategoryTokens.First(pair => pair.Value == category).Key;
 
-    private static string StatusToken(ReviewDimensionStatus status) =>
-        DimensionStatusTokens.First(pair => pair.Value == status).Key;
-
     private static bool HasExactly(JsonObject node, string[] allowed, string[] required) =>
         node.All(property => allowed.Contains(property.Key, StringComparer.Ordinal))
         && required.All(node.ContainsKey);
@@ -696,7 +675,10 @@ internal sealed partial record ReviewVerdict(
         return true;
     }
 
-    private static List<ReviewDimension>? ReadDimensions(JsonNode? node)
+    private static List<ReviewDimension>? ReadDimensions(
+        JsonNode? node,
+        IReadOnlyList<ReviewFinding> findings,
+        IReadOnlyList<ReviewCriterionAnswer> criteria)
     {
         string[] keys = [.. CategoryTokens.Select(pair => pair.Key)];
 
@@ -711,16 +693,36 @@ internal sealed partial record ReviewVerdict(
         {
             if (ReadObject(dimensions[category.Key]) is not { } dimension
                 || !HasExactly(dimension, DimensionProperties, DimensionProperties)
-                || !TryReadToken(dimension[StatusProperty], DimensionStatusTokens, out ReviewDimensionStatus status)
+                || !TryReadToken(dimension[StatusProperty], DimensionAnswerTokens, out ReviewDimensionAnswer answer)
                 || VerdictQuestionsReader.ReadString(dimension[NoteProperty]) is not { } note)
             {
                 return null;
             }
 
-            read.Add(new ReviewDimension(category.Value, status, note));
+            read.Add(new ReviewDimension(category.Value, DimensionStatus(category.Value, answer, findings, criteria), note));
         }
 
         return read;
+    }
+
+    // Whether a dimension has findings is a fact code computes, so the reviewer's answer cannot contradict it. An unmet
+    // criterion is the criteria dimension's finding even without a finding filed in that category.
+    private static ReviewDimensionStatus DimensionStatus(
+        ReviewCategory category,
+        ReviewDimensionAnswer answer,
+        IReadOnlyList<ReviewFinding> findings,
+        IReadOnlyList<ReviewCriterionAnswer> criteria)
+    {
+        bool hasFinding = findings.Any(finding => finding.Category == category)
+            || (category == ReviewCategory.Criteria
+                && criteria.Any(criterion => criterion.Status == ReviewCriterionStatus.Unmet));
+
+        if (hasFinding)
+        {
+            return ReviewDimensionStatus.Findings;
+        }
+
+        return answer == ReviewDimensionAnswer.Checked ? ReviewDimensionStatus.Clear : ReviewDimensionStatus.NotApplicable;
     }
 
     private static List<ReviewCriterionAnswer>? ReadCriteria(JsonNode? node)

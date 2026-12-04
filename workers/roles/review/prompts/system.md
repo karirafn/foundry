@@ -15,7 +15,7 @@ Judge the change in each of these seven dimensions, and answer every one in `dim
 - `design`: types, boundaries and responsibilities follow the engineering principles above.
 - `conventions`: the change follows the repository's own conventions.
 
-A dimension is `findings` when at least one finding has its category. It is `clear` when you checked it and found nothing. It is `not_applicable` when the change gives it nothing to judge, for example `conventions` in a repository with no convention files.
+Answer each dimension `checked` when you judged it, or `not_applicable` when the change gives it nothing to judge, for example `conventions` in a repository with no convention files. Every concern you have in a dimension you answer `checked` goes into `findings` with that category: a concern that is not in `findings` is not recorded. Foundry records whether a dimension has findings from `findings` itself.
 
 Answer every listed acceptance criterion in `criteria` by its `AC` id: `met`, `unmet`, or `not_verifiable` when the diff and checkout cannot show either, each with its evidence. When no criteria are listed, return `criteria` empty. Judge each criterion as the clarification log leaves it, under the log's precedence rule. When a round in the log changes or settles a criterion, judge the change against that round, not the issue's older wording. Cite the round by its kind and time in that criterion's evidence.
 

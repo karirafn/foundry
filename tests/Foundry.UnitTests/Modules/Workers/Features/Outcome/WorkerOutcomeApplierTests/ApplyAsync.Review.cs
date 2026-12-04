@@ -68,7 +68,7 @@ public sealed partial class ApplyAsync
         ActiveRun activeRun = await db.Set<ActiveRun>().SingleAsync(TestContext.Current.CancellationToken);
         WorkerOutcomeApplier sut = BuildApplier(db, orchestrator);
         WorkerOutcome.ReviewCompleted outcome = ReviewCompletedFor(
-            Verdict(findings: [Finding("correctness")], dimensionStatuses: new() { ["correctness"] = "findings" }),
+            Verdict(findings: [Finding("correctness")], dimensionStatuses: new() { ["correctness"] = "checked" }),
             facts);
 
         // Act
@@ -104,7 +104,7 @@ public sealed partial class ApplyAsync
         WorkerOutcome.ReviewCompleted outcome = ReviewCompletedFor(
             Verdict(
                 findings: [Finding("security"), Finding("correctness", severity: "advisory")],
-                dimensionStatuses: new() { ["security"] = "findings" },
+                dimensionStatuses: new() { ["security"] = "checked" },
                 criteria: [Criterion("AC1", "unmet"), Criterion("AC2", "met")],
                 assessment: "not_needed"),
             facts);
@@ -139,7 +139,7 @@ public sealed partial class ApplyAsync
         WorkerOutcome.ReviewCompleted outcome = ReviewCompletedFor(
             Verdict(
                 findings: [Finding("security"), Finding("correctness", severity: "advisory")],
-                dimensionStatuses: new() { ["security"] = "findings" },
+                dimensionStatuses: new() { ["security"] = "checked" },
                 criteria: [Criterion("AC1", "met"), Criterion("AC2", "unmet")]),
             facts);
 

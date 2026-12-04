@@ -901,8 +901,6 @@ A fixed fallback code applies to a review verdict that breaks a consistency rule
 
 | Rule | Fallback |
 |---|---|
-| A dimension is `findings` but no finding has its category (for `criteria`, an `unmet` answer counts as a finding) | The verdict is kept |
-| A dimension is not `findings` beside a blocking finding in its category | The verdict is kept; the finding still requests changes |
 | A blocking `quality`, `design` or `conventions` finding cites both a principle and a convention | The principle is kept, the convention dropped |
 | A finding cites a principle not in the role's catalog (with no catalog loaded, every principle) | The principle is dropped |
 | A finding cites a convention without both a file and a quote | The convention is dropped |

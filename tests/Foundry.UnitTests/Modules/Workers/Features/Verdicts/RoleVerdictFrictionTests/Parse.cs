@@ -27,7 +27,7 @@ public sealed class Parse
     };
 
     private const string ReviewSample =
-        """{"summary":"Adds retry.","findings":[],"dimensions":{"correctness":{"status":"clear","note":"Read it."},"criteria":{"status":"clear","note":"All met."},"tests":{"status":"clear","note":"Covered."},"security":{"status":"not_applicable","note":"No input."},"quality":{"status":"clear","note":"Fine."},"design":{"status":"clear","note":"Fine."},"conventions":{"status":"clear","note":"Fine."}},"criteria":[],"tests":{"assessment":"adequate","reason":"Covered.","coveringTests":["tests/a_test.go"]},"scanFindings":[]}""";
+        """{"summary":"Adds retry.","findings":[],"dimensions":{"correctness":{"status":"checked","note":"Read it."},"criteria":{"status":"checked","note":"All met."},"tests":{"status":"checked","note":"Covered."},"security":{"status":"not_applicable","note":"No input."},"quality":{"status":"checked","note":"Fine."},"design":{"status":"checked","note":"Fine."},"conventions":{"status":"checked","note":"Fine."}},"criteria":[],"tests":{"assessment":"adequate","reason":"Covered.","coveringTests":["tests/a_test.go"]},"scanFindings":[]}""";
 
     private static IWorkerVerdictParser ParserFor(string role) => role switch
     {

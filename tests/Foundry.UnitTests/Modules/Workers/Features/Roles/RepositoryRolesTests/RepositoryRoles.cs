@@ -632,7 +632,7 @@ public sealed class RepositoryRoles
             () => dimensions["properties"]!.AsObject().ShouldAllBe(
                 pair => pair.Value!["$ref"]!.GetValue<string>() == "#/$defs/dimension"),
             () => StringsOf(dimension["required"]).ShouldBe(["status", "note"], ignoreOrder: true),
-            () => StringsOf(dimension["properties"]!["status"]!["enum"]).ShouldBe(["clear", "findings", "not_applicable"]),
+            () => StringsOf(dimension["properties"]!["status"]!["enum"]).ShouldBe(["checked", "not_applicable"]),
             () => dimension["properties"]!["note"]!["maxLength"]!.GetValue<int>().ShouldBe(500));
     }
 
@@ -826,7 +826,7 @@ public sealed class RepositoryRoles
                 .ShouldBe(ReviewVerdict.CategoryTokens.Select(pair => pair.Key), ignoreOrder: true),
             () => dimension["properties"]!.AsObject().Select(pair => pair.Key).ShouldBe(ReviewVerdict.DimensionProperties, ignoreOrder: true),
             () => StringsOf(dimension["properties"]![ReviewVerdict.StatusProperty]!["enum"])
-                .ShouldBe(ReviewVerdict.DimensionStatusTokens.Keys, ignoreOrder: true),
+                .ShouldBe(ReviewVerdict.DimensionAnswerTokens.Keys, ignoreOrder: true),
             () => criterion["properties"]!.AsObject().Select(pair => pair.Key).ShouldBe(ReviewVerdict.CriterionProperties, ignoreOrder: true),
             () => criterion["properties"]![ReviewVerdict.IdProperty]!["pattern"]!.GetValue<string>().ShouldBe(ReviewVerdict.CriterionIdPattern),
             () => StringsOf(criterion["properties"]![ReviewVerdict.StatusProperty]!["enum"])
@@ -841,7 +841,7 @@ public sealed class RepositoryRoles
     }
 
     [Theory]
-    [InlineData("""{"friction":[],"summary":"Adds retry.","findings":[{"path":"src/a.cs","line":4,"severity":"blocking","category":"design","rule":{"principle":"design.1"},"body":"Stringly typed."},{"path":"src/b.cs","severity":"advisory","category":"quality","body":"Long method."}],"dimensions":{"correctness":{"status":"clear","note":"Read it."},"criteria":{"status":"clear","note":"All met."},"tests":{"status":"clear","note":"Covered."},"security":{"status":"not_applicable","note":"No input."},"quality":{"status":"findings","note":"One."},"design":{"status":"findings","note":"One."},"conventions":{"status":"clear","note":"Fine."}},"criteria":[{"id":"AC1","status":"met","evidence":"Test X."}],"tests":{"assessment":"adequate","reason":"Covered.","coveringTests":["tests/a_test.go"]},"scanFindings":[{"id":"SF1","disposition":"not_exploitable","evidence":"Never calls the parser."}]}""", RunVerdictStatus.Done)]
+    [InlineData("""{"friction":[],"summary":"Adds retry.","findings":[{"path":"src/a.cs","line":4,"severity":"blocking","category":"design","rule":{"principle":"design.1"},"body":"Stringly typed."},{"path":"src/b.cs","severity":"advisory","category":"quality","body":"Long method."}],"dimensions":{"correctness":{"status":"checked","note":"Read it."},"criteria":{"status":"checked","note":"All met."},"tests":{"status":"checked","note":"Covered."},"security":{"status":"not_applicable","note":"No input."},"quality":{"status":"checked","note":"One."},"design":{"status":"checked","note":"One."},"conventions":{"status":"checked","note":"Fine."}},"criteria":[{"id":"AC1","status":"met","evidence":"Test X."}],"tests":{"assessment":"adequate","reason":"Covered.","coveringTests":["tests/a_test.go"]},"scanFindings":[{"id":"SF1","disposition":"not_exploitable","evidence":"Never calls the parser."}]}""", RunVerdictStatus.Done)]
     [InlineData("""{"summary":"Adds retry.","findings":[],"dimensions":{},"criteria":[],"tests":{"assessment":"adequate","reason":"","coveringTests":[]}}""", RunVerdictStatus.Invalid)]
     public void ASampleMatchingTheReviewVerdictSchema_ParsesWithTheReviewVerdictParser(string sample, RunVerdictStatus expected)
     {

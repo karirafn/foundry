@@ -19,14 +19,14 @@ The review run happens after the checks gate, on the head the gate verified, and
 - **Placement** — a `Passed` or `NoneDetected` checks outcome goes to `review_queued` when the repository's `ReviewPullRequests` toggle is on (default on).
   `StillFailing`, `Unfinished` and `Unreadable` go to `review` as before.
   The run reviews the gate's verified head, and the verdict records that commit.
-- **Assessments, not an outcome** — the verdict carries `summary`, `findings[]` (`path`, `line?`, `severity: blocking | advisory`, `category`, `rule?`, `body`), a `dimensions` object (correctness, criteria, tests, security, quality, design, conventions; each `clear | findings | not_applicable` with a note), `criteria[]` and `tests`.
+- **Assessments, not an outcome** — the verdict carries `summary`, `findings[]` (`path`, `line?`, `severity: blocking | advisory`, `category`, `rule?`, `body`), a `dimensions` object (correctness, criteria, tests, security, quality, design, conventions; each answered `checked | not_applicable` with a note; code derives the recorded `clear | findings | not_applicable` status, `findings` whenever a finding has that category or, for `criteria`, a criterion is `unmet`), `criteria[]` and `tests`.
   The schema has no `outcome` field.
 - **Code derives the outcome** — `changes_requested` when any finding is blocking, `tests.assessment` is `missing`, or a criterion is `unmet`.
   `approved_for_person` when a criterion is `not_verifiable` or the issue has no acceptance-criteria heading.
   `approved` otherwise.
   A criterion answered `covered_by_checks` counts as `met`, once code has rewritten it to `not_verifiable` when the checks gate did not pass ([ADR 0119](0119-review-criteria-can-be-covered-by-the-checks-gate-and-the-reviewer-reads-the-pull-request-description.md)).
 - **Code adjusts the shape of the judgment** — when a verdict breaks a consistency rule, code applies a fixed fallback instead of rejecting the verdict.
-  The rules: a dimension's status disagrees with its findings (an `unmet` criterion counts as a `criteria` finding); a blocking `quality`, `design` or `conventions` finding cites no valid rule (a numbered Principle line code validates against the role catalog, or a `{ file, quote }` repository convention); `criteria[]` misses, repeats or invents an `AC` id code extracted; or `coveringTests` names a path the changed-file classifier does not class as a test.
+  The rules: a blocking `quality`, `design` or `conventions` finding cites no valid rule (a numbered Principle line code validates against the role catalog, or a `{ file, quote }` repository convention); `criteria[]` misses, repeats or invents an `AC` id code extracted; or `coveringTests` names a path the changed-file classifier does not class as a test.
   The fallback drops what code cannot check, demotes an unbacked blocking finding to advisory, answers a missing criterion `not_verifiable`, and keeps the least favourable of repeated answers.
   Each fallback is recorded on the verdict as a Verdict Adjustment and shown in the PR comment and the Review pane.
   A verdict with any adjustment never derives `approved`, so it never merges without a person.
@@ -75,3 +75,4 @@ The review run happens after the checks gate, on the head the gate verified, and
 ## Revisions
 - 2026-11-20 — The outcome derivation counts a `covered_by_checks` criterion as `met` when the checks gate passed ([ADR 0119](0119-review-criteria-can-be-covered-by-the-checks-gate-and-the-reviewer-reads-the-pull-request-description.md)).
 - 2026-11-30 — A verdict that breaks a consistency rule is adjusted instead of rejected, and an adjusted verdict never derives Approved (#1404)
+- 2026-12-04 — The reviewer answers each dimension `checked | not_applicable`; code derives the recorded `clear | findings | not_applicable` status from the findings, so a dimension can no longer disagree with them (#1518)

@@ -78,7 +78,7 @@ public sealed class GetWorkerRunDetailAsync_ReviewVerdict : IAsyncDisposable
         StartingRun starting = StartingRun.Begin(IssueId.New(), WorkerRunId.New(), WorkerRole.Review);
         starting.RecordSuppliedReviewFacts(facts);
         ActiveRun active = starting.Activate(ContainerId.From("container-review"), branchName: null, MonitoredRepositoryId.New());
-        RecordedReviewVerdict recorded = ReviewVerdict.TryParse(Verdict(dimensionStatuses: new() { ["security"] = "findings" }))
+        RecordedReviewVerdict recorded = ReviewVerdict.TryParse(Verdict(findings: [Finding("quality")]))
             .ShouldNotBeNull()
             .CheckAgainst(facts, PrincipleIds)
             .ToRecorded();
@@ -91,7 +91,7 @@ public sealed class GetWorkerRunDetailAsync_ReviewVerdict : IAsyncDisposable
         // Assert
         RecordedReviewVerdict shown = detail.ReviewVerdict.ShouldNotBeNull();
         shown.ShouldSatisfyAllConditions(
-            () => shown.Adjustments.ShouldHaveSingleItem().Description.ShouldContain("'security' dimension"),
+            () => shown.Adjustments.ShouldHaveSingleItem().Description.ShouldContain("cites no rule"),
             () => shown.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
     }
 

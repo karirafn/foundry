@@ -19,7 +19,7 @@ public sealed class TryParse
         // Arrange
         JsonObject output = Verdict(
             findings: [Finding("design", rule: new JsonObject { ["principle"] = "design.1" })],
-            dimensionStatuses: new() { ["design"] = "findings", ["security"] = "not_applicable" },
+            dimensionStatuses: new() { ["design"] = "checked", ["security"] = "not_applicable" },
             criteria: [Criterion("AC1", "not_verifiable")],
             assessment: "not_needed");
 
@@ -39,6 +39,8 @@ public sealed class TryParse
             () => verdict.Dimensions.Select(dimension => dimension.Category).ShouldBe(Enum.GetValues<ReviewCategory>()),
             () => verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Design).Status
                 .ShouldBe(ReviewDimensionStatus.Findings),
+            () => verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Correctness).Status
+                .ShouldBe(ReviewDimensionStatus.Clear),
             () => verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Security).Status
                 .ShouldBe(ReviewDimensionStatus.NotApplicable),
             () => verdict.Criteria.ShouldBe([new ReviewCriterionAnswer("AC1", ReviewCriterionStatus.NotVerifiable, "See tests.")]),
@@ -148,6 +150,18 @@ public sealed class TryParse
             case "missing-scan-evidence": scanAnswer.Remove("evidence"); break;
             default: throw new ArgumentOutOfRangeException(nameof(breakage), breakage, null);
         }
+
+        // Act / Assert
+        ReviewVerdict.TryParse(output).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("findings")]
+    [InlineData("clear")]
+    public void WhenADimensionAnswersARecordedStatusToken_ReturnsNull(string token)
+    {
+        // Arrange
+        JsonObject output = Verdict(dimensionStatuses: new() { ["tests"] = token });
 
         // Act / Assert
         ReviewVerdict.TryParse(output).ShouldBeNull();

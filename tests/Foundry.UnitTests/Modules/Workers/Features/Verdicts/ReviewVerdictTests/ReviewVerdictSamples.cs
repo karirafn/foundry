@@ -27,7 +27,7 @@ internal static class ReviewVerdictSamples
         {
             string status = dimensionStatuses is not null && dimensionStatuses.TryGetValue(category, out string? given)
                 ? given
-                : "clear";
+                : "checked";
             dimensions[category] = new JsonObject { ["status"] = status, ["note"] = "Checked." };
         }
 
