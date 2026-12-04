@@ -2285,6 +2285,8 @@ export interface components {
             questions: string[];
             /** Format: date-time */
             decidedAt: string;
+            screenshots?: null | string;
+            screenshotsReason?: null | string;
         };
         UnclaimedRepositorySummary: {
             /** Format: uuid */

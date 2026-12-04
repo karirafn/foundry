@@ -30,7 +30,14 @@ const DETAIL: IssueDetail = {
   labels: [],
   stateDetails: null,
   kind: { source: 'labelled', kind: 'feature', conflictingTriageKind: null },
-  triage: { outcome: 'ready', kind: 'feature', questions: [], decidedAt: '2026-01-01T00:00:00Z' },
+  triage: {
+    outcome: 'ready',
+    kind: 'feature',
+    questions: [],
+    decidedAt: '2026-01-01T00:00:00Z',
+    screenshots: 'required',
+    screenshotsReason: LONG_REASON,
+  },
   implementDemand: 'demanding',
   demandReason: LONG_REASON,
   demandEscalated: true,
@@ -76,5 +83,29 @@ describe('pane facts layout with an escalated demand', () => {
     expect(outside.map((p) => p.className)).toEqual([]);
     expect(host.scrollWidth).toBe(host.clientWidth);
     expect(dd.querySelector('.pane-facts__reason')!.getBoundingClientRect().height).toBeGreaterThan(40);
+  });
+});
+
+describe('pane facts layout with a long screenshots reason', () => {
+  it('wraps a 200-character reason inside the Screenshots value at 360px', async () => {
+    // Arrange
+    TestBed.configureTestingModule({
+      providers: [{ provide: WorkerRunService, useValue: { getLog: () => of(null) } }],
+    });
+    const fixture = TestBed.createComponent(HostComponent);
+    await fixture.whenStable();
+    const host = (fixture.nativeElement as HTMLElement).querySelector('.host') as HTMLElement;
+    const dt = Array.from(host.querySelectorAll('dt')).find((d) => d.textContent?.trim() === 'Screenshots')!;
+    const dd = dt.nextElementSibling as HTMLElement;
+
+    // Act
+    const box = dd.getBoundingClientRect();
+
+    // Assert
+    expect(dd.textContent?.trim()).toBe(`required — ${LONG_REASON}`);
+    expect(dd.scrollWidth).toBe(dd.clientWidth);
+    expect(box.right).toBeLessThanOrEqual(host.getBoundingClientRect().right + 0.5);
+    expect(host.scrollWidth).toBe(host.clientWidth);
+    expect(box.height).toBeGreaterThan(40);
   });
 });

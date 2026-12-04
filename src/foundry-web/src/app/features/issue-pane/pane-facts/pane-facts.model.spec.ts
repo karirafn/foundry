@@ -107,7 +107,7 @@ describe('buildFacts', () => {
     // Arrange
     const detail = issue('failed', {
       labels: ['ui'],
-      triage: verdict(),
+      triage: verdict({ screenshots: 'required', screenshotsReason: 'Adds a dialog.' }),
       implementDemand: 'demanding',
       demandReason: 'Adds a migration.',
       stateDetails: details({
@@ -148,6 +148,7 @@ describe('buildFacts', () => {
       'Kind',
       'Triage',
       'Demand',
+      'Screenshots',
       'Branch',
       'Published',
       'Reverted files',
@@ -494,6 +495,76 @@ describe('buildFacts', () => {
 
       // Assert
       expect(d).toBeDefined();
+    });
+  });
+
+  describe('Screenshots', () => {
+    it.each([
+      ['required', 'Adds a settings dialog.', 'required — Adds a settings dialog.'],
+      ['none', 'desktop UI, cannot render', 'none — desktop UI, cannot render'],
+    ] as const)('shows %s with the triage reason', (screenshots, reason, expected) => {
+      // Act
+      const s = keyed(
+        buildFacts(issue('queued', { triage: verdict({ screenshots, screenshotsReason: reason }) }), null, null),
+        'Screenshots',
+      );
+
+      // Assert
+      expect(s).toEqual({ type: 'text', key: 'Screenshots', value: expected, mono: false });
+    });
+
+    it.each([null, '', '   '])('shows only the value for the reason %j', (reason) => {
+      // Act
+      const s = keyed(
+        buildFacts(issue('queued', { triage: verdict({ screenshots: 'none', screenshotsReason: reason }) }), null, null),
+        'Screenshots',
+      );
+
+      // Assert
+      expect(s).toMatchObject({ value: 'none' });
+    });
+
+    it('trims the reason', () => {
+      // Act
+      const s = keyed(
+        buildFacts(issue('queued', { triage: verdict({ screenshots: 'required', screenshotsReason: '  Adds a page.  ' }) }), null, null),
+        'Screenshots',
+      );
+
+      // Assert
+      expect(s).toMatchObject({ value: 'required — Adds a page.' });
+    });
+
+    it('sits directly after the Demand row', () => {
+      // Act
+      const keys = buildFacts(
+        issue('queued', {
+          triage: verdict({ screenshots: 'none', screenshotsReason: 'Back-end only.' }),
+          implementDemand: 'routine',
+          demandReason: 'none',
+        }),
+        null,
+        null,
+      ).map((f) => f.key);
+
+      // Assert
+      expect(keys.indexOf('Screenshots')).toBe(keys.indexOf('Demand') + 1);
+    });
+
+    it('shows no Screenshots row without a triage verdict', () => {
+      // Act
+      const facts = buildFacts(issue('queued', { triage: null }), null, null);
+
+      // Assert
+      expect(keyed(facts, 'Screenshots')).toBeUndefined();
+    });
+
+    it.each(['needs_input', 'blocked'] as const)('shows no Screenshots row for a %s verdict', (outcome) => {
+      // Act
+      const facts = buildFacts(issue('queued', { triage: verdict({ outcome, screenshots: null, screenshotsReason: null }) }), null, null);
+
+      // Assert
+      expect(keyed(facts, 'Screenshots')).toBeUndefined();
     });
   });
 

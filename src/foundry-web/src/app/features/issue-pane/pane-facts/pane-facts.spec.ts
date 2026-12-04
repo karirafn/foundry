@@ -216,6 +216,36 @@ describe('PaneFactsComponent', () => {
     });
   });
 
+  describe('Screenshots', () => {
+    const ready = (screenshots: 'required' | 'none', screenshotsReason: string): IssueDetail['triage'] => ({
+      outcome: 'ready',
+      kind: 'feature',
+      questions: [],
+      decidedAt: '2026-11-06T14:14:03Z',
+      screenshots,
+      screenshotsReason,
+    });
+
+    it.each([
+      ['required', 'Adds a settings dialog.', 'required — Adds a settings dialog.'],
+      ['none', 'desktop UI, cannot render', 'none — desktop UI, cannot render'],
+    ] as const)('shows %s with the triage reason', (screenshots, reason, expected) => {
+      // Act
+      const { el } = setup(issue('queued', { triage: ready(screenshots, reason) }));
+
+      // Assert
+      expect(text(value(el, 'Screenshots'))).toBe(expected);
+    });
+
+    it('renders no Screenshots key without a triage verdict', () => {
+      // Act
+      const { el } = setup(issue('queued', { triage: null }));
+
+      // Assert
+      expect(value(el, 'Screenshots')).toBeNull();
+    });
+  });
+
   it('links the short head SHA to the commit, with the full SHA as title and name, beside the commit count', () => {
     // Act
     const { el } = setup(
