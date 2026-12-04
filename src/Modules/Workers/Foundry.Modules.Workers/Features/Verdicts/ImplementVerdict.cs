@@ -16,7 +16,10 @@ internal enum ImplementOutcome
 /// The pull request text a <c>done</c> implement verdict proposes (ADR 0100). Either part is <see langword="null"/>
 /// when its value breaks the value object's rules, so publishing falls back to the issue title or the commit subjects.
 /// </summary>
-internal sealed record ImplementPullRequest(PullRequestSummary? Summary, PullRequestDescription? Description);
+internal sealed record ImplementPullRequest(
+    PullRequestSummary? Summary,
+    PullRequestDescription? Description,
+    IReadOnlyList<ListedScreenshot> Screenshots);
 
 /// <summary>
 /// The implement role's typed verdict, mirroring <c>workers/roles/implement/verdict.schema.json</c>:
@@ -38,11 +41,14 @@ internal sealed record ImplementVerdict(
     internal const string CauseProperty = "cause";
     internal const string AttentionProperty = "attention";
     internal const string NotesProperty = "notes";
+    internal const string ScreenshotsProperty = "screenshots";
+    internal const string ScreenshotFileProperty = "file";
+    internal const string ScreenshotCaptionProperty = "caption";
     internal const string DoneToken = "done";
     internal const string NeedsInputToken = "needs_input";
 
     private static readonly HashSet<string> PullRequestProperties =
-        [SummaryProperty, ChangesProperty, VerificationProperty, CauseProperty, AttentionProperty, NotesProperty];
+        [SummaryProperty, ChangesProperty, VerificationProperty, CauseProperty, AttentionProperty, NotesProperty, ScreenshotsProperty];
 
     /// <summary>Returns the verdict, or <see langword="null"/> when <paramref name="output"/> breaks the schema.</summary>
     public static ImplementVerdict? TryParse(JsonObject output)
@@ -108,13 +114,17 @@ internal sealed record ImplementVerdict(
             || ReadStrings(pullRequest[VerificationProperty]) is not { } verification
             || !TryReadOptional(pullRequest, CauseProperty, VerdictQuestionsReader.ReadString, out string? cause)
             || !TryReadOptional(pullRequest, AttentionProperty, ReadStrings, out IReadOnlyList<string>? attention)
-            || !TryReadOptional(pullRequest, NotesProperty, VerdictQuestionsReader.ReadString, out string? notes))
+            || !TryReadOptional(pullRequest, NotesProperty, VerdictQuestionsReader.ReadString, out string? notes)
+            || !TryReadOptional(pullRequest, ScreenshotsProperty, ReadScreenshots, out IReadOnlyList<ListedScreenshot>? screenshots))
         {
             return null;
         }
 
         RunPullRequestDescription draft = new(cause, changes, verification, attention ?? [], notes);
-        return new ImplementPullRequest(PullRequestSummary.TryCreate(summary), PullRequestDescription.TryCreate(draft));
+        return new ImplementPullRequest(
+            PullRequestSummary.TryCreate(summary),
+            PullRequestDescription.TryCreate(draft),
+            screenshots ?? []);
     }
 
     /// <summary>Returns the array's strings, or <see langword="null"/> when <paramref name="node"/> is not an array of strings.</summary>
@@ -138,6 +148,37 @@ internal sealed record ImplementVerdict(
         }
 
         return strings;
+    }
+
+    /// <summary>
+    /// Returns the listed screenshots, or <see langword="null"/> when <paramref name="node"/> breaks the schema's shape: not
+    /// an array of at most <see cref="ListedScreenshot.MaxCount"/> objects holding exactly a string <c>file</c> and
+    /// <c>caption</c>. An entry whose values break the name or caption rules is dropped, as is a repeated name, so it
+    /// never reaches the Publisher.
+    /// </summary>
+    internal static IReadOnlyList<ListedScreenshot>? ReadScreenshots(JsonNode? node)
+    {
+        if (node is not JsonArray array || array.Count > ListedScreenshot.MaxCount)
+        {
+            return null;
+        }
+
+        List<(string? File, string? Caption)> entries = [];
+
+        foreach (JsonNode? item in array)
+        {
+            if (item is not JsonObject entry
+                || entry.Any(property => property.Key is not (ScreenshotFileProperty or ScreenshotCaptionProperty))
+                || VerdictQuestionsReader.ReadString(entry[ScreenshotFileProperty]) is not { } file
+                || VerdictQuestionsReader.ReadString(entry[ScreenshotCaptionProperty]) is not { } caption)
+            {
+                return null;
+            }
+
+            entries.Add((file, caption));
+        }
+
+        return ListedScreenshot.Valid(entries);
     }
 
     private static bool TryReadOptional<T>(JsonObject owner, string property, Func<JsonNode?, T?> read, out T? value)

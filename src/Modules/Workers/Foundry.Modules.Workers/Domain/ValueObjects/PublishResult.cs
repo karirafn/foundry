@@ -22,7 +22,11 @@ public abstract record PublishResult
         int BranchCommitCount,
         IReadOnlyList<string> CommitSubjects,
         IReadOnlyList<RevertedFile> RevertedFiles,
-        IReadOnlyList<SecretFinding> GenericFindings) : PublishResult;
+        IReadOnlyList<SecretFinding> GenericFindings) : PublishResult
+    {
+        /// <summary>What Publish reported for each screenshot it was asked to upload (ADR 0136).</summary>
+        public IReadOnlyList<ScreenshotUpload> Screenshots { get; init; } = [];
+    }
 
     /// <summary>The run produced no commits: no Run bundle, or an empty one.</summary>
     public sealed record NothingToPublish : PublishResult;

@@ -11,7 +11,8 @@ namespace Foundry.Modules.Workers.Features.Publisher.Publish;
 /// <summary>
 /// Reads a Publish run's exit: its single structured <c>FOUNDRY_PUBLISH</c> result line, and the
 /// <c>FOUNDRY_RUN_COMMIT</c> lines naming the commits it pushed, and the Diff gate's <c>FOUNDRY_REVERTED_FILE</c> and
-/// <c>FOUNDRY_SECRET_FINDING</c> and <c>FOUNDRY_GENERIC_FINDING</c> lines. Anything else the Publisher printed is
+/// <c>FOUNDRY_SECRET_FINDING</c> and <c>FOUNDRY_GENERIC_FINDING</c> lines, and the <c>FOUNDRY_SCREENSHOT</c> lines of a
+/// published result (ADR 0136). Anything else the Publisher printed is
 /// diagnostics.
 /// </summary>
 internal static partial class PublishOutputParser
@@ -61,7 +62,10 @@ internal static partial class PublishOutputParser
         }
 
         List<string> subjects = [.. CommitLinePattern().Matches(log).Select(match => match.Groups["subject"].Value.Trim())];
-        return new PublishResult.Published(head, commits, subjects, ReadRevertedFiles(log), ReadGenericFindings(log));
+        return new PublishResult.Published(head, commits, subjects, ReadRevertedFiles(log), ReadGenericFindings(log))
+        {
+            Screenshots = ReadScreenshots(log),
+        };
     }
 
     private static PublishResult.Diverged? ReadDiverged(Dictionary<string, string> values, string log)
@@ -106,6 +110,36 @@ internal static partial class PublishOutputParser
 
         return findings.Count == count ? new PublishResult.SecretDetected(findings) : null;
     }
+
+    // An upload never fails the publish: a line with a name off the allowlist is skipped, and a URL the provider could not
+    // have served, or an unknown kind, counts as failed.
+    private static List<ScreenshotUpload> ReadScreenshots(string log)
+    {
+        List<ScreenshotUpload> uploads = [];
+        foreach (Match match in ScreenshotLinePattern().Matches(log))
+        {
+            if (ScreenshotFile.TryCreate(match.Groups["file"].Value) is not { } file)
+            {
+                continue;
+            }
+
+            ScreenshotUpload upload = match.Groups["url"].Success && ScreenshotUrl.TryCreate(match.Groups["url"].Value) is { } url
+                ? new ScreenshotUpload.Uploaded(file, url)
+                : new ScreenshotUpload.NotUploaded(file, ScreenshotErrorOf(match.Groups["error"].Value));
+            uploads.Add(upload);
+        }
+
+        return uploads;
+    }
+
+    private static ScreenshotUploadError ScreenshotErrorOf(string kind) => kind switch
+    {
+        "invalid" => ScreenshotUploadError.Invalid,
+        "too_large" => ScreenshotUploadError.TooLarge,
+        "unsupported_host" => ScreenshotUploadError.UnsupportedHost,
+        "forbidden" => ScreenshotUploadError.Forbidden,
+        _ => ScreenshotUploadError.Failed,
+    };
 
     // The files are already pushed, so an unreadable line is skipped rather than failing the publish.
     private static List<RevertedFile> ReadRevertedFiles(string log)
@@ -249,4 +283,10 @@ internal static partial class PublishOutputParser
         RegexOptions.ExplicitCapture | RegexOptions.Multiline,
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex RevertedFileLinePattern();
+
+    [GeneratedRegex(
+        @"^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}) )?FOUNDRY_SCREENSHOT file=(?<file>[^\s]{1,100}) (?:url=(?<url>[^\s]{1,2000})|error=(?<error>[a-z_]{1,40}))\r?$",
+        RegexOptions.ExplicitCapture | RegexOptions.Multiline,
+        matchTimeoutMilliseconds: 1000)]
+    private static partial Regex ScreenshotLinePattern();
 }

@@ -2,8 +2,10 @@ using Foundry.Modules.Workers.Features.Publisher.HostProbe;
 using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
+using System.Diagnostics;
 using System.Globalization;
 
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
@@ -97,6 +99,18 @@ internal static class PublisherContainerSpec
         if (request.ConfirmedFindings.Count > 0)
         {
             environment["CONFIRMED_FINDINGS"] = string.Join('\n', request.ConfirmedFindings.Select(GitleaksFingerprint));
+        }
+
+        if (request.Screenshots is { } screenshots)
+        {
+            environment["PROVIDER"] = screenshots.Provider switch
+            {
+                WorkerProvider.GitHub => "github",
+                WorkerProvider.GitLab => "gitlab",
+                _ => throw new UnreachableException($"Unknown provider: {screenshots.Provider}"),
+            };
+            environment["REPOSITORY_API_URL"] = screenshots.RepositoryApiUrl;
+            environment["SCREENSHOTS"] = string.Join('\n', screenshots.Files.Select(file => file.Value));
         }
 
         return Build(request.RunId, environment, "publish", request.Limits);

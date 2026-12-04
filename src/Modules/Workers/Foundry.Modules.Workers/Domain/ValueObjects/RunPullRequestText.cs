@@ -4,7 +4,19 @@ namespace Foundry.Modules.Workers.Domain.ValueObjects;
 /// The pull request text an implement run's verdict carried (<c>pullRequest</c>), as the run wrote it. It is validated
 /// and scrubbed where it is used, so a later fix to the rules applies to runs already waiting.
 /// </summary>
-public sealed record RunPullRequestText(string? Summary, RunPullRequestDescription? Description);
+public sealed record RunPullRequestText(string? Summary, RunPullRequestDescription? Description)
+{
+    /// <summary>The screenshots the verdict lists, already held to the name and caption rules (ADR 0136).</summary>
+    public IReadOnlyList<ListedScreenshot> Screenshots { get; init; } = [];
+
+    public bool Equals(RunPullRequestText? other) =>
+        other is not null
+        && Summary == other.Summary
+        && Equals(Description, other.Description)
+        && Screenshots.SequenceEqual(other.Screenshots);
+
+    public override int GetHashCode() => HashCode.Combine(Summary, Description, Screenshots.Count);
+}
 
 /// <summary>
 /// The structured description fields of an implement verdict's <c>pullRequest</c>, as the run wrote them;

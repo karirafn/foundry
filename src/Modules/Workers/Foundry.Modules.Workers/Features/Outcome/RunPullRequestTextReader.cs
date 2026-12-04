@@ -21,8 +21,12 @@ internal static class RunPullRequestTextReader
 
         string? summary = ReadString(pullRequest[ImplementVerdict.SummaryProperty]);
         RunPullRequestDescription? description = ReadDescription(pullRequest);
+        IReadOnlyList<ListedScreenshot> screenshots =
+            ImplementVerdict.ReadScreenshots(pullRequest[ImplementVerdict.ScreenshotsProperty]) ?? [];
 
-        return summary is null && description is null ? null : new RunPullRequestText(summary, description);
+        return summary is null && description is null && screenshots.Count == 0
+            ? null
+            : new RunPullRequestText(summary, description) { Screenshots = screenshots };
     }
 
     private static RunPullRequestDescription? ReadDescription(JsonObject pullRequest)

@@ -37,6 +37,29 @@ public sealed class Read
         text.ShouldBe(new RunPullRequestText(null, new RunPullRequestDescription(null, [], ["Ran it."], [], null)));
     }
 
+    [Fact]
+    public void WhenTheVerdictListsScreenshots_KeepsTheValidOnesInOrder()
+    {
+        // Act
+        RunPullRequestText? text = RunPullRequestTextReader.Read(Json(
+            """{"pullRequest":{"summary":"add page","changes":["Adds it."],"verification":["Ran it."],"screenshots":[{"file":"before.png","caption":"Before"},{"file":"Bad.png","caption":"Dropped"},{"file":"after.png","caption":"After"},{"file":"before.png","caption":"Repeated"}]}}"""));
+
+        // Assert
+        text.ShouldNotBeNull().Screenshots.Select(entry => (entry.File.Value, entry.Caption.Value))
+            .ShouldBe([("before.png", "Before"), ("after.png", "After")]);
+    }
+
+    [Fact]
+    public void WhenTheScreenshotsHaveTheWrongShape_TheyReadAsNone()
+    {
+        // Act
+        RunPullRequestText? text = RunPullRequestTextReader.Read(Json(
+            """{"pullRequest":{"summary":"add page","screenshots":"before.png"}}"""));
+
+        // Assert
+        text.ShouldNotBeNull().Screenshots.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("""{"friction":[],"outcome":"done"}""")]
     [InlineData("""{"pullRequest":{}}""")]

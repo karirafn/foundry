@@ -97,7 +97,8 @@ public sealed class FailedRun : WorkerRun
             unpublished.PublishedBranchCommitCount,
             unpublished.Divergence,
             unpublished.RevertedFiles,
-            unpublished.GenericFindings);
+            unpublished.GenericFindings,
+            unpublished.Screenshots);
         return failed;
     }
 

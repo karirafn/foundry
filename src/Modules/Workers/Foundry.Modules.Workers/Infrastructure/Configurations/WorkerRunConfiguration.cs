@@ -392,6 +392,14 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .HasDefaultValue(Array.Empty<SecretFinding>())
             .HasColumnName("generic_findings");
 
+        builder.Property(r => r.Screenshots)
+            .HasConversion(ScreenshotValueConverters.SetConverter, ScreenshotValueConverters.SetComparer)
+            .HasMaxLength(int.MaxValue)
+            .HasColumnType("TEXT")
+            .IsRequired()
+            .HasDefaultValue(Array.Empty<Screenshot>())
+            .HasColumnName("screenshots");
+
         builder.Property(r => r.ConfirmedFindings)
             .HasConversion(DiffGateValueConverters.SecretFindingsConverter, DiffGateValueConverters.SecretFindingsComparer)
             .HasMaxLength(int.MaxValue)
@@ -746,6 +754,14 @@ public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<Unpub
             .HasColumnType("TEXT")
             .HasColumnName("pull_request_description");
 
+        builder.Property(r => r.ListedScreenshots)
+            .HasConversion(ScreenshotValueConverters.ListedConverter, ScreenshotValueConverters.ListedComparer)
+            .HasMaxLength(int.MaxValue)
+            .HasColumnType("TEXT")
+            .IsRequired()
+            .HasDefaultValue(Array.Empty<ListedScreenshot>())
+            .HasColumnName("listed_screenshots");
+
         builder.Property(r => r.FailedPublishAttempts)
             .HasColumnName("failed_publish_attempts");
 
@@ -917,4 +933,77 @@ file static class DiffGateValueConverters
     private sealed record RevertedFileRow(string Path, string Reason, long SizeBytes);
 
     private sealed record SecretFindingRow(string Path, int Line, string Commit, string RuleId);
+}
+
+// The screenshot facts (ADR 0136) are stored as JSON through explicit row shapes, so a domain rename never changes
+// stored data. Each stored value passed its value object's rules when it was written.
+file static class ScreenshotValueConverters
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    internal static readonly ValueConverter<IReadOnlyList<ListedScreenshot>, string> ListedConverter = new(
+        listed => JsonSerializer.Serialize(listed.Select(ToRow).ToList(), JsonOptions),
+        json => FromRows(JsonSerializer.Deserialize<List<ListedScreenshotRow>>(json, JsonOptions)));
+
+    internal static readonly ValueComparer<IReadOnlyList<ListedScreenshot>> ListedComparer = new(
+        (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+        listed => listed.Aggregate(0, (hash, entry) => HashCode.Combine(hash, entry)),
+        listed => listed.ToList());
+
+    internal static readonly ValueConverter<IReadOnlyList<Screenshot>, string> SetConverter = new(
+        set => JsonSerializer.Serialize(set.Select(ToRow).ToList(), JsonOptions),
+        json => FromRows(JsonSerializer.Deserialize<List<ScreenshotRow>>(json, JsonOptions)));
+
+    internal static readonly ValueComparer<IReadOnlyList<Screenshot>> SetComparer = new(
+        (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+        set => set.Aggregate(0, (hash, entry) => HashCode.Combine(hash, entry)),
+        set => set.ToList());
+
+    private static ListedScreenshotRow ToRow(ListedScreenshot entry) => new(entry.File.Value, entry.Caption.Value);
+
+    private static List<ListedScreenshot> FromRows(List<ListedScreenshotRow>? rows) =>
+        rows?.Select(row => new ListedScreenshot(File(row.File), Caption(row.Caption))).ToList() ?? [];
+
+    private static ScreenshotRow ToRow(Screenshot entry) => entry switch
+    {
+        Screenshot.Attached attached => new(attached.File.Value, attached.Caption.Value, attached.Url.Value, Error: null),
+        Screenshot.NotAttached notAttached => new(notAttached.File.Value, notAttached.Caption.Value, Url: null, ToStored(notAttached.Error)),
+        _ => throw new ArgumentOutOfRangeException(nameof(entry), entry, "Unknown screenshot entry."),
+    };
+
+    private static List<Screenshot> FromRows(List<ScreenshotRow>? rows) =>
+        rows?.Select(row => row.Url is { } url
+            ? (Screenshot)new Screenshot.Attached(File(row.File), Caption(row.Caption), ScreenshotUrl.TryCreate(url)
+                ?? throw new InvalidOperationException($"Stored screenshot URL is not valid: {url}"))
+            : new Screenshot.NotAttached(File(row.File), Caption(row.Caption), FromStored(row.Error))).ToList() ?? [];
+
+    private static ScreenshotFile File(string value) =>
+        ScreenshotFile.TryCreate(value) ?? throw new InvalidOperationException($"Stored screenshot name is not valid: {value}");
+
+    private static ScreenshotCaption Caption(string value) =>
+        ScreenshotCaption.TryCreate(value) ?? throw new InvalidOperationException("Stored screenshot caption is not valid.");
+
+    private static string ToStored(ScreenshotUploadError error) => error switch
+    {
+        ScreenshotUploadError.Invalid => "invalid",
+        ScreenshotUploadError.TooLarge => "too_large",
+        ScreenshotUploadError.UnsupportedHost => "unsupported_host",
+        ScreenshotUploadError.Forbidden => "forbidden",
+        ScreenshotUploadError.Failed => "failed",
+        _ => throw new ArgumentOutOfRangeException(nameof(error), error, "Unknown screenshot upload error."),
+    };
+
+    private static ScreenshotUploadError FromStored(string? value) => value switch
+    {
+        "invalid" => ScreenshotUploadError.Invalid,
+        "too_large" => ScreenshotUploadError.TooLarge,
+        "unsupported_host" => ScreenshotUploadError.UnsupportedHost,
+        "forbidden" => ScreenshotUploadError.Forbidden,
+        "failed" => ScreenshotUploadError.Failed,
+        _ => throw new InvalidOperationException($"Unknown stored screenshot upload error: {value}"),
+    };
+
+    private sealed record ListedScreenshotRow(string File, string Caption);
+
+    private sealed record ScreenshotRow(string File, string Caption, string? Url, string? Error);
 }
