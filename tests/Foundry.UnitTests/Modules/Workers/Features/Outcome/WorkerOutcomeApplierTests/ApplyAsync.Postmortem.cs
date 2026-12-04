@@ -29,6 +29,8 @@ public sealed partial class ApplyAsync
         new("i2", "Run tool errors.", 3m, [Guid.NewGuid()]),
     ];
 
+    private static readonly PostmortemSuggestionRef[] PostmortemSuggestions = [new("s1", Guid.NewGuid()), new("s2", Guid.NewGuid())];
+
     private FinishedIssueDispatch SeedActivePostmortemRun()
     {
         FinishedIssueDispatch finished = new(
@@ -51,6 +53,7 @@ public sealed partial class ApplyAsync
             new RunModel(demand: null, string.Empty, string.Empty),
             foundryCommit: null);
         starting.RecordSuppliedPostmortemFacts(PostmortemFacts);
+        starting.RecordSuppliedPostmortemSuggestions(PostmortemSuggestions);
 
         using FoundryDbContext db = CreateDbContext();
         db.Set<WorkerRun>().Add(starting.Activate(
@@ -93,6 +96,33 @@ public sealed partial class ApplyAsync
             () => completed.Suggestion.ShouldBeNull(),
             () => completed.Facts.Select(f => f.Id).ShouldBe(["i1", "i2"]),
             () => dispatcher.Captured.OfType<WorkerRunCompleted>().ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenAPostmortemCompletesWithASighting_PublishesTheSightingAndTheSuppliedSuggestions()
+    {
+        // Arrange
+        SeedActivePostmortemRun();
+        CapturingIntegrationEventDispatcher dispatcher = new();
+        await using FoundryDbContext db = CreateDbContext();
+        ActiveRun activeRun = await db.Set<ActiveRun>().SingleAsync(TestContext.Current.CancellationToken);
+        WorkerOutcomeApplier sut = BuildApplier(db, new RecordingOrchestrator(), dispatcher);
+        WorkerOutcome.PostmortemCompleted outcome = new(
+            PostmortemVerdict.TryParse(JsonNode.Parse(
+                """{"diagnosis": {"category": "missing_tool", "summary": "No linter.", "evidence": ["i1"]}, "friction": [], "sighting": {"suggestionId": "s2", "evidence": ["i2"]}}""")!
+                .AsObject()).ShouldNotBeNull(),
+            ContainerOutput: null,
+            Summary: null);
+
+        // Act
+        await sut.ApplyAsync(outcome, activeRun, RunVerdict.Done([]), TestContext.Current.CancellationToken);
+
+        // Assert
+        PostmortemRunCompleted completed = dispatcher.Captured.OfType<PostmortemRunCompleted>().ShouldHaveSingleItem();
+        completed.ShouldSatisfyAllConditions(
+            () => completed.Sighting.ShouldNotBeNull().SuggestionId.ShouldBe("s2"),
+            () => completed.Sighting.ShouldNotBeNull().Evidence.ShouldBe(["i2"]),
+            () => completed.Suggestions.ShouldBe(PostmortemSuggestions));
     }
 
     [Fact]

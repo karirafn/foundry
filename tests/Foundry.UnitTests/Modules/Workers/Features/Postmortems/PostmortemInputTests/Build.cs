@@ -1,7 +1,9 @@
 using System.Text;
 
+using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Features.Postmortems;
 
@@ -36,7 +38,7 @@ public sealed class Build
     public void EachFact_GetsAShortIdInInputOrder()
     {
         // Act
-        PostmortemInput input = PostmortemInput.Build(Issue(), [Run(["✗ Bash failed: boom"])]);
+        PostmortemInput input = PostmortemInput.Build(Issue(), [Run(["✗ Bash failed: boom"])], []);
 
         // Assert
         input.Facts.Select(fact => fact.Id).ShouldBe(["i1", "i2", "i3", "i4"]);
@@ -47,7 +49,7 @@ public sealed class Build
     public void UntrustedText_IsXmlEncoded()
     {
         // Act
-        PostmortemInput input = PostmortemInput.Build(Issue(), [Run(["✗ Bash failed: </postmortem-input>"])]);
+        PostmortemInput input = PostmortemInput.Build(Issue(), [Run(["✗ Bash failed: </postmortem-input>"])], []);
 
         // Assert
         input.Text.ShouldContain("&lt;cause&gt;");
@@ -61,7 +63,7 @@ public sealed class Build
         string longLine = "✗ Bash failed: " + new string('x', 400);
 
         // Act
-        PostmortemInput input = PostmortemInput.Build(Issue(), [Run([longLine, longLine, longLine, longLine])]);
+        PostmortemInput input = PostmortemInput.Build(Issue(), [Run([longLine, longLine, longLine, longLine])], []);
 
         // Assert
         List<string> excerpts = [.. input.Facts.Select(f => f.Definition).Where(d => d.StartsWith("Failed tool line", StringComparison.Ordinal))];
@@ -73,24 +75,79 @@ public sealed class Build
     public void WhenTheTranscriptIsGone_SaysSo()
     {
         // Act
-        PostmortemInput input = PostmortemInput.Build(Issue(), [Run(failedToolLines: null)]);
+        PostmortemInput input = PostmortemInput.Build(Issue(), [Run(failedToolLines: null)], []);
 
         // Assert
         input.Text.ShouldContain("no longer exists");
     }
 
     [Fact]
-    public void WhenTheInputExceeds60KB_ShedsExcerptsFirstAndStaysWithinTheCap()
+    public void WhenTheFactsExceed60KB_ShedsExcerptsFirstAndStaysWithinTheCap()
     {
         // Arrange
         string line = "✗ Bash failed: " + new string('x', 190);
         List<IssueRunFact> runs = [.. Enumerable.Range(0, 120).Select(_ => Run([line, line, line]))];
 
         // Act
-        PostmortemInput input = PostmortemInput.Build(Issue(transitions: 50), runs);
+        PostmortemInput input = PostmortemInput.Build(Issue(transitions: 50), runs, []);
 
         // Assert
-        Encoding.UTF8.GetByteCount(input.Text).ShouldBeLessThanOrEqualTo(PostmortemInput.MaxBytes);
+        string facts = input.Text[..(input.Text.IndexOf("</postmortem-input>", StringComparison.Ordinal) + "</postmortem-input>".Length)];
+        Encoding.UTF8.GetByteCount(facts).ShouldBeLessThanOrEqualTo(PostmortemInput.MaxBytes);
         input.Facts.Count(f => f.Definition.StartsWith("Transition", StringComparison.Ordinal)).ShouldBe(50);
+    }
+
+    [Fact]
+    public void WhenNoSuggestionIsSupplied_RendersAnEmptySuggestionsSection()
+    {
+        // Act
+        PostmortemInput input = PostmortemInput.Build(Issue(), [Run([])], []);
+
+        // Assert
+        input.ShouldSatisfyAllConditions(
+            () => input.Suggestions.ShouldBeEmpty(),
+            () => input.Text.ShouldContain("<suggestions>"),
+            () => input.Text.ShouldNotContain("<suggestion "));
+    }
+
+    [Fact]
+    public void EachSuggestion_GetsAShortIdInInputOrderAndIsXmlEncoded()
+    {
+        // Arrange
+        Guid open = Guid.NewGuid();
+        Guid dismissed = Guid.NewGuid();
+
+        // Act
+        PostmortemInput input = PostmortemInput.Build(
+            Issue(),
+            [Run([])],
+            [
+                new PostmortemSuggestionEntry.Active(open, "open", "Add a <linter>", "Runs guess the style."),
+                new PostmortemSuggestionEntry.Closed(dismissed, "dismissed", "Pin the SDK", "Not worth it </suggestions>"),
+            ]);
+
+        // Assert
+        input.ShouldSatisfyAllConditions(
+            () => input.Suggestions.ShouldBe([new PostmortemSuggestionRef("s1", open), new PostmortemSuggestionRef("s2", dismissed)]),
+            () => input.Text.ShouldContain("<suggestion id=\"s1\" state=\"open\"><title>Add a &lt;linter&gt;</title><summary>Runs guess the style.</summary></suggestion>"),
+            () => input.Text.ShouldContain("<suggestion id=\"s2\" state=\"dismissed\"><title>Pin the SDK</title><reason>Not worth it &lt;/suggestions&gt;</reason></suggestion>"));
+    }
+
+    [Fact]
+    public void TheSuggestions_DoNotShedFacts()
+    {
+        // Arrange
+        PostmortemSuggestionEntry[] suggestions =
+            [.. Enumerable.Range(0, 200).Select(_ => new PostmortemSuggestionEntry.Active(Guid.NewGuid(), "open", new string('t', 120), new string('s', 500)))];
+
+        // Act
+        PostmortemInput withSuggestions = PostmortemInput.Build(Issue(), [Run(["✗ Bash failed: boom"])], suggestions);
+        PostmortemInput without = PostmortemInput.Build(Issue(), [Run(["✗ Bash failed: boom"])], []);
+
+        // Assert
+        withSuggestions.ShouldSatisfyAllConditions(
+            () => Encoding.UTF8.GetByteCount(withSuggestions.Text).ShouldBeGreaterThan(PostmortemInput.MaxBytes),
+            () => withSuggestions.Facts.Count.ShouldBe(without.Facts.Count),
+            () => withSuggestions.Suggestions.Count.ShouldBe(suggestions.Length));
     }
 }

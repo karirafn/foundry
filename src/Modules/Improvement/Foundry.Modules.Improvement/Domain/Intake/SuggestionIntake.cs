@@ -42,7 +42,7 @@ internal static class SuggestionIntake
         Run run = new(context);
         HashSet<SuggestionId> cited = run.TakeInCitations(verdict.Citations);
         int withdrawalsKept = run.TakeInWithdrawals(verdict.Withdrawals);
-        List<Suggestion> raised = run.TakeInProposals(verdict.Proposals);
+        List<Suggestion> raised = run.TakeInProposals(verdict.Proposals, verdict.Citations.Count);
 
         if (context.Role == ImprovementRole.Retrospective)
         {
@@ -149,7 +149,7 @@ internal static class SuggestionIntake
             return kept;
         }
 
-        public List<Suggestion> TakeInProposals(IReadOnlyList<SuggestionProposal> proposals)
+        public List<Suggestion> TakeInProposals(IReadOnlyList<SuggestionProposal> proposals, int citationCount)
         {
             List<Candidate> candidates = [];
 
@@ -194,18 +194,21 @@ internal static class SuggestionIntake
                 ? ImprovementThresholds.MaxNewPerPostmortem
                 : ImprovementThresholds.MaxNewPerRetrospective;
 
+            // A postmortem names one main cause: a sighting takes its one item, whatever becomes of the sighting.
+            int room = context.Role == ImprovementRole.Postmortem ? Math.Max(0, limit - citationCount) : limit;
+
             List<Candidate> ordered = [.. candidates
                 .OrderByDescending(c => c.Draft.Benefit.Value)
                 .ThenByDescending(c => c.Evidence.Count)
                 .ThenBy(c => c.Index)];
 
-            foreach (Candidate overLimit in ordered.Skip(limit))
+            foreach (Candidate overLimit in ordered.Skip(room))
             {
                 Drop(IntakeDropReason.OverLimit, overLimit.Subject, $"limit {limit}");
             }
 
             return [.. ordered
-                .Take(limit)
+                .Take(room)
                 .Select(c => Suggestion.Raise(c.Draft, context.Role, context.WorkerRunId, c.Evidence, context.At))];
         }
 

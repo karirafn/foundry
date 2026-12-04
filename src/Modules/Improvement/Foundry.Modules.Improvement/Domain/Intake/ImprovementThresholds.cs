@@ -18,6 +18,12 @@ internal static class ImprovementThresholds
     /// <summary>The most bytes of closed suggestions (as JSON) the <c>retrospective</c> is given; the oldest are dropped first.</summary>
     public const int MaxClosedSuggestionsBytes = 32 * 1024;
 
+    /// <summary>
+    /// The most bytes of suggestions (each entry's id, title and summary or reason) a <c>postmortem</c> is given; its facts
+    /// keep their own budget.
+    /// </summary>
+    public const int PostmortemSuggestionsMaxBytes = 16 * 1024;
+
     /// <summary>A merged suggestion's after-window ends at the latest this long after it started.</summary>
     public static readonly TimeSpan MeasurementWindow = TimeSpan.FromDays(30);
 

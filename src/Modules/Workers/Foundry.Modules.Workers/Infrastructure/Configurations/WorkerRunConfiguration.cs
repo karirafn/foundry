@@ -242,6 +242,18 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .HasColumnType("TEXT")
             .HasColumnName("supplied_postmortem_facts");
 
+        builder.Property(r => r.SuppliedPostmortemSuggestions)
+            .HasConversion(new ValueConverter<IReadOnlyList<PostmortemSuggestionRef>?, string?>(
+                suggestions => suggestions == null ? null : JsonSerializer.Serialize(suggestions, OutboxSerializerOptions.Default),
+                value => value == null ? null : JsonSerializer.Deserialize<List<PostmortemSuggestionRef>>(value, OutboxSerializerOptions.Default)))
+            .Metadata.SetValueComparer(new ValueComparer<IReadOnlyList<PostmortemSuggestionRef>?>(
+                (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+                suggestions => suggestions == null ? 0 : suggestions.Count,
+                suggestions => suggestions));
+        builder.Property(r => r.SuppliedPostmortemSuggestions)
+            .HasColumnType("TEXT")
+            .HasColumnName("supplied_postmortem_suggestions");
+
         builder.Property(r => r.ReviewVerdict)
             .HasConversion(ReviewValueConverters.VerdictConverter, ReviewValueConverters.VerdictComparer)
             .HasMaxLength(int.MaxValue)

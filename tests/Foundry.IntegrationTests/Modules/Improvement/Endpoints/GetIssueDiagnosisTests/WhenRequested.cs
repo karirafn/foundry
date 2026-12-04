@@ -58,10 +58,12 @@ public sealed class WhenRequested : IAsyncDisposable
                 ["i2"],
                 [new PostmortemFriction("environment", "slow network")]),
             Suggestion: null,
+            Sighting: null,
             [
                 new PostmortemFact("i1", "Issue entered completed", null, []),
                 new PostmortemFact("i2", "Run failed: checks failed", 2m, [runBehindFact]),
             ],
+            Suggestions: [],
             new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero)));
 
         // Act

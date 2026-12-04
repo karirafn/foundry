@@ -51,6 +51,7 @@ internal sealed class WorkerRunStart(
     IIssueContentQueries issueContentQueries,
     IIssueRunFactQueries issueRunFactQueries,
     IRetrospectiveInputQueries retrospectiveInputQueries,
+    IPostmortemSuggestionQueries postmortemSuggestionQueries,
     ITrackerContextQueries trackerContextQueries,
     ISystemNotificationBroadcaster broadcaster,
     IWorkerHostEntryResolver hostEntryResolver,
@@ -320,7 +321,7 @@ internal sealed class WorkerRunStart(
 
     /// <summary>
     /// Starts a run for a finished issue it never claimed (a postmortem): reads the issue, builds the run's input from
-    /// the issue's rows and its runs, prepares a base bundle of the default branch and starts the restricted container.
+    /// the issue's rows and its runs and the suggestions for its target, prepares a base bundle of the default branch and starts the restricted container.
     /// A failure fails the run only; the issue keeps its state.
     /// </summary>
     private async Task StartForFinishedIssueAsync(
@@ -356,7 +357,8 @@ internal sealed class WorkerRunStart(
 
         PostmortemInput input = PostmortemInput.Build(
             finished,
-            await issueRunFactQueries.GetIssueRunFactsAsync(finished.IssueId.Value, cancellationToken));
+            await issueRunFactQueries.GetIssueRunFactsAsync(finished.IssueId.Value, cancellationToken),
+            await postmortemSuggestionQueries.GetPostmortemSuggestionsAsync(finished.MonitoredRepositoryId.Value, cancellationToken));
 
         RepositoryDispatchInfo? dispatchInfo = await repositoryDispatchQueries.GetDispatchInfoAsync(
             finished.MonitoredRepositoryId,
@@ -412,6 +414,7 @@ internal sealed class WorkerRunStart(
         startingRun.RecordSuppliedOpenIssues(trackerContext);
         startingRun.RecordSuppliedSpecHash(issueContent.SpecHash);
         startingRun.RecordSuppliedPostmortemFacts(input.Facts);
+        startingRun.RecordSuppliedPostmortemSuggestions(input.Suggestions);
 
         await StartContainerAsync(startingRun, spec, branchName: null, finished.MonitoredRepositoryId, finished.IssueNumber, cancellationToken);
     }

@@ -305,7 +305,9 @@ internal sealed class WorkerOutcomeApplier(
                         activeRun.MonitoredRepositoryId!.Value.Value,
                         postmortem.Verdict.Diagnosis,
                         postmortem.Verdict.Suggestion,
+                        postmortem.Verdict.Sighting,
                         activeRun.SuppliedPostmortemFacts ?? [],
+                        activeRun.SuppliedPostmortemSuggestions ?? [],
                         timeProvider.GetUtcNow())],
                     activeRun.Id,
                     cancellationToken);

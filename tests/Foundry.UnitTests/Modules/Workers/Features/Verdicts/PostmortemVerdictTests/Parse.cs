@@ -112,4 +112,86 @@ public sealed class Parse
         // Assert
         verdict.Status.ShouldBe(RunVerdictStatus.Done);
     }
+
+    [Fact]
+    public void WhenTheVerdictHasASighting_ReadsIt()
+    {
+        // Act
+        PostmortemVerdict? verdict = PostmortemVerdict.TryParse(Json($$$"""
+            {"diagnosis": {{{Diagnosis}}}, "friction": [],
+             "sighting": {"suggestionId": "s2", "evidence": ["i1", "i3"], "reRaiseReason": "The tool is still missing."}}
+            """));
+
+        // Assert
+        verdict.ShouldNotBeNull();
+        verdict.Sighting.ShouldNotBeNull();
+        verdict.Sighting.ShouldSatisfyAllConditions(
+            () => verdict.Sighting.SuggestionId.ShouldBe("s2"),
+            () => verdict.Sighting.Evidence.ShouldBe(["i1", "i3"]),
+            () => verdict.Sighting.ReRaiseReason.ShouldBe("The tool is still missing."));
+    }
+
+    [Fact]
+    public void WhenTheSightingHasNoReRaiseReason_ReadsItWithout()
+    {
+        // Act
+        PostmortemVerdict? verdict = PostmortemVerdict.TryParse(Json($$$"""
+            {"diagnosis": {{{Diagnosis}}}, "friction": [], "sighting": {"suggestionId": "s1", "evidence": ["i1"]}}
+            """));
+
+        // Assert
+        verdict.ShouldNotBeNull();
+        verdict.Sighting.ShouldNotBeNull();
+        verdict.Sighting.ReRaiseReason.ShouldBeNull();
+    }
+
+    [Fact]
+    public void WhenTheVerdictHasASuggestionAndASighting_ReadsBoth()
+    {
+        // Act
+        PostmortemVerdict? verdict = PostmortemVerdict.TryParse(Json($$$"""
+            {"diagnosis": {{{Diagnosis}}}, "friction": [], "suggestion": {{{Suggestion}}},
+             "sighting": {"suggestionId": "s1", "evidence": ["i1"]}}
+            """));
+
+        // Assert
+        verdict.ShouldNotBeNull();
+        verdict.ShouldSatisfyAllConditions(
+            () => verdict.Suggestion.ShouldNotBeNull(),
+            () => verdict.Sighting.ShouldNotBeNull());
+    }
+
+    [Theory]
+    [InlineData("""{"suggestionId": "x1", "evidence": ["i1"]}""")]
+    [InlineData("""{"suggestionId": "s", "evidence": ["i1"]}""")]
+    [InlineData("""{"suggestionId": "s1", "evidence": []}""")]
+    [InlineData("""{"suggestionId": "s1", "evidence": ["s1"]}""")]
+    [InlineData("""{"suggestionId": "s1"}""")]
+    [InlineData("""{"evidence": ["i1"]}""")]
+    [InlineData("""{"suggestionId": "s1", "evidence": ["i1"], "reRaiseReason": ""}""")]
+    [InlineData("""{"suggestionId": "s1", "evidence": ["i1"], "extra": 1}""")]
+    [InlineData("\"s1\"")]
+    public void WhenTheSightingBreaksTheSchema_RecordsAnInvalidVerdict(string sighting)
+    {
+        // Act
+        RunVerdict verdict = _sut.Parse(Json($$$"""{"diagnosis": {{{Diagnosis}}}, "friction": [], "sighting": {{{sighting}}}}"""));
+
+        // Assert
+        verdict.Status.ShouldBe(RunVerdictStatus.Invalid);
+    }
+
+    [Fact]
+    public void WhenTheReRaiseReasonExceeds300Characters_RecordsAnInvalidVerdict()
+    {
+        // Arrange
+        string reason = new('r', 301);
+
+        // Act
+        RunVerdict verdict = _sut.Parse(Json($$$"""
+            {"diagnosis": {{{Diagnosis}}}, "friction": [], "sighting": {"suggestionId": "s1", "evidence": ["i1"], "reRaiseReason": "{{{reason}}}"}}
+            """));
+
+        // Assert
+        verdict.Status.ShouldBe(RunVerdictStatus.Invalid);
+    }
 }

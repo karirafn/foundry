@@ -59,7 +59,8 @@ internal sealed class ClaimedRunPipeline
         IWorkerHostEntryResolver hostEntryResolver,
         ILogger<WorkerRunStart> logger,
         IDependencyScanner? dependencyScanner = null,
-        IRetrospectiveInputQueries? retrospectiveInputQueries = null)
+        IRetrospectiveInputQueries? retrospectiveInputQueries = null,
+        IPostmortemSuggestionQueries? postmortemSuggestionQueries = null)
     {
         _dbContext = dbContext;
         _settingsQueries = settingsQueries;
@@ -86,6 +87,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(logger);
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddSingleton(retrospectiveInputQueries ?? new NullRetrospectiveInputQueries());
+        services.AddSingleton(postmortemSuggestionQueries ?? new StubPostmortemSuggestionQueries());
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();
     }

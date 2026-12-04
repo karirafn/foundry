@@ -90,7 +90,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         IWorkerHostEntryResolver? hostEntryResolver = null,
         ILogger<WorkerRunStart>? logger = null,
         IDependencyScanner? dependencyScanner = null,
-        IRetrospectiveInputQueries? retrospectiveInputQueries = null)
+        IRetrospectiveInputQueries? retrospectiveInputQueries = null,
+        IPostmortemSuggestionQueries? postmortemSuggestionQueries = null)
     {
         return new ClaimedRunPipeline(
             _dbContext,
@@ -110,7 +111,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             hostEntryResolver ?? new StubWorkerHostEntryResolver(),
             logger ?? NullLogger<WorkerRunStart>.Instance,
             dependencyScanner,
-            retrospectiveInputQueries);
+            retrospectiveInputQueries,
+            postmortemSuggestionQueries);
     }
 
     private static IssueClaimed BuildEvent(
