@@ -137,7 +137,7 @@ public sealed class For
 
         // Assert
         spec.EnvironmentVariables.Keys.ShouldBe(
-            ["REVIEW_COMMIT", "BASE_DEFAULT_SHA", "FOUNDRY_NUGET_CONFIG", "FOUNDRY_PACKAGE_PROXY_URL"],
+            ["REVIEW_COMMIT", "BASE_DEFAULT_SHA", "FOUNDRY_SCAN_DEADLINE_SECONDS", "FOUNDRY_NUGET_CONFIG", "FOUNDRY_PACKAGE_PROXY_URL"],
             ignoreOrder: true);
     }
 
