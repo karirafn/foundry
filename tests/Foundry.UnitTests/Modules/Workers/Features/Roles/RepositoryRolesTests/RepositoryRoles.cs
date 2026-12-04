@@ -415,6 +415,8 @@ public sealed class RepositoryRoles
                     TriageVerdict.KindProperty,
                     TriageVerdict.DemandProperty,
                     TriageVerdict.DemandReasonProperty,
+                    TriageVerdict.ScreenshotsProperty,
+                    TriageVerdict.ScreenshotsReasonProperty,
                     TriageVerdict.QuestionsProperty,
                     TriageVerdict.DecisionsProperty,
                     TriageVerdict.BlockedByProperty,
@@ -442,6 +444,28 @@ public sealed class RepositoryRoles
             () => reason["type"]!.GetValue<string>().ShouldBe("string"),
             () => reason["minLength"]!.GetValue<int>().ShouldBe(1),
             () => reason["maxLength"]!.GetValue<int>().ShouldBe(TriageResult.Ready.DemandReasonMaxLength),
+            () => reason["pattern"]!.GetValue<string>().ShouldBe("^[^\\r\\n]+$"),
+            () => reason["description"]!.GetValue<string>().ShouldEndWith("Only with outcome ready."));
+    }
+
+    [Fact]
+    public void TheTriageVerdictSchema_ScreenshotsMatchTheTypedReadyVerdict()
+    {
+        // Arrange
+        JsonObject schema = ReadJsonObject(Path.Combine(RolesDirectory, WorkerRole.Triage.Name, WorkerRoleCatalogReader.VerdictSchemaPath));
+
+        // Act
+        JsonNode screenshots = schema["properties"]![TriageVerdict.ScreenshotsProperty]!;
+        JsonNode reason = schema["properties"]![TriageVerdict.ScreenshotsReasonProperty]!;
+
+        // Assert
+        schema.ShouldSatisfyAllConditions(
+            () => screenshots["type"]!.GetValue<string>().ShouldBe("string"),
+            () => screenshots["enum"]!.AsArray().Select(node => node!.GetValue<string>()).ShouldBe(TriageVerdict.ScreenshotsTokens.Keys, ignoreOrder: true),
+            () => screenshots["description"]!.GetValue<string>().ShouldEndWith("Only with outcome ready."),
+            () => reason["type"]!.GetValue<string>().ShouldBe("string"),
+            () => reason["minLength"]!.GetValue<int>().ShouldBe(1),
+            () => reason["maxLength"]!.GetValue<int>().ShouldBe(TriageResult.Ready.ScreenshotsReasonMaxLength),
             () => reason["pattern"]!.GetValue<string>().ShouldBe("^[^\\r\\n]+$"),
             () => reason["description"]!.GetValue<string>().ShouldEndWith("Only with outcome ready."));
     }
@@ -482,10 +506,10 @@ public sealed class RepositoryRoles
     }
 
     [Theory]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"documentation","demand":"routine","demandReason":"none"}""", RunVerdictStatus.Done)]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"documentation","demand":"routine","demandReason":"none","screenshots":"none","screenshotsReason":"none"}""", RunVerdictStatus.Done)]
     [InlineData("""{"friction":[],"outcome":"needs_input","kind":"bug","questions":[{"question":"Which page?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}""", RunVerdictStatus.NeedsInput)]
     [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"The retry policy lands there."}]}""", RunVerdictStatus.Done)]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","decisions":[{"question":"Which retry cap?","decision":"Three attempts.","ground":"settled_business","evidence":["src/Retry.cs:8 caps at three"]}]}""", RunVerdictStatus.Done)]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","screenshots":"none","screenshotsReason":"none","decisions":[{"question":"Which retry cap?","decision":"Three attempts.","ground":"settled_business","evidence":["src/Retry.cs:8 caps at three"]}]}""", RunVerdictStatus.Done)]
     public void ASampleMatchingTheTriageVerdictSchema_ParsesWithTheTriageVerdictParser(string sample, RunVerdictStatus expected)
     {
         // Act

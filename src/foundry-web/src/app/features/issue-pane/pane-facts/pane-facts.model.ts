@@ -200,6 +200,16 @@ function demandFact(d: IssueDetail): PaneFact | null {
   };
 }
 
+/** The Screenshots row: whether triage judged that implement runs owe pull request screenshots, and why. */
+function screenshotsFact(d: IssueDetail): PaneFact | null {
+  const screenshots = d.triage?.screenshots;
+  if (!screenshots) {
+    return null;
+  }
+  const reason = d.triage?.screenshotsReason?.trim() ?? '';
+  return text('Screenshots', reason === '' ? screenshots : `${screenshots} — ${reason}`);
+}
+
 function commitsText(count: number): string {
   if (count === 0) {
     return 'No commits';
@@ -276,6 +286,7 @@ export function buildFacts(
     detail.kind ? kindFact(detail.kind) : null,
     triageFact(detail),
     demandFact(detail),
+    screenshotsFact(detail),
     text('Branch', s?.branchName, true),
     publish === null
       ? null

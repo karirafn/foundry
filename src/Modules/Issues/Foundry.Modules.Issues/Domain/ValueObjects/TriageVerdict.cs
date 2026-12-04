@@ -25,11 +25,15 @@ public abstract record TriageVerdict
     {
         /// <param name="demand">Triage's judgment of the implement work; a verdict that carries none is demanding.</param>
         /// <param name="demandReason">Triage's one-line reason; empty or whitespace is stored as none.</param>
+        /// <param name="screenshots">Whether the implement run owes pull request screenshots; a verdict that carries none owes none.</param>
+        /// <param name="screenshotsReason">Triage's one-line reason; empty or whitespace is stored as none.</param>
         public Ready(
             IssueKind kind,
             DateTimeOffset decidedAt,
             ImplementDemand demand = ImplementDemand.Demanding,
-            string? demandReason = null)
+            string? demandReason = null,
+            ScreenshotRequirement screenshots = ScreenshotRequirement.None,
+            string? screenshotsReason = null)
             : base(kind, decidedAt)
         {
             if (!Enum.IsDefined(demand))
@@ -46,8 +50,24 @@ public abstract record TriageVerdict
                     nameof(demandReason));
             }
 
+            if (!Enum.IsDefined(screenshots))
+            {
+                throw new ArgumentOutOfRangeException(nameof(screenshots), screenshots, "Unknown screenshot requirement.");
+            }
+
+            string? screenshotsWhy = string.IsNullOrWhiteSpace(screenshotsReason) ? null : screenshotsReason;
+
+            if (screenshotsWhy?.Length > ScreenshotsReasonMaxLength)
+            {
+                throw new ArgumentException(
+                    $"A ready triage verdict's screenshots reason may be at most {ScreenshotsReasonMaxLength} characters.",
+                    nameof(screenshotsReason));
+            }
+
             Demand = demand;
             DemandReason = reason;
+            Screenshots = screenshots;
+            ScreenshotsReason = screenshotsWhy;
         }
 
         /// <summary>The producer enforces the same cap, so both modules read the contract's value.</summary>
@@ -56,6 +76,13 @@ public abstract record TriageVerdict
         public ImplementDemand Demand { get; }
 
         public string? DemandReason { get; }
+
+        /// <summary>The producer enforces the same cap, so both modules read the contract's value.</summary>
+        public const int ScreenshotsReasonMaxLength = TriageResult.Ready.ScreenshotsReasonMaxLength;
+
+        public ScreenshotRequirement Screenshots { get; }
+
+        public string? ScreenshotsReason { get; }
     }
 
     public sealed record NeedsInput : TriageVerdict

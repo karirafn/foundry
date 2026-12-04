@@ -8215,6 +8215,18 @@
           "decidedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "screenshots": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "screenshotsReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -14,6 +14,10 @@ namespace Foundry.Modules.Issues.Contracts;
 /// The issue's Implement Demand for an implement run. Optional so claims enqueued before it existed still deserialize;
 /// Workers reads <see langword="null"/> as <see cref="ImplementDemand.Demanding"/>.
 /// </param>
+/// <param name="Screenshots">
+/// Whether an implement run owes pull request screenshots, from the issue's latest ready triage verdict. Optional so claims
+/// enqueued before it existed still deserialize; <see langword="null"/> reads as <see cref="ScreenshotRequirement.None"/>.
+/// </param>
 public sealed record ClaimedIssueDispatch(
     IssueId IssueId,
     WorkerRunId WorkerRunId,
@@ -27,4 +31,5 @@ public sealed record ClaimedIssueDispatch(
     DispatchContext Context,
     string IssueApiUrl,
     IReadOnlyList<Clarification>? Clarifications = null,
-    ImplementDemand? Demand = null);
+    ImplementDemand? Demand = null,
+    ScreenshotRequirement? Screenshots = null);

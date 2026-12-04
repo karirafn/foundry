@@ -18,7 +18,7 @@ public sealed class TryParseDemand
 
     private static JsonObject Ready(JsonNode? demand, JsonNode? demandReason)
     {
-        JsonObject output = new() { ["outcome"] = "ready", ["kind"] = "feature", ["friction"] = new JsonArray() };
+        JsonObject output = new() { ["outcome"] = "ready", ["kind"] = "feature", ["friction"] = new JsonArray(), ["screenshots"] = "none", ["screenshotsReason"] = "none" };
 
         if (demand is not null)
         {
@@ -116,9 +116,9 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"hard","demandReason":"none"}""")]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"Routine","demandReason":"none"}""")]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"opus","demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"hard","demandReason":"none","screenshots":"none","screenshotsReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"Routine","demandReason":"none","screenshots":"none","screenshotsReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"opus","demandReason":"none","screenshots":"none","screenshotsReason":"none"}""")]
     public void WhenTheDemandTokenIsUnknown_ReturnsNull(string json)
     {
         // Act
@@ -129,9 +129,9 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":1,"demandReason":"none"}""")]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":null,"demandReason":"none"}""")]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":["routine"],"demandReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":1,"demandReason":"none","screenshots":"none","screenshotsReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":null,"demandReason":"none","screenshots":"none","screenshotsReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":["routine"],"demandReason":"none","screenshots":"none","screenshotsReason":"none"}""")]
     public void WhenTheDemandIsNotAString_ReturnsNull(string json)
     {
         // Act
@@ -142,8 +142,8 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a\ncolumn."}""")]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a column.\n"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a\ncolumn.","screenshots":"none","screenshotsReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a column.\n","screenshots":"none","screenshotsReason":"none"}""")]
     public void WhenTheReasonHoldsALineFeed_ReturnsNull(string json)
     {
         // Act
@@ -154,8 +154,8 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a\rcolumn."}""")]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"\rAdds a column."}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"Adds a\rcolumn.","screenshots":"none","screenshotsReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"\rAdds a column.","screenshots":"none","screenshotsReason":"none"}""")]
     public void WhenTheReasonHoldsACarriageReturn_ReturnsNull(string json)
     {
         // Act
@@ -166,11 +166,11 @@ public sealed class TryParseDemand
     }
 
     [Theory]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":""}""")]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"   "}""")]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"\t"}""")]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":7}""")]
-    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":null}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"","screenshots":"none","screenshotsReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"   ","screenshots":"none","screenshotsReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"\t","screenshots":"none","screenshotsReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":7,"screenshots":"none","screenshotsReason":"none"}""")]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":null,"screenshots":"none","screenshotsReason":"none"}""")]
     public void WhenTheReasonIsEmptyBlankOrNotAString_ReturnsNull(string json)
     {
         // Act

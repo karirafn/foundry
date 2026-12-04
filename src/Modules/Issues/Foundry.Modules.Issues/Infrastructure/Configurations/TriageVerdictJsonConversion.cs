@@ -19,6 +19,8 @@ internal static class TriageVerdictJsonConversion
     private const string BlockedOutcome = "blocked";
     private const string RoutineDemand = "routine";
     private const string DemandingDemand = "demanding";
+    private const string NoScreenshots = "none";
+    private const string RequiredScreenshots = "required";
 
     public static ValueConverter<TriageVerdict?, string> Converter { get; } = new(
         verdict => Serialize(verdict!),
@@ -40,7 +42,9 @@ internal static class TriageVerdictJsonConversion
                 null,
                 ready.DecidedAt,
                 JsonValue.Create(DemandToken(ready.Demand)),
-                ready.DemandReason),
+                ready.DemandReason,
+                JsonValue.Create(ScreenshotsToken(ready.Screenshots)),
+                ready.ScreenshotsReason),
             TriageVerdict.NeedsInput needsInput => new TriageVerdictDto(
                 NeedsInputOutcome,
                 needsInput.Kind.Value,
@@ -87,7 +91,13 @@ internal static class TriageVerdictJsonConversion
 
         return dto.Outcome switch
         {
-            ReadyOutcome => new TriageVerdict.Ready(kind, dto.DecidedAt, DemandOf(dto.Demand), dto.DemandReason),
+            ReadyOutcome => new TriageVerdict.Ready(
+                kind,
+                dto.DecidedAt,
+                DemandOf(dto.Demand),
+                dto.DemandReason,
+                ScreenshotsOf(dto.Screenshots),
+                dto.ScreenshotsReason),
             NeedsInputOutcome => new TriageVerdict.NeedsInput(
                 kind,
                 InputQuestionJson.FromNode(dto.Questions),
@@ -114,6 +124,20 @@ internal static class TriageVerdictJsonConversion
             ? ImplementDemand.Routine
             : ImplementDemand.Demanding;
 
+    private static string ScreenshotsToken(ScreenshotRequirement screenshots) => screenshots switch
+    {
+        ScreenshotRequirement.None => NoScreenshots,
+        ScreenshotRequirement.Required => RequiredScreenshots,
+        _ => throw new UnreachableException($"Unknown ScreenshotRequirement: {screenshots}"),
+    };
+
+    // A verdict stored before triage judged screenshots, or holding a token this code does not know, owes none: the
+    // requirement only shapes what a run attaches, so it never makes the verdict itself unreadable.
+    private static ScreenshotRequirement ScreenshotsOf(JsonNode? stored) =>
+        stored is JsonValue value && value.TryGetValue(out string? token) && token == RequiredScreenshots
+            ? ScreenshotRequirement.Required
+            : ScreenshotRequirement.None;
+
     private sealed record TriageVerdictDto(
         [property: JsonPropertyName("outcome")] string Outcome,
         [property: JsonPropertyName("kind")] string Kind,
@@ -125,7 +149,11 @@ internal static class TriageVerdictJsonConversion
         [property: JsonPropertyName("demand"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         JsonNode? Demand = null,
         [property: JsonPropertyName("demandReason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? DemandReason = null);
+        string? DemandReason = null,
+        [property: JsonPropertyName("screenshots"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        JsonNode? Screenshots = null,
+        [property: JsonPropertyName("screenshotsReason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        string? ScreenshotsReason = null);
 
     private sealed record BlockedByDto(
         [property: JsonPropertyName("issue")] int Issue,

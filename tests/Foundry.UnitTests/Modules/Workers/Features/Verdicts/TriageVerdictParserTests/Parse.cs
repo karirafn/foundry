@@ -28,7 +28,7 @@ public sealed class Parse
     public void WhenTheIssueIsReady_RecordsADoneVerdict()
     {
         // Act
-        RunVerdict verdict = _sut.Parse(Json("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none"}"""));
+        RunVerdict verdict = _sut.Parse(Json("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","screenshots":"none","screenshotsReason":"none"}"""));
 
         // Assert
         verdict.ShouldBe(RunVerdict.Done([]));

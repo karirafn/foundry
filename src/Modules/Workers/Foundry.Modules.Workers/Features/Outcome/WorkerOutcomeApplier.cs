@@ -431,7 +431,9 @@ internal sealed class WorkerOutcomeApplier(
             ToTriageKind(ready.Kind),
             ready.Decisions,
             ready.Demand,
-            ready.DemandReason),
+            ready.DemandReason,
+            ready.Screenshots,
+            ready.ScreenshotsReason),
         TriageVerdict.NeedsInput needsInput => new TriageResult.NeedsInput(
             ToTriageKind(needsInput.Kind),
             [.. needsInput.Questions],

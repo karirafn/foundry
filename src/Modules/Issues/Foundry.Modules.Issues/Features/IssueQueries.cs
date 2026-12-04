@@ -1002,7 +1002,14 @@ internal sealed class IssueQueries(
                 TriageVerdictDetails.ReadyOutcome,
                 ready.Kind.Value,
                 [],
-                ready.DecidedAt),
+                ready.DecidedAt,
+                ready.Screenshots switch
+                {
+                    ScreenshotRequirement.Required => TriageVerdictDetails.RequiredScreenshots,
+                    ScreenshotRequirement.None => TriageVerdictDetails.NoScreenshots,
+                    _ => throw new System.Diagnostics.UnreachableException($"Unknown ScreenshotRequirement: {ready.Screenshots}"),
+                },
+                ready.ScreenshotsReason),
             TriageVerdict.NeedsInput needsInput => new TriageVerdictDetails(
                 TriageVerdictDetails.NeedsInputOutcome,
                 needsInput.Kind.Value,

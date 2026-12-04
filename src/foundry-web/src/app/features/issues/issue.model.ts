@@ -230,6 +230,10 @@ export interface TriageVerdictDetails {
   questions: string[];
   /** ISO-8601. */
   decidedAt: string;
+  /** Whether implement runs owe pull request screenshots; null unless the outcome is ready. */
+  screenshots?: 'required' | 'none' | null;
+  /** Triage's one-line reason for `screenshots`; null without one, and for a verdict that predates it. */
+  screenshotsReason?: string | null;
 }
 
 export interface BlockerDetails {

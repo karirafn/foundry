@@ -76,4 +76,70 @@ public sealed class JsonRoundTrip
             () => ready.Demand.ShouldBe(ImplementDemand.Routine),
             () => ready.DemandReason.ShouldBe("none"));
     }
+
+    [Fact]
+    public void WhenAReadyResultWrittenBeforeScreenshotsExistedIsRead_ItReadsNoneWithNoReason()
+    {
+        // Arrange
+        const string Stored = """{"$type":"ready","Kind":0,"Decisions":[],"Demand":"routine","DemandReason":"none"}""";
+
+        // Act
+        TriageResult? deserialized = JsonSerializer.Deserialize<TriageResult>(Stored);
+
+        // Assert
+        TriageResult.Ready ready = deserialized.ShouldBeOfType<TriageResult.Ready>();
+        ready.ShouldSatisfyAllConditions(
+            () => ready.Screenshots.ShouldBe(ScreenshotRequirement.None),
+            () => ready.ScreenshotsReason.ShouldBeNull());
+    }
+
+    [Fact]
+    public void WhenAReadyResultRequiringScreenshotsIsRoundTripped_KeepsTheRequirementAndItsReason()
+    {
+        // Arrange
+        TriageResult original = new TriageResult.Ready(
+            TriageKind.Feature,
+            [],
+            ImplementDemand.Routine,
+            "none",
+            ScreenshotRequirement.Required,
+            "Adds a settings dialog.");
+
+        // Act
+        TriageResult? deserialized = JsonSerializer.Deserialize<TriageResult>(JsonSerializer.Serialize(original));
+
+        // Assert
+        TriageResult.Ready ready = deserialized.ShouldBeOfType<TriageResult.Ready>();
+        ready.ShouldSatisfyAllConditions(
+            () => ready.Screenshots.ShouldBe(ScreenshotRequirement.Required),
+            () => ready.ScreenshotsReason.ShouldBe("Adds a settings dialog."));
+    }
+
+    [Fact]
+    public void WhenAReadyResultRequiringScreenshotsIsSerialized_WritesTheRequiredToken()
+    {
+        // Arrange
+        TriageResult original = new TriageResult.Ready(
+            TriageKind.Feature, [], ImplementDemand.Routine, "none", ScreenshotRequirement.Required, "Adds a dialog.");
+
+        // Act
+        string json = JsonSerializer.Serialize(original);
+
+        // Assert
+        JsonElement.Parse(json).GetProperty("Screenshots").GetString().ShouldBe("required");
+    }
+
+    [Fact]
+    public void TwoReadyResultsDifferingOnlyInScreenshots_AreNotEqual()
+    {
+        // Arrange
+        TriageResult.Ready none = new(TriageKind.Feature, [], ImplementDemand.Routine, "none", ScreenshotRequirement.None, "x");
+        TriageResult.Ready required = new(TriageKind.Feature, [], ImplementDemand.Routine, "none", ScreenshotRequirement.Required, "x");
+
+        // Act
+        bool equal = none.Equals(required);
+
+        // Assert
+        equal.ShouldBeFalse();
+    }
 }
