@@ -75,7 +75,7 @@ public sealed class Resolve
     private static JsonObject DesignFindingCiting(string principle) =>
         Verdict(
             findings: [Finding("design", rule: new JsonObject { ["principle"] = principle })],
-            dimensionStatuses: new() { ["design"] = "findings" });
+            dimensionStatuses: new() { ["design"] = "checked" });
 
     [Fact]
     public void ResolvesRunsOfTheReviewRole()

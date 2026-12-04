@@ -35,7 +35,7 @@ public enum ReviewCategory
     Conventions,
 }
 
-/// <summary>A reviewer's answer for one dimension.</summary>
+/// <summary>A dimension's recorded status, which code derives from the review's findings and criteria.</summary>
 public enum ReviewDimensionStatus
 {
     Clear,

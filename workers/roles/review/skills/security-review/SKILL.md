@@ -8,7 +8,7 @@ description: Security checklist for reviewing a pull request's diff. Use it to j
 Work through every item below against the diff at `/handoff/in/review/diff.patch` and the code it touches. Judge only
 what the change adds or alters, plus existing code the change now exposes in a new way. For each problem, return a
 finding with category `security`: `blocking` when it is exploitable or leaks a secret, `advisory` when it is a
-hardening gap. When no item applies, the `security` dimension is `clear`, with a note naming what you checked.
+hardening gap. When no item applies, answer the `security` dimension `checked`, with a note naming what you checked.
 
 ## Injection
 

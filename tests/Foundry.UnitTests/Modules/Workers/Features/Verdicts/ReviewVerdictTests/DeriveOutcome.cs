@@ -21,7 +21,7 @@ public sealed class DeriveOutcome
     public void WhenAnAdjustedVerdictWouldApprove_ApprovesForAPerson()
     {
         // Act
-        ReviewVerdict.Valid valid = Accept(Verdict(dimensionStatuses: new() { ["security"] = "findings" }), Facts());
+        ReviewVerdict.Valid valid = Accept(Verdict(findings: [Finding("quality")]), Facts());
 
         // Assert
         valid.ShouldSatisfyAllConditions(
@@ -34,12 +34,12 @@ public sealed class DeriveOutcome
     {
         // Act
         ReviewVerdict.Valid valid = Accept(
-            Verdict(findings: [Finding("correctness")], dimensionStatuses: new() { ["security"] = "findings" }),
+            Verdict(findings: [Finding("correctness"), Finding("quality")]),
             Facts());
 
         // Assert
         valid.ShouldSatisfyAllConditions(
-            () => valid.Adjustments.Count.ShouldBe(2),
+            () => valid.Adjustments.ShouldHaveSingleItem(),
             () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
     }
 
@@ -62,7 +62,7 @@ public sealed class DeriveOutcome
         ReviewVerdict.Valid valid = Accept(
             Verdict(
                 findings: [Finding("security"), Finding("correctness", severity: "advisory")],
-                dimensionStatuses: new() { ["security"] = "findings" }),
+                dimensionStatuses: new() { ["security"] = "checked" }),
             Facts());
 
         // Assert
@@ -141,7 +141,7 @@ public sealed class DeriveOutcome
         Accept(
                 Verdict(
                     findings: [Finding("correctness")],
-                    dimensionStatuses: new() { ["correctness"] = "findings" },
+                    dimensionStatuses: new() { ["correctness"] = "checked" },
                     criteria: [Criterion("AC1", "covered_by_checks")]),
                 Facts(checksPassed: true))
             .Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested);
@@ -190,7 +190,7 @@ public sealed class DeriveOutcome
         Accept(
                 Verdict(
                     findings: [Finding("security")],
-                    dimensionStatuses: new() { ["security"] = "findings" },
+                    dimensionStatuses: new() { ["security"] = "checked" },
                     criteria: [Criterion("AC1", "covered_by_checks")]),
                 Facts(checksPassed: false))
             .Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested);
@@ -209,7 +209,7 @@ public sealed class DeriveOutcome
     {
         // Act / Assert
         Accept(
-                Verdict(findings: [Finding("security")], dimensionStatuses: new() { ["security"] = "findings" }),
+                Verdict(findings: [Finding("security")], dimensionStatuses: new() { ["security"] = "checked" }),
                 Facts().WithDependencyScan(DependencyScanFacts.Failed(ScanFailureReason.Timeout)))
             .Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested);
     }

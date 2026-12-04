@@ -21,48 +21,86 @@ public sealed class CheckAgainst
         valid.Adjustments.ShouldHaveSingleItem().Description;
 
     [Fact]
-    public void WhenADimensionIsFindingsWithNoFindingInIt_KeepsTheVerdictAndRecordsAnAdjustment()
+    public void WhenADimensionIsCheckedWithNoFindingInIt_RecordsItClearWithNoAdjustment()
     {
         // Act
-        ReviewVerdict.Valid valid = Check(Verdict(dimensionStatuses: new() { ["security"] = "findings" }));
+        ReviewVerdict.Valid valid = Check(Verdict(dimensionStatuses: new() { ["security"] = "checked" }));
 
         // Assert
         valid.ShouldSatisfyAllConditions(
-            () => SingleAdjustmentOf(valid).ShouldContain("'security' dimension as findings but lists no finding in it"),
+            () => valid.Adjustments.ShouldBeEmpty(),
             () => valid.Verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Security)
-                .Status.ShouldBe(ReviewDimensionStatus.Findings),
-            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
+                .Status.ShouldBe(ReviewDimensionStatus.Clear),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.Approved));
     }
 
     [Fact]
-    public void WhenTheCriteriaDimensionIsFindingsAndOnlyACriterionIsUnmet_RecordsNoAdjustment()
+    public void WhenADimensionIsNotApplicableWithNoFindingInIt_RecordsItNotApplicable()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(dimensionStatuses: new() { ["security"] = "not_applicable" }));
+
+        // Assert
+        valid.Verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Security)
+            .Status.ShouldBe(ReviewDimensionStatus.NotApplicable);
+    }
+
+    [Theory]
+    [InlineData("checked")]
+    [InlineData("not_applicable")]
+    public void WhenOnlyACriterionIsUnmet_RecordsTheCriteriaDimensionFindingsWithNoAdjustment(string status)
     {
         // Act
         ReviewVerdict.Valid valid = Check(Verdict(
-            dimensionStatuses: new() { ["criteria"] = "findings" },
+            dimensionStatuses: new() { ["criteria"] = status },
             criteria: [Criterion("AC1", "unmet")]));
 
         // Assert
         valid.ShouldSatisfyAllConditions(
             () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Criteria)
+                .Status.ShouldBe(ReviewDimensionStatus.Findings),
             () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
     }
 
     [Theory]
-    [InlineData("clear")]
+    [InlineData("checked")]
     [InlineData("not_applicable")]
-    public void WhenADimensionIsClearOrNotApplicableBesideABlockingFindingInIt_KeepsTheFindingBlocking(string status)
+    public void WhenADimensionHasABlockingFindingInIt_RecordsItFindingsWithNoAdjustmentAndRequestsChanges(string status)
     {
         // Act
         ReviewVerdict.Valid valid = Check(Verdict(
-            findings: [Finding("correctness")],
-            dimensionStatuses: new() { ["correctness"] = status }));
+            findings: [Finding("security")],
+            dimensionStatuses: new() { ["security"] = status }));
 
         // Assert
         valid.ShouldSatisfyAllConditions(
-            () => SingleAdjustmentOf(valid).ShouldContain("'correctness' dimension as " + status + " beside a blocking finding"),
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Security)
+                .Status.ShouldBe(ReviewDimensionStatus.Findings),
             () => valid.BlockingFindings.ShouldHaveSingleItem(),
             () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
+    }
+
+    [Fact]
+    public void WhenTheOnlyFindingIsAdvisoryAndFiledUnderAnotherDimension_ApprovesWithNoAdjustment()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(
+                findings: [Finding("design", severity: "advisory")],
+                dimensionStatuses: new() { ["quality"] = "checked" },
+                criteria: [Criterion("AC1", "met")]),
+            Facts(checksPassed: true));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Design)
+                .Status.ShouldBe(ReviewDimensionStatus.Findings),
+            () => valid.Verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Quality)
+                .Status.ShouldBe(ReviewDimensionStatus.Clear),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.Approved));
     }
 
     [Fact]
@@ -84,7 +122,7 @@ public sealed class CheckAgainst
     public void WhenABlockingRuleBackedFindingCitesNoRule_DemotesItToAdvisory(string category)
     {
         // Act
-        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding(category)], dimensionStatuses: new() { [category] = "findings" }));
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding(category)], dimensionStatuses: new() { [category] = "checked" }));
 
         // Assert
         valid.ShouldSatisfyAllConditions(
@@ -100,7 +138,7 @@ public sealed class CheckAgainst
         JsonObject rule = new() { ["principle"] = "design.1", ["file"] = "CLAUDE.md", ["quote"] = "No var." };
 
         // Act
-        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("design", rule: rule)], dimensionStatuses: new() { ["design"] = "findings" }));
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("design", rule: rule)], dimensionStatuses: new() { ["design"] = "checked" }));
 
         // Assert
         valid.ShouldSatisfyAllConditions(
@@ -123,7 +161,7 @@ public sealed class CheckAgainst
     public void WhenABlockingCorrectnessFindingCitesNoRule_RecordsNoAdjustment()
     {
         // Act
-        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("correctness")], dimensionStatuses: new() { ["correctness"] = "findings" }));
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("correctness")], dimensionStatuses: new() { ["correctness"] = "checked" }));
 
         // Assert
         valid.ShouldSatisfyAllConditions(
@@ -138,7 +176,7 @@ public sealed class CheckAgainst
         JsonObject rule = new() { ["principle"] = "design.99" };
 
         // Act
-        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("design", rule: rule)], dimensionStatuses: new() { ["design"] = "findings" }));
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("design", rule: rule)], dimensionStatuses: new() { ["design"] = "checked" }));
 
         // Assert
         ReviewFinding finding = valid.Verdict.Findings.ShouldHaveSingleItem();
@@ -182,7 +220,7 @@ public sealed class CheckAgainst
         }
 
         // Act
-        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("conventions", rule: rule)], dimensionStatuses: new() { ["conventions"] = "findings" }));
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("conventions", rule: rule)], dimensionStatuses: new() { ["conventions"] = "checked" }));
 
         // Assert
         ReviewFinding finding = valid.Verdict.Findings.ShouldHaveSingleItem();
@@ -202,7 +240,7 @@ public sealed class CheckAgainst
         JsonObject rule = new() { ["file"] = "CLAUDE.md", ["quote"] = "No var." };
 
         // Act
-        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("conventions", rule: rule)], dimensionStatuses: new() { ["conventions"] = "findings" }));
+        ReviewVerdict.Valid valid = Check(Verdict(findings: [Finding("conventions", rule: rule)], dimensionStatuses: new() { ["conventions"] = "checked" }));
 
         // Assert
         valid.ShouldSatisfyAllConditions(
@@ -345,42 +383,39 @@ public sealed class CheckAgainst
         ReviewVerdict.Valid valid = Check(
             Verdict(
                 findings: [Finding("quality")],
-                dimensionStatuses: new() { ["security"] = "findings", ["quality"] = "findings" },
                 criteria: [Criterion("AC9", "met")],
                 coveringTests: []),
             Facts(productionWithoutTests: true));
 
         // Assert
         valid.Adjustments.Select(adjustment => adjustment.Description).ShouldSatisfyAllConditions(
-            descriptions => descriptions.Count().ShouldBe(5),
-            descriptions => descriptions.ElementAt(0).ShouldContain("'security' dimension"),
-            descriptions => descriptions.ElementAt(1).ShouldContain("cites no rule"),
-            descriptions => descriptions.ElementAt(2).ShouldContain("AC9, which was not supplied"),
-            descriptions => descriptions.ElementAt(3).ShouldContain("does not answer criteria AC1"),
-            descriptions => descriptions.ElementAt(4).ShouldContain("names no covering test"));
+            descriptions => descriptions.Count().ShouldBe(4),
+            descriptions => descriptions.ElementAt(0).ShouldContain("cites no rule"),
+            descriptions => descriptions.ElementAt(1).ShouldContain("AC9, which was not supplied"),
+            descriptions => descriptions.ElementAt(2).ShouldContain("does not answer criteria AC1"),
+            descriptions => descriptions.ElementAt(3).ShouldContain("names no covering test"));
     }
 
     [Fact]
-    public void WhenTheTestsDimensionIsFindingsWithNoTestsFindingBesideAnUnmetCriterion_RequestsChangesWithOneAdjustment()
+    public void WhenOnlyACriterionIsUnmet_RecordsTheTestsDimensionClear()
     {
         // Act
         ReviewVerdict.Valid valid = Check(Verdict(
-            dimensionStatuses: new() { ["tests"] = "findings", ["criteria"] = "findings" },
+            dimensionStatuses: new() { ["tests"] = "checked" },
             criteria: [Criterion("AC1", "unmet")]));
 
         // Assert
-        valid.ShouldSatisfyAllConditions(
-            () => SingleAdjustmentOf(valid).ShouldContain("'tests' dimension as findings"),
-            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ChangesRequested));
+        valid.Verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Tests)
+            .Status.ShouldBe(ReviewDimensionStatus.Clear);
     }
 
     [Fact]
-    public void WhenTheCriteriaDimensionIsFindingsWithAnUnmetCriterionAndABlockingCriteriaFinding_RequestsChangesWithNoAdjustment()
+    public void WhenAnUnmetCriterionIsBesideABlockingCriteriaFinding_RequestsChangesWithNoAdjustment()
     {
         // Act
         ReviewVerdict.Valid valid = Check(Verdict(
             findings: [Finding("criteria")],
-            dimensionStatuses: new() { ["criteria"] = "findings" },
+            dimensionStatuses: new() { ["criteria"] = "checked" },
             criteria: [Criterion("AC1", "unmet")]));
 
         // Assert
@@ -390,18 +425,20 @@ public sealed class CheckAgainst
     }
 
     [Fact]
-    public void WhenTheCriteriaDimensionIsFindingsWithEveryCriterionMetAndOnlyAdvisoryFindings_ApprovesForAPersonWithOneAdjustment()
+    public void WhenEveryCriterionIsMetAndNoCriteriaFindingIsFiled_RecordsTheCriteriaDimensionClearAndApproves()
     {
         // Act
         ReviewVerdict.Valid valid = Check(Verdict(
             findings: [Finding("correctness", severity: "advisory")],
-            dimensionStatuses: new() { ["criteria"] = "findings" },
+            dimensionStatuses: new() { ["criteria"] = "checked" },
             criteria: [Criterion("AC1", "met")]));
 
         // Assert
         valid.ShouldSatisfyAllConditions(
-            () => SingleAdjustmentOf(valid).ShouldContain("'criteria' dimension as findings"),
-            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.ApprovedForPerson));
+            () => valid.Adjustments.ShouldBeEmpty(),
+            () => valid.Verdict.Dimensions.Single(dimension => dimension.Category == ReviewCategory.Criteria)
+                .Status.ShouldBe(ReviewDimensionStatus.Clear),
+            () => valid.Outcome.ShouldBe(ReviewVerdictOutcome.Approved));
     }
 
     [Fact]
@@ -443,10 +480,10 @@ public sealed class CheckAgainst
     public void WhenAdjusted_RecordsTheAdjustments()
     {
         // Act
-        RecordedReviewVerdict recorded = Check(Verdict(dimensionStatuses: new() { ["security"] = "findings" })).ToRecorded();
+        RecordedReviewVerdict recorded = Check(Verdict(findings: [Finding("quality")])).ToRecorded();
 
         // Assert
-        recorded.Adjustments.ShouldHaveSingleItem().Description.ShouldContain("'security' dimension");
+        recorded.Adjustments.ShouldHaveSingleItem().Description.ShouldContain("cites no rule");
     }
 
     [Fact]
