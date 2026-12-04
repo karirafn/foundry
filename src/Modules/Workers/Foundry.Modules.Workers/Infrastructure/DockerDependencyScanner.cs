@@ -15,6 +15,10 @@ internal sealed class DockerDependencyScanner(
     ILogger<DockerDependencyScanner> logger)
     : IDependencyScanner
 {
+    private const int OutputTailLineCount = 200;
+
+    private const string Redacted = "[redacted]";
+
     public async Task<DependencyScanFacts> ScanAsync(DependencyScanRequest request, CancellationToken cancellationToken)
     {
         WorkerContainerSpec spec = DependencyScanContainerSpec.For(request);
@@ -30,11 +34,19 @@ internal sealed class DockerDependencyScanner(
                     "The dependency scan of run {WorkerRunId} did not finish within {Minutes} minutes.",
                     request.RunId,
                     DependencyScanContainerSpec.ScanTimeout.TotalMinutes);
+                await TryLogOutputTailOfTimedOutScanAsync(containerId, request, cancellationToken);
                 return DependencyScanFacts.Failed(ScanFailureReason.Timeout);
             }
 
             string? log = await runtime.GetAllLogsAsync(containerId, cancellationToken);
-            return DependencyScanOutputParser.Parse(log);
+            DependencyScanFacts scan = DependencyScanOutputParser.Parse(log);
+
+            if (scan.HasFailedTool)
+            {
+                LogOutputTail(log, request);
+            }
+
+            return scan;
         }
         catch (DockerApiException ex)
         {
@@ -52,6 +64,52 @@ internal sealed class DockerDependencyScanner(
             }
         }
     }
+
+    // A timed-out container is still present until removal, so its output, including the restore log scan.sh prints to
+    // stderr, can still be read. The read is best-effort: it never replaces the timeout result or skips removal.
+    private async Task TryLogOutputTailOfTimedOutScanAsync(
+        string containerId,
+        DependencyScanRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            string? log = await runtime.GetAllLogsAsync(containerId, cancellationToken);
+            LogOutputTail(log, request);
+        }
+#pragma warning disable CA1031 // The output tail is a diagnostic; no failure to read it may change the scan's result.
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            logger.LogWarning(
+                "Could not read the output of dependency scan of run {WorkerRunId}: {Error}",
+                request.RunId,
+                SecretRedactor.Redact(ex.Message));
+        }
+    }
+
+    private void LogOutputTail(string? log, DependencyScanRequest request)
+    {
+        if (string.IsNullOrEmpty(log))
+        {
+            return;
+        }
+
+        string[] lines = log.Split('\n');
+        int lineCount = lines[^1].Length == 0 ? lines.Length - 1 : lines.Length;
+        string[] tail = lines[Math.Max(0, lineCount - OutputTailLineCount)..lineCount];
+
+        logger.LogWarning(
+            "The dependency scan of run {WorkerRunId} did not fully succeed; the last {LineCount} lines of its output:\n{OutputTail}",
+            request.RunId,
+            tail.Length,
+            Redact(string.Join('\n', tail), request.SourceToken));
+    }
+
+    // The run's proxy nuget.config holds the Run Source Token as its ClearTextPassword, so a tool echoing that config
+    // would put the token in the scan's output.
+    private static string Redact(string output, RunSourceToken sourceToken) =>
+        SecretRedactor.Redact(output.Replace(sourceToken.Value, Redacted, StringComparison.Ordinal));
 
     private async Task<bool> ExitedWithinTimeoutAsync(string containerId, CancellationToken cancellationToken)
     {

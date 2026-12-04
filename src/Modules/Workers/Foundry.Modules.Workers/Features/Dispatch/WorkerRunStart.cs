@@ -863,7 +863,8 @@ internal sealed class WorkerRunStart(
                 prepared.Base.DefaultBranchHead,
                 await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken),
                 await hostEntryResolver.ResolveAsync(cancellationToken),
-                await repositoryDispatchQueries.GetWorkerNuGetConfigAsync(claimed.MonitoredRepositoryId, sourceToken.Value, cancellationToken));
+                await repositoryDispatchQueries.GetWorkerNuGetConfigAsync(claimed.MonitoredRepositoryId, sourceToken.Value, cancellationToken),
+                sourceToken);
 
             return await dependencyScanner.ScanAsync(request, cancellationToken);
         }

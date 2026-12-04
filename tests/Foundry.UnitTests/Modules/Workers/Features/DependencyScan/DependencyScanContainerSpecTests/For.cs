@@ -3,6 +3,7 @@ using System.Text;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Shared;
@@ -28,7 +29,8 @@ public sealed class For
             CommitSha.From(DefaultBranchHead),
             new WorkerResourceLimitsSnapshot(4096, 2.0, 512),
             HostEntry,
-            nuGetConfig);
+            nuGetConfig,
+            RunSourceToken.Mint());
 
     [Fact]
     public void RunsTheScanScriptFromTheConfiguredWorkerImage()

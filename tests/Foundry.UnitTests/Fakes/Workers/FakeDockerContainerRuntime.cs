@@ -25,6 +25,7 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
     private IReadOnlyList<(string Name, IReadOnlyDictionary<string, string> Labels)> _volumeListResponse = [];
     private string? _getLogsResult;
     private string? _getAllLogsResult;
+    private Func<CancellationToken, string?>? _getAllLogs;
     private string _execCaptureStdout = "";
     private string? _readFileResult;
     private Queue<string?>? _readFileResults;
@@ -136,6 +137,13 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
     public FakeDockerContainerRuntime WithGetAllLogsResult(string? result)
     {
         _getAllLogsResult = result;
+        return this;
+    }
+
+    /// <summary>Reads all logs through <paramref name="read"/>, which may throw or cancel, instead of a fixed result.</summary>
+    public FakeDockerContainerRuntime WithGetAllLogs(Func<CancellationToken, string?> read)
+    {
+        _getAllLogs = read;
         return this;
     }
 
@@ -280,6 +288,11 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
         CancellationToken cancellationToken)
     {
         LastGetAllLogsContainerId = containerId;
+        if (_getAllLogs is not null)
+        {
+            return Task.Run(() => _getAllLogs(cancellationToken), CancellationToken.None);
+        }
+
         return Task.FromResult(_getAllLogsResult);
     }
 
