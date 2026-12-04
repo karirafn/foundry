@@ -112,7 +112,8 @@ public sealed class CompletedRun : WorkerRun
             publishing.PublishedBranchCommitCount,
             publishing.Divergence,
             publishing.RevertedFiles,
-            publishing.GenericFindings);
+            publishing.GenericFindings,
+            publishing.Screenshots);
         return completed;
     }
 

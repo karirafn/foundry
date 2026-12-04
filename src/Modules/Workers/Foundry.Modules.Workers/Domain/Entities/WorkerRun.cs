@@ -175,6 +175,12 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     public IReadOnlyList<SecretFinding> GenericFindings { get; private set; } = [];
 
     /// <summary>
+    /// The run's Screenshot Set (ADR 0136): each screenshot its verdict listed, attached to the pull request or not, in the
+    /// verdict's order; empty when it listed none or did not publish.
+    /// </summary>
+    public IReadOnlyList<Screenshot> Screenshots { get; private set; } = [];
+
+    /// <summary>
     /// The secret findings an operator confirmed as false positives (#899), so the Publisher suppresses exactly these;
     /// empty when the run was never confirmed. Each confirmation adds to the set, so a re-block never un-suppresses an
     /// earlier finding.
@@ -396,10 +402,12 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         int? branchCommitCount,
         BranchDivergence? divergence,
         IReadOnlyList<RevertedFile> revertedFiles,
-        IReadOnlyList<SecretFinding> genericFindings)
+        IReadOnlyList<SecretFinding> genericFindings,
+        IReadOnlyList<Screenshot> screenshots)
     {
         ArgumentNullException.ThrowIfNull(revertedFiles);
         ArgumentNullException.ThrowIfNull(genericFindings);
+        ArgumentNullException.ThrowIfNull(screenshots);
 
         PublishedHead = pushedHead;
         PublishedBranchCommitCount = branchCommitCount;
@@ -407,6 +415,7 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         DivergenceReason = divergence?.Reason;
         RevertedFiles = revertedFiles;
         GenericFindings = genericFindings;
+        Screenshots = screenshots;
     }
 
     /// <summary>Adds <paramref name="findings"/> to the confirmed set, keeping each finding once.</summary>

@@ -64,6 +64,10 @@
 #   CONFIRMED_FINDINGS — optional: the secret findings an operator confirmed as false positives (#899), one gitleaks
 #                    fingerprint per line, <commit>:<path>:<ruleId>:<line>. The scan suppresses exactly these; any
 #                    other finding still blocks the push. Unset or empty suppresses nothing.
+#   SCREENSHOTS      — optional: the screenshot file names the run's verdict lists, one per line (ADR 0136)
+#   PROVIDER         — github or gitlab; with SCREENSHOTS only
+#   REPOSITORY_API_URL — the repository's REST URL (GitHub: <api>/repos/<owner>/<repo>; GitLab:
+#                    <api>/projects/<url-encoded path>); with SCREENSHOTS only
 # Audit mode only:
 #   AUDIT_PACKET, AUDIT_SUGGESTIONS, AUDIT_REPOSITORIES — base64-encoded JSON, written to in/audit/packet.json,
 #                    suggestions.json and repositories.json (required)
@@ -531,8 +535,9 @@ audit_source() {
 # ===========================================================================
 # Publish mode (ADR 0100, ADR 0101)
 #
-# Pushes the worker's Run bundle from a fresh repository. The Hand-off volume is read for exactly one
-# file, out/run.bundle, as data: git never runs in agent-written state while the token is present.
+# Pushes the worker's Run bundle from a fresh repository. The Hand-off volume is read, as data, for out/run.bundle
+# and, after a published result, the screenshot files SCREENSHOTS names (ADR 0136): git never runs in agent-written
+# state while the token is present.
 #
 # Stdout carries, last, exactly one result line Foundry parses:
 #   FOUNDRY_PUBLISH result=published head=<sha> commits=<n>
@@ -546,6 +551,8 @@ audit_source() {
 #   FOUNDRY_RUN_COMMIT <sha> <subject>
 #   FOUNDRY_REVERTED_FILE reason=binary|oversized size=<bytes> path=<path>
 #   FOUNDRY_GENERIC_FINDING commit=<sha> line=<n> rule=<rule id> path=<path>
+# and, for published only, by one line per screenshot SCREENSHOTS names (see upload_screenshots):
+#   FOUNDRY_SCREENSHOT file=<name> url=<url>|error=<kind>
 # and, for secret_detected, by one line per provider finding, with nothing pushed:
 #   FOUNDRY_SECRET_FINDING commit=<sha> line=<n> rule=<rule id> path=<path>
 # <n> counts the commits on the pushed branch beyond the default branch. Diagnostics go to stderr.
@@ -594,6 +601,7 @@ publish_published() {
     cat "$run_commit_lines"
     cat "$reverted_lines"
     cat "$generic_lines"
+    upload_screenshots
     printf 'FOUNDRY_PUBLISH result=published head=%s commits=%s\n' "$1" "$commits"
     exit 0
 }
@@ -613,6 +621,177 @@ publish_diverged() {
         printf 'FOUNDRY_PUBLISH result=diverged branch=%s side_branch=%s head=%s\n' "$run_branch" "$side_branch" "$1"
     fi
     exit 0
+}
+
+# ---------------------------------------------------------------------------
+# Screenshots (ADR 0136)
+#
+# After a published result only, each name in SCREENSHOTS (one per line, in the verdict's order) is read as data from
+# <handoff>/out/screenshots/<name> and uploaded to the provider, and one line is printed per name:
+#   FOUNDRY_SCREENSHOT file=<name> url=<url>
+#   FOUNDRY_SCREENSHOT file=<name> error=invalid|too_large|unsupported_host|forbidden|failed
+# A name off the allowlist, a path that is not a regular file (a symlink included) or a file without the PNG
+# signature is invalid; a file over SCREENSHOT_MAX_BYTES is too_large. Both are decided before any network call. A
+# file in the directory that SCREENSHOTS does not name is never read. GitHub uploads only to github.com (Enterprise
+# Server has no attachment endpoint). The token reaches curl only through a header file on the scratch space.
+# ---------------------------------------------------------------------------
+SCREENSHOT_NAME_PATTERN='[a-z0-9][a-z0-9-]{0,62}\.png'
+SCREENSHOT_MAX_BYTES=10485760
+PNG_SIGNATURE=89504e470d0a1a0a
+GITHUB_API_PREFIX=https://api.github.com/
+
+# shot_curl <body file> <args...> — one provider request with the token header; prints the HTTP status, or 000 when
+# no response arrived. No retry: a failed upload is a warning line, never a failed run.
+shot_curl() {
+    body_file="$1"
+    shift
+    status="$(curl --silent --show-error --proto '=https' --connect-timeout 10 --max-time 60 \
+        -H "@$shot_auth_header" -o "$body_file" -w '%{http_code}' "$@" 2> "$shot_dir/curl.err")" || true
+    redact < "$shot_dir/curl.err" >&2
+    case "$status" in
+        [0-9][0-9][0-9]) printf '%s' "$status" ;;
+        *) printf '000' ;;
+    esac
+}
+
+# shot_kind <status> — the error kind for a non-success status: forbidden for 403 and 404, failed otherwise.
+shot_kind() {
+    case "$1" in
+        403|404) printf 'forbidden' ;;
+        *) printf 'failed' ;;
+    esac
+}
+
+# shot_url <body file> — the first "url" string in a JSON response, when it holds no whitespace.
+shot_url() {
+    grep -o '"url"[[:space:]]*:[[:space:]]*"[^"[:space:]]*"' "$1" 2> /dev/null | head -n 1 \
+        | sed 's/^"url"[[:space:]]*:[[:space:]]*"\(.*\)"$/\1/'
+}
+
+# shot_check <name> — "ok", "invalid" or "too_large" for one listed name, reading only that file's type, size and
+# first eight bytes.
+shot_check() {
+    printf '%s' "$1" | grep -Eqx "$SCREENSHOT_NAME_PATTERN" || { printf 'invalid'; return 0; }
+    shot_root="$HANDOFF_DIR/out/screenshots"
+    if [ -L "$shot_root" ] || [ ! -d "$shot_root" ]; then
+        printf 'invalid'
+        return 0
+    fi
+    shot_path="$shot_root/$1"
+    if [ -L "$shot_path" ] || [ ! -f "$shot_path" ]; then
+        printf 'invalid'
+        return 0
+    fi
+    size="$(wc -c < "$shot_path" | tr -d ' ')"
+    if [ "$size" -gt "$SCREENSHOT_MAX_BYTES" ]; then
+        printf 'too_large'
+        return 0
+    fi
+    if [ "$(head -c 8 "$shot_path" | od -An -tx1 | tr -d ' \n')" != "$PNG_SIGNATURE" ]; then
+        printf 'invalid'
+        return 0
+    fi
+    printf 'ok'
+}
+
+# shot_upload <name> — uploads one checked file; prints "url=<url>" or "error=<kind>".
+shot_upload() {
+    shot_path="$HANDOFF_DIR/out/screenshots/$1"
+    response="$shot_dir/response"
+    : > "$response"
+    case "$provider" in
+        github)
+            status="$(shot_curl "$response" -X POST \
+                -H 'Accept: application/vnd.github+json' -H 'Content-Type: application/octet-stream' \
+                --data-binary "@$shot_path" \
+                "https://uploads.github.com/user-attachments/assets?name=$1&content_type=image/png&repository_id=$repository_id")"
+            ;;
+        gitlab)
+            status="$(shot_curl "$response" -X POST -F "file=@$shot_path;type=image/png" "$api_url/uploads")"
+            ;;
+    esac
+    case "$status" in
+        2??)
+            url="$(shot_url "$response")"
+            if [ -n "$url" ]; then
+                printf 'url=%s' "$url"
+                return 0
+            fi
+            printf 'error=failed'
+            ;;
+        *) printf 'error=%s' "$(shot_kind "$status")" ;;
+    esac
+}
+
+# shot_lookup_repository — sets repository_id from GET <api_url> (GitHub's numeric repository id, the response's first
+# "id"), or sets lookup_error to the kind every upload then reports.
+shot_lookup_repository() {
+    lookup="$shot_dir/repository"
+    status="$(shot_curl "$lookup" -H 'Accept: application/vnd.github+json' "$api_url")"
+    case "$status" in
+        2??)
+            repository_id="$(grep -o '"id"[[:space:]]*:[[:space:]]*[0-9][0-9]*' "$lookup" | head -n 1 | sed 's/[^0-9]//g')"
+            [ -n "$repository_id" ] || lookup_error=failed
+            ;;
+        *) lookup_error="$(shot_kind "$status")" ;;
+    esac
+}
+
+# upload_screenshots — the FOUNDRY_SCREENSHOT lines for every name in SCREENSHOTS, in order.
+upload_screenshots() {
+    [ -n "${SCREENSHOTS:-}" ] || return 0
+    shot_dir="$gate_dir/screenshots"
+    mkdir -p "$shot_dir"
+    shot_auth_header="$shot_dir/auth.header"
+    provider="${PROVIDER:-}"
+    api_url="${REPOSITORY_API_URL:-}"
+    case "$provider" in
+        github) printf 'Authorization: Bearer %s\n' "$GIT_PAT" > "$shot_auth_header" ;;
+        gitlab) printf 'PRIVATE-TOKEN: %s\n' "$GIT_PAT" > "$shot_auth_header" ;;
+        *) : > "$shot_auth_header" ;;
+    esac
+    chmod 600 "$shot_auth_header"
+
+    host_error=""
+    case "$provider" in
+        github)
+            case "$api_url" in
+                "$GITHUB_API_PREFIX"*) ;;
+                *) host_error=unsupported_host ;;
+            esac
+            ;;
+        gitlab)
+            case "$api_url" in
+                https://*) ;;
+                *) host_error=failed ;;
+            esac
+            ;;
+        *) host_error=unsupported_host ;;
+    esac
+
+    checks="$shot_dir/checks"
+    : > "$checks"
+    printf '%s\n' "$SCREENSHOTS" | while IFS= read -r name; do
+        [ -n "$name" ] || continue
+        printf '%s %s\n' "$(shot_check "$name")" "$name" >> "$checks"
+    done
+
+    repository_id=""
+    lookup_error="$host_error"
+    if [ -z "$lookup_error" ] && [ "$provider" = github ] && grep -q '^ok ' "$checks"; then
+        shot_lookup_repository
+    fi
+
+    while read -r check name; do
+        if [ "$check" != ok ]; then
+            result="error=$check"
+        elif [ -n "$lookup_error" ]; then
+            result="error=$lookup_error"
+        else
+            result="$(shot_upload "$name")"
+        fi
+        printf 'FOUNDRY_SCREENSHOT file=%s %s\n' "$name" "$result" | redact
+    done < "$checks"
 }
 
 # classify_error <text> — "unreachable", "transient", "rejected", "refused" or "permanent" for a git transfer failure,

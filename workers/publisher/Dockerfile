@@ -1,12 +1,13 @@
 # Publisher image (ADR 0100): the only container that holds a run's provider token. It starts from the
-# official alpine image pinned by digest — the single place the pin lives — and adds git and the Diff gate's
-# secret scanner and nothing else: no claude CLI and no repository toolchain sit beside the token. busybox
+# official alpine image pinned by digest — the single place the pin lives — and adds git, curl (screenshot
+# uploads, ADR 0136) and the Diff gate's secret scanner and nothing else: no claude CLI and no repository
+# toolchain sit beside the token. busybox
 # supplies the shell tooling publisher.sh needs. Foundry builds it from the workers/ context
 # (docker build -f publisher/Dockerfile workers/).
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 LABEL dev.foundry.image=publisher
 
-RUN apk add --no-cache git
+RUN apk add --no-cache git curl
 
 # The Diff gate's secret scanner (#788): gitleaks, pinned by version and by the SHA-256 of each architecture's
 # release archive as published in the release's checksums file. A bump changes all three values together.

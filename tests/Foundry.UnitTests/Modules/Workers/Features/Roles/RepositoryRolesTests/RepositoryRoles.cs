@@ -196,6 +196,7 @@ public sealed class RepositoryRoles
                     ImplementVerdict.CauseProperty,
                     ImplementVerdict.AttentionProperty,
                     ImplementVerdict.NotesProperty,
+                    ImplementVerdict.ScreenshotsProperty,
                 ],
                 ignoreOrder: true),
             () => AssertString(Property(ImplementVerdict.SummaryProperty), PullRequestSummary.MaxLength, singleLine: true),
@@ -206,6 +207,33 @@ public sealed class RepositoryRoles
                 Property(ImplementVerdict.AttentionProperty), 0, PullRequestDescription.MaxAttention, PullRequestDescription.AttentionItemMaxLength),
             () => AssertString(Property(ImplementVerdict.CauseProperty), PullRequestDescription.CauseMaxLength, singleLine: false),
             () => AssertString(Property(ImplementVerdict.NotesProperty), PullRequestDescription.NotesMaxLength, singleLine: false));
+    }
+
+    [Fact]
+    public void TheImplementVerdictScreenshotsSchema_MatchesTheTypedListedScreenshot()
+    {
+        // Arrange
+        JsonObject schema = ReadJsonObject(Path.Combine(RolesDirectory, WorkerRole.Implement.Name, WorkerRoleCatalogReader.VerdictSchemaPath));
+
+        // Act
+        JsonNode screenshots = schema["properties"]![ImplementVerdict.PullRequestProperty]!["properties"]![ImplementVerdict.ScreenshotsProperty]!;
+        JsonNode item = screenshots["items"]!;
+        JsonNode file = item["properties"]![ImplementVerdict.ScreenshotFileProperty]!;
+        string[] required = [.. item["required"]!.AsArray().Select(node => node!.GetValue<string>())];
+        string[] properties = [.. item["properties"]!.AsObject().Select(pair => pair.Key)];
+
+        // Assert
+        screenshots.ShouldSatisfyAllConditions(
+            () => screenshots["type"]!.GetValue<string>().ShouldBe("array"),
+            () => screenshots["minItems"]!.GetValue<int>().ShouldBe(0),
+            () => screenshots["maxItems"]!.GetValue<int>().ShouldBe(ListedScreenshot.MaxCount),
+            () => item["type"]!.GetValue<string>().ShouldBe("object"),
+            () => item["additionalProperties"]!.GetValue<bool>().ShouldBeFalse(),
+            () => required.ShouldBe([ImplementVerdict.ScreenshotFileProperty, ImplementVerdict.ScreenshotCaptionProperty], ignoreOrder: true),
+            () => properties.ShouldBe([ImplementVerdict.ScreenshotFileProperty, ImplementVerdict.ScreenshotCaptionProperty], ignoreOrder: true),
+            () => file["type"]!.GetValue<string>().ShouldBe("string"),
+            () => file["pattern"]!.GetValue<string>().ShouldBe("^[a-z0-9][a-z0-9-]{0,62}\\.png$"),
+            () => AssertString(item["properties"]![ImplementVerdict.ScreenshotCaptionProperty]!, ScreenshotCaption.MaxLength, singleLine: true));
     }
 
     private static void AssertString(JsonNode property, int maxLength, bool singleLine)

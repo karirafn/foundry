@@ -34,6 +34,7 @@ setup() {
     export GIT_PAT="ghp_publisher_token"
     unset RUN_BRANCH RUN_ID BASE_DEFAULT_SHA BASE_BRANCH_SHA AUTHOR_NAME AUTHOR_EMAIL REVIEW_BRANCH REVIEW_COMMIT
     unset AUDIT_PACKET AUDIT_SUGGESTIONS AUDIT_REPOSITORIES AUDIT_TRACK_RECORD SOURCE_COMMIT
+    unset SCREENSHOTS PROVIDER REPOSITORY_API_URL
 
     REMOTE="$BATS_TEST_TMPDIR/remote.git"
     make_remote main
@@ -2220,6 +2221,301 @@ SCANNER
     [[ "$args" == *"--gitleaks-ignore-path /dev/null"* ]]
     [[ "$args" == *"--redact"* ]]
     [[ "$args" == *"--not $BASE_DEFAULT_SHA $BASE_DEFAULT_SHA"* ]]
+}
+
+# ---------------------------------------------------------------------------
+# Screenshots (ADR 0136): after a published result, each file SCREENSHOTS names is checked and uploaded. A curl stub
+# first on PATH records its arguments and the headers it read from files, and answers each endpoint with the shape
+# GitHub's attachment endpoint (as the GitHub CLI's attachments client reads it) and GitLab's project uploads API
+# document: GitHub {"url":...}, GitLab {"alt","url","full_path","markdown"}.
+# ---------------------------------------------------------------------------
+
+GITHUB_REPOSITORY_API="https://api.github.com/repos/owner/repo"
+GITLAB_REPOSITORY_API="https://gitlab.example.test/api/v4/projects/owner%2Frepo"
+
+# curl_status <endpoint> <status> — the stub answers <endpoint> (repository, github_upload or gitlab_upload) with
+# <status>; the default is 200 for the repository lookup and 201 for an upload.
+curl_status() {
+    printf '%s' "$2" > "$BATS_TEST_TMPDIR/curl_status.$1"
+}
+
+make_curl_stub() {
+    cat > "$FAKE_BIN_DIR/curl" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >> "$BATS_TEST_TMPDIR/curl_args"
+out=/dev/stdout
+format=""
+url=""
+while [ \$# -gt 0 ]; do
+    case "\$1" in
+        -o) out="\$2"; shift ;;
+        -w) format="\$2"; shift ;;
+        -H)
+            case "\$2" in
+                @*) cat "\${2#@}" >> "$BATS_TEST_TMPDIR/curl_file_headers" ;;
+            esac
+            shift ;;
+        --data-binary|-F|-X|--proto|--connect-timeout|--max-time) shift ;;
+        https://*) url="\$1" ;;
+    esac
+    shift
+done
+status_of() { cat "$BATS_TEST_TMPDIR/curl_status.\$1" 2> /dev/null || printf '%s' "\$2"; }
+case "\$url" in
+    https://uploads.github.com/user-attachments/assets\?name=*)
+        name="\${url#*name=}"; name="\${name%%&*}"
+        code="\$(status_of github_upload 201)"
+        printf '{"url":"https://github.com/user-attachments/assets/0c1d2e3f-%s"}' "\${name%.png}" > "\$out" ;;
+    https://api.github.com/repos/*)
+        code="\$(status_of repository 200)"
+        printf '{"id":4242,"node_id":"R_x","name":"repo","owner":{"login":"owner","id":7}}' > "\$out" ;;
+    */uploads)
+        code="\$(status_of gitlab_upload 201)"
+        printf '{"alt":"shot","url":"/uploads/66dbcd21ec5d24ed6ea225176098d52b/shot.png","full_path":"/-/project/1/uploads/66dbcd21ec5d24ed6ea225176098d52b/shot.png","markdown":"![shot](/uploads/66dbcd21ec5d24ed6ea225176098d52b/shot.png)"}' > "\$out" ;;
+    *) code=404; printf '{}' > "\$out" ;;
+esac
+[ "\$format" = '%{http_code}' ] && printf '%s' "\$code"
+exit 0
+STUB
+    chmod +x "$FAKE_BIN_DIR/curl"
+}
+
+curl_calls() {
+    cat "$BATS_TEST_TMPDIR/curl_args" 2> /dev/null || true
+}
+
+screenshot_lines() {
+    grep '^FOUNDRY_SCREENSHOT ' <<< "$output" || true
+}
+
+# png <name> — a file in out/screenshots/ that starts with the PNG signature.
+png() {
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/out/screenshots"
+    printf '\211PNG\r\n\032\n%s' "image bytes" > "$FOUNDRY_HANDOFF_DIR/out/screenshots/$1"
+}
+
+# screenshot_run <provider> <api url> <names...> — a run ready to publish whose verdict lists <names>.
+screenshot_run() {
+    export PROVIDER="$1" REPOSITORY_API_URL="$2"
+    shift 2
+    export SCREENSHOTS
+    SCREENSHOTS="$(printf '%s\n' "$@")"
+    make_curl_stub
+    start_run
+    wcommit a.txt a "first"
+    worker_bundle
+}
+
+@test "screenshots: a listed PNG is uploaded to GitHub and reported with its url before the result line" {
+    png after.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" after.png
+
+    publish
+
+    [ "$status" -eq 0 ]
+    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=published "* ]]
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=after.png url=https://github.com/user-attachments/assets/0c1d2e3f-after" ]
+    local upload
+    upload="$(curl_calls | tail -n 1)"
+    [[ "$upload" == *"https://uploads.github.com/user-attachments/assets?name=after.png&content_type=image/png&repository_id=4242"* ]]
+    [[ "$upload" == *"--data-binary @$FOUNDRY_HANDOFF_DIR/out/screenshots/after.png"* ]]
+    [[ "$upload" == *"Content-Type: application/octet-stream"* ]]
+    [[ "$upload" == *"Accept: application/vnd.github+json"* ]]
+}
+
+@test "screenshots: the repository id is looked up once for every upload" {
+    png before.png
+    png after.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" before.png after.png
+
+    publish
+
+    [ "$(screenshot_lines)" = "$(printf 'FOUNDRY_SCREENSHOT file=before.png url=https://github.com/user-attachments/assets/0c1d2e3f-before\nFOUNDRY_SCREENSHOT file=after.png url=https://github.com/user-attachments/assets/0c1d2e3f-after')" ]
+    [ "$(curl_calls | grep -c "$GITHUB_REPOSITORY_API\$")" -eq 1 ]
+}
+
+@test "screenshots: the token reaches curl only through a header file, never an argument or the output" {
+    png after.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" after.png
+
+    publish
+
+    [ "$(screenshot_lines | wc -l)" -eq 1 ]
+    [[ "$(curl_calls)" != *"$GIT_PAT"* ]]
+    grep -qx "Authorization: Bearer $GIT_PAT" "$BATS_TEST_TMPDIR/curl_file_headers"
+    [[ "$output" != *"$GIT_PAT"* ]]
+    [[ "$stderr" != *"$GIT_PAT"* ]]
+}
+
+@test "screenshots: a listed PNG is uploaded to GitLab with PRIVATE-TOKEN and its relative url reported" {
+    png shot.png
+    screenshot_run gitlab "$GITLAB_REPOSITORY_API" shot.png
+
+    publish
+
+    [ "$status" -eq 0 ]
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=shot.png url=/uploads/66dbcd21ec5d24ed6ea225176098d52b/shot.png" ]
+    [[ "$(curl_calls)" == *"-F file=@$FOUNDRY_HANDOFF_DIR/out/screenshots/shot.png;type=image/png $GITLAB_REPOSITORY_API/uploads"* ]]
+    grep -qx "PRIVATE-TOKEN: $GIT_PAT" "$BATS_TEST_TMPDIR/curl_file_headers"
+}
+
+@test "screenshots: a symlink is invalid and never uploaded" {
+    png real.png
+    ln -s "$FOUNDRY_HANDOFF_DIR/out/screenshots/real.png" "$FOUNDRY_HANDOFF_DIR/out/screenshots/link.png"
+    screenshot_run github "$GITHUB_REPOSITORY_API" link.png
+
+    publish
+
+    [ "$status" -eq 0 ]
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=link.png error=invalid" ]
+    [ -z "$(curl_calls)" ]
+}
+
+@test "screenshots: a screenshots directory that is a symlink makes every file invalid" {
+    png real.png
+    mv "$FOUNDRY_HANDOFF_DIR/out/screenshots" "$BATS_TEST_TMPDIR/elsewhere"
+    ln -s "$BATS_TEST_TMPDIR/elsewhere" "$FOUNDRY_HANDOFF_DIR/out/screenshots"
+    screenshot_run github "$GITHUB_REPOSITORY_API" real.png
+
+    publish
+
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=real.png error=invalid" ]
+    [ -z "$(curl_calls)" ]
+}
+
+@test "screenshots: a file without the PNG signature is invalid and never uploaded" {
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/out/screenshots"
+    printf 'GIF89a not a png' > "$FOUNDRY_HANDOFF_DIR/out/screenshots/fake.png"
+    screenshot_run github "$GITHUB_REPOSITORY_API" fake.png
+
+    publish
+
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=fake.png error=invalid" ]
+    [ -z "$(curl_calls)" ]
+}
+
+@test "screenshots: a listed file that does not exist is invalid" {
+    screenshot_run github "$GITHUB_REPOSITORY_API" missing.png
+
+    publish
+
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=missing.png error=invalid" ]
+}
+
+@test "screenshots: a name off the allowlist is invalid and its path never read" {
+    png ok.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" "../ok.png"
+
+    publish
+
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=../ok.png error=invalid" ]
+    [ -z "$(curl_calls)" ]
+}
+
+@test "screenshots: a file over 10 MiB is too_large and never uploaded, while one of exactly 10 MiB is uploaded" {
+    png big.png
+    png edge.png
+    truncate -s 10485761 "$FOUNDRY_HANDOFF_DIR/out/screenshots/big.png"
+    truncate -s 10485760 "$FOUNDRY_HANDOFF_DIR/out/screenshots/edge.png"
+    screenshot_run github "$GITHUB_REPOSITORY_API" big.png edge.png
+
+    publish
+
+    [ "$(screenshot_lines)" = "$(printf 'FOUNDRY_SCREENSHOT file=big.png error=too_large\nFOUNDRY_SCREENSHOT file=edge.png url=https://github.com/user-attachments/assets/0c1d2e3f-edge')" ]
+    [[ "$(curl_calls)" != *"big.png"* ]]
+}
+
+@test "screenshots: a file the run does not list is ignored" {
+    png listed.png
+    png stray.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" listed.png
+
+    publish
+
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=listed.png url=https://github.com/user-attachments/assets/0c1d2e3f-listed" ]
+    [[ "$(curl_calls)" != *"stray.png"* ]]
+}
+
+@test "screenshots: a GitHub host other than github.com is unsupported_host with no request" {
+    png after.png
+    screenshot_run github "https://ghe.example.test/api/v3/repos/owner/repo" after.png
+
+    publish
+
+    [ "$status" -eq 0 ]
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=after.png error=unsupported_host" ]
+    [ -z "$(curl_calls)" ]
+}
+
+@test "screenshots: a GitLab upload refused with 403 is forbidden and the run still publishes" {
+    png shot.png
+    curl_status gitlab_upload 403
+    screenshot_run gitlab "$GITLAB_REPOSITORY_API" shot.png
+
+    publish
+
+    [ "$status" -eq 0 ]
+    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=published "* ]]
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=shot.png error=forbidden" ]
+}
+
+@test "screenshots: a GitHub upload answering 404 is forbidden" {
+    png after.png
+    curl_status github_upload 404
+    screenshot_run github "$GITHUB_REPOSITORY_API" after.png
+
+    publish
+
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=after.png error=forbidden" ]
+}
+
+@test "screenshots: an upload answering 500 is failed" {
+    png after.png
+    curl_status github_upload 500
+    screenshot_run github "$GITHUB_REPOSITORY_API" after.png
+
+    publish
+
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=after.png error=failed" ]
+}
+
+@test "screenshots: a failed repository lookup gives every checked file the lookup's kind and uploads nothing" {
+    png after.png
+    curl_status repository 404
+    screenshot_run github "$GITHUB_REPOSITORY_API" after.png fake.png
+
+    publish
+
+    [ "$(screenshot_lines)" = "$(printf 'FOUNDRY_SCREENSHOT file=after.png error=forbidden\nFOUNDRY_SCREENSHOT file=fake.png error=invalid')" ]
+    [ "$(curl_calls | wc -l)" -eq 1 ]
+}
+
+@test "screenshots: a diverged run uploads nothing and prints no screenshot line" {
+    add_remote_branch "$RUN_BRANCH_NAME"
+    png after.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" after.png
+    seed_commit "$RUN_BRANCH_NAME" a.txt "human version" "human work"
+
+    publish
+
+    [ "$status" -eq 0 ]
+    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=diverged "* ]]
+    [ -z "$(screenshot_lines)" ]
+    [ -z "$(curl_calls)" ]
+}
+
+@test "screenshots: a run without SCREENSHOTS makes no request" {
+    png after.png
+    make_curl_stub
+    start_run
+    wcommit a.txt a "first"
+    worker_bundle
+
+    publish
+
+    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=published "* ]]
+    [ -z "$(screenshot_lines)" ]
+    [ -z "$(curl_calls)" ]
 }
 
 # ---------------------------------------------------------------------------

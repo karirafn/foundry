@@ -176,7 +176,10 @@ internal sealed class WorkerRunPublisher(
                 runBase,
                 identity,
                 limits,
-                run.ConfirmedFindings),
+                run.ConfirmedFindings)
+            {
+                Screenshots = ScreenshotUploads.For(dispatchInfo.Provider, dispatchInfo.IssueApiUrlBase, run.ListedScreenshots),
+            },
             cancellationToken);
 
         if (result is PublishResult.Failed { Unreachable: true } unreachable)
@@ -338,7 +341,8 @@ internal sealed class WorkerRunPublisher(
             run.PublishedCommitSubjects,
             run.RevertedFiles,
             run.GenericFindings,
-            run.FalsePositiveConfirmation);
+            run.FalsePositiveConfirmation,
+            run.Screenshots);
 
         Result posted = await runPublishingCommands.PostRunSummaryAsync(
             run.MonitoredRepositoryId,
@@ -454,7 +458,8 @@ internal sealed class WorkerRunPublisher(
             run.PublishedCommitSubjects,
             run.RevertedFiles,
             run.GenericFindings,
-            run.FalsePositiveConfirmation);
+            run.FalsePositiveConfirmation,
+            run.Screenshots);
 
     private async Task<int> CountBranchCommitsAsync(PublishingRun run, CancellationToken cancellationToken)
     {

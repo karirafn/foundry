@@ -1712,6 +1712,14 @@ namespace Foundry.WebApi.Migrations
                         .HasDefaultValue("implement")
                         .HasColumnName("role");
 
+                    b.Property<string>("Screenshots")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2147483647)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("screenshots");
+
                     b.Property<string>("SourceTokenHash")
                         .HasMaxLength(64)
                         .IsUnicode(false)
@@ -4499,6 +4507,14 @@ namespace Foundry.WebApi.Migrations
                     b.Property<int>("FailedPublishAttempts")
                         .HasColumnType("INTEGER")
                         .HasColumnName("failed_publish_attempts");
+
+                    b.Property<string>("ListedScreenshots")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2147483647)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("listed_screenshots");
 
                     b.Property<Guid>("MonitoredRepositoryId")
                         .ValueGeneratedOnUpdateSometimes()

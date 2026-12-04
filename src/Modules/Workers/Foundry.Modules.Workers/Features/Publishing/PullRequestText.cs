@@ -42,7 +42,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<string> commitSubjects,
         IReadOnlyList<RevertedFile> revertedFiles,
         IReadOnlyList<SecretFinding> genericFindings,
-        FalsePositiveConfirmation? confirmation = null)
+        FalsePositiveConfirmation? confirmation = null,
+        IReadOnlyList<Screenshot>? screenshots = null)
     {
         ArgumentNullException.ThrowIfNull(issueTitle);
         ArgumentNullException.ThrowIfNull(commitSubjects);
@@ -50,7 +51,7 @@ internal sealed partial record PullRequestText(string Title, string Body)
         ArgumentNullException.ThrowIfNull(genericFindings);
 
         string title = $"{TypeOf(kind)}: {summary?.Value ?? SummaryFromIssueTitle(issueTitle, issueNumber)}";
-        string body = Compose(heading: null, description, commitSubjects, revertedFiles, genericFindings, confirmation)
+        string body = Compose(heading: null, description, commitSubjects, revertedFiles, genericFindings, confirmation, screenshots ?? [])
             + "\n\nCloses #" + issueNumber.ToString(CultureInfo.InvariantCulture);
 
         return new PullRequestText(title, body);
@@ -67,13 +68,14 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<string> commitSubjects,
         IReadOnlyList<RevertedFile> revertedFiles,
         IReadOnlyList<SecretFinding> genericFindings,
-        FalsePositiveConfirmation? confirmation = null)
+        FalsePositiveConfirmation? confirmation = null,
+        IReadOnlyList<Screenshot>? screenshots = null)
     {
         ArgumentNullException.ThrowIfNull(commitSubjects);
         ArgumentNullException.ThrowIfNull(revertedFiles);
         ArgumentNullException.ThrowIfNull(genericFindings);
 
-        return Compose(HeadingOf(runKind), description, commitSubjects, revertedFiles, genericFindings, confirmation);
+        return Compose(HeadingOf(runKind), description, commitSubjects, revertedFiles, genericFindings, confirmation, screenshots ?? []);
     }
 
     // One alert leads with everything a reviewer must check; the diff gate's lists sit collapsed below, as their alert
@@ -85,11 +87,12 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<string> commitSubjects,
         IReadOnlyList<RevertedFile> revertedFiles,
         IReadOnlyList<SecretFinding> genericFindings,
-        FalsePositiveConfirmation? confirmation)
+        FalsePositiveConfirmation? confirmation,
+        IReadOnlyList<Screenshot> screenshots)
     {
         List<string> blocks = [];
 
-        if (Alert(description?.Attention ?? [], revertedFiles.Count, genericFindings.Count) is { } alert)
+        if (Alert(description?.Attention ?? [], revertedFiles.Count, genericFindings.Count, screenshots) is { } alert)
         {
             blocks.Add(alert);
         }
@@ -103,11 +106,13 @@ internal sealed partial record PullRequestText(string Title, string Body)
         if (description is null)
         {
             blocks.Add(ChangesFromCommitSubjects(commitSubjects));
+            AddScreenshots(blocks, screenshots);
         }
         else
         {
             blocks.Add(BulletList("**Changes**", description.Changes));
             blocks.Add(BulletList("**Verified**", description.Verification));
+            AddScreenshots(blocks, screenshots);
 
             if (description.Notes is { } notes)
             {
@@ -138,7 +143,11 @@ internal sealed partial record PullRequestText(string Title, string Body)
     }
 
     // Confirmed false positives get no alert line: a person already decided them, so they are a record.
-    private static string? Alert(IReadOnlyList<string> attention, int revertedFileCount, int genericFindingCount)
+    private static string? Alert(
+        IReadOnlyList<string> attention,
+        int revertedFileCount,
+        int genericFindingCount,
+        IReadOnlyList<Screenshot> screenshots)
     {
         List<string> lines = [];
 
@@ -156,11 +165,42 @@ internal sealed partial record PullRequestText(string Title, string Body)
                 : $"{genericFindingCount.ToString(CultureInfo.InvariantCulture)} lines matched a generic secret pattern; check none is a real secret.");
         }
 
+        lines.AddRange(screenshots.OfType<Screenshot.NotAttached>().Select(NotAttachedLine));
+
         lines.AddRange(attention.Select(ModelMarkdown.Inline));
 
         // GitHub recognises the alert tag only on a line of its own.
         return lines.Count == 0 ? null : "> [!WARNING]\n" + string.Join('\n', lines.Select(line => "> - " + line));
     }
+
+    // Every screenshot the run attached stays visible, whatever triage asked for: the images exist for the person reviewing.
+    // The caption is model text, so it goes through Inline and sits in its own paragraph, where nothing it leaves open can
+    // reach the image; the alt text is the allowlisted file name.
+    private static void AddScreenshots(List<string> blocks, IReadOnlyList<Screenshot> screenshots)
+    {
+        Screenshot.Attached[] attached = [.. screenshots.OfType<Screenshot.Attached>()];
+        if (attached.Length == 0)
+        {
+            return;
+        }
+
+        blocks.Add("**Screenshots**\n\n" + string.Join(
+            "\n\n",
+            attached.Select(shot => $"{ModelMarkdown.Inline(shot.Caption.Value)}\n\n![{shot.File.Value}]({shot.Url.Value})")));
+    }
+
+    private static string NotAttachedLine(Screenshot.NotAttached shot) =>
+        $"Screenshot {ModelMarkdown.CodeSpan(shot.File.Value)} was not attached: {ErrorOf(shot.Error)}";
+
+    private static string ErrorOf(ScreenshotUploadError error) => error switch
+    {
+        ScreenshotUploadError.Invalid => "invalid",
+        ScreenshotUploadError.TooLarge => "too_large",
+        ScreenshotUploadError.UnsupportedHost => "unsupported_host",
+        ScreenshotUploadError.Forbidden => "forbidden",
+        ScreenshotUploadError.Failed => "failed",
+        _ => throw new UnreachableException($"Unhandled {nameof(ScreenshotUploadError)}: {error}"),
+    };
 
     private static string? HeadingOf(string? runKind) => runKind switch
     {

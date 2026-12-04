@@ -1,3 +1,4 @@
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers.Contracts;
@@ -46,6 +47,72 @@ public sealed class ForPublish
             () => spec.EnvironmentVariables.ShouldNotContainKey("CONFIRMED_FINDINGS"),
             () => spec.Command.ShouldBe(["publish"]));
     }
+
+    [Fact]
+    public void ARunListingScreenshots_SetsTheProviderTheRepositoryApiUrlAndTheNamesInOrder()
+    {
+        // Arrange
+        PublishRequest request = Request([]) with
+        {
+            Screenshots = ScreenshotUploads.For(
+                new WorkerProvider.GitHub(),
+                "https://api.github.com/repos/owner/repo/issues",
+                [Listed("before.png", "Before"), Listed("after.png", "After")]),
+        };
+
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForPublish(request);
+
+        // Assert
+        spec.ShouldSatisfyAllConditions(
+            () => spec.EnvironmentVariables["PROVIDER"].ShouldBe("github"),
+            () => spec.EnvironmentVariables["REPOSITORY_API_URL"].ShouldBe("https://api.github.com/repos/owner/repo"),
+            () => spec.EnvironmentVariables["SCREENSHOTS"].ShouldBe("before.png\nafter.png"));
+    }
+
+    [Fact]
+    public void AGitLabRunListingScreenshots_SetsTheProjectApiUrlAndNoCaption()
+    {
+        // Arrange
+        PublishRequest request = Request([]) with
+        {
+            Screenshots = ScreenshotUploads.For(
+                new WorkerProvider.GitLab(),
+                "https://gitlab.example.com/api/v4/projects/group%2Frepo/issues",
+                [Listed("shot.png", "Secret caption")]),
+        };
+
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForPublish(request);
+
+        // Assert
+        spec.ShouldSatisfyAllConditions(
+            () => spec.EnvironmentVariables["PROVIDER"].ShouldBe("gitlab"),
+            () => spec.EnvironmentVariables["REPOSITORY_API_URL"].ShouldBe("https://gitlab.example.com/api/v4/projects/group%2Frepo"),
+            () => spec.EnvironmentVariables["SCREENSHOTS"].ShouldBe("shot.png"),
+            () => spec.EnvironmentVariables.Values.ShouldNotContain(value => value.Contains("Secret caption")));
+    }
+
+    [Fact]
+    public void ARunListingNoScreenshots_LeavesTheScreenshotVariablesUnset()
+    {
+        // Arrange
+        PublishRequest request = Request([]) with
+        {
+            Screenshots = ScreenshotUploads.For(new WorkerProvider.GitHub(), "https://api.github.com/repos/owner/repo/issues", []),
+        };
+
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForPublish(request);
+
+        // Assert
+        spec.ShouldSatisfyAllConditions(
+            () => spec.EnvironmentVariables.ShouldNotContainKey("PROVIDER"),
+            () => spec.EnvironmentVariables.ShouldNotContainKey("REPOSITORY_API_URL"),
+            () => spec.EnvironmentVariables.ShouldNotContainKey("SCREENSHOTS"));
+    }
+
+    private static ListedScreenshot Listed(string file, string caption) => ListedScreenshot.TryCreate(file, caption)!;
 
     private static PublishRequest Request(IReadOnlyList<SecretFinding> confirmedFindings) =>
         new(

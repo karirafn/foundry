@@ -74,7 +74,33 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 1500
+        },
+        "screenshots": {
+          "description": "PNG screenshots you wrote under /handoff/out/screenshots/, each with a one-line caption. Foundry uploads each listed file and shows it in the pull request description. Leave it out when you took none.",
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "caption"],
+            "properties": {
+              "file": {
+                "description": "The file name under /handoff/out/screenshots/.",
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}\\.png$"
+              },
+              "caption": {
+                "description": "What the screenshot shows, on one line.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\r\\n]+$"
+              }
+            }
+          }
         }
+
       }
     }
   },

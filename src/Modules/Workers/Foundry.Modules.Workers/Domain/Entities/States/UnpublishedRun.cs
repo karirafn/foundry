@@ -46,6 +46,7 @@ public abstract class UnpublishedRun : WorkerRun, IResolvableRun
         ContainerOutput = containerOutput;
         PullRequestSummary = pullRequestText?.Summary;
         PullRequestDescriptionDraft = pullRequestText?.Description;
+        ListedScreenshots = pullRequestText?.Screenshots ?? [];
         PendingTranscript = transcript?.Transcript;
         PendingTranscriptCapturedAt = transcript?.CapturedAt;
         CarryDispatchFactsFrom(active);
@@ -83,6 +84,9 @@ public abstract class UnpublishedRun : WorkerRun, IResolvableRun
     /// <summary>The verdict's <c>pullRequest</c> description fields as the run wrote them, scrubbed only when they are used.</summary>
     public RunPullRequestDescription? PullRequestDescriptionDraft { get; private set; }
 
+    /// <summary>The screenshots the verdict lists (ADR 0136), which Publish uploads after a published result.</summary>
+    public IReadOnlyList<ListedScreenshot> ListedScreenshots { get; private set; } = [];
+
     /// <summary>Failed publish attempts since the run last started publishing from an operator's request or its exit.</summary>
     public int FailedPublishAttempts { get; private protected set; }
 
@@ -116,9 +120,9 @@ public abstract class UnpublishedRun : WorkerRun, IResolvableRun
             : null;
 
     public RunPullRequestText? PullRequestText =>
-        PullRequestSummary is null && PullRequestDescriptionDraft is null
+        PullRequestSummary is null && PullRequestDescriptionDraft is null && ListedScreenshots.Count == 0
             ? null
-            : new RunPullRequestText(PullRequestSummary, PullRequestDescriptionDraft);
+            : new RunPullRequestText(PullRequestSummary, PullRequestDescriptionDraft) { Screenshots = ListedScreenshots };
 
     /// <summary>Ends the run without publishing: its unpublished work is discarded for <paramref name="reason"/>.</summary>
     private protected FailedRun DiscardWith(FailureReason reason)
@@ -138,7 +142,8 @@ public abstract class UnpublishedRun : WorkerRun, IResolvableRun
                     published.BranchCommitCount,
                     divergence: null,
                     published.RevertedFiles,
-                    published.GenericFindings);
+                    published.GenericFindings,
+                    Screenshot.Join(ListedScreenshots, published.Screenshots));
                 PublishedCommitSubjects = published.CommitSubjects;
                 break;
             case PublishResult.Diverged diverged:
@@ -147,7 +152,8 @@ public abstract class UnpublishedRun : WorkerRun, IResolvableRun
                     branchCommitCount: null,
                     new BranchDivergence(diverged.SideBranch, diverged.Reason),
                     diverged.RevertedFiles,
-                    diverged.GenericFindings);
+                    diverged.GenericFindings,
+                    screenshots: []);
                 break;
             case PublishResult.NothingToPublish:
                 break;
@@ -171,6 +177,7 @@ public abstract class UnpublishedRun : WorkerRun, IResolvableRun
         ContainerOutput = source.ContainerOutput;
         PullRequestSummary = source.PullRequestSummary;
         PullRequestDescriptionDraft = source.PullRequestDescriptionDraft;
+        ListedScreenshots = source.ListedScreenshots;
         FailedPublishAttempts = source.FailedPublishAttempts;
         PublishedCommitSubjects = source.PublishedCommitSubjects;
         PublishedAt = source.PublishedAt;
@@ -184,7 +191,8 @@ public abstract class UnpublishedRun : WorkerRun, IResolvableRun
             source.PublishedBranchCommitCount,
             source.Divergence,
             source.RevertedFiles,
-            source.GenericFindings);
+            source.GenericFindings,
+            source.Screenshots);
         CarryConfirmationFrom(source);
         StorePullRequestBodyHash(source.PullRequestBodyHash);
     }
