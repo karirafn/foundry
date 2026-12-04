@@ -214,6 +214,17 @@ internal static class SuggestionIntake
 
         private Withdrawal? BuildWithdrawal(SuggestionWithdrawalRequest request, Suggestion suggestion, string subject)
         {
+            if (request.Kind == WithdrawalKind.Implemented)
+            {
+                if (Withdrawal.Implemented.Parse(request.Note) is not Result<Withdrawal.Implemented>.Success implemented)
+                {
+                    Drop(IntakeDropReason.SchemaInvalid, subject, "note");
+                    return null;
+                }
+
+                return implemented.Value;
+            }
+
             if (request.Kind == WithdrawalKind.Resolved)
             {
                 if (request.EntryIds.Count == 0)

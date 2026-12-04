@@ -27,6 +27,9 @@ public sealed class Withdrawals
     private static SuggestionWithdrawalRequest Resolved(Suggestion suggestion, params string[] entryIds) =>
         new(suggestion.Id.Value, WithdrawalKind.Resolved, entryIds, null);
 
+    private static SuggestionWithdrawalRequest Implemented(Suggestion suggestion, string? note) =>
+        new(suggestion.Id.Value, WithdrawalKind.Implemented, [], null, note);
+
     [Fact]
     public void WhenARetrospectiveWithdrawsAnOpenSuggestionAsResolved_MovesItToWithdrawnWithThatReason()
     {
@@ -167,5 +170,77 @@ public sealed class Withdrawals
                 new IntakeDrop(IntakeDropReason.WithdrawalRejected, $"withdrawal of {pending.Id.Value}", "filing_requested")),
             () => pending.State.ShouldBe(SuggestionState.Open),
             () => other.State.ShouldBe(SuggestionState.Withdrawn));
+    }
+
+    [Fact]
+    public void WhenARetrospectiveWithdrawsAnOpenSuggestionAsImplemented_MovesItToWithdrawnWithTheNoteAsReason()
+    {
+        // Arrange
+        Suggestion suggestion = Raise(E1);
+
+        // Act
+        IntakeResult result = Withdraw(
+            ImprovementRole.Retrospective,
+            Implemented(suggestion, "RetryPolicy.cs already retries the clone."),
+            suggestion);
+
+        // Assert
+        SuggestionStateChange change = suggestion.StateHistory[^1];
+        change.ShouldSatisfyAllConditions(
+            () => result.Drops.ShouldBeEmpty(),
+            () => result.WithdrawalsKept.ShouldBe(1),
+            () => suggestion.State.ShouldBe(SuggestionState.Withdrawn),
+            () => change.From.ShouldBe(SuggestionState.Open),
+            () => change.Reason.ShouldBe("implemented: RetryPolicy.cs already retries the clone."));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void WhenAnImplementedWithdrawalHasNoNote_DropsItAsSchemaInvalid(string? note)
+    {
+        // Arrange
+        Suggestion suggestion = Raise(E1);
+
+        // Act
+        IntakeResult result = Withdraw(ImprovementRole.Retrospective, Implemented(suggestion, note), suggestion);
+
+        // Assert
+        result.Drops.ShouldHaveSingleItem().ShouldBe(
+            new IntakeDrop(IntakeDropReason.SchemaInvalid, $"withdrawal of {suggestion.Id.Value}", "note"));
+        suggestion.State.ShouldBe(SuggestionState.Open);
+    }
+
+    [Fact]
+    public void WhenAnImplementedWithdrawalNamesADismissedSuggestion_RejectsIt()
+    {
+        // Arrange
+        Suggestion suggestion = Raise(E1);
+        suggestion.Dismiss(Text("Not now"), RaisedAt.AddDays(1));
+
+        // Act
+        IntakeResult result = Withdraw(ImprovementRole.Retrospective, Implemented(suggestion, "It is done."), suggestion);
+
+        // Assert
+        result.Drops.ShouldHaveSingleItem().ShouldBe(
+            new IntakeDrop(IntakeDropReason.WithdrawalRejected, $"withdrawal of {suggestion.Id.Value}", "dismissed"));
+        suggestion.State.ShouldBe(SuggestionState.Dismissed);
+    }
+
+    [Fact]
+    public void WhenAFilingRequestIsPending_RejectsAnImplementedWithdrawal()
+    {
+        // Arrange
+        Suggestion pending = Raise(E1);
+        IssueText issueText = IssueText.Create("Name the test command", "Body").ShouldBeOfType<Result<IssueText>.Success>().Value;
+        pending.RequestIssue(issueText, MonitoredRepositoryId.New(), WithdrawnAt.AddMinutes(-1));
+
+        // Act
+        IntakeResult result = Withdraw(ImprovementRole.Retrospective, Implemented(pending, "It is done."), pending);
+
+        // Assert
+        result.Drops.ShouldHaveSingleItem().ShouldBe(
+            new IntakeDrop(IntakeDropReason.WithdrawalRejected, $"withdrawal of {pending.Id.Value}", "filing_requested"));
+        pending.State.ShouldBe(SuggestionState.Open);
     }
 }

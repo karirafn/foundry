@@ -16,8 +16,9 @@ public sealed record RetrospectiveRunStarted(
 
 /// <summary>
 /// A retrospective run exited 0 with a schema-valid verdict. The run has no issue, so no issue event is published.
-/// <paramref name="DroppedByPathCheck"/> counts the suggestions Workers dropped because they named a path that is not in
-/// the source commit's tree, or named files for a repository target.
+/// <paramref name="DroppedByPathCheck"/> counts the suggestions and withdrawals Workers dropped because they named a path
+/// that is not in the source commit's tree or named files when the run read no source, or, for a suggestion, named files
+/// for a repository target.
 /// </summary>
 public sealed record RetrospectiveRunCompleted(
     Guid AuditId,
@@ -68,9 +69,16 @@ public sealed record RetrospectiveSuggestion(
 /// <summary>The role naming an existing suggestion again.</summary>
 public sealed record RetrospectiveSighting(string SuggestionId, IReadOnlyList<string> Evidence, string? ReRaiseReason);
 
-/// <summary>The role withdrawing an open suggestion: <paramref name="Kind"/> is <c>resolved</c> or <c>superseded</c>.</summary>
+/// <summary>
+/// The role withdrawing an open suggestion: <paramref name="Kind"/> is <c>resolved</c>, <c>superseded</c> or
+/// <c>implemented</c>. An <c>implemented</c> withdrawal names <paramref name="Files"/> in the source commit, already
+/// checked by Workers, and a <paramref name="Note"/> on what in them implements the suggestion; the other kinds carry
+/// neither. <paramref name="Files"/> is <see langword="null"/> in an event stored before it existed.
+/// </summary>
 public sealed record RetrospectiveWithdrawal(
     string SuggestionId,
     string Kind,
     IReadOnlyList<string> Evidence,
-    string? SupersededBy);
+    string? SupersededBy,
+    IReadOnlyList<string> Files,
+    string? Note);

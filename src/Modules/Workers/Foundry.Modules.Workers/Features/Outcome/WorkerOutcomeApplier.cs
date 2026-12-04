@@ -345,6 +345,18 @@ internal sealed class WorkerOutcomeApplier(
                         drop.Reason);
                 }
 
+                RetrospectiveFileCheck.WithdrawalResult checkedWithdrawals = RetrospectiveFileCheck.Apply(
+                    retrospective.Verdict.Withdrawals,
+                    activeRun.SuppliedSource);
+                foreach (RetrospectiveFileCheck.WithdrawalDrop drop in checkedWithdrawals.Dropped)
+                {
+                    logger.LogInformation(
+                        "Worker run {WorkerRunId} dropped withdrawal of {SuggestionId}: {Reason}.",
+                        activeRun.Id,
+                        drop.SuggestionId,
+                        drop.Reason);
+                }
+
                 await TryDispatchAsync(
                     [new RetrospectiveRunCompletedEvent(
                         activeRun.AuditId ?? throw new InvalidOperationException($"Retrospective run {activeRun.Id} has no audit."),
@@ -354,9 +366,9 @@ internal sealed class WorkerOutcomeApplier(
                         [.. retrospective.Verdict.Friction.Select(item => new RetrospectiveFriction(FrictionCategoryTokens.ToToken(item.Category), item.Note))],
                         checkedSuggestions.Kept,
                         retrospective.Verdict.Sightings,
-                        retrospective.Verdict.Withdrawals,
+                        checkedWithdrawals.Kept,
                         checkedReverts.Kept,
-                        checkedSuggestions.Dropped.Count + checkedReverts.Dropped.Count,
+                        checkedSuggestions.Dropped.Count + checkedReverts.Dropped.Count + checkedWithdrawals.Dropped.Count,
                         timeProvider.GetUtcNow())],
                     activeRun.Id,
                     cancellationToken);

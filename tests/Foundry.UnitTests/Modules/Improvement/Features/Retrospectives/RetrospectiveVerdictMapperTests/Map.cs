@@ -85,12 +85,33 @@ public sealed class Map
 
         // Act
         MappedVerdict mapped = RetrospectiveVerdictMapper.Map(
-            Completed(withdrawals: [new RetrospectiveWithdrawal(withdrawn.ToString(), "superseded", [], successor.ToString())]),
+            Completed(withdrawals: [new RetrospectiveWithdrawal(withdrawn.ToString(), "superseded", [], successor.ToString(), [], null)]),
             Input);
 
         // Assert
         mapped.Verdict.Withdrawals.ShouldHaveSingleItem()
             .ShouldBe(new SuggestionWithdrawalRequest(withdrawn, WithdrawalKind.Superseded, [], successor), new WithdrawalComparer());
+    }
+
+    [Fact]
+    public void WhenAWithdrawalIsImplemented_CarriesTheNoteWithoutEntriesOrSuccessor()
+    {
+        // Arrange
+        Guid withdrawn = Guid.NewGuid();
+
+        // Act
+        MappedVerdict mapped = RetrospectiveVerdictMapper.Map(
+            Completed(withdrawals:
+            [
+                new RetrospectiveWithdrawal(withdrawn.ToString(), "implemented", [], null, ["src/A.cs"], "A.cs retries the clone."),
+            ]),
+            Input);
+
+        // Assert
+        mapped.Drops.ShouldBeEmpty();
+        mapped.Verdict.Withdrawals.ShouldHaveSingleItem().ShouldBe(
+            new SuggestionWithdrawalRequest(withdrawn, WithdrawalKind.Implemented, [], null, "A.cs retries the clone."),
+            new WithdrawalComparer());
     }
 
     [Fact]
@@ -101,7 +122,7 @@ public sealed class Map
 
         // Act
         MappedVerdict mapped = RetrospectiveVerdictMapper.Map(
-            Completed(withdrawals: [new RetrospectiveWithdrawal(withdrawn.ToString(), "obsolete", ["e1"], null)]),
+            Completed(withdrawals: [new RetrospectiveWithdrawal(withdrawn.ToString(), "obsolete", ["e1"], null, [], null)]),
             Input);
 
         // Assert
@@ -151,7 +172,8 @@ public sealed class Map
             && x.SuggestionId == y.SuggestionId
             && x.Kind == y.Kind
             && x.EntryIds.SequenceEqual(y.EntryIds)
-            && x.SupersededBy == y.SupersededBy;
+            && x.SupersededBy == y.SupersededBy
+            && x.Note == y.Note;
 
         public int GetHashCode(SuggestionWithdrawalRequest obj) => obj.SuggestionId.GetHashCode();
     }

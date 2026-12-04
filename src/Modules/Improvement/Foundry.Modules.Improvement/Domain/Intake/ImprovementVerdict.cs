@@ -41,14 +41,18 @@ internal enum WithdrawalKind
 {
     Resolved,
     Superseded,
+    Implemented,
 }
 
 /// <summary>
 /// A <c>retrospective</c> withdrawing an open suggestion: <see cref="WithdrawalKind.Resolved"/> cites entries,
-/// <see cref="WithdrawalKind.Superseded"/> names the suggestion that replaces it.
+/// <see cref="WithdrawalKind.Superseded"/> names the suggestion that replaces it, and
+/// <see cref="WithdrawalKind.Implemented"/> carries the <see cref="Note"/> on what in the source implements it (Workers
+/// has already checked its paths against the source commit).
 /// </summary>
 internal sealed record SuggestionWithdrawalRequest(
     Guid SuggestionId,
     WithdrawalKind Kind,
     IReadOnlyList<string> EntryIds,
-    Guid? SupersededBy);
+    Guid? SupersededBy,
+    string? Note = null);

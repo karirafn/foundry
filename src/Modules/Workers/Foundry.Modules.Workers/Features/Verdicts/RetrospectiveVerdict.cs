@@ -27,6 +27,9 @@ internal sealed record RetrospectiveVerdict(
     private const string EvidenceProperty = "evidence";
     private const string FilesProperty = "files";
     private const string RevertOfProperty = "revertOf";
+    private const string NoteProperty = "note";
+    private const string ImplementedKind = "implemented";
+    private const int ImplementedNoteMaxLength = 200;
 
     private static readonly HashSet<string> TopLevelProperties = new(StringComparer.Ordinal)
     {
@@ -145,10 +148,26 @@ internal sealed record RetrospectiveVerdict(
     private static RetrospectiveWithdrawal? ReadWithdrawal(JsonNode? node)
     {
         if (node is not JsonObject withdrawal
-            || withdrawal.Any(property => property.Key is not ("suggestionId" or "kind" or EvidenceProperty or "supersededBy"))
+            || withdrawal.Any(property => property.Key is not ("suggestionId" or "kind" or EvidenceProperty or "supersededBy" or FilesProperty or NoteProperty))
             || ReadText(withdrawal["suggestionId"], 100) is not { } suggestionId
-            || VerdictQuestionsReader.ReadString(withdrawal["kind"]) is not { } kind
-            || kind is not ("resolved" or "superseded"))
+            || VerdictQuestionsReader.ReadString(withdrawal["kind"]) is not { } kind)
+        {
+            return null;
+        }
+
+        if (kind == ImplementedKind)
+        {
+            return withdrawal.ContainsKey(EvidenceProperty)
+                || withdrawal.ContainsKey("supersededBy")
+                || ReadTexts(withdrawal[FilesProperty], 1, 20) is not { } files
+                || ReadText(withdrawal[NoteProperty], ImplementedNoteMaxLength) is not { } note
+                    ? null
+                    : new RetrospectiveWithdrawal(suggestionId, kind, [], null, files, note);
+        }
+
+        if (kind is not ("resolved" or "superseded")
+            || withdrawal.ContainsKey(FilesProperty)
+            || withdrawal.ContainsKey(NoteProperty))
         {
             return null;
         }
@@ -170,7 +189,7 @@ internal sealed record RetrospectiveVerdict(
             return null;
         }
 
-        return new RetrospectiveWithdrawal(suggestionId, kind, evidence, supersededBy);
+        return new RetrospectiveWithdrawal(suggestionId, kind, evidence, supersededBy, [], null);
     }
 
     private static string? ReadText(JsonNode? node, int maxLength) =>

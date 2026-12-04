@@ -84,6 +84,64 @@ public sealed class Apply
     }
 
     [Fact]
+    public void WhenAnImplementedWithdrawalNamesOnlyFilesInTheTree_KeepsIt()
+    {
+        // Act
+        RetrospectiveFileCheck.WithdrawalResult result = RetrospectiveFileCheck.Apply(
+            [Implemented("s1", "src/A.cs", "workers/entrypoint.sh")],
+            Source);
+
+        // Assert
+        result.Kept.ShouldHaveSingleItem().SuggestionId.ShouldBe("s1");
+        result.Dropped.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenAnImplementedWithdrawalNamesAFileNotInTheTree_DropsItNamingThePath()
+    {
+        // Act
+        RetrospectiveFileCheck.WithdrawalResult result = RetrospectiveFileCheck.Apply(
+            [Implemented("s1", "src/A.cs", "src/Gone.cs")],
+            Source);
+
+        // Assert
+        result.Kept.ShouldBeEmpty();
+        result.Dropped.ShouldHaveSingleItem().ShouldBe(new RetrospectiveFileCheck.WithdrawalDrop(
+            "s1",
+            "'src/Gone.cs' is not in the tree of commit abababababababababababababababababababab"));
+    }
+
+    [Fact]
+    public void WhenTheRunReadNoSource_DropsAnImplementedWithdrawal()
+    {
+        // Act
+        RetrospectiveFileCheck.WithdrawalResult result = RetrospectiveFileCheck.Apply([Implemented("s1", "src/A.cs")], source: null);
+
+        // Assert
+        result.Kept.ShouldBeEmpty();
+        result.Dropped.ShouldHaveSingleItem().ShouldBe(
+            new RetrospectiveFileCheck.WithdrawalDrop("s1", "it names files but the run read no source"));
+    }
+
+    [Fact]
+    public void WhenTheRunReadNoSource_KeepsWithdrawalsOfOtherKinds()
+    {
+        // Arrange
+        RetrospectiveWithdrawal resolved = new("s1", "resolved", ["e1"], null, [], null);
+        RetrospectiveWithdrawal superseded = new("s2", "superseded", [], "s3", [], null);
+
+        // Act
+        RetrospectiveFileCheck.WithdrawalResult result = RetrospectiveFileCheck.Apply([resolved, superseded], source: null);
+
+        // Assert
+        result.Kept.ShouldBe([resolved, superseded]);
+        result.Dropped.ShouldBeEmpty();
+    }
+
+    private static RetrospectiveWithdrawal Implemented(string suggestionId, params string[] files) =>
+        new(suggestionId, "implemented", [], null, files, "The named files implement it.");
+
+    [Fact]
     public void WhenTheRunReadTheSource_KeepsARepositorySuggestionWithoutFiles()
     {
         // Act

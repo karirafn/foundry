@@ -68,7 +68,7 @@
       }
     },
     "withdrawals": {
-      "description": "Open suggestions that are resolved or superseded.",
+      "description": "Open suggestions that are resolved, superseded or already implemented in the source.",
       "type": "array",
       "minItems": 0,
       "items": {
@@ -78,9 +78,9 @@
         "properties": {
           "suggestionId": { "$ref": "#/$defs/suggestionId" },
           "kind": {
-            "description": "resolved: the problem is gone, shown by evidence; superseded: another open suggestion replaces it, named in supersededBy.",
+            "description": "resolved: the problem is gone, shown by evidence; superseded: another open suggestion replaces it, named in supersededBy; implemented: the source already holds the change, shown by files and note.",
             "type": "string",
-            "enum": ["resolved", "superseded"]
+            "enum": ["resolved", "superseded", "implemented"]
           },
           "evidence": { "$ref": "#/$defs/evidence" },
           "supersededBy": {
@@ -88,8 +88,40 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "files": {
+            "description": "Repository-relative paths in Foundry's source that implement the suggestion. Required for implemented, and only then.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+          },
+          "note": {
+            "description": "One sentence on what in the files implements the suggestion. Required for implemented, and only then.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "kind": { "const": "implemented" } },
+              "required": ["kind"]
+            },
+            "then": {
+              "required": ["files", "note"],
+              "not": {
+                "anyOf": [{ "required": ["evidence"] }, { "required": ["supersededBy"] }]
+              }
+            },
+            "else": {
+              "not": {
+                "anyOf": [{ "required": ["files"] }, { "required": ["note"] }]
+              }
+            }
+          }
+        ]
       }
     },
     "reverts": {

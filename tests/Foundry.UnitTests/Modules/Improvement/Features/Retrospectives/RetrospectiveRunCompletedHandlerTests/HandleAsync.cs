@@ -54,7 +54,7 @@ public sealed class HandleAsync : RetrospectiveDatabase
             audit,
             suggestions: [Suggested("foundry"), Suggested(repositoryId.ToString()), Suggested(Guid.NewGuid().ToString())],
             sightings: [new RetrospectiveSighting(cited.Id.Value.ToString(), ["e1"], null), new RetrospectiveSighting("s-9", ["e1"], null)],
-            withdrawals: [new RetrospectiveWithdrawal(withdrawn.Id.Value.ToString(), "resolved", ["e1"], null)],
+            withdrawals: [new RetrospectiveWithdrawal(withdrawn.Id.Value.ToString(), "resolved", ["e1"], null, [], null)],
             reverts: [Suggested("foundry", revertOf: merged.Id.Value.ToString())],
             droppedByPathCheck: 2);
 

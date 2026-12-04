@@ -54,15 +54,49 @@ public sealed partial class ApplyAsync
         """;
 
     private static WorkerOutcome.RetrospectiveCompleted RetrospectiveCompletedOutcome(params string[] suggestions) =>
+        RetrospectiveCompletedOutcome(suggestions, withdrawals: "[]");
+
+    private static WorkerOutcome.RetrospectiveCompleted RetrospectiveCompletedOutcome(string[] suggestions, string withdrawals) =>
         new(
             RetrospectiveVerdict.TryParse(JsonNode.Parse(
                 $$"""
                 {"summary": "Two patterns.", "friction": [], "suggestions": [{{string.Join(", ", suggestions)}}],
                  "sightings": [{"suggestionId": "s1", "evidence": ["failures.by_role"]}],
-                 "withdrawals": [], "reverts": []}
+                 "withdrawals": {{withdrawals}}, "reverts": []}
                 """)!.AsObject()).ShouldNotBeNull(),
             ContainerOutput: null,
             Summary: null);
+
+    [Fact]
+    public async Task WhenAnImplementedWithdrawalNamesAPathNotInTheTree_DropsItAndCountsItAsDroppedByThePathCheck()
+    {
+        // Arrange
+        SeedActiveRetrospectiveRun(new RetrospectiveSourceFacts(SourceCommit, ["src/A.cs"]));
+        CapturingIntegrationEventDispatcher dispatcher = new();
+        await using FoundryDbContext db = CreateDbContext();
+        ActiveRun activeRun = await db.Set<ActiveRun>().SingleAsync(TestContext.Current.CancellationToken);
+        WorkerOutcomeApplier sut = BuildApplier(db, new RecordingOrchestrator(), dispatcher);
+
+        // Act
+        await sut.ApplyAsync(
+            RetrospectiveCompletedOutcome(
+                [],
+                withdrawals: """
+                    [{"suggestionId": "s2", "kind": "implemented", "files": ["src/A.cs"], "note": "A.cs does it."},
+                     {"suggestionId": "s3", "kind": "implemented", "files": ["src/Gone.cs"], "note": "Gone.cs does it."}]
+                    """),
+            activeRun,
+            RunVerdict.Done([]),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        RetrospectiveRunCompleted completed = dispatcher.Captured.OfType<RetrospectiveRunCompleted>().ShouldHaveSingleItem();
+        completed.ShouldSatisfyAllConditions(
+            () => completed.Withdrawals.Select(w => w.SuggestionId).ShouldBe(["s2"]),
+            () => completed.Withdrawals[0].Files.ShouldBe(["src/A.cs"]),
+            () => completed.Withdrawals[0].Note.ShouldBe("A.cs does it."),
+            () => completed.DroppedByPathCheck.ShouldBe(1));
+    }
 
     [Fact]
     public async Task WhenARetrospectiveCompletes_PublishesRetrospectiveRunCompletedForItsAuditWithThePathCheckApplied()
