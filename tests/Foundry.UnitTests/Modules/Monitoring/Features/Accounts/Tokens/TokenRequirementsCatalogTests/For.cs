@@ -67,6 +67,7 @@ public sealed class For
                 new TokenPermissionRequirement("Repository: Read", "granted", "On each selected project, or on all groups and projects"),
                 new TokenPermissionRequirement("Commit: Read", "granted", "On each selected project, or on all groups and projects"),
                 new TokenPermissionRequirement("Code: Download, Push", "granted", "On each selected project, or on all groups and projects"),
+                new TokenPermissionRequirement("Markdown Upload: Create", "granted", "On each selected project, or on all groups and projects"),
                 new TokenPermissionRequirement("Personal Access Token (System Access): Read", "granted", "On your user"),
                 new TokenPermissionRequirement("User (System Access): Read", "granted", "On your user"),
                 new TokenPermissionRequirement("Project: Read", "granted", "On your user, only with all groups and projects"),

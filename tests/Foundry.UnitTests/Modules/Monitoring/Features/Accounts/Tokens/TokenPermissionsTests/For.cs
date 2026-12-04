@@ -279,6 +279,20 @@ public sealed class For
     }
 
     [Fact]
+    public void VersionFor_GitLab_DiffersFromTheListWithoutMarkdownUpload()
+    {
+        // Arrange
+        // The version the GitLab list had before it required create_markdown_upload.
+        const string previousGitLabVersion = "gitlab-9b6809462d03ef70";
+
+        // Act
+        string version = TokenPermissions.VersionFor(ProviderTypes.GitLab);
+
+        // Assert
+        version.ShouldNotBe(previousGitLabVersion);
+    }
+
+    [Fact]
     public void LabelsOf_KeyHeldAtTwoGitLabLevels_ReturnsItsLabelOnce()
     {
         // Arrange
@@ -320,7 +334,7 @@ public sealed class For
                 "update_merge_request", "merge_merge_request", "read_pipeline", "read_job", "run_job", "read_webhook",
                 "create_webhook", "update_webhook", "delete_webhook", "trigger_webhook", "read_branch", "create_branch",
                 "delete_branch", "protect_branch", "read_protected_branch", "update_protected_branch", "read_repository",
-                "read_commit", "download_code", "push_code",
+                "read_commit", "download_code", "push_code", "create_markdown_upload",
             ]),
             () => requirements.User.ShouldBe(["read_personal_access_token", "read_user"]),
             () => requirements.UserWithAllMemberships.ShouldBe(["read_project"]),
