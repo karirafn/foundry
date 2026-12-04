@@ -227,6 +227,41 @@ public sealed class RoundTrip
         deserialized.ShouldNotBeNull().Dispatch.Demand.ShouldBeNull();
     }
 
+    private static IssueClaimed ClaimWithScreenshots(ScreenshotRequirement? screenshots) =>
+        new(ClaimWithDemand(ImplementDemand.Routine).Dispatch with { Screenshots = screenshots });
+
+    [Fact]
+    public void WhenAClaimRequiresScreenshots_ItRoundTripsAsALowercaseToken()
+    {
+        // Arrange
+        IssueClaimed original = ClaimWithScreenshots(ScreenshotRequirement.Required);
+
+        // Act
+        OutboxMessage message = OutboxMessage.Create(original, Now);
+        IssueClaimed? deserialized = RoundTripThroughOutbox(original);
+
+        // Assert
+        message.Payload.ShouldContain("\"required\"");
+        deserialized.ShouldNotBeNull().Dispatch.Screenshots.ShouldBe(ScreenshotRequirement.Required);
+    }
+
+    [Fact]
+    public void WhenAClaimRowPredatesScreenshots_ItReadsAsNoScreenshots()
+    {
+        // Arrange
+        OutboxMessage message = OutboxMessage.Create(ClaimWithScreenshots(ScreenshotRequirement.Required), Now);
+        System.Text.Json.Nodes.JsonObject payload = System.Text.Json.Nodes.JsonNode.Parse(message.Payload)!.AsObject();
+        System.Text.Json.Nodes.JsonObject dispatch = payload.First(p => p.Value is System.Text.Json.Nodes.JsonObject).Value!.AsObject();
+        string screenshotsKey = dispatch.Select(p => p.Key).Single(k => string.Equals(k, "screenshots", StringComparison.OrdinalIgnoreCase));
+        dispatch.Remove(screenshotsKey);
+
+        // Act
+        IssueClaimed? deserialized = JsonSerializer.Deserialize<IssueClaimed>(payload.ToJsonString(), OutboxSerializerOptions.Default);
+
+        // Assert
+        deserialized.ShouldNotBeNull().Dispatch.Screenshots.ShouldBeNull();
+    }
+
     private static T? RoundTripThroughOutbox<T>(T original)
         where T : class, Foundry.Shared.IIntegrationEvent
     {

@@ -133,13 +133,20 @@ public sealed record IssueKindDetails(string Source, string? Kind, string? Confl
 
 /// <summary>
 /// The issue's latest triage verdict: <paramref name="Outcome"/> is <c>ready</c>, <c>needs_input</c> or <c>blocked</c>.
+/// <paramref name="Screenshots"/> (<c>required</c> or <c>none</c>) and <paramref name="ScreenshotsReason"/> are
+/// <see langword="null"/> unless the verdict is ready; a ready verdict that predates them reads <c>none</c> with no reason.
 /// </summary>
 public sealed record TriageVerdictDetails(
     string Outcome,
     string Kind,
     IReadOnlyList<string> Questions,
-    DateTimeOffset DecidedAt)
+    DateTimeOffset DecidedAt,
+    string? Screenshots = null,
+    string? ScreenshotsReason = null)
 {
+    public const string RequiredScreenshots = "required";
+    public const string NoScreenshots = "none";
+
     public const string ReadyOutcome = "ready";
     public const string NeedsInputOutcome = "needs_input";
     public const string BlockedOutcome = "blocked";

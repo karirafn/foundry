@@ -21,7 +21,7 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Outcome.WorkerOutcomeResolv
 public sealed partial class ResolveAsync
 {
     private const string ReadyOutput =
-        """{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none"}}""";
+        """{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","screenshots":"none","screenshotsReason":"none"}}""";
 
     private static ActiveRun CreateTriageRun()
     {
@@ -67,7 +67,7 @@ public sealed partial class ResolveAsync
 
         // Assert
         outcome.ShouldBeOfType<WorkerOutcome.TriageCompleted>()
-            .Verdict.ShouldBe(new TriageVerdict.Ready(TriageIssueKind.Bug, [], ImplementDemand.Routine, "none"));
+            .Verdict.ShouldBe(new TriageVerdict.Ready(TriageIssueKind.Bug, [], ImplementDemand.Routine, "none", ScreenshotRequirement.None, "none"));
     }
 
     [Theory]
@@ -79,7 +79,7 @@ public sealed partial class ResolveAsync
         // Arrange
         WorkerOutcomeResolver sut = BuildTriageResolver();
         string output =
-            $$$"""{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","decisions":[{{{decision}}}]}}""";
+            $$$"""{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"friction":[],"outcome":"ready","kind":"bug","demand":"routine","demandReason":"none","screenshots":"none","screenshotsReason":"none","decisions":[{{{decision}}}]}}""";
 
         // Act
         WorkerOutcome outcome = await sut.ResolveAsync(

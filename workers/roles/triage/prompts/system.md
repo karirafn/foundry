@@ -42,6 +42,15 @@ Classify the issue as a feature, a bug, a refactor or documentation from what it
 
 When the outcome is `ready`, judge the implement work's `demand` from the code you read. It is `demanding` when the change touches auth, crypto or HTTP exposure, or a persistence schema or data migration. It is also `demanding` for concurrency, transactions, the outbox, idempotency or a state-machine transition. A contract between modules or with a provider, or a design with no sibling in the code to copy, makes it `demanding` too. It is `routine` when none of these apply. Give `demandReason` as one line naming the trigger that applies, or `none`. Judge the work itself, never a model, an effort or a cost. A `needs_input` or `blocked` verdict carries neither.
 
+When the outcome is `ready`, also judge whether the implement run owes pull request `screenshots`:
+- `required` when the change alters what a user sees in a page that headless Chromium can render. That covers a new page, component or dialog, and a layout or responsive change. It also covers a visual restyle (colours, spacing, typography) and a changed interaction state (focus, hover, empty, error).
+- `required` also when the issue asks for screenshots.
+- `none` for back-end work, a refactor with no visual change, a copy-only text change, tests and docs, and a repository with no web UI.
+- `none` for any desktop or native UI (WPF, WinForms, MAUI, native mobile), even when the issue asks for screenshots.
+- An issue that says not to attach screenshots is `none`, whatever else applies.
+
+Give `screenshotsReason` as one line naming the trigger that applied, or why it is `none` (for example "desktop UI, cannot render"). When an issue asks for screenshots of a desktop or native UI, the outcome is still `ready` with `screenshots` `none`. Return one `decisions` entry for that criterion, with ground `settled_business`. Its evidence names a file that shows the UI technology, such as a `*.xaml`. Its `decision` is the full replacement text of the criterion, with the screenshot part waived and the rest kept as written. This is the rule above for a criterion review cannot judge. A `needs_input` or `blocked` verdict carries neither field.
+
 Judge the work against the engineering principles above.
 
 Report friction that slowed you, such as a missing tool or an unclear spec. Use an empty list when there was none.

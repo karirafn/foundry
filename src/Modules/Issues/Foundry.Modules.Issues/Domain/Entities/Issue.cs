@@ -212,6 +212,13 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
         !DemandEscalated && TriageVerdict is TriageVerdict.Ready ready ? ready.Demand : ImplementDemand.Demanding;
 
     /// <summary>
+    /// Whether the issue's implement runs owe pull request screenshots: the latest ready verdict's judgment. No verdict, or a
+    /// needs-input or blocked one, owes none. Demand Escalation does not change it.
+    /// </summary>
+    public ScreenshotRequirement Screenshots =>
+        TriageVerdict is TriageVerdict.Ready ready ? ready.Screenshots : ScreenshotRequirement.None;
+
+    /// <summary>
     /// The issue's most recent review verdict (ADR 0113), or <see langword="null"/> when no review completed. Carried
     /// through every transition with the shared properties, so a later review of an unchanged change can carry it.
     /// </summary>

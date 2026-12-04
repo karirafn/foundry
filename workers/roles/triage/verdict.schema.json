@@ -28,6 +28,18 @@
       "maxLength": 200,
       "pattern": "^[^\\r\\n]+$"
     },
+    "screenshots": {
+      "description": "Whether the implement run owes before/after screenshots in its pull request: required when a trigger of the screenshots rubric applies, none otherwise. Required with outcome ready. Only with outcome ready.",
+      "type": "string",
+      "enum": ["required", "none"]
+    },
+    "screenshotsReason": {
+      "description": "One line naming the screenshots trigger that applies, or why none is owed. Required with outcome ready. Only with outcome ready.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\\r\\n]+$"
+    },
     "questions": {
       "$ref": "#/$defs/questions"
     },

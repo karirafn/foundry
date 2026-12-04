@@ -438,7 +438,10 @@ public sealed class ClaimAsync : IAsyncDisposable
         (FreshQueuedIssue)new IssueBuilder()
             .WithMonitoredRepositoryId(repositoryId)
             .TriageInProgress()
-            .MarkReady(new TriageVerdict.Ready(IssueKind.Feature, Now, ImplementDemand.Routine, "none"), [], Now);
+            .MarkReady(
+                new TriageVerdict.Ready(IssueKind.Feature, Now, ImplementDemand.Routine, "none", ScreenshotRequirement.Required, "Adds a dialog."),
+                [],
+                Now);
 
     private static RevisionQueuedIssue EscalatedFromRoutine(MonitoredRepositoryId repositoryId) =>
         (RevisionQueuedIssue)TriagedRoutine(repositoryId)
@@ -569,6 +572,73 @@ public sealed class ClaimAsync : IAsyncDisposable
 
         // Assert
         dispatch.Demand.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenAFreshRunIsClaimedForAnIssueRequiringScreenshots_TheClaimCarriesRequired()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(TriagedRoutine(MonitoredRepositoryId.New()));
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.Screenshots.ShouldBe(ScreenshotRequirement.Required);
+    }
+
+    [Fact]
+    public async Task WhenAFreshRunIsClaimedWithoutAVerdict_TheClaimCarriesNoScreenshots()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(new IssueBuilder().FreshQueued());
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.Screenshots.ShouldBe(ScreenshotRequirement.None);
+    }
+
+    [Fact]
+    public async Task WhenARevisionIsClaimedAfterEscalation_TheClaimKeepsTheVerdictsScreenshots()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(EscalatedFromRoutine(MonitoredRepositoryId.New()));
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.ShouldSatisfyAllConditions(
+            () => dispatch.Demand.ShouldBe(ImplementDemand.Demanding),
+            () => dispatch.Screenshots.ShouldBe(ScreenshotRequirement.Required));
+    }
+
+    [Fact]
+    public async Task WhenATriageRunIsClaimed_TheClaimCarriesNoScreenshots()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(new IssueBuilder().TriageQueued());
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.Screenshots.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenAReviewRunIsClaimed_TheClaimCarriesNoScreenshots()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(new IssueBuilder().ReviewQueued());
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.Screenshots.ShouldBeNull();
     }
 
     private sealed class CapturingIntegrationEventDispatcher : IIntegrationEventDispatcher

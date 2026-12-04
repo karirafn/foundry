@@ -142,7 +142,7 @@ public sealed class Convert
 
         // Assert
         stored.ShouldBe(
-            """{"outcome":"ready","kind":"bug","decidedAt":"2026-11-11T10:00:00+00:00","demand":"routine","demandReason":"none"}""");
+            """{"outcome":"ready","kind":"bug","decidedAt":"2026-11-11T10:00:00+00:00","demand":"routine","demandReason":"none","screenshots":"none"}""");
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class Convert
         string stored = Serialize(verdict);
 
         // Assert
-        stored.ShouldBe("""{"outcome":"ready","kind":"bug","decidedAt":"2026-11-11T10:00:00+00:00","demand":"demanding"}""");
+        stored.ShouldBe("""{"outcome":"ready","kind":"bug","decidedAt":"2026-11-11T10:00:00+00:00","demand":"demanding","screenshots":"none"}""");
     }
 
     [Fact]
@@ -172,6 +172,76 @@ public sealed class Convert
         ready.ShouldSatisfyAllConditions(
             () => ready.Demand.ShouldBe(ImplementDemand.Demanding),
             () => ready.DemandReason.ShouldBeNull());
+    }
+
+    [Theory]
+    [InlineData(ScreenshotRequirement.Required)]
+    [InlineData(ScreenshotRequirement.None)]
+    public void AReadyVerdict_RoundTripsItsScreenshotsAndReason(ScreenshotRequirement screenshots)
+    {
+        // Arrange
+        TriageVerdict verdict = new TriageVerdict.Ready(
+            IssueKind.Feature, DecidedAt, ImplementDemand.Routine, "none", screenshots, "Adds a settings dialog.");
+
+        // Act
+        TriageVerdict read = Deserialize(Serialize(verdict));
+
+        // Assert
+        TriageVerdict.Ready ready = read.ShouldBeOfType<TriageVerdict.Ready>();
+        ready.ShouldSatisfyAllConditions(
+            () => ready.Screenshots.ShouldBe(screenshots),
+            () => ready.ScreenshotsReason.ShouldBe("Adds a settings dialog."));
+    }
+
+    [Fact]
+    public void AReadyVerdictRequiringScreenshots_StoresTheDocumentedShape()
+    {
+        // Arrange
+        TriageVerdict verdict = new TriageVerdict.Ready(
+            IssueKind.Feature, DecidedAt, ImplementDemand.Routine, "none", ScreenshotRequirement.Required, "Adds a dialog.");
+
+        // Act
+        string stored = Serialize(verdict);
+
+        // Assert
+        stored.ShouldBe(
+            """{"outcome":"ready","kind":"feature","decidedAt":"2026-11-11T10:00:00+00:00","demand":"routine","demandReason":"none","screenshots":"required","screenshotsReason":"Adds a dialog."}""");
+    }
+
+    [Fact]
+    public void AReadyVerdictStoredBeforeScreenshotsExisted_ReadsNoneWithNoReason()
+    {
+        // Arrange
+        const string Stored =
+            """{"outcome":"ready","kind":"bug","decidedAt":"2026-11-11T10:00:00+00:00","demand":"routine","demandReason":"none"}""";
+
+        // Act
+        TriageVerdict read = Deserialize(Stored);
+
+        // Assert
+        TriageVerdict.Ready ready = read.ShouldBeOfType<TriageVerdict.Ready>();
+        ready.ShouldSatisfyAllConditions(
+            () => ready.Screenshots.ShouldBe(ScreenshotRequirement.None),
+            () => ready.ScreenshotsReason.ShouldBeNull());
+    }
+
+    [Theory]
+    [InlineData("\"always\"")]
+    [InlineData("\"Required\"")]
+    [InlineData("1")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    public void AReadyVerdictWithAScreenshotsValueItDoesNotRecognise_ReadsNone(string screenshots)
+    {
+        // Arrange
+        string stored =
+            $$"""{"outcome":"ready","kind":"bug","decidedAt":"2026-11-11T10:00:00+00:00","demand":"routine","screenshots":{{screenshots}}}""";
+
+        // Act
+        TriageVerdict read = Deserialize(stored);
+
+        // Assert
+        read.ShouldBeOfType<TriageVerdict.Ready>().Screenshots.ShouldBe(ScreenshotRequirement.None);
     }
 
     [Theory]

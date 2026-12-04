@@ -18,7 +18,7 @@ public sealed class Parse
     // Each sample is a verdict the role's parser accepts once it carries friction.
     public static TheoryData<string, string> Samples => new()
     {
-        { "triage", """{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none"}""" },
+        { "triage", """{"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","screenshots":"none","screenshotsReason":"none"}""" },
         { "triage", $$"""{"outcome":"needs_input","kind":"bug","questions":{{NeedsInputQuestions}}}""" },
         { "triage", """{"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"Needs the auth module."}]}""" },
         { "implement", """{"outcome":"done","pullRequest":{"summary":"add retry","changes":["Adds retry."],"verification":["dotnet test: passed."]}}""" },

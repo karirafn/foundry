@@ -140,6 +140,30 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenReadyRequiringScreenshots_TheRecordedVerdictCarriesTheRequirementAndReason()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        TriageInProgressIssue triaging = Seed(new IssueBuilder().WithWorkerRunId(workerRunId).TriageInProgress());
+
+        // Act
+        await _sut.HandleAsync(
+            new TriageRunCompleted(
+                triaging.Id.Value,
+                workerRunId,
+                new TriageResult.Ready(
+                    TriageKind.Feature, [], ImplementDemand.Routine, "none", ScreenshotRequirement.Required, "Adds a dialog."),
+                DecidedAt),
+            CancellationToken.None);
+
+        // Assert
+        TriageVerdict.Ready verdict = (await ReloadAsync(triaging)).TriageVerdict.ShouldBeOfType<TriageVerdict.Ready>();
+        verdict.ShouldSatisfyAllConditions(
+            () => verdict.Screenshots.ShouldBe(ScreenshotRequirement.Required),
+            () => verdict.ScreenshotsReason.ShouldBe("Adds a dialog."));
+    }
+
+    [Fact]
     public async Task WhenReadyWithOpenBlockers_TheIssueIsBlocked()
     {
         // Arrange

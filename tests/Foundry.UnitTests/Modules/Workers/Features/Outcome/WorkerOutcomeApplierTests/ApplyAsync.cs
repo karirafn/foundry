@@ -266,7 +266,7 @@ public sealed partial class ApplyAsync : WorkerDispatchServiceTestBase
         ActiveRun activeRun = await db.Set<ActiveRun>().SingleAsync(TestContext.Current.CancellationToken);
         WorkerOutcomeApplier sut = BuildApplier(db, new RecordingOrchestrator(), dispatcher);
         WorkerOutcome outcome = new WorkerOutcome.TriageCompleted(
-            new TriageVerdict.Ready(TriageIssueKind.Feature, [], ImplementDemand.Routine, "none"),
+            new TriageVerdict.Ready(TriageIssueKind.Feature, [], ImplementDemand.Routine, "none", ScreenshotRequirement.None, "none"),
             ContainerOutput: null,
             Summary: null);
 
@@ -290,7 +290,7 @@ public sealed partial class ApplyAsync : WorkerDispatchServiceTestBase
         WorkerOutcomeApplier sut = BuildApplier(db, orchestrator, dispatcher);
         TriageDecision decision = TriageDecisionBuilder.Build();
         WorkerOutcome outcome = new WorkerOutcome.TriageCompleted(
-            new TriageVerdict.Ready(TriageIssueKind.Feature, [decision], ImplementDemand.Routine, "none"),
+            new TriageVerdict.Ready(TriageIssueKind.Feature, [decision], ImplementDemand.Routine, "none", ScreenshotRequirement.None, "none"),
             ContainerOutput: null,
             Summary: null);
 
@@ -314,7 +314,7 @@ public sealed partial class ApplyAsync : WorkerDispatchServiceTestBase
         ActiveRun activeRun = await db.Set<ActiveRun>().SingleAsync(TestContext.Current.CancellationToken);
         WorkerOutcomeApplier sut = BuildApplier(db, new RecordingOrchestrator(), dispatcher);
         WorkerOutcome outcome = new WorkerOutcome.TriageCompleted(
-            new TriageVerdict.Ready(TriageIssueKind.Feature, [], demand, reason),
+            new TriageVerdict.Ready(TriageIssueKind.Feature, [], demand, reason, ScreenshotRequirement.None, "none"),
             ContainerOutput: null,
             Summary: null);
 
@@ -327,6 +327,35 @@ public sealed partial class ApplyAsync : WorkerDispatchServiceTestBase
         ready.ShouldSatisfyAllConditions(
             () => ready.Demand.ShouldBe(demand),
             () => ready.DemandReason.ShouldBe(reason));
+    }
+
+    [Theory]
+    [InlineData(ScreenshotRequirement.Required, "Adds a settings dialog.")]
+    [InlineData(ScreenshotRequirement.None, "desktop UI, cannot render")]
+    public async Task WhenATriageRunCompletesReady_PublishesItsScreenshotsAndReasonOnTheResult(
+        ScreenshotRequirement screenshots,
+        string reason)
+    {
+        // Arrange
+        SeedActiveRun(ContainerId, Branch);
+        CapturingIntegrationEventDispatcher dispatcher = new();
+        await using FoundryDbContext db = CreateDbContext();
+        ActiveRun activeRun = await db.Set<ActiveRun>().SingleAsync(TestContext.Current.CancellationToken);
+        WorkerOutcomeApplier sut = BuildApplier(db, new RecordingOrchestrator(), dispatcher);
+        WorkerOutcome outcome = new WorkerOutcome.TriageCompleted(
+            new TriageVerdict.Ready(TriageIssueKind.Feature, [], ImplementDemand.Routine, "none", screenshots, reason),
+            ContainerOutput: null,
+            Summary: null);
+
+        // Act
+        await sut.ApplyAsync(outcome, activeRun, TestContext.Current.CancellationToken);
+
+        // Assert
+        TriageResult.Ready ready = dispatcher.Captured.OfType<TriageRunCompleted>().ShouldHaveSingleItem()
+            .Result.ShouldBeOfType<TriageResult.Ready>();
+        ready.ShouldSatisfyAllConditions(
+            () => ready.Screenshots.ShouldBe(screenshots),
+            () => ready.ScreenshotsReason.ShouldBe(reason));
     }
 
     [Fact]

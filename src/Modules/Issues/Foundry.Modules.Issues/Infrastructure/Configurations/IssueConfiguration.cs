@@ -250,6 +250,8 @@ public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
 
         builder.Ignore(i => i.ImplementDemand);
 
+        builder.Ignore(i => i.Screenshots);
+
         builder.Property(i => i.LatestReview)
             .HasConversion(LatestReviewJsonConversion.Converter, LatestReviewJsonConversion.Comparer)
             .HasColumnType("TEXT")
