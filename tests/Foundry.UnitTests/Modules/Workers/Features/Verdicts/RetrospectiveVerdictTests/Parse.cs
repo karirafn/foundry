@@ -134,6 +134,66 @@ public sealed class Parse
     }
 
     [Fact]
+    public void WhenAWithdrawalIsImplemented_ReadsItsFilesAndNote()
+    {
+        // Act
+        RetrospectiveVerdict? verdict = RetrospectiveVerdict.TryParse(Json(Verdict(
+            withdrawals: """[{"suggestionId": "s2", "kind": "implemented", "files": ["src/A.cs"], "note": "A.cs retries."}]""")));
+
+        // Assert
+        RetrospectiveWithdrawal withdrawal = verdict.ShouldNotBeNull().Withdrawals.ShouldHaveSingleItem();
+        withdrawal.ShouldSatisfyAllConditions(
+            () => withdrawal.Kind.ShouldBe("implemented"),
+            () => withdrawal.Files.ShouldBe(["src/A.cs"]),
+            () => withdrawal.Note.ShouldBe("A.cs retries."),
+            () => withdrawal.Evidence.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public void WhenAWithdrawalIsSuperseded_CarriesNoFilesOrNote()
+    {
+        // Act
+        RetrospectiveVerdict? verdict = RetrospectiveVerdict.TryParse(Json(Verdict(
+            withdrawals: """[{"suggestionId": "s2", "kind": "superseded", "supersededBy": "s3"}]""")));
+
+        // Assert
+        RetrospectiveWithdrawal withdrawal = verdict.ShouldNotBeNull().Withdrawals.ShouldHaveSingleItem();
+        withdrawal.Files.ShouldBeEmpty();
+        withdrawal.Note.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("""{"suggestionId": "s2", "kind": "implemented", "note": "A.cs retries."}""")]
+    [InlineData("""{"suggestionId": "s2", "kind": "implemented", "files": [], "note": "A.cs retries."}""")]
+    [InlineData("""{"suggestionId": "s2", "kind": "implemented", "files": ["src/A.cs"]}""")]
+    [InlineData("""{"suggestionId": "s2", "kind": "implemented", "files": ["src/A.cs"], "note": " "}""")]
+    [InlineData("""{"suggestionId": "s2", "kind": "implemented", "files": ["src/A.cs"], "note": "A.cs retries.", "evidence": ["e1"]}""")]
+    [InlineData("""{"suggestionId": "s2", "kind": "resolved", "evidence": ["e1"], "files": ["src/A.cs"]}""")]
+    [InlineData("""{"suggestionId": "s2", "kind": "superseded", "supersededBy": "s3", "note": "A.cs retries."}""")]
+    public void WhenAWithdrawalBreaksTheImplementedRules_TheVerdictIsInvalid(string withdrawal)
+    {
+        // Act
+        RetrospectiveVerdict? verdict = RetrospectiveVerdict.TryParse(Json(Verdict(withdrawals: $"[{withdrawal}]")));
+
+        // Assert
+        verdict.ShouldBeNull();
+    }
+
+    [Fact]
+    public void WhenAnImplementedNoteIsLongerThanTwoHundredCharacters_TheVerdictIsInvalid()
+    {
+        // Arrange
+        string note = new('n', 201);
+
+        // Act
+        RetrospectiveVerdict? verdict = RetrospectiveVerdict.TryParse(Json(Verdict(
+            withdrawals: $$"""[{"suggestionId": "s2", "kind": "implemented", "files": ["src/A.cs"], "note": "{{note}}"}]""")));
+
+        // Assert
+        verdict.ShouldBeNull();
+    }
+
+    [Fact]
     public void WhenAWithdrawalCarriesAnEmptyEvidenceList_TheVerdictIsInvalid()
     {
         // Act

@@ -141,6 +141,10 @@ internal static class RetrospectiveVerdictMapper
                 new SuggestionWithdrawalRequest(suggestionId, WithdrawalKind.Superseded, withdrawal.Evidence, null),
             "superseded" when Guid.TryParse(withdrawal.SupersededBy, out Guid supersededBy) =>
                 new SuggestionWithdrawalRequest(suggestionId, WithdrawalKind.Superseded, withdrawal.Evidence, supersededBy),
+
+            // Its files were checked against the source commit in Workers; Improvement keeps only the note.
+            "implemented" =>
+                new SuggestionWithdrawalRequest(suggestionId, WithdrawalKind.Implemented, [], null, withdrawal.Note),
             _ => null,
         };
     }

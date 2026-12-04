@@ -41,8 +41,12 @@ Describe patterns, never customer content. Never quote issue text, code or names
 Handle the existing suggestions this way:
 - `sightings`: an open or filed suggestion your evidence supports again. Cite its id and the entry ids.
 - A sighting of a closed suggestion needs a `reRaiseReason` that says what changed since it closed.
-- `withdrawals`: an open suggestion that is `resolved`, or `superseded` by another open or filed suggestion.
+- `withdrawals`: an open suggestion that is `resolved`, `superseded` by another open or filed suggestion, or `implemented`.
 - A `resolved` withdrawal cites entry ids in `evidence`. A `superseded` one names the replacement in `supersededBy`.
+- An `implemented` withdrawal is for an open suggestion the source checkout already implements.
+- Use it only when the checkout is present and you read the implementing files.
+- List those files in `files`, each path relative to the repository root.
+- State in `note`, in one sentence, what in those files implements the suggestion.
 - `reverts`: a merged suggestion whose change made things worse. Name it in `revertOf`.
 - Describe each revert as a full suggestion, with its own evidence and acceptance criteria.
 - A filed suggestion is work already filed. Its issue exists and is open.
