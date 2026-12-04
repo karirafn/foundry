@@ -68,11 +68,13 @@ internal sealed partial class PostmortemRunCompletedHandler(
             await records.EnqueueChangesAsync(postmortem, cancellationToken);
         }
 
+        // An event enqueued before postmortems were given suggestions deserializes without them.
+        IReadOnlyList<PostmortemSuggestionRef> supplied = @event.Suggestions ?? [];
         ImprovementVerdict verdict = new(
             @event.Suggestion is { } suggestion ? [ToProposal(suggestion, repositoryId)] : [],
-            @event.Sighting is { } sighting ? [ToCitation(sighting, @event.Suggestions)] : [],
+            @event.Sighting is { } sighting ? [ToCitation(sighting, supplied)] : [],
             []);
-        HashSet<SuggestionId> given = [.. @event.Suggestions.Select(supplied => SuggestionId.From(supplied.SuggestionId))];
+        HashSet<SuggestionId> given = [.. supplied.Select(reference => SuggestionId.From(reference.SuggestionId))];
 
         // The intake saves the diagnosis and the record with its own outcome, in one save.
         await intake.TakeInAsync(ImprovementRole.Postmortem, runId, verdict, entries, given, cancellationToken);

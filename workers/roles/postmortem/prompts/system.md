@@ -27,7 +27,7 @@ Cite in `evidence` only ids from the postmortem input. Cite at least one id. Nev
 
 Read every listed suggestion before you propose anything.
 
-When a listed suggestion names the cause you found, return a `sighting` of it instead of a suggestion. Give its id in `suggestionId`. Cite in its `evidence` the fact ids that show this friction. For a dismissed or closed_unmerged suggestion, add a `reRaiseReason`. Say there why its reason no longer holds. Return at most one item: a sighting or a suggestion.
+When a listed suggestion names the cause you found, return a `sighting` of it instead of a suggestion. Give its id in `suggestionId`. Cite in its `evidence` the fact ids that show this friction. For a dismissed or closed_unmerged suggestion whose reason no longer holds, add a `reRaiseReason` saying why. Return at most one item: a sighting or a suggestion.
 
 Returning no suggestion is a good result. Propose one new suggestion only when no listed suggestion names the cause. Propose it only when a change to Foundry or the repository would clearly prevent this friction. A suggestion cites only supplied ids. Give it a benefit from 1 to 5, an effort of S, M or L, and your confidence. Write its acceptance criteria as Given, When, Then lines. Write each sentence in 20 words or fewer, in positive form.
 
