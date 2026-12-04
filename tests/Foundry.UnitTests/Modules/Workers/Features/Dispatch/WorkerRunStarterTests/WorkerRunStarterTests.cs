@@ -127,7 +127,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         WorkerProvider? provider = null,
         string? cloneUrl = null,
         bool withoutBranch = false,
-        ImplementDemand? demand = null)
+        ImplementDemand? demand = null,
+        ScreenshotRequirement? screenshots = null)
     {
         ClaimedIssueDispatch dispatch = new(
             issueId ?? IssueId.New(),
@@ -141,7 +142,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             provider ?? new WorkerProvider.GitHub(),
             context ?? new DispatchContext.Fresh(branchName),
             $"https://api.github.com/repos/{repositorySlug}/issues/{issueNumber}",
-            Demand: demand);
+            Demand: demand,
+            Screenshots: screenshots);
         return new IssueClaimed(dispatch);
     }
 

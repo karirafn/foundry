@@ -18,6 +18,13 @@ internal enum PromptSectionCondition
     /// </summary>
     BrowserRenderingImage,
 
+    /// <summary>
+    /// The worker image's recorded toolchain has both <c>chromium</c> and <c>playwright-core</c>, the dispatch's
+    /// screenshot requirement is <c>required</c>, and the run kind is fresh, continuation, input_resume, review_fix or
+    /// findings_fix. Restricted runs never get it.
+    /// </summary>
+    ScreenshotsRequired,
+
     /// <summary>A fresh run on a new branch.</summary>
     Fresh,
 

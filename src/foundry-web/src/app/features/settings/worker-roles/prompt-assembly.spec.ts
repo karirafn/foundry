@@ -162,6 +162,23 @@ describe('PromptAssemblyComponent', () => {
     expect(tag.className).toContain('condition--image');
   });
 
+  it('should tag the pull-request screenshots section as a run condition', () => {
+    // Act
+    const { el } = render([
+      {
+        key: 'pull-request-screenshots',
+        title: 'Screenshots for the pull request',
+        condition: 'ScreenshotsRequired',
+        content: 'Attach them.',
+      },
+    ]);
+
+    // Assert
+    const tag = el.querySelector('.prompt-assembly__condition')!;
+    expect(text(tag)).toBe('Screenshots required (Chromium + Playwright image)');
+    expect(tag.className).toContain('condition--run');
+  });
+
   it('should treat an unknown condition as a run-kind tag labelled with its raw value', () => {
     // Act
     const { el } = render([{ key: 'x', title: 'X', condition: 'Future' as never, content: 'x' }]);

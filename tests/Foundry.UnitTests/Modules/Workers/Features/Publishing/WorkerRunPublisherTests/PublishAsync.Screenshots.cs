@@ -86,6 +86,26 @@ public sealed partial class PublishAsync
             .ShouldContain("![after.png](https://github.com/user-attachments/assets/0c1d2e3f-after)");
     }
 
+    [Fact]
+    public async Task ARunThatOwedScreenshotsAndListedNone_StillCompletesWithAWarningInItsSummary()
+    {
+        // Arrange
+        SeedRunOwingScreenshots();
+        FakePublisher publisher = new FakePublisher().WithPublishResults(new PublishResult.Published(Head, 1, ["feat: add page"], [], []));
+
+        // Act
+        await RunPublisherAsync(publisher, new StubPostExitProviderQueries(
+            hasCommits: true,
+            mergeRequest: new MergeRequestByBranch(MergeRequestPresence.Open, OpenPullRequestUrl)));
+
+        // Assert
+        _commands.Summaries.ShouldHaveSingleItem().Body.ShouldContain("> - Screenshots were required but none were attached.");
+        WorkerRun run = await LoadRunAsync();
+        run.ShouldSatisfyAllConditions(
+            () => run.ShouldBeOfType<CompletedRun>(),
+            () => run.ScreenshotRequirement.ShouldBe(ScreenshotRequirement.Required));
+    }
+
     private static PublishResult.Published ScreenshotResult() =>
         new(Head, 1, ["feat: add page"], [], [])
         {
@@ -95,6 +115,22 @@ public sealed partial class PublishAsync
                 new ScreenshotUpload.Uploaded(ScreenshotFile.TryCreate("after.png")!, AfterUrl),
             ],
         };
+
+    private void SeedRunOwingScreenshots()
+    {
+        using FoundryDbContext db = CreateDbContext();
+        StartingRun starting = StartingRun.Begin(_issueId, WorkerRunId.New());
+        starting.RecordPreparedBase(Base, MonitoredRepositoryId.New());
+        starting.RecordScreenshotRequirement(ScreenshotRequirement.Required);
+        ActiveRun active = starting.Activate(ContainerId.From("container-1"), BranchName.From(Branch), _repositoryId);
+        PublishingRun publishing = active.BeginPublishing(
+            new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow),
+            containerOutput: null,
+            RunVerdict.Done([]),
+            new RunPullRequestText("Add page", new RunPullRequestDescription(null, ["Adds the page."], ["dotnet test: passed."], [], null)));
+        db.Set<WorkerRun>().Add(publishing);
+        db.SaveChanges();
+    }
 
     private void SeedScreenshotRun()
     {

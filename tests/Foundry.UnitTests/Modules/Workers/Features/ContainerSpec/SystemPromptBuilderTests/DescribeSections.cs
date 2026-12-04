@@ -25,6 +25,7 @@ public sealed class DescribeSections
             ("task-list", PromptSectionCondition.Always),
             ("csharp-lsp", PromptSectionCondition.DotnetImage),
             ("rendering-ui-changes", PromptSectionCondition.BrowserRenderingImage),
+            ("pull-request-screenshots", PromptSectionCondition.ScreenshotsRequired),
             ("pre-pr", PromptSectionCondition.DockerImage),
             ("publishing", PromptSectionCondition.Always),
             ("fresh", PromptSectionCondition.Fresh),
