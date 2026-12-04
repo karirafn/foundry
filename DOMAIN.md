@@ -1947,11 +1947,8 @@ Suggestions rank by benefit, then sightings, then effort (`S` first), then age.
 Intake (`SuggestionIntake`) keeps a proposed suggestion only when every cited entry was supplied to the role (and, for a repository target, is not another repository's), its benefit is at least 3, and it is within the per-verdict limit (1 for `postmortem`, 5 for `retrospective`); the thresholds live in `ImprovementThresholds`.
 A closed suggestion (dismissed, closed unmerged, withdrawn or stale) reopens as re-raised only when every new cited run ended after it closed and the verdict says why its reason no longer holds.
 An open suggestion that 4 accepted `retrospective` verdicts in a row do not cite goes stale.
-<<<<<<< HEAD
-The retrospective reads open, filed, closed (with title, newest first, capped at `ImprovementThresholds.MaxClosedSuggestionsBytes`) and merged suggestions, and may cite all of them.
-=======
 While a filing request is pending (requested and younger than 15 minutes), the suggestion can be neither withdrawn nor made stale; the block lifts when the issue is created, the request fails or it expires.
->>>>>>> 224f6ddb (fix(improvement): a pending filing request blocks withdrawal and going stale)
+The retrospective reads open, filed, closed (with title, newest first, capped at `ImprovementThresholds.MaxClosedSuggestionsBytes`) and merged suggestions, and may cite all of them.
 
 ### Pending suggestion
 
