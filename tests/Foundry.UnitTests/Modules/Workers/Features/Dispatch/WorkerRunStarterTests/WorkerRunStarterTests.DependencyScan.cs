@@ -58,6 +58,10 @@ public sealed partial class HandleAsync
         WorkerRunId runId = WorkerRunId.New();
         FakeDependencyScanner scanner = new();
         StubWorkerOrchestrator orchestrator = new(succeeds: true);
+        StubRepositoryDispatchQueries dispatchQueries = new(PackageSourceDispatchInfo())
+        {
+            WorkerNuGetConfig = new WorkerNuGetConfig("<configuration />", ProxyBaseUrl),
+        };
         ClaimedRunPipeline sut = BuildHandler(
             orchestrator: orchestrator,
             publisher: new FakePublisher(reviewPacket: ManifestReviewPacket),
@@ -65,10 +69,7 @@ public sealed partial class HandleAsync
             issueContentQueries: ReviewContentQueries(),
             settingsQueries: new StubGlobalSettingsQueries(imageTag: "foundry-worker:scan"),
             hostEntryResolver: new StubWorkerHostEntryResolver("host.docker.internal:192.168.65.254"),
-            repositoryDispatchQueries: new StubRepositoryDispatchQueries(PackageSourceDispatchInfo())
-            {
-                WorkerNuGetConfig = new WorkerNuGetConfig("<configuration />", ProxyBaseUrl),
-            },
+            repositoryDispatchQueries: dispatchQueries,
             dependencyScanner: scanner);
 
         // Act
@@ -84,7 +85,8 @@ public sealed partial class HandleAsync
             () => request.ReviewCommit.ShouldBe(CommitSha.From(ReviewedCommitSha)),
             () => request.DefaultBranchHead.ShouldBe(FakePublisher.DefaultBranchHead),
             () => request.ExtraHostEntry.ShouldBe("host.docker.internal:192.168.65.254"),
-            () => request.NuGetConfig.ShouldBe(new WorkerNuGetConfig("<configuration />", ProxyBaseUrl)));
+            () => request.NuGetConfig.ShouldBe(new WorkerNuGetConfig("<configuration />", ProxyBaseUrl)),
+            () => request.SourceToken.Value.ShouldBe(dispatchQueries.RequestedRunSourceTokens.Distinct().ShouldHaveSingleItem()));
     }
 
     [Fact]
