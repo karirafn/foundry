@@ -58,7 +58,7 @@ setup() {
     export SCAN_FIXTURES="$WORKERS_DIR/tests/fixtures/scan"
     mkdir -p "$FOUNDRY_HANDOFF_DIR/in"
     unset FOUNDRY_NUGET_CONFIG FOUNDRY_PACKAGE_PROXY_URL REVIEW_COMMIT BASE_DEFAULT_SHA RestoreConfigFile
-    unset SCAN_AUDIT_TIMEOUT_SECONDS COREPACK_ENABLE_STRICT
+    unset SCAN_AUDIT_TIMEOUT_SECONDS COREPACK_ENABLE_STRICT FOUNDRY_SCAN_DEADLINE_SECONDS
 
     make_fake_dotnet
     make_fake_npm
@@ -72,6 +72,9 @@ printf '%s\n' "$*" >> "$BATS_TEST_TMPDIR/dotnet_calls"
 env > "$BATS_TEST_TMPDIR/dotnet_env"
 case "$1" in
     restore)
+        if [[ -e "$root/restore-hangs" ]]; then
+            sleep 30
+        fi
         if [[ -e "$root/restore-fails" ]]; then
             echo "error NU1101: Unable to find package Missing.Package" >&2
             exit 1
@@ -133,6 +136,7 @@ write_tree() {
     for arg in "$@"; do
         case "$arg" in
             restore-fails) : > "$seed/restore-fails" ;;
+            restore-hangs) : > "$seed/restore-hangs" ;;
             npm:*)
                 npm_fixture="${arg#npm:}"
                 dir=.
@@ -520,4 +524,59 @@ FOUNDRY_SCAN_STATUS npm head scanned" ]
 
     [ "$status" -eq 0 ]
     [[ "$output" == *"FOUNDRY_SCAN_STATUS dotnet head failed malformed_output"* ]]
+}
+
+@test "scan: a restore that outlives the deadline fails dotnet, and every remaining tool and commit still reports" {
+    make_scan_bundle clean restore-hangs -- clean restore-hangs npm:clean
+    export FOUNDRY_SCAN_DEADLINE_SECONDS=3
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed restore
+FOUNDRY_SCAN_STATUS npm base not_applicable
+FOUNDRY_SCAN_STATUS dotnet head failed restore
+FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
+}
+
+@test "scan: a deadline already spent fails every tool and commit without running any" {
+    make_scan_bundle clean npm:clean -- clean npm:clean
+    export FOUNDRY_SCAN_DEADLINE_SECONDS=0
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed restore
+FOUNDRY_SCAN_STATUS npm base failed tool_error
+FOUNDRY_SCAN_STATUS dotnet head failed restore
+FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
+    [ ! -e "$BATS_TEST_TMPDIR/dotnet_calls" ]
+    [ ! -e "$BATS_TEST_TMPDIR/npm_calls" ]
+}
+
+@test "scan: an unset deadline variable means 840 seconds" {
+    make_scan_bundle clean -- clean
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [[ "$stderr" == *"Scan: deadline 840s"* ]]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base scanned
+FOUNDRY_SCAN_STATUS npm base not_applicable
+FOUNDRY_SCAN_STATUS dotnet head scanned
+FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+}
+
+@test "scan: a deadline that is not a non-negative integer fails every tool and commit as tool_error" {
+    make_scan_bundle clean -- clean
+    export FOUNDRY_SCAN_DEADLINE_SECONDS=soon
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [[ "$stderr" == *"FOUNDRY_SCAN_DEADLINE_SECONDS"* ]]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed tool_error
+FOUNDRY_SCAN_STATUS npm base failed tool_error
+FOUNDRY_SCAN_STATUS dotnet head failed tool_error
+FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
 }

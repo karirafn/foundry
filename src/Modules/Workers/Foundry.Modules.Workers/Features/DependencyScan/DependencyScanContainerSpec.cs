@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 using Foundry.Modules.Workers.Contracts;
@@ -25,6 +26,14 @@ internal static class DependencyScanContainerSpec
     public const string NuGetConfigVariable = "FOUNDRY_NUGET_CONFIG";
     public const string PackageProxyUrlVariable = "FOUNDRY_PACKAGE_PROXY_URL";
 
+    public const string ScanDeadlineVariable = "FOUNDRY_SCAN_DEADLINE_SECONDS";
+
+    /// <summary>Bounds a scan whose restore hangs, so the review starts with the scan failed rather than waiting forever.</summary>
+    internal static readonly TimeSpan ScanTimeout = TimeSpan.FromMinutes(15);
+
+    /// <summary>Leaves the host time for <c>timeout --kill-after=10</c>, its log read and the container's removal.</summary>
+    internal static readonly TimeSpan ScanDeadlineMargin = TimeSpan.FromSeconds(60);
+
     public static WorkerContainerSpec For(DependencyScanRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -33,6 +42,7 @@ internal static class DependencyScanContainerSpec
         {
             [ReviewDispatch.ReviewCommitVariable] = request.ReviewCommit.Value,
             [BaseDefaultShaVariable] = request.DefaultBranchHead.Value,
+            [ScanDeadlineVariable] = ((int)(ScanTimeout - ScanDeadlineMargin).TotalSeconds).ToString(CultureInfo.InvariantCulture),
         };
 
         // The same base64 config and proxy URL the review container gets, so the scan restores what the run would.

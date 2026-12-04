@@ -46,6 +46,17 @@ public sealed class For
     }
 
     [Fact]
+    public void PassesTheScanDeadlineAsTheSharedTimeoutMinusTheMargin()
+    {
+        // Act
+        WorkerContainerSpec spec = DependencyScanContainerSpec.For(Request(WorkerRunId.New()));
+
+        // Assert
+        spec.EnvironmentVariables[DependencyScanContainerSpec.ScanDeadlineVariable]
+            .ShouldBe(((int)(DependencyScanContainerSpec.ScanTimeout - TimeSpan.FromSeconds(60)).TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void IsHardenedLikeAWorker()
     {
         // Act

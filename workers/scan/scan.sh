@@ -24,6 +24,10 @@ set -euo pipefail
 # relative to the repository root.  The script exits 0 whenever it printed every
 # status line.
 #
+# The host owns the scan's time limit and passes it in as FOUNDRY_SCAN_DEADLINE_SECONDS
+# (default 840); every restore, list and audit runs under the smaller of its own cap
+# and the time left, and a step with no time left is skipped and reported failed.
+#
 # Inputs: REVIEW_COMMIT and BASE_DEFAULT_SHA (40-hex SHAs), optional
 # FOUNDRY_NUGET_CONFIG and FOUNDRY_PACKAGE_PROXY_URL (as for the worker, ADR 0112).
 # FOUNDRY_HANDOFF_DIR, FOUNDRY_SCAN_DIR and FOUNDRY_PACKAGE_SOURCES_SCRIPT only
@@ -92,6 +96,26 @@ fail_scan() {
     fail_commit base tool_error
     fail_commit head tool_error
     exit 0
+}
+
+readonly SCAN_DEADLINE_DEFAULT_SECONDS=840
+scan_deadline_seconds="${FOUNDRY_SCAN_DEADLINE_SECONDS:-$SCAN_DEADLINE_DEFAULT_SECONDS}"
+if [[ ! "$scan_deadline_seconds" =~ ^[0-9]+$ ]]; then
+    fail_scan "FOUNDRY_SCAN_DEADLINE_SECONDS is not a non-negative integer"
+fi
+# Base 10 so a leading zero is not read as octal.
+readonly SCAN_DEADLINE=$(( SECONDS + 10#$scan_deadline_seconds ))
+echo "Scan: deadline ${scan_deadline_seconds}s" >&2
+
+# step_limit <cap> — prints the smaller of <cap> and the seconds left until the
+# scan deadline; a value of 0 or less means no time is left.
+step_limit() {
+    local left=$(( SCAN_DEADLINE - SECONDS ))
+    if (( left < $1 )); then
+        echo "$left"
+    else
+        echo "$1"
+    fi
 }
 
 package_sources_script="${FOUNDRY_PACKAGE_SOURCES_SCRIPT:-/opt/foundry/package-sources.sh}"
@@ -199,12 +223,12 @@ scan_dotnet() {
     : > "$findings"
 
     local deadline=$(( SECONDS + SCAN_RESTORE_TIMEOUT_SECONDS ))
-    local target relative remaining rc
+    local target relative remaining limit rc
     for target in "${targets[@]}"; do
         relative="${target#"$repo_root"/}"
-        remaining=$(( deadline - SECONDS ))
+        remaining="$(step_limit $(( deadline - SECONDS )))"
         if (( remaining <= 0 )); then
-            echo "Scan: $label restore exceeded ${SCAN_RESTORE_TIMEOUT_SECONDS}s" >&2
+            echo "Scan: $label restore ran out of time (restore cap ${SCAN_RESTORE_TIMEOUT_SECONDS}s, scan deadline ${scan_deadline_seconds}s)" >&2
             report_status dotnet "$label" failed restore
             return 0
         fi
@@ -221,9 +245,15 @@ scan_dotnet() {
 
     for target in "${targets[@]}"; do
         relative="${target#"$repo_root"/}"
+        limit="$(step_limit "$SCAN_LIST_TIMEOUT_SECONDS")"
+        if (( limit <= 0 )); then
+            echo "Scan: no time left to list vulnerable packages of $relative" >&2
+            report_status dotnet "$label" failed tool_error
+            return 0
+        fi
         echo "Scan: listing vulnerable packages of $relative" >&2
         rc=0
-        timeout --kill-after=10 "$SCAN_LIST_TIMEOUT_SECONDS" \
+        timeout --kill-after=10 "$limit" \
             dotnet list "$target" package --vulnerable --include-transitive --format json > "$listing" 2> "$log" || rc=$?
         cat "$log" >&2
         if (( rc != 0 )); then
@@ -303,15 +333,21 @@ scan_npm() {
     local findings="$work_dir/npm-$label.findings"
     : > "$findings"
 
-    local lockfile dir rc
+    local lockfile dir limit rc
     for lockfile in "${lockfiles[@]}"; do
         dir="$(dirname "$lockfile")"
+        limit="$(step_limit "$SCAN_AUDIT_TIMEOUT_SECONDS")"
+        if (( limit <= 0 )); then
+            echo "Scan: no time left to audit $lockfile" >&2
+            report_status npm "$label" failed tool_error
+            return 0
+        fi
         echo "Scan: auditing $lockfile" >&2
         rc=0
         # Strict mode off: a packageManager pin naming pnpm or yarn would make
         # Corepack refuse to run npm; Corepack's default npm audits instead.
         (cd "$repo_root/$dir" \
-            && COREPACK_ENABLE_STRICT=0 timeout --kill-after=10 "$SCAN_AUDIT_TIMEOUT_SECONDS" \
+            && COREPACK_ENABLE_STRICT=0 timeout --kill-after=10 "$limit" \
                 npm audit --package-lock-only --json) > "$report" 2> "$log" || rc=$?
         cat "$log" >&2
         # npm exits non-zero whenever it finds a vulnerability, so the report's
@@ -328,7 +364,7 @@ scan_npm() {
         fi
         cat "$report" >&2
         if (( rc == 124 || rc == 137 )); then
-            echo "Scan: npm audit exceeded ${SCAN_AUDIT_TIMEOUT_SECONDS}s for $lockfile" >&2
+            echo "Scan: npm audit exceeded ${limit}s for $lockfile" >&2
             report_status npm "$label" failed tool_error
             return 0
         fi
