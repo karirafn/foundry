@@ -107,6 +107,8 @@ internal sealed class ClaimedRunPipeline
         WorkerRunStarter starter = new(
             _services.GetRequiredService<IServiceScopeFactory>(),
             signal,
+            new StartingRunOwnership(),
+            TimeProvider.System,
             NullLogger<WorkerRunStarter>.Instance);
         await starter.TickForTest(cancellationToken);
     }
@@ -142,6 +144,8 @@ internal sealed class ClaimedRunPipeline
         WorkerRunStarter starter = new(
             _services.GetRequiredService<IServiceScopeFactory>(),
             signal,
+            new StartingRunOwnership(),
+            TimeProvider.System,
             NullLogger<WorkerRunStarter>.Instance);
         await starter.TickForTest(cancellationToken);
     }
@@ -172,6 +176,8 @@ internal sealed class ClaimedRunPipeline
         WorkerRunStarter starter = new(
             _services.GetRequiredService<IServiceScopeFactory>(),
             new WorkerRunStartSignal(),
+            new StartingRunOwnership(),
+            TimeProvider.System,
             NullLogger<WorkerRunStarter>.Instance);
         await starter.TickForTest(cancellationToken);
     }

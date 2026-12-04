@@ -12,14 +12,21 @@ namespace Foundry.Modules.Workers.Features.Dispatch;
 /// <summary>
 /// Starts each <see cref="StartingRun"/> committed with its subject (a claim, a finished issue or an audit), off the outbox
 /// relay so a slow start never delays event delivery. It wakes on <see cref="WorkerRunStartSignal"/> or every
-/// <see cref="Interval"/>, and starts the ready runs concurrently, each in its own scope.
+/// <see cref="Interval"/>, and starts the ready runs concurrently, each in its own scope. A run is in
+/// <see cref="StartingRunOwnership"/> while its start is in flight, and each start is cancelled after
+/// <see cref="StartDeadline"/>; a start that ends without activating the run is left to <see cref="StaleStartingRunService"/>.
 /// </summary>
 internal sealed class WorkerRunStarter : PeriodicBackgroundService
 {
     internal static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
 
+    // A backstop against a future unbounded step: the longest legitimate start today is about 31 minutes.
+    internal static readonly TimeSpan StartDeadline = TimeSpan.FromHours(2);
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly WorkerRunStartSignal _signal;
+    private readonly StartingRunOwnership _ownership;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<WorkerRunStarter> _log;
     private readonly Lock _inFlightLock = new();
     private readonly HashSet<Task> _inFlight = [];
@@ -29,10 +36,14 @@ internal sealed class WorkerRunStarter : PeriodicBackgroundService
     public WorkerRunStarter(
         IServiceScopeFactory scopeFactory,
         WorkerRunStartSignal signal,
+        StartingRunOwnership ownership,
+        TimeProvider timeProvider,
         ILogger<WorkerRunStarter> logger) : base(logger)
     {
         _scopeFactory = scopeFactory;
         _signal = signal;
+        _ownership = ownership;
+        _timeProvider = timeProvider;
         _log = logger;
     }
 
@@ -84,9 +95,20 @@ internal sealed class WorkerRunStarter : PeriodicBackgroundService
 
         foreach (StartingRun run in ready)
         {
-            // Committed before the start launches, so no later tick (or restart) picks the run again.
+            // Committed before the start launches, so no later tick (or restart) picks the run again. Owned before the
+            // commit, so StaleStartingRunService never sees an attempted run that nothing owns while this host drives it.
             RunSourceToken sourceToken = run.BeginStartAttempt(DateTimeOffset.UtcNow);
-            await db.SaveChangesAsync(cancellationToken);
+            _ownership.Own(run.Id);
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch
+            {
+                _ownership.Release(run.Id);
+                throw;
+            }
 
             Launch(run.Id, sourceToken, cancellationToken);
         }
@@ -116,15 +138,25 @@ internal sealed class WorkerRunStarter : PeriodicBackgroundService
 
     private async Task StartOneAsync(WorkerRunId workerRunId, RunSourceToken sourceToken, CancellationToken stoppingToken)
     {
+        using CancellationTokenSource deadline = new(StartDeadline, _timeProvider);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, deadline.Token);
+
         try
         {
             await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
             WorkerRunStart start = scope.ServiceProvider.GetRequiredService<WorkerRunStart>();
-            await start.StartAsync(workerRunId, sourceToken, stoppingToken);
+            await start.StartAsync(workerRunId, sourceToken, linked.Token);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // Host stopping: the run stays starting for StaleStartingRunService.
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            _log.LogWarning(
+                "Starting worker run {WorkerRunId} hit its {DeadlineHours}-hour start deadline; StaleStartingRunService fails it.",
+                workerRunId,
+                StartDeadline.TotalHours);
         }
 #pragma warning disable CA1031 // One run's failure must not stop the others; the run stays starting, and StaleStartingRunService fails it.
         catch (Exception ex)
@@ -134,6 +166,10 @@ internal sealed class WorkerRunStarter : PeriodicBackgroundService
                 ex,
                 "Starting worker run {WorkerRunId} threw; StaleStartingRunService fails it.",
                 workerRunId);
+        }
+        finally
+        {
+            _ownership.Release(workerRunId);
         }
     }
 

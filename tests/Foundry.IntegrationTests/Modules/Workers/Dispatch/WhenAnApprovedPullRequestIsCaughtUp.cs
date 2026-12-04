@@ -249,6 +249,8 @@ public sealed class WhenAnApprovedPullRequestIsCaughtUp : IAsyncDisposable
         using WorkerRunStarter starter = new(
             _factory.Services.GetRequiredService<IServiceScopeFactory>(),
             _factory.Services.GetRequiredService<WorkerRunStartSignal>(),
+            _factory.Services.GetRequiredService<StartingRunOwnership>(),
+            _factory.Services.GetRequiredService<TimeProvider>(),
             NullLogger<WorkerRunStarter>.Instance);
         await starter.TickForTest(ct);
     }

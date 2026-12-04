@@ -39,7 +39,8 @@ internal sealed class StarterTestHost : IAsyncDisposable
     public StarterTestHost(
         IPublisher? publisher = null,
         IIssueContentQueries? issueContentQueries = null,
-        IWorkerOrchestrator? orchestrator = null)
+        IWorkerOrchestrator? orchestrator = null,
+        TimeProvider? timeProvider = null)
     {
         string connectionString = $"Data Source=file:starter-{Guid.NewGuid():N}?mode=memory&cache=shared";
         _keepAlive = new SqliteConnection(connectionString);
@@ -76,6 +77,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<IDependencyScanner>(new FakeDependencyScanner());
         services.AddSingleton<ILogger<WorkerRunStart>>(NullLogger<WorkerRunStart>.Instance);
         services.AddSingleton<WorkerRunStartSignal>();
+        services.AddSingleton<StartingRunOwnership>();
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddScoped<Foundry.Modules.Improvement.Contracts.Queries.IRetrospectiveInputQueries, Foundry.UnitTests.Fakes.Improvement.NullRetrospectiveInputQueries>();
         services.AddSingleton<Foundry.Modules.Improvement.Contracts.Queries.IPostmortemSuggestionQueries>(new Foundry.UnitTests.Fakes.Improvement.StubPostmortemSuggestionQueries());
@@ -85,6 +87,8 @@ internal sealed class StarterTestHost : IAsyncDisposable
         Starter = new WorkerRunStarter(
             _services.GetRequiredService<IServiceScopeFactory>(),
             Signal,
+            Ownership,
+            timeProvider ?? TimeProvider.System,
             NullLogger<WorkerRunStarter>.Instance);
     }
 
@@ -93,6 +97,8 @@ internal sealed class StarterTestHost : IAsyncDisposable
     public IWorkerOrchestrator Orchestrator { get; }
 
     public WorkerRunStartSignal Signal => _services.GetRequiredService<WorkerRunStartSignal>();
+
+    public StartingRunOwnership Ownership => _services.GetRequiredService<StartingRunOwnership>();
 
     public WorkerRunStarter Starter { get; }
 

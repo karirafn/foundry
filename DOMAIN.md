@@ -1538,8 +1538,10 @@ Every run state carries the publish facts (`PublishedHead`, `PublishedBranchComm
 **`StartingRun` bounded lifetime.**
 `StartingRun` is the state a worker run occupies between row creation (in `IssueClaimedHandler`) and container start (`StartAsync`).
 This window exists because the row must be committed before the Docker API is called — a crash or daemon failure in that gap would otherwise leave the issue in `in_progress` with no recovery path.
-`StartingRun` rows are bounded to at most `StaleStartingRunThreshold` (10 minutes) by the periodic sweep (see Orphan Reconciliation).
-After that threshold, the sweep fails the run via `StartingRun.Fail(ContainerError)`, which raises `WorkerRunFailed`, which the Issues module's `WorkerRunFailedHandler` turns into `InProgressIssue → FailedIssue` — making the issue retryable from the dashboard (see [ADR 0050](docs/adr/0050-recover-stranded-starting-runs-via-the-failure-bridge.md)).
+An unowned `StartingRun` is bounded to at most `StaleStartingRunThreshold` (10 minutes) by the periodic sweep (see Orphan Reconciliation); an owned start (see **Owned start** below) is bounded instead by `WorkerRunStarter.StartDeadline` (2 hours), after which the starter cancels it and releases the run to the sweep.
+After that threshold, the sweep fails each unowned run via `StartingRun.Fail(ContainerError)`, which raises `WorkerRunFailed`, which the Issues module's `WorkerRunFailedHandler` turns into `InProgressIssue → FailedIssue` — making the issue retryable from the dashboard (see [ADR 0050](docs/adr/0050-recover-stranded-starting-runs-via-the-failure-bridge.md)).
+
+**Owned start.** A `StartingRun` that the `WorkerRunStarter` in this process is currently driving, tracked in the in-memory `StartingRunOwnership` registry. The sweep never fails it. Ownership begins before the start attempt is committed and ends when the start finishes, throws, or hits its start deadline (`WorkerRunStarter.StartDeadline`, 2 hours). A host restart ends all ownership, so the next host's sweep fails every start the old host left in `starting`.
 
 **Run Cancellation.**
 A user can stop the worker of an `in_progress` or `revision_in_progress` issue with **Cancel run** on the issue detail page (behind a confirmation dialog).
@@ -1566,7 +1568,7 @@ The count of dispatch slots held at any moment — the figure checked against `M
 Slot occupancy is the union of reservations, starting and active runs (`reservations ∪ starting ∪ active`): a run holds its [Worker Slot](#worker-slot) until its `claude` container stops (`WorkerRun.HoldsSlot`). A publishing run, or one retrying or waiting on a publish, holds none.
 Including `DispatchReservation` in the count prevents over-dispatch during the window between the `WorkerCapacityAvailable` event being published and the claim being processed; including `StartingRun` prevents over-dispatch during the window between row creation and container start.
 An unresolved `DispatchReservation` holds its slot for at most `StaleReservationThreshold` (2 minutes) before `StaleReservationService` deletes it.
-An unresolved `StartingRun` holds its slot for at most `StaleStartingRunThreshold` (10 minutes) before `StaleStartingRunService` fails it (see Orphan Reconciliation).
+An unresolved, unowned `StartingRun` holds its slot for at most `StaleStartingRunThreshold` (10 minutes) before `StaleStartingRunService` fails it (see Orphan Reconciliation); an owned start (see **Owned start** under `StartingRun` bounded lifetime) holds it for at most the 2-hour `WorkerRunStarter.StartDeadline`, after which it is released and the sweep fails it.
 The query is implemented by `DbContext.GetSlotOccupancyCountAsync` and `DbContext.GetSlotOccupancyRunIdsAsync` extension methods, used by both `WorkerDispatchService` (dispatch gate) and `StaleStartingRunService` (orphan reaping).
 The same count is exposed read-only as `GET /api/workers/capacity` (`MaxConcurrent`, `OccupiedSlots`, `FreeSlots`) for the Board's in-progress band, so the dashboard never recomputes occupancy.
 
@@ -1719,7 +1721,8 @@ The sweep stops and removes each orphan container immediately.
 
 **Stale `StartingRun` failure.**
 After reaping orphaned containers, the sweep loads all `StartingRun` rows and applies the staleness threshold (`StaleStartingRunThreshold` = 10 minutes).
-A `StartingRun` older than the threshold is stale: the container either never started or the host died before activation.
+A `StartingRun` older than the threshold that no live `WorkerRunStarter` owns is stale: nothing drives its start any more, because the host restarted, the start threw, the start hit its 2-hour start deadline, or the row carries no claim.
+The sweep skips an owned start (see **Owned start** under `StartingRun` bounded lifetime), however old, and leaves its labelled container alone: steps inside `starting` (Publisher prepare, the dependency scan) can each take up to 15 minutes, and the starter bounds the start by its own deadline.
 For each stale run, the sweep:
 
 1. Reaps the run's container first, if a labelled container with that run ID was found by `ListByLabelAsync`.
