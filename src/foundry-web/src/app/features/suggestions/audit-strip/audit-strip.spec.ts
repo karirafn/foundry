@@ -36,6 +36,7 @@ function audit(): AgentActivity {
     workerRunId: 'run-audit-2',
     issueId: null,
     role: 'retrospective',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: null,
     tasks: [],
     currentTask: null,
@@ -156,6 +157,16 @@ describe('AuditStripComponent', () => {
     expect(el.querySelector('.audit-strip__last')).toBeNull();
     expect(runButton().disabled).toBe(true);
     expect(text(el.querySelector('[aria-live="polite"]'))).toBe('Audit running');
+  });
+
+  it('shows an audit published from its claim as live, waiting for its first event', () => {
+    // Act
+    const { el } = setup({ runs: [{ ...audit(), lastEventAt: null }] });
+
+    // Assert
+    expect(text(el.querySelector('.pane-activity__waiting'))).toBe('Waiting for the first agent event.');
+    expect(el.querySelector('.pane-activity__elapsed')).toBeNull();
+    expect(el.querySelector('.audit-strip__line')).toBeNull();
   });
 
   it('disables Run audit now while the schedule says an audit runs before its activity arrives', () => {

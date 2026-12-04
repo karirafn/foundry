@@ -26,9 +26,11 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         """2026-11-02T10:00:00.000000000Z {"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"dotnet test"}}]}}""";
 
     private static readonly TimeSpan ReconcileInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(2);
 
     private readonly SqliteConnection _connection;
     private readonly AgentActivityStore _store = new();
+    private readonly AgentActivityReconcileSignal _signal = new();
     private readonly SpyAgentActivityBroadcaster _broadcaster = new();
     private readonly MutableTimeProvider _time = new(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
 
@@ -55,7 +57,7 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         AgentActivityFollowerService sut = BuildService(orchestrator);
 
         // Act
-        await TickUntilAsync(sut, () => _store.GetCurrent().Count > 0);
+        await TickUntilAsync(sut, () => _store.GetCurrent().Any(a => a.InFlightTool is not null));
 
         // Assert
         AgentActivity activity = _store.GetCurrent().ShouldHaveSingleItem();
@@ -119,13 +121,14 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         SeedActiveRun();
         FakeWorkerOrchestrator orchestrator = new FakeWorkerOrchestrator().WithLogLines(BashToolUse);
         AgentActivityFollowerService sut = BuildService(orchestrator);
-        await TickUntilAsync(sut, () => _broadcaster.Activities.Count > 0);
+        await TickUntilAsync(sut, () => _broadcaster.Activities.Any(a => a.InFlightTool is not null));
+        int broadcastsBefore = _broadcaster.Activities.Count;
 
         // Act
         await sut.ExecuteTickAsync(CancellationToken.None);
 
         // Assert
-        _broadcaster.Activities.Count.ShouldBe(1);
+        _broadcaster.Activities.Count.ShouldBe(broadcastsBefore);
 
         await sut.StopAsync(CancellationToken.None);
     }
@@ -163,7 +166,7 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         SeedActiveRun();
         FakeWorkerOrchestrator orchestrator = new FakeWorkerOrchestrator().WithLogLines(BashToolUse);
         AgentActivityFollowerService sut = BuildService(orchestrator);
-        await TickUntilAsync(sut, () => _store.GetCurrent().Count > 0);
+        await TickUntilAsync(sut, () => _store.GetCurrent().Any(a => a.InFlightTool is not null));
 
         _time.Advance(ReconcileInterval);
 
@@ -195,6 +198,136 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         await sut.StopAsync(CancellationToken.None);
     }
 
+    [Fact]
+    public async Task WhenRunIsStarting_StoresAndBroadcastsAnEmptySnapshotWithoutALogLine()
+    {
+        // Arrange
+        StartingRun run = SeedStartingRun();
+        FakeWorkerOrchestrator orchestrator = new();
+        AgentActivityFollowerService sut = BuildService(orchestrator);
+
+        // Act
+        await sut.ExecuteTickAsync(CancellationToken.None);
+
+        // Assert
+        AgentActivity activity = _store.GetCurrent().ShouldHaveSingleItem();
+        activity.ShouldSatisfyAllConditions(
+            () => activity.WorkerRunId.ShouldBe(run.Id),
+            () => activity.IssueId.ShouldBe(run.SubjectIssueId.Value),
+            () => activity.Role.ShouldBe("implement"),
+            () => activity.CreatedAt.ShouldBe(run.CreatedAt),
+            () => activity.LastEventAt.ShouldBeNull(),
+            () => activity.Tasks.ShouldBeEmpty(),
+            () => activity.Subagents.ShouldBeEmpty(),
+            () => activity.InFlightTool.ShouldBeNull(),
+            () => _broadcaster.Activities.ShouldBe([activity]),
+            () => orchestrator.StreamLogsCallCount.ShouldBe(0));
+
+        await sut.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task WhenAStartingRunBecomesActive_FollowsItsLogWithoutEndingItsActivity()
+    {
+        // Arrange
+        StartingRun starting = SeedStartingRun();
+        FakeWorkerOrchestrator orchestrator = new FakeWorkerOrchestrator().WithLogLines(BashToolUse);
+        AgentActivityFollowerService sut = BuildService(orchestrator);
+        await sut.ExecuteTickAsync(CancellationToken.None);
+        await ActivateAsync(starting.Id);
+        _time.Advance(ReconcileInterval);
+
+        // Act
+        await TickUntilAsync(sut, () => _store.GetCurrent().Any(a => a.InFlightTool is not null));
+
+        // Assert
+        AgentActivity activity = _store.GetCurrent().ShouldHaveSingleItem();
+        activity.ShouldSatisfyAllConditions(
+            () => activity.WorkerRunId.ShouldBe(starting.Id),
+            () => activity.CreatedAt.ShouldBe(starting.CreatedAt),
+            () => activity.LastEventAt.ShouldNotBeNull(),
+            () => _broadcaster.Ended.ShouldBeEmpty());
+
+        await sut.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task WhenSignalledAfterARunIsClaimed_PublishesItWithinOneFlushInterval()
+    {
+        // Arrange
+        AgentActivityFollowerService sut = BuildService(new FakeWorkerOrchestrator());
+        await sut.ExecuteTickAsync(CancellationToken.None);
+        StartingRun run = SeedStartingRun();
+        _signal.Signal();
+        _time.Advance(FlushInterval);
+
+        // Act
+        await sut.ExecuteTickAsync(CancellationToken.None);
+
+        // Assert
+        _store.GetCurrent().ShouldHaveSingleItem().WorkerRunId.ShouldBe(run.Id);
+
+        await sut.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task WhenNotSignalledAfterARunIsClaimed_WaitsForTheReconcileInterval()
+    {
+        // Arrange
+        AgentActivityFollowerService sut = BuildService(new FakeWorkerOrchestrator());
+        await sut.ExecuteTickAsync(CancellationToken.None);
+        SeedStartingRun();
+        _time.Advance(FlushInterval);
+
+        // Act
+        await sut.ExecuteTickAsync(CancellationToken.None);
+
+        // Assert
+        _store.GetCurrent().ShouldBeEmpty();
+
+        await sut.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task WhenSignalledAfterARunLeavesItsSlot_EndsItWithinOneFlushInterval()
+    {
+        // Arrange
+        StartingRun run = SeedStartingRun();
+        AgentActivityFollowerService sut = BuildService(new FakeWorkerOrchestrator());
+        await sut.ExecuteTickAsync(CancellationToken.None);
+        await RemoveAsync(run.Id);
+        _signal.Signal();
+        _time.Advance(FlushInterval);
+
+        // Act
+        await sut.ExecuteTickAsync(CancellationToken.None);
+
+        // Assert
+        _store.GetCurrent().ShouldBeEmpty();
+        _broadcaster.Ended.ShouldHaveSingleItem().ShouldBe(new AgentActivityEnded(run.Id, run.SubjectIssueId.Value));
+    }
+
+    [Fact]
+    public async Task WhenTheSignalArrivesBeforeTheRunIsCommitted_PublishesItOnTheNextTick()
+    {
+        // Arrange — the signalled reconcile reads before the run's save is visible
+        AgentActivityFollowerService sut = BuildService(new FakeWorkerOrchestrator());
+        await sut.ExecuteTickAsync(CancellationToken.None);
+        _signal.Signal();
+        _time.Advance(FlushInterval);
+        await sut.ExecuteTickAsync(CancellationToken.None);
+        StartingRun run = SeedStartingRun();
+        _time.Advance(FlushInterval);
+
+        // Act
+        await sut.ExecuteTickAsync(CancellationToken.None);
+
+        // Assert
+        _store.GetCurrent().ShouldHaveSingleItem().WorkerRunId.ShouldBe(run.Id);
+
+        await sut.StopAsync(CancellationToken.None);
+    }
+
     private async Task TickUntilAsync(
         AgentActivityFollowerService sut,
         Func<bool> condition,
@@ -216,6 +349,42 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         }
 
         throw new TimeoutException("Condition was not met within 5 seconds.");
+    }
+
+    private StartingRun SeedStartingRun()
+    {
+        using FoundryDbContext db = CreateDbContext();
+        StartingRun starting = StartingRun.Begin(IssueId.New(), WorkerRunId.New());
+        db.Set<WorkerRun>().Add(starting);
+        db.SaveChanges();
+        return starting;
+    }
+
+    private async Task ActivateAsync(WorkerRunId id)
+    {
+        StartingRun starting;
+
+        await using (FoundryDbContext read = CreateDbContext())
+        {
+            starting = await read.Set<StartingRun>().SingleAsync(r => r.Id == id, TestContext.Current.CancellationToken);
+            read.Set<WorkerRun>().Remove(starting);
+            await read.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using FoundryDbContext db = CreateDbContext();
+        db.Set<WorkerRun>().Add(starting.Activate(
+            ContainerId.From("container-123"),
+            BranchName.From("feat/1-default"),
+            MonitoredRepositoryId.New()));
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task RemoveAsync(WorkerRunId id)
+    {
+        await using FoundryDbContext db = CreateDbContext();
+        WorkerRun stored = await db.Set<WorkerRun>().SingleAsync(r => r.Id == id, TestContext.Current.CancellationToken);
+        db.Set<WorkerRun>().Remove(stored);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
     private ActiveRun SeedActiveRetrospectiveRun()
@@ -266,6 +435,7 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
             orchestrator,
             _broadcaster,
             _store,
+            _signal,
             _time,
             NullLogger<AgentActivityFollowerService>.Instance);
     }

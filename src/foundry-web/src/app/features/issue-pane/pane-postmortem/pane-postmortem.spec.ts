@@ -13,6 +13,7 @@ function postmortemRun(overrides: Partial<AgentActivity> = {}): AgentActivity {
     workerRunId: 'run-pm',
     issueId: 'issue-1',
     role: 'postmortem',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: null,
     tasks: [],
     currentTask: null,
@@ -92,6 +93,17 @@ describe('PanePostmortemComponent', () => {
     const section = el.querySelector('section')!;
     expect(text(el.querySelector(`#${section.getAttribute('aria-labelledby')}`))).toBe('Post-mortem');
     expect(el.querySelector('fd-pane-activity')).not.toBeNull();
+  });
+
+  it('shows the live section from the claim, waiting for the first event with no elapsed time', () => {
+    // Act
+    const { el } = setup({ runs: [postmortemRun({ lastEventAt: null })] });
+
+    // Assert
+    expect(el.querySelector('section.pane-postmortem')).not.toBeNull();
+    expect(text(el.querySelector('.pane-activity__waiting'))).toBe('Waiting for the first agent event.');
+    expect(el.querySelector('.pane-activity__elapsed')).toBeNull();
+    expect(el.querySelector('fd-log-view')).not.toBeNull();
   });
 
   it('ignores a post-mortem of another issue', () => {

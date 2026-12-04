@@ -8,6 +8,7 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.Activity;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
@@ -36,6 +37,7 @@ public sealed class HandleAsync : IAsyncDisposable
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
     private readonly WorkerRunStartSignal _signal = new();
+    private readonly AgentActivityReconcileSignal _activitySignal = new();
 
     public HandleAsync()
     {
@@ -62,6 +64,7 @@ public sealed class HandleAsync : IAsyncDisposable
             new StarterStubs.StubGlobalSettingsQueries(),
             StubWorkerRoleCatalogStore.With(),
             _signal,
+            _activitySignal,
             NullLogger<IssueClaimedHandler>.Instance);
 
     private static IssueClaimed BuildEvent(WorkerRunId? workerRunId = null, DispatchContext? context = null)
@@ -175,6 +178,16 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenClaimed_SignalsTheAgentActivityFollower()
+    {
+        // Act
+        await BuildHandler().HandleAsync(BuildEvent(), TestContext.Current.CancellationToken);
+
+        // Assert
+        _activitySignal.Reader.TryRead(out bool _).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task WhenTheRunAlreadyExists_SkipsWithoutSignalling()
     {
         // Arrange — a prior delivery committed its run
@@ -192,7 +205,8 @@ public sealed class HandleAsync : IAsyncDisposable
             .ShouldBeOfType<StartingRun>();
         run.ShouldSatisfyAllConditions(
             () => run.Claim.ShouldBeNull(),
-            () => _signal.Reader.TryRead(out bool _).ShouldBeFalse());
+            () => _signal.Reader.TryRead(out bool _).ShouldBeFalse(),
+            () => _activitySignal.Reader.TryRead(out bool _).ShouldBeFalse());
     }
 
     [Fact]
@@ -217,6 +231,7 @@ public sealed class HandleAsync : IAsyncDisposable
         services.AddSingleton<IGlobalSettingsQueries>(new StarterStubs.StubGlobalSettingsQueries());
         services.AddSingleton<IWorkerRoleCatalogStore>(StubWorkerRoleCatalogStore.With());
         services.AddSingleton(_signal);
+        services.AddSingleton(_activitySignal);
         services.AddSingleton<ILogger<IssueClaimedHandler>>(NullLogger<IssueClaimedHandler>.Instance);
         await using ServiceProvider provider = services.BuildServiceProvider();
         IssueClaimedHandler sut = ActivatorUtilities.CreateInstance<IssueClaimedHandler>(provider);

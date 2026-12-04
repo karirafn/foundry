@@ -6,11 +6,14 @@ namespace Foundry.Modules.Workers.Contracts;
 /// container log after a restart. Text fields are summaries, never tool result bodies.
 /// <c>Role</c> is the Worker Role the run was dispatched with; <c>IssueId</c> is null for a run with no issue, such as a retrospective. <c>BackgroundTasks</c> is the
 /// CLI's full live set of background tasks; it outlives the turn that started them.
+/// A run has a snapshot from its claim (<c>StartingRun</c>): <c>CreatedAt</c> is that claim time, and
+/// <c>LastEventAt</c> stays null, with an empty projection, until the run logs its first stream-json event.
 /// </summary>
 public sealed record AgentActivity(
     WorkerRunId WorkerRunId,
     Guid? IssueId,
     string Role,
+    DateTimeOffset CreatedAt,
     DateTimeOffset? LastEventAt,
     IReadOnlyList<AgentTaskItem> Tasks,
     AgentTaskItem? CurrentTask,
@@ -50,7 +53,7 @@ public sealed record AgentTokenTotals(
     long InputTokens,
     long? OutputTokens);
 
-/// <summary>Payload broadcast when a run leaves <c>ActiveRun</c> and its projection is disposed.</summary>
+/// <summary>Payload broadcast when a run leaves <c>StartingRun</c> and <c>ActiveRun</c> and its projection is disposed.</summary>
 public sealed record AgentActivityEnded(
     WorkerRunId WorkerRunId,
     Guid? IssueId);

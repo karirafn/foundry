@@ -37,13 +37,19 @@ export interface AgentTokenTotals {
   readonly outputTokens: number | null;
 }
 
-/** Live Agent Activity projection for an active run, pushed over the worker hub. */
+/**
+ * Live Agent Activity projection for a run that holds a worker slot, pushed over the worker hub. A run is sent from
+ * its claim with an empty projection: `lastEventAt` stays null, with no tasks, subagents or in-flight tool, until
+ * the agent logs its first event.
+ */
 export interface AgentActivity {
   readonly workerRunId: string;
   /** Null for a run with no issue, such as an audit. */
   readonly issueId: string | null;
   /** The run's Worker Role name; null on older payloads that predate the field. */
   readonly role: string | null;
+  /** When the run was claimed (took its slot); the start of a run that has logged nothing yet. */
+  readonly createdAt: string;
   readonly lastEventAt: string | null;
   readonly tasks: readonly AgentTaskItem[];
   readonly currentTask: AgentTaskItem | null;
@@ -55,7 +61,7 @@ export interface AgentActivity {
   readonly backgroundTasks: readonly BackgroundTask[];
 }
 
-/** Sent when a run leaves ActiveRun and its projection is disposed. */
+/** Sent when a run gives up its slot (leaves starting and active) and its projection is disposed. */
 export interface AgentActivityEnded {
   readonly workerRunId: string;
   readonly issueId: string | null;
@@ -80,4 +86,15 @@ export function agentActivitySummary(activity: AgentActivity): string {
     : [tool, progress].filter((p) => p !== null).join(' ');
 
   return detail.length > 0 ? `${agent} · ${detail}` : agent;
+}
+
+/**
+ * Whether the run has not logged an agent event yet: it is published from its claim with an empty projection while
+ * its container and session start. Consumers read it as no activity, except a role-run row, which shows "Preparing".
+ */
+export function isPreparing(activity: AgentActivity): boolean {
+  return activity.lastEventAt === null
+    && activity.tasks.length === 0
+    && activity.subagents.length === 0
+    && activity.inFlightTool === null;
 }

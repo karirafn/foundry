@@ -15,6 +15,7 @@ function buildActivity(overrides: Partial<AgentActivity> = {}): AgentActivity {
     workerRunId: 'run-1',
     issueId: 'issue-1',
     role: 'implement',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: null,
     tasks: [],
     currentTask: null,
@@ -137,9 +138,18 @@ describe('activityPanel', () => {
     expect(panel.taskLine).toBe('1 of 2 tasks done');
   });
 
-  it('reads "Working" with no task list and no subagent', () => {
+  it('reads as starting for a run that has logged no event yet', () => {
     // Act
     const panel = activityPanel(buildActivity());
+
+    // Assert
+    expect(panel).toEqual(activityPanel(null));
+    expect(panel.starting).toBe(true);
+  });
+
+  it('reads "Working" with no task list and no subagent', () => {
+    // Act
+    const panel = activityPanel(buildActivity({ lastEventAt: secondsBefore(5) }));
 
     // Assert
     expect(panel.taskLine).toBe('Working');

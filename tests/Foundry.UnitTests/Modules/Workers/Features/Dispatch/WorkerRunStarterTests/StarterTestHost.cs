@@ -8,6 +8,7 @@ using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.DependencyScan;
+using Foundry.Modules.Workers.Features.Activity;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Publisher;
@@ -105,6 +106,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
             scope.ServiceProvider.GetRequiredService<IGlobalSettingsQueries>(),
             scope.ServiceProvider.GetRequiredService<IWorkerRoleCatalogStore>(),
             Signal,
+            new AgentActivityReconcileSignal(),
             NullLogger<IssueClaimedHandler>.Instance);
         await handler.HandleAsync(@event, cancellationToken);
     }

@@ -1,10 +1,11 @@
-import { AgentActivity, agentActivitySummary } from './agent-activity.model';
+import { AgentActivity, agentActivitySummary, isPreparing } from './agent-activity.model';
 
 function buildActivity(overrides: Partial<AgentActivity> = {}): AgentActivity {
   return {
     workerRunId: 'run-1',
     issueId: 'issue-1',
     role: 'implement',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: null,
     tasks: [],
     currentTask: null,
@@ -84,5 +85,32 @@ describe('agentActivitySummary', () => {
 
     // Act / Assert
     expect(agentActivitySummary(activity)).toBe('main agent · Read (3/7)');
+  });
+});
+
+describe('isPreparing', () => {
+  it('is true for a run published from its claim that has logged no event', () => {
+    // Act / Assert
+    expect(isPreparing(buildActivity())).toBe(true);
+  });
+
+  it('is false once the run has logged an event', () => {
+    // Act / Assert
+    expect(isPreparing(buildActivity({ lastEventAt: '2026-01-01T00:00:05Z' }))).toBe(false);
+  });
+
+  it('is false for a run with a task list, even without an event time', () => {
+    // Act / Assert
+    expect(isPreparing(buildActivity({ tasks }))).toBe(false);
+  });
+
+  it('is false for a run with an active subagent, even without an event time', () => {
+    // Act / Assert
+    expect(isPreparing(buildActivity({ subagents: [{ subagentType: 'developer', description: null, lastTool: null }] }))).toBe(false);
+  });
+
+  it('is false for a run with an in-flight tool, even without an event time', () => {
+    // Act / Assert
+    expect(isPreparing(buildActivity({ inFlightTool: { name: 'Bash' } }))).toBe(false);
   });
 });

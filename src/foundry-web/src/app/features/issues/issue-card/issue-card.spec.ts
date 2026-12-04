@@ -10,6 +10,7 @@ function buildAgentActivity(overrides: Partial<AgentActivity> = {}): AgentActivi
     workerRunId: 'run-1',
     issueId: 'abc123',
     role: 'implement',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: new Date().toISOString(),
     tasks: [],
     currentTask: null,
@@ -2606,6 +2607,30 @@ describe('IssueCardComponent', () => {
 
       // Assert
       expect(el.querySelector('.issue-card__agent-activity')?.textContent?.trim()).toBe('developer · Bash');
+    });
+
+    it('should show no agent activity line for a run that has logged no event yet', () => {
+      // Arrange
+      const activity = buildAgentActivity({ lastEventAt: null });
+
+      // Act
+      const fixture = createWithAgentActivity(activity, justNow());
+      const el = fixture.nativeElement as HTMLElement;
+
+      // Assert
+      expect(el.querySelector('.issue-card__agent-activity')).toBeNull();
+    });
+
+    it('should measure silence from lastActivityAt for a run that has logged no event yet', () => {
+      // Arrange
+      const activity = buildAgentActivity({ lastEventAt: null });
+
+      // Act
+      const fixture = createWithAgentActivity(activity, minutesAgo(6));
+      const el = fixture.nativeElement as HTMLElement;
+
+      // Assert
+      expect(el.querySelector('.issue-card__activity')?.textContent).toContain('silent 6m');
     });
 
     it('should not show the agent activity line for a non-live issue', () => {

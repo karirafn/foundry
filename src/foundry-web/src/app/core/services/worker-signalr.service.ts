@@ -27,8 +27,9 @@ function isImprovementRole(role: string | null): boolean {
   return role !== null && IMPROVEMENT_ROLES.has(role);
 }
 
+// A run that has logged nothing yet counts from its claim.
 function eventTime(activity: AgentActivity): number {
-  return activity.lastEventAt === null ? 0 : Date.parse(activity.lastEventAt);
+  return Date.parse(activity.lastEventAt ?? activity.createdAt);
 }
 
 @Injectable({ providedIn: 'root' })
@@ -47,10 +48,10 @@ export class WorkerSignalRService {
   // Keyed by run: a run with no issue (an audit) has no other key, and two runs never share one.
   private readonly _agentActivityByRunIdSignal: WritableSignal<ReadonlyMap<string, AgentActivity>> = signal(new Map());
 
-  /** Every live Agent Activity projection, one per active run, in arrival order. */
+  /** Every live Agent Activity projection, one per run holding a slot (from its claim), in arrival order. */
   readonly agentActivities: Signal<readonly AgentActivity[]> = computed(() => [...this._agentActivityByRunIdSignal().values()]);
 
-  /** Number of active runs reporting Agent Activity — the "agents working" count. */
+  /** Number of runs holding a slot, from their claim — the "agents working" count. */
   readonly activeAgentCount: Signal<number> = computed(() => this._agentActivityByRunIdSignal().size);
 
   /** The live runs of the improvement roles (post-mortems and audits), in arrival order. */

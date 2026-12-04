@@ -138,6 +138,7 @@ function agentActivity(tasks: readonly AgentTaskItem[] = TASKS): AgentActivity {
     workerRunId: 'run-1',
     issueId: 'abc',
     role: 'implement',
+    createdAt: '2026-01-01T00:00:00Z',
     lastEventAt: null,
     tasks,
     currentTask: tasks.find((t) => t.status === 'in_progress') ?? null,
@@ -690,6 +691,18 @@ describe('PaneStatusComponent', () => {
 
       // Assert
       expect(el.querySelector('.pane-lifecycle__toggle')).toBeNull();
+    });
+
+    it('shows no tasks and no toggle for a run published from its claim that has logged no event', () => {
+      // Act
+      const { el } = setup(issue('in_progress'), {
+        summary: implementing(),
+        activity: { ...agentActivity([]), lastEventAt: null },
+      });
+
+      // Assert
+      expect(el.querySelector('.pane-lifecycle__toggle')).toBeNull();
+      expect(el.querySelector('fd-task-list')).toBeNull();
     });
 
     it('moves focus to the callout title when the step ends while the toggle has focus', async () => {

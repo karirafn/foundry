@@ -39,6 +39,7 @@ const ACTIVITY: AgentActivity = {
   workerRunId: 'run-1',
   issueId: 'abc',
   role: 'implement',
+  createdAt: '2026-01-01T00:00:00Z',
   lastEventAt: null,
   tasks: TASKS,
   currentTask: TASKS[20],

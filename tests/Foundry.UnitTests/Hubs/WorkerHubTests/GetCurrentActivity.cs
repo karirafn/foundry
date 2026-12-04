@@ -93,6 +93,7 @@ public sealed class GetCurrentActivity
             WorkerRunId: WorkerRunId.New(),
             IssueId: Guid.NewGuid(),
             Role: "implement",
+            CreatedAt: DateTimeOffset.UtcNow,
             LastEventAt: DateTimeOffset.UtcNow,
             Tasks: [],
             CurrentTask: null,

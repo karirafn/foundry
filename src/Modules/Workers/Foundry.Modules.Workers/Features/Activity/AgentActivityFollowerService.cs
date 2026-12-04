@@ -1,4 +1,5 @@
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Shared.Infrastructure;
@@ -10,22 +11,25 @@ using Microsoft.Extensions.Logging;
 namespace Foundry.Modules.Workers.Features.Activity;
 
 /// <summary>
-/// Follows the container log of every <see cref="ActiveRun"/> and folds it into an in-memory
-/// <see cref="AgentActivityProjection"/>, broadcasting changed snapshots over <c>WorkerHub</c>.
+/// Publishes Agent Activity for every run that holds a Worker Slot: from its claim (<see cref="StartingRun"/>) as an
+/// empty projection, then, once it is an <see cref="ActiveRun"/>, by folding its container log into an in-memory
+/// <see cref="AgentActivityProjection"/>. Changed snapshots are broadcast over <c>WorkerHub</c>.
 /// </summary>
 /// <remarks>
 /// Each follower reads its container log from the start, so after a Foundry restart the
-/// projection is rebuilt by re-attaching. Followers are reconciled against the set of active
-/// runs: a run leaving <see cref="ActiveRun"/> has its follower cancelled and its projection
-/// disposed. A follower whose log stream faults is restarted with a fresh projection on the
-/// next reconcile; one whose stream ends normally (the container exited) is left to be
-/// disposed by the run transition. Changes are coalesced and flushed once per tick.
+/// projection is rebuilt by re-attaching. Followers are reconciled against the slot-holding runs on a
+/// <see cref="ReconcileInterval"/> and whenever <see cref="AgentActivityReconcileSignal"/> wakes the service: a run
+/// keeps its follower from <see cref="StartingRun"/> to <see cref="ActiveRun"/>, and a run leaving both has its
+/// follower cancelled and its projection disposed. A follower whose log stream faults is restarted with a fresh
+/// projection on the next reconcile; one whose stream ends normally (the container exited) is left to be disposed by
+/// the run transition. Changes are coalesced and flushed once per tick.
 /// </remarks>
 internal sealed class AgentActivityFollowerService(
     IServiceScopeFactory scopeFactory,
     IWorkerOrchestrator orchestrator,
     IAgentActivityBroadcaster broadcaster,
     AgentActivityStore store,
+    AgentActivityReconcileSignal reconcileSignal,
     TimeProvider timeProvider,
     ILogger<AgentActivityFollowerService> logger) : PeriodicBackgroundService(logger)
 {
@@ -35,6 +39,7 @@ internal sealed class AgentActivityFollowerService(
     // Safe without locking — PeriodicTimer loop is single-threaded.
     private readonly Dictionary<WorkerRunId, RunFollower> _followers = [];
     private DateTimeOffset? _lastReconciledAt;
+    private bool _reconcileAgain;
 
     protected override TimeSpan TickInterval => Interval;
 
@@ -46,11 +51,21 @@ internal sealed class AgentActivityFollowerService(
     internal async Task ExecuteTickAsync(CancellationToken cancellationToken)
     {
         DateTimeOffset now = timeProvider.GetUtcNow();
+        bool signalled = false;
 
-        if (_lastReconciledAt is null || now - _lastReconciledAt >= ReconcileInterval)
+        while (reconcileSignal.Reader.TryRead(out bool _))
+        {
+            signalled = true;
+        }
+
+        if (signalled || _reconcileAgain || _lastReconciledAt is null || now - _lastReconciledAt >= ReconcileInterval)
         {
             await ReconcileAsync(cancellationToken);
             _lastReconciledAt = now;
+
+            // A signal can fire before its transition commits (domain events dispatch inside the transaction), so the
+            // reconcile it woke may still read the old state; the next tick reads again.
+            _reconcileAgain = signalled;
         }
 
         await FlushAsync(cancellationToken);
@@ -70,19 +85,20 @@ internal sealed class AgentActivityFollowerService(
 
     private async Task ReconcileAsync(CancellationToken cancellationToken)
     {
-        List<ActiveRun> activeRuns;
+        List<WorkerRun> slotHoldingRuns;
 
         await using (AsyncServiceScope scope = scopeFactory.CreateAsyncScope())
         {
             DbContext db = scope.ServiceProvider.GetRequiredService<DbContext>();
-            activeRuns = await db.Set<ActiveRun>()
+            slotHoldingRuns = await db.Set<WorkerRun>()
                 .AsNoTracking()
+                .Where(WorkerRun.HoldsSlot)
                 .ToListAsync(cancellationToken);
         }
 
-        HashSet<WorkerRunId> activeIds = [.. activeRuns.Select(r => r.Id)];
+        HashSet<WorkerRunId> runIds = [.. slotHoldingRuns.Select(r => r.Id)];
 
-        foreach (RunFollower ended in _followers.Values.Where(f => !activeIds.Contains(f.WorkerRunId)).ToList())
+        foreach (RunFollower ended in _followers.Values.Where(f => !runIds.Contains(f.WorkerRunId)).ToList())
         {
             _followers.Remove(ended.WorkerRunId);
             await ended.DisposeAsync();
@@ -94,26 +110,43 @@ internal sealed class AgentActivityFollowerService(
                 ended.WorkerRunId);
         }
 
-        foreach (ActiveRun run in activeRuns)
+        foreach (WorkerRun run in slotHoldingRuns)
         {
-            if (_followers.TryGetValue(run.Id, out RunFollower? existing))
+            _followers.TryGetValue(run.Id, out RunFollower? existing);
+
+            if (run is not ActiveRun active)
             {
-                if (!existing.IsFaulted)
+                if (existing is null)
                 {
-                    continue;
+                    _followers[run.Id] = RunFollower.Create(run.Id, run.IssueId?.Value, run.Role.Name, run.CreatedAt, publishEmpty: true);
                 }
 
-                await existing.DisposeAsync();
+                continue;
             }
 
-            _followers[run.Id] = RunFollower.Start(
-                run.Id,
-                run.IssueId?.Value,
-                run.Role.Name,
-                run.ContainerId.Value,
-                orchestrator,
-                timeProvider,
-                logger);
+            if (existing is null)
+            {
+                RunFollower follower = RunFollower.Create(run.Id, run.IssueId?.Value, run.Role.Name, run.CreatedAt, publishEmpty: true);
+                follower.Attach(active.ContainerId.Value, orchestrator, timeProvider, logger);
+                _followers[run.Id] = follower;
+                continue;
+            }
+
+            if (!existing.IsAttached)
+            {
+                existing.Attach(active.ContainerId.Value, orchestrator, timeProvider, logger);
+                continue;
+            }
+
+            if (!existing.IsFaulted)
+            {
+                continue;
+            }
+
+            await existing.DisposeAsync();
+            RunFollower reattached = RunFollower.Create(run.Id, run.IssueId?.Value, run.Role.Name, run.CreatedAt, publishEmpty: false);
+            reattached.Attach(active.ContainerId.Value, orchestrator, timeProvider, logger);
+            _followers[run.Id] = reattached;
         }
     }
 
@@ -155,11 +188,13 @@ internal sealed class AgentActivityFollowerService(
         private bool _changed;
         private volatile bool _faulted;
 
-        private RunFollower(WorkerRunId workerRunId, Guid? issueId, string role)
+        private RunFollower(WorkerRunId workerRunId, Guid? issueId, string role, DateTimeOffset createdAt, bool changed)
         {
             WorkerRunId = workerRunId;
             IssueId = issueId;
             Role = role;
+            CreatedAt = createdAt;
+            _changed = changed;
         }
 
         public WorkerRunId WorkerRunId { get; }
@@ -168,20 +203,32 @@ internal sealed class AgentActivityFollowerService(
 
         public string Role { get; }
 
+        public DateTimeOffset CreatedAt { get; }
+
         public bool IsFaulted => _faulted;
 
-        public static RunFollower Start(
+        public bool IsAttached { get; private set; }
+
+        /// <summary>
+        /// A follower with an empty projection and no log to read yet. With <paramref name="publishEmpty"/> its first
+        /// flush publishes that empty snapshot, so a run is shown from its claim rather than from its first event.
+        /// </summary>
+        public static RunFollower Create(
             WorkerRunId workerRunId,
             Guid? issueId,
             string role,
+            DateTimeOffset createdAt,
+            bool publishEmpty)
+            => new(workerRunId, issueId, role, createdAt, publishEmpty);
+
+        public void Attach(
             string containerId,
             IWorkerOrchestrator orchestrator,
             TimeProvider timeProvider,
             ILogger logger)
         {
-            RunFollower follower = new(workerRunId, issueId, role);
-            follower._pump = Task.Run(() => follower.PumpAsync(containerId, orchestrator, timeProvider, logger));
-            return follower;
+            IsAttached = true;
+            _pump = Task.Run(() => PumpAsync(containerId, orchestrator, timeProvider, logger));
         }
 
         public AgentActivity? TakeChangedSnapshot()
@@ -194,7 +241,7 @@ internal sealed class AgentActivityFollowerService(
                 }
 
                 _changed = false;
-                return _projection.Snapshot(WorkerRunId, IssueId, Role);
+                return _projection.Snapshot(WorkerRunId, IssueId, Role, CreatedAt);
             }
         }
 

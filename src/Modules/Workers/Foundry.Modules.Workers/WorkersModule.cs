@@ -125,6 +125,9 @@ public static class WorkersModule
         services.AddIntegrationEventHandler<ScheduledImageBuildFailed, ScheduledImageBuildFailedBroadcastHandler>();
         services.AddDomainEventHandler<WorkerActivityObserved, WorkerActivityObservedHandler>();
         services.AddDomainEventHandler<Domain.Events.WorkerRunFailed, WorkerRunFailedBridgeHandler>();
+        services.AddDomainEventHandler<Domain.Events.WorkerRunStarted, AgentActivityRunTransitionHandler>();
+        services.AddDomainEventHandler<Domain.Events.WorkerRunCompleted, AgentActivityRunTransitionHandler>();
+        services.AddDomainEventHandler<Domain.Events.WorkerRunFailed, AgentActivityRunTransitionHandler>();
 
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<WorkerOutcomeResolver>();
@@ -132,6 +135,7 @@ public static class WorkersModule
         services.AddScoped<WorkerRunMonitor>();
         services.AddScoped<WorkerRunStart>();
         services.AddSingleton<WorkerRunStartSignal>();
+        services.AddSingleton<AgentActivityReconcileSignal>();
         services.AddScoped<WorkerRunPublisher>();
         services.AddScoped<HostProber>();
         services.AddScoped<PackageProxyProber>();

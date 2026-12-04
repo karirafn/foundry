@@ -1,6 +1,7 @@
 import {
   AGENT_SILENCE_THRESHOLD_MINUTES,
   AgentActivity,
+  isPreparing,
 } from '../../../../core/models/agent-activity.model';
 import {
   TaskListItem,
@@ -71,9 +72,9 @@ const STARTING_PANEL: ActivityPanel = {
 
 const SILENCE_THRESHOLD_MS = AGENT_SILENCE_THRESHOLD_MINUTES * 60_000;
 
-/** The panel for a run's live Agent Activity; `null` activity means none has arrived yet. */
+/** The panel for a run's live Agent Activity; with none, or before the run's first event, the run is starting. */
 export function activityPanel(activity: AgentActivity | null): ActivityPanel {
-  if (activity === null) {
+  if (activity === null || isPreparing(activity)) {
     return STARTING_PANEL;
   }
   const task = activity.currentTask;

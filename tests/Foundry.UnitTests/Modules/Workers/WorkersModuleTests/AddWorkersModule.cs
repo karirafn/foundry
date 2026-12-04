@@ -138,6 +138,32 @@ public sealed class AddWorkersModule
     }
 
     [Fact]
+    public void WhenCalled_RegistersTheAgentActivitySignalForEveryRunTransition()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        services.AddScoped<IIntegrationEventDispatcher, NullIntegrationEventDispatcher>();
+        services.AddLogging();
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment());
+        services.AddSingleton<ISystemNotificationBroadcaster>(new NullSystemNotificationBroadcaster());
+        services.AddSingleton<ILoginSessionBroadcaster>(NullLoginSessionBroadcaster.Instance);
+        services.AddSingleton<ILoginSessionState, NullLoginSessionState>();
+        services.AddSingleton<IAgentActivityBroadcaster, NullAgentActivityBroadcaster>();
+
+        // Act
+        services.AddWorkersModule();
+        ServiceProvider provider = services.BuildServiceProvider();
+
+        // Assert
+        using IServiceScope scope = provider.CreateScope();
+        provider.ShouldSatisfyAllConditions(
+            () => provider.GetRequiredService<AgentActivityReconcileSignal>().ShouldBeSameAs(provider.GetRequiredService<AgentActivityReconcileSignal>()),
+            () => scope.ServiceProvider.GetServices<IDomainEventHandler<Foundry.Modules.Workers.Domain.Events.WorkerRunStarted>>().ShouldContain(h => h is AgentActivityRunTransitionHandler),
+            () => scope.ServiceProvider.GetServices<IDomainEventHandler<Foundry.Modules.Workers.Domain.Events.WorkerRunCompleted>>().ShouldContain(h => h is AgentActivityRunTransitionHandler),
+            () => scope.ServiceProvider.GetServices<IDomainEventHandler<Foundry.Modules.Workers.Domain.Events.WorkerRunFailed>>().ShouldContain(h => h is AgentActivityRunTransitionHandler));
+    }
+
+    [Fact]
     public void WhenCalled_RegistersWorkerImageRebuildServiceAsHostedService()
     {
         // Arrange
@@ -467,7 +493,7 @@ public sealed class AddWorkersModule
         // Assert
         IEnumerable<IDomainEventHandler<DomainWorkerRunFailed>> handlers =
             provider.GetServices<IDomainEventHandler<DomainWorkerRunFailed>>();
-        handlers.ShouldHaveSingleItem().ShouldBeOfType<WorkerRunFailedBridgeHandler>();
+        handlers.OfType<WorkerRunFailedBridgeHandler>().ShouldHaveSingleItem();
     }
 
     private sealed class NullIntegrationEventDispatcher : IIntegrationEventDispatcher
