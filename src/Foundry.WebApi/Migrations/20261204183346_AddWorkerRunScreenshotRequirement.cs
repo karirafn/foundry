@@ -22,9 +22,9 @@ namespace Foundry.WebApi.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "screenshot_requirement",
-                table: "worker_runs");
+            // DropColumn rebuilds worker_runs from AddWorkerRunScreenshots' target model, which lacks
+            // supplied_postmortem_suggestions, so the rebuild would lose that column and break the next rollback step.
+            migrationBuilder.Sql("ALTER TABLE \"worker_runs\" DROP COLUMN \"screenshot_requirement\";");
         }
     }
 }
