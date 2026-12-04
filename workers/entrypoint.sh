@@ -1211,11 +1211,79 @@ report_claude_signaled() {
         "$(cgroup_value memory.events oom_kill)" >&2
 }
 
+# Language Skills loaded so far; run_claude adds each call's loads, because
+# watch_claude_output truncates CLAUDE_OUTPUT_FILE at the start of every call.
+LANGUAGE_SKILLS_LOADED=()
+
+# language_skills_loaded <stream_json_file> <languages_dir> — prints, one per
+# line, the bare name of each Language Skill a successful Skill tool call in the
+# stream-json output loaded: its input.skill, less any "<plugin>:" prefix, names
+# a directory under <languages_dir>/*/skills/, and the tool_result with the same
+# tool_use_id is not an error.  Non-JSON lines are skipped; never fails.
+language_skills_loaded() {
+    local output_file="$1" languages_dir="$2"
+    [[ -s "$output_file" ]] || return 0
+    local -A language_skills=()
+    local skill_dir name
+    for skill_dir in "$languages_dir"/*/skills/*/; do
+        [[ -d "$skill_dir" ]] || continue
+        skill_dir="${skill_dir%/}"
+        language_skills["${skill_dir##*/}"]=1
+    done
+    (( ${#language_skills[@]} > 0 )) || return 0
+    jq -nrR '
+        [inputs | fromjson? | select(type == "object")] as $events
+        | [$events[] | select(.type == "user") | .message.content? | arrays | .[]
+            | select(type == "object" and .type == "tool_result" and .is_error == true) | .tool_use_id] as $failed
+        | $events[] | select(.type == "assistant") | .message.content? | arrays | .[]
+        | select(type == "object" and .type == "tool_use" and .name == "Skill")
+        | select(.id as $id | any($failed[]; . == $id) | not)
+        | .input.skill? | strings | sub("^[^:]*:"; "")
+    ' < "$output_file" 2> /dev/null | while IFS= read -r name; do
+        if [[ -n "$name" && -n "${language_skills[$name]:-}" ]]; then
+            printf '%s\n' "$name"
+        fi
+    done || true
+}
+
+# join_names <name...> — prints the names de-duplicated, sorted ordinally and
+# comma-separated; nothing when there are none.
+join_names() {
+    (( $# > 0 )) || return 0
+    printf '%s\n' "$@" | LC_ALL=C sort -u | paste -sd, -
+}
+
+# report_language_rules — for roles that carry Language Rules, writes one
+# FOUNDRY_LANGUAGE_RULES line to stderr: the rules the Language Rules hook
+# recorded as loaded and as failed in its delivery log, and the Language Skills
+# the run loaded.  Called once, on the normal exit path only, so a stopped run
+# reports nothing and Foundry stores its loads as unknown.
+report_language_rules() {
+    [[ "${WORKER_LANGUAGE_RULES:-}" == "on" ]] || return 0
+    # The hook's own default: workers/roles/shared/hooks/load-language-rules.sh.
+    local delivery_log="${FOUNDRY_LANGUAGE_RULES_DIR:-/tmp/foundry-language-rules}/delivery.log"
+    local -a loaded=() failed=()
+    local kind name
+    if [[ -f "$delivery_log" ]]; then
+        while IFS=$'\t' read -r kind name _ || [[ -n "$kind" ]]; do
+            [[ -n "$name" ]] || continue
+            case "$kind" in
+                loaded) loaded+=("$name") ;;
+                failed) failed+=("$name") ;;
+            esac
+        done < "$delivery_log"
+    fi
+    printf 'FOUNDRY_LANGUAGE_RULES loaded=%s skills=%s failed=%s\n' \
+        "$(join_names "${loaded[@]}")" "$(join_names "${LANGUAGE_SKILLS_LOADED[@]}")" "$(join_names "${failed[@]}")" >&2
+}
+
 # run_claude <args...> — runs claude with <args> in its own process group, its
 # stdout copied to the container log and CLAUDE_OUTPUT_FILE, and sets
 # CLAUDE_STATUS to its exit status, or to the last result's status when the
 # post-result idle stop ended it.  When claude died from a signal and the idle
 # stop did not end it, it also writes the FOUNDRY_CLAUDE_SIGNALED marker.
+# For roles that carry Language Rules it adds the call's Language Skill loads
+# to LANGUAGE_SKILLS_LOADED.
 run_claude() {
     rm -f "$CLAUDE_STDOUT_FIFO" "$CLAUDE_IDLE_STOP_STATUS_FILE"
     mkfifo "$CLAUDE_STDOUT_FIFO"
@@ -1233,6 +1301,12 @@ run_claude() {
         CLAUDE_STATUS="$(cat "$CLAUDE_IDLE_STOP_STATUS_FILE")"
     else
         report_claude_signaled "$CLAUDE_STATUS"
+    fi
+    if [[ "${WORKER_LANGUAGE_RULES:-}" == "on" ]]; then
+        local skill
+        while IFS= read -r skill; do
+            LANGUAGE_SKILLS_LOADED+=("$skill")
+        done < <(language_skills_loaded "$CLAUDE_OUTPUT_FILE" "$WORKER_LANGUAGES_DIR")
     fi
 }
 
@@ -1296,5 +1370,6 @@ fi
 # claude has exited: a stop request from here on must not cut the sweep or the
 # bundle short.
 trap '' TERM
+report_language_rules
 finalize_run
 exit "$run_status"

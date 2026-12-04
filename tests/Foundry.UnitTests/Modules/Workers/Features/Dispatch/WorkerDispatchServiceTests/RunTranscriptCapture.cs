@@ -200,6 +200,65 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
         run.Toolchain.ShouldBeNull();
     }
 
+    // The FOUNDRY_LANGUAGE_RULES line the entrypoint writes to stderr after claude exits (report_language_rules).
+    private const string FullLogWithLanguageLoads =
+        FullLog + "\n"
+        + "2026-11-10T10:05:00.000000000Z FOUNDRY_LANGUAGE_RULES loaded=csharp-unions skills=csharp-unions failed=\n";
+
+    [Fact]
+    public async Task WhenContainerExits_RecordsTheLanguageLoadsItReportedOnTheRun()
+    {
+        // Arrange
+        SeedActiveRun("container-language-loads-exited");
+        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLogWithLanguageLoads);
+        DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
+
+        // Act
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRun run = await LoadRunAsync();
+        run.ShouldBeOfType<FailedRun>();
+        LanguageLoads loads = run.LanguageLoads.ShouldNotBeNull();
+        loads.ShouldSatisfyAllConditions(
+            () => loads.Loaded.ShouldBe(["csharp-unions"]),
+            () => loads.Skills.ShouldBe(["csharp-unions"]),
+            () => loads.Failed.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenContainerExitsCleanly_TheRunKeepsTheLanguageLoadsThroughPublishing()
+    {
+        // Arrange
+        SeedActiveRun("container-language-loads-publishing");
+        TranscriptStub orchestrator = new(ExitedCleanly, tail: "tail output", fullLog: FullLogWithLanguageLoads);
+        DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
+
+        // Act
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRun run = await LoadRunAsync();
+        run.ShouldBeOfType<CompletedRun>();
+        run.LanguageLoads.ShouldNotBeNull().Loaded.ShouldBe(["csharp-unions"]);
+    }
+
+    [Fact]
+    public async Task WhenTheFullLogHasNoLanguageRulesLine_RecordsTheLanguageLoadsAsUnknown()
+    {
+        // Arrange
+        SeedActiveRun("container-language-loads-absent");
+        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLog);
+        DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
+
+        // Act
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerRun run = await LoadRunAsync();
+        run.LanguageLoads.ShouldBeNull();
+    }
+
     // rate_limit_event lines in the shape the CLI emits on a subscription account, with Docker timestamps.
     private const string FullLogWithPlanUsage =
         """2026-11-10T10:00:01.000000000Z {"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"utilization":0.54,"resetsAt":1793399400,"status":"allowed"},"seven_day":{"utilization":0.47,"resetsAt":1793527200,"status":"allowed"}}}}""" + "\n"

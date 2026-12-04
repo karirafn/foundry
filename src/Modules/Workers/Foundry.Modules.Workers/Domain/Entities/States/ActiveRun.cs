@@ -100,6 +100,12 @@ public sealed class ActiveRun : WorkerRun, ITerminableRun
         StoreToolErrors(toolErrors);
     }
 
+    /// <summary>Keeps the language loads the run's container reported; every later state carries them.</summary>
+    public void RecordLanguageLoads(LanguageLoads? languageLoads)
+    {
+        StoreLanguageLoads(languageLoads);
+    }
+
     /// <summary>Keeps the plan usage the run's output reported at its start and end; every later state carries it.</summary>
     public void RecordPlanUsage(RunPlanUsage? planUsage)
     {

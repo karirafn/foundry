@@ -63,6 +63,8 @@ internal static class ImprovementMetricIds
         new("workers.tool_errors", 7, HasTotal: false),
         new("workers.friction", 8, HasTotal: false),
         new("workers.review", 9, HasTotal: false),
+        new("workers.language_rules", 15, HasTotal: false),
+        new("workers.language_skills", 15, HasTotal: false),
         new("issues.revisions.by_trigger", 2, HasTotal: false),
         new("issues.rounds.distribution", 2, HasTotal: false),
         new("issues.time_in_step", 11, HasTotal: false),

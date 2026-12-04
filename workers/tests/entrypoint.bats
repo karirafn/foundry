@@ -119,6 +119,8 @@ setup() {
     # The image bakes the language folders at /opt/foundry/languages; the entrypoint reads the repository's copy.
     unset WORKER_LANGUAGE_RULES
     export FOUNDRY_LANGUAGES_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)/languages"
+    # Inside a live worker the hook's default state directory holds the agent's own delivery log.
+    export FOUNDRY_LANGUAGE_RULES_DIR="$BATS_TEST_TMPDIR/language-rules"
 
     # The suite also runs inside a live worker, whose /workspace is the agent's own
     # checkout (and whose image restores any solution found there).  Redirect the
@@ -2344,6 +2346,146 @@ load_prepare_language_plugins() {
     [ "$status" -eq 0 ]
     [ "$(wc -l < "$BATS_TEST_TMPDIR/claude_args")" -eq 2 ]
     ! grep -q -- "--plugin-dir $FOUNDRY_LANGUAGES_DIR/csharp" "$BATS_TEST_TMPDIR/claude_args"
+}
+
+# ---------------------------------------------------------------------------
+# Language loads report: one FOUNDRY_LANGUAGE_RULES stderr line on the normal
+# exit path of roles that carry Language Rules, naming the rules the hook's
+# delivery log recorded and the Language Skills the stream-json shows loaded.
+# ---------------------------------------------------------------------------
+
+load_language_loads_report() {
+    local func_body
+    func_body="$(awk '/^(language_skills_loaded|join_names|report_language_rules)\(\)/,/^\}/' "$ENTRYPOINT")"
+    eval "$func_body"
+    LANGUAGE_SKILLS_LOADED=()
+}
+
+# skill_call <id> <skill> — an assistant event holding one Skill tool_use block.
+skill_call() {
+    printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"%s","name":"Skill","input":{"skill":"%s"}}]}}\n' "$1" "$2"
+}
+
+# skill_result <id> <is_error> — a user event holding the tool_result of <id>.
+skill_result() {
+    printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"%s","is_error":%s,"content":"ok"}]}}\n' "$1" "$2"
+}
+
+write_delivery_log() {
+    mkdir -p "$FOUNDRY_LANGUAGE_RULES_DIR"
+    printf '%s\n' "$@" > "$FOUNDRY_LANGUAGE_RULES_DIR/delivery.log"
+}
+
+@test "language skills: a successful Skill call of a language skill is recorded by its bare name" {
+    load_language_loads_report
+    { skill_call t1 csharp-unions; skill_result t1 false; } > "$BATS_TEST_TMPDIR/out"
+
+    run language_skills_loaded "$BATS_TEST_TMPDIR/out" "$FOUNDRY_LANGUAGES_DIR"
+
+    [ "$output" = "csharp-unions" ]
+}
+
+@test "language skills: a plugin-prefixed skill name is recorded without its prefix" {
+    load_language_loads_report
+    { skill_call t1 foundry-language-csharp:csharp-unions; skill_result t1 false; } > "$BATS_TEST_TMPDIR/out"
+
+    run language_skills_loaded "$BATS_TEST_TMPDIR/out" "$FOUNDRY_LANGUAGES_DIR"
+
+    [ "$output" = "csharp-unions" ]
+}
+
+@test "language skills: a Skill call whose tool_result is an error is not recorded" {
+    load_language_loads_report
+    { skill_call t1 csharp-unions; skill_result t1 true; } > "$BATS_TEST_TMPDIR/out"
+
+    run language_skills_loaded "$BATS_TEST_TMPDIR/out" "$FOUNDRY_LANGUAGES_DIR"
+
+    [ -z "$output" ]
+}
+
+@test "language skills: a skill that is not a language skill is not recorded, and non-JSON lines are skipped" {
+    load_language_loads_report
+    { echo "not json"; skill_call t1 some-other-skill; skill_result t1 false; } > "$BATS_TEST_TMPDIR/out"
+
+    run language_skills_loaded "$BATS_TEST_TMPDIR/out" "$FOUNDRY_LANGUAGES_DIR"
+
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
+@test "language rules report: loaded and failed rules come from the delivery log, de-duplicated and sorted" {
+    load_language_loads_report
+    export WORKER_LANGUAGE_RULES=on
+    write_delivery_log $'loaded\tzeta\tA/A.csproj\tnet11.0' $'loaded\tcsharp-unions\tA/A.csproj\tnet11.0' \
+        $'loaded\tcsharp-unions\tB/B.csproj\tnet11.0' $'failed\todd\tunknown predicate path'
+    LANGUAGE_SKILLS_LOADED=(csharp-unions csharp-unions)
+
+    run report_language_rules
+
+    [ "$output" = "FOUNDRY_LANGUAGE_RULES loaded=csharp-unions,zeta skills=csharp-unions failed=odd" ]
+}
+
+@test "language rules report: a missing delivery log reports empty lists" {
+    load_language_loads_report
+    export WORKER_LANGUAGE_RULES=on
+
+    run report_language_rules
+
+    [ "$output" = "FOUNDRY_LANGUAGE_RULES loaded= skills= failed=" ]
+}
+
+@test "language rules report: a role without language rules reports nothing" {
+    load_language_loads_report
+    write_delivery_log $'loaded\tcsharp-unions\tA/A.csproj\tnet11.0'
+
+    run report_language_rules
+
+    [ -z "$output" ]
+}
+
+make_fake_claude_skill_then_transient_then_success() {
+    local count_file="$BATS_TEST_TMPDIR/claude_call_count"
+    cat > "$FAKE_BIN_DIR/claude" <<EOF
+#!/bin/bash
+count=\$(( \$(cat "${count_file}" 2> /dev/null || echo 0) + 1 ))
+printf '%d' "\$count" > "${count_file}"
+if [ "\$count" -eq 1 ]; then
+    printf '%s\n' '$(skill_call t1 csharp-unions)' '$(skill_result t1 false)'
+    printf '%s\n' '{"is_error":true,"api_error_status":503,"result":"API Error: Service Unavailable","type":"result"}'
+    exit 1
+fi
+printf '%s\n' '{"is_error":false,"result":"Completed","subtype":"success","type":"result"}'
+exit 0
+EOF
+    chmod +x "$FAKE_BIN_DIR/claude"
+}
+
+@test "language rules entrypoint: one line on stderr after the resume keeps the first call's skill loads" {
+    set_required_env
+    make_fake_git
+    make_fake_claude_skill_then_transient_then_success
+    export WORKER_LANGUAGE_RULES=on
+    write_delivery_log $'loaded\tcsharp-unions\tA/A.csproj\tnet11.0'
+
+    run --separate-stderr bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/claude_call_count")" -eq 2 ]
+    [ "$(grep -c '^FOUNDRY_LANGUAGE_RULES ' <<< "$stderr")" -eq 1 ]
+    grep -qx 'FOUNDRY_LANGUAGE_RULES loaded=csharp-unions skills=csharp-unions failed=' <<< "$stderr"
+    ! grep -q 'FOUNDRY_LANGUAGE_RULES' <<< "$output"
+}
+
+@test "language rules entrypoint: a role without language rules prints no line" {
+    set_required_env
+    make_fake_git
+    make_fake_claude_skill_then_transient_then_success
+    write_delivery_log $'loaded\tcsharp-unions\tA/A.csproj\tnet11.0'
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    ! grep -q 'FOUNDRY_LANGUAGE_RULES' <<< "$output"
 }
 
 # ---------------------------------------------------------------------------
