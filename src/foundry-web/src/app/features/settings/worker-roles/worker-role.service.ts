@@ -4,6 +4,8 @@ import { components } from '../../../api/schema';
 import { extractErrorCode, extractErrorMessage } from '../../../core/http/extract-error-message';
 
 export type WorkerRoleCatalog = components['schemas']['WorkerRoleCatalogResponse'];
+export type LanguageRule = components['schemas']['LanguageRuleEntry'];
+export type LanguageSkill = components['schemas']['LanguageSkillEntry'];
 export type WorkerRoleCard = components['schemas']['WorkerRoleCard'];
 /** The capability profile a role runs under; `WorkerRoleCard.capability` is typed `string` so unknown values stay possible. */
 export type WorkerCapability = 'restricted' | 'full';

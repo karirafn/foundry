@@ -24,6 +24,7 @@ import { RoleCapabilityComponent, capabilityHint } from '../role-shared/role-cap
 import { RoleImageComponent } from '../role-shared/role-image';
 import { WorkerRoleModelComponent } from '../worker-role-model';
 import { ImplementDemand, WorkerRoleCard, WorkerRoleCatalog, WorkerRoleService } from '../worker-role.service';
+import { RoleLanguagesComponent } from './role-languages';
 import { RolePluginsComponent } from './role-plugins';
 
 type ViewState = 'loading' | 'not-ready' | 'error' | 'not-found' | 'loaded';
@@ -52,6 +53,7 @@ const LOAD_ERROR_FALLBACK = 'Failed to load worker roles';
     RoleCapabilityComponent,
     RoleImageComponent,
     RolePluginsComponent,
+    RoleLanguagesComponent,
     WorkerRoleModelComponent,
   ],
   template: `
@@ -189,6 +191,13 @@ const LOAD_ERROR_FALLBACK = 'Failed to load worker roles';
                   [role]="view.role"
                   [shared]="view.catalog.shared"
                 />
+                @if (view.role.carriesLanguageRules) {
+                  <fd-role-languages
+                    class="role-detail__block"
+                    [rules]="view.catalog.languageRules"
+                    [skills]="view.catalog.languageSkills"
+                  />
+                }
                 <section class="role-detail__block" aria-labelledby="role-detail-verdict-title">
                   <h3 id="role-detail-verdict-title" class="role-detail__block-title">
                     Verdict schema

@@ -67,39 +67,49 @@ internal static class WorkerRoleCatalogReader
     public static async Task<Result<WorkerRoleCatalogContent>> ReadFromTarAsync(Stream tar, CancellationToken cancellationToken)
     {
         Dictionary<string, string> files = new(StringComparer.Ordinal);
+        Dictionary<string, string> languageFiles = new(StringComparer.Ordinal);
         TarReader reader = new(tar, leaveOpen: true);
 
         await using (reader.ConfigureAwait(false))
         {
             string prefix = RolesFolder + "/";
+            string languagesPrefix = LanguageGuidanceReader.LanguagesFolder + "/";
 
             while (await reader.GetNextEntryAsync(copyData: false, cancellationToken) is { } entry)
             {
-                if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)
-                    || !entry.Name.StartsWith(prefix, StringComparison.Ordinal))
+                if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
                 {
                     continue;
                 }
 
-                string relativePath = entry.Name[prefix.Length..];
+                bool isRole = entry.Name.StartsWith(prefix, StringComparison.Ordinal);
+
+                if (!isRole && !entry.Name.StartsWith(languagesPrefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string folder = isRole ? RolesFolder : LanguageGuidanceReader.LanguagesFolder;
+                string relativePath = entry.Name[(folder.Length + 1)..];
+                Dictionary<string, string> target = isRole ? files : languageFiles;
 
                 if (entry.Length > MaxFileBytes)
                 {
-                    return Fail($"'{RolesFolder}/{relativePath}' is larger than {MaxFileBytes} bytes.");
+                    return Fail($"'{folder}/{relativePath}' is larger than {MaxFileBytes} bytes.");
                 }
 
                 if (entry.DataStream is null)
                 {
-                    files[relativePath] = string.Empty;
+                    target[relativePath] = string.Empty;
                     continue;
                 }
 
                 using StreamReader text = new(entry.DataStream, Encoding.UTF8, leaveOpen: true);
-                files[relativePath] = await text.ReadToEndAsync(cancellationToken);
+                target[relativePath] = await text.ReadToEndAsync(cancellationToken);
             }
         }
 
-        return Parse(files);
+        return Parse(files, languageFiles);
     }
 
     /// <summary>Reads the catalog from the <c>roles/</c> folder of the build context on disk.</summary>
@@ -126,11 +136,34 @@ internal static class WorkerRoleCatalogReader
             files[relativePath] = File.ReadAllText(path, Encoding.UTF8);
         }
 
-        return Parse(files);
+        Dictionary<string, string> languageFiles = new(StringComparer.Ordinal);
+        string languagesDirectory = Path.Combine(contextDirectory, LanguageGuidanceReader.LanguagesFolder);
+
+        if (Directory.Exists(languagesDirectory))
+        {
+            foreach (string path in Directory.EnumerateFiles(languagesDirectory, "*", IncludeHiddenEntries))
+            {
+                string relativePath = Path.GetRelativePath(languagesDirectory, path).Replace('\\', '/');
+
+                if (new FileInfo(path).Length > MaxFileBytes)
+                {
+                    return Fail($"'{LanguageGuidanceReader.LanguagesFolder}/{relativePath}' is larger than {MaxFileBytes} bytes.");
+                }
+
+                languageFiles[relativePath] = File.ReadAllText(path, Encoding.UTF8);
+            }
+        }
+
+        return Parse(files, languageFiles);
     }
 
-    /// <summary>Builds the catalog from the files under <c>roles/</c>, keyed by their path relative to it.</summary>
-    internal static Result<WorkerRoleCatalogContent> Parse(IReadOnlyDictionary<string, string> files)
+    /// <summary>
+    /// Builds the catalog from the files under <c>roles/</c> and, when given, those under <c>languages/</c>, each keyed
+    /// by their path relative to their folder.
+    /// </summary>
+    internal static Result<WorkerRoleCatalogContent> Parse(
+        IReadOnlyDictionary<string, string> files,
+        IReadOnlyDictionary<string, string>? languageFiles = null)
     {
         Result<RolePlugin> sharedResult = ReadPlugin(files, WorkerRole.SharedFolder);
 
@@ -161,6 +194,15 @@ internal static class WorkerRoleCatalogReader
             return Result<WorkerRoleCatalogContent>.Fail(((Result<string>.Failure)decisionRuleResult).Error);
         }
 
+        Result<(IReadOnlyList<LanguageRuleEntry> Rules, IReadOnlyList<LanguageSkillEntry> Skills)> languageResult =
+            LanguageGuidanceReader.Read(languageFiles ?? new Dictionary<string, string>());
+
+        if (languageResult is not Result<(IReadOnlyList<LanguageRuleEntry> Rules, IReadOnlyList<LanguageSkillEntry> Skills)>.Success language)
+        {
+            return Result<WorkerRoleCatalogContent>.Fail(
+                ((Result<(IReadOnlyList<LanguageRuleEntry> Rules, IReadOnlyList<LanguageSkillEntry> Skills)>.Failure)languageResult).Error);
+        }
+
         List<WorkerRoleDefinition> roles = [];
 
         foreach (WorkerRole role in WorkerRole.All)
@@ -179,7 +221,9 @@ internal static class WorkerRoleCatalogReader
             roles,
             shared.Value,
             principles.Value,
-            decisionRule.Value));
+            decisionRule.Value,
+            language.Value.Rules,
+            language.Value.Skills));
     }
 
     /// <summary>

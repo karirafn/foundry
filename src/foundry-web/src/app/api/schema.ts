@@ -1825,6 +1825,23 @@ export interface components {
             questionPostStatus?: null | string;
             questionCommentUrl?: null | string;
         };
+        LanguageRuleEntry: {
+            name: string;
+            language: string;
+            extension: null | string;
+            /** Format: int32 */
+            minTfm: null | number | string;
+            knowledgeGap: null | string;
+            path: string;
+            content: string;
+        };
+        LanguageSkillEntry: {
+            name: string;
+            language: string;
+            description: string;
+            path: string;
+            content: string;
+        };
         LastAuditResponse: {
             /** Format: uuid */
             workerRunId: null | string;
@@ -2442,6 +2459,7 @@ export interface components {
             principleSections: string[];
             principles: string;
             decisionRule: string;
+            carriesLanguageRules: boolean;
         };
         WorkerRoleCatalogResponse: {
             image: components["schemas"]["WorkerRoleImage"];
@@ -2452,6 +2470,8 @@ export interface components {
             principlesSlot: string;
             decisionsSlot: string;
             principleSections: string[];
+            languageRules: components["schemas"]["LanguageRuleEntry"][];
+            languageSkills: components["schemas"]["LanguageSkillEntry"][];
         };
         WorkerRoleImage: {
             tag: string;

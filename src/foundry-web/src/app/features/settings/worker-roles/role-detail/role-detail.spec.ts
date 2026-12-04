@@ -13,6 +13,8 @@ import {
   buildModelOptions,
   buildWorkerRole,
   buildWorkerRoleCatalog,
+  buildLanguageRule,
+  buildLanguageSkill,
 } from '../../testing/worker-role-catalog.fixture';
 
 const API_URL = '/api/worker-roles';
@@ -448,6 +450,40 @@ describe('RoleDetailComponent', () => {
       expect(blocks[1].querySelector('pre')!.textContent).toBe(
         'Implement issue #{issueNumber}.\n\n{issueContent}',
       );
+    });
+
+    it('should show the language rules and skills for a role that carries them', async () => {
+      // Act
+      const { el } = await openLoaded(
+        buildWorkerRoleCatalog({
+          roles: [buildWorkerRole({ carriesLanguageRules: true })],
+          languageRules: [buildLanguageRule()],
+          languageSkills: [buildLanguageSkill()],
+        }),
+      );
+
+      // Assert
+      const section = el().querySelector('fd-role-languages')!;
+      expect(text(section.querySelector('.role-languages__rules summary'))).toContain(
+        'csharp-unions',
+      );
+      expect(text(section.querySelector('.role-languages__skills summary'))).toContain(
+        'C# 15 union syntax.',
+      );
+    });
+
+    it('should not show the language section for a role that does not carry them', async () => {
+      // Act
+      const { el } = await openLoaded(
+        buildWorkerRoleCatalog({
+          roles: [buildWorkerRole({ carriesLanguageRules: false })],
+          languageRules: [buildLanguageRule()],
+          languageSkills: [buildLanguageSkill()],
+        }),
+      );
+
+      // Assert
+      expect(el().querySelector('fd-role-languages')).toBeNull();
     });
 
     it('should render markup in prompt text as text, never as HTML', async () => {

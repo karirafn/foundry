@@ -28,13 +28,16 @@ internal sealed record WorkerRoleDefinition(
 
 /// <summary>
 /// The roles read from one build context, plus the shared plugin loaded for every role, the Worker Principles each
-/// role selects its sections from, and the ask-or-decide rule the roles that carry it receive.
+/// role selects its sections from, the ask-or-decide rule the roles that carry it receive, and the
+/// Language Rules and Language Skills read from <c>languages/</c>.
 /// </summary>
 internal sealed record WorkerRoleCatalogContent(
     IReadOnlyList<WorkerRoleDefinition> Roles,
     RolePlugin Shared,
     WorkerPrinciples Principles,
-    string DecisionRule)
+    string DecisionRule,
+    IReadOnlyList<LanguageRuleEntry> LanguageRules,
+    IReadOnlyList<LanguageSkillEntry> LanguageSkills)
 {
     public WorkerRoleDefinition? Find(WorkerRole role) =>
         Roles.FirstOrDefault(definition => definition.Role == role);

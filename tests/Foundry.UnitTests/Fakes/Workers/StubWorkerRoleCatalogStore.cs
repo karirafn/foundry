@@ -49,7 +49,9 @@ internal sealed class StubWorkerRoleCatalogStore(WorkerRoleCatalog? current) : I
             [new WorkerRoleDefinition(WorkerRole.Implement, capability, implementPlugin, systemPrompt, taskPrompt, VerdictSchema: null)],
             sharedPlugin,
             principles ?? DefaultPrinciples(),
-            DecisionRuleMarker);
+            DecisionRuleMarker,
+            [],
+            []);
 
         return new WorkerRoleCatalog(
             content,
