@@ -166,7 +166,7 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         SeedActiveRun();
         FakeWorkerOrchestrator orchestrator = new FakeWorkerOrchestrator().WithLogLines(BashToolUse);
         AgentActivityFollowerService sut = BuildService(orchestrator);
-        await TickUntilAsync(sut, () => _store.GetCurrent().Count > 0);
+        await TickUntilAsync(sut, () => _store.GetCurrent().Any(a => a.InFlightTool is not null));
 
         _time.Advance(ReconcileInterval);
 
