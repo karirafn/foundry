@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RoleListComponent } from './role-list';
-import { buildImplementRole, buildWorkerRole } from '../../testing/worker-role-catalog.fixture';
+import {
+  buildImplementRole,
+  buildLanguageRule,
+  buildLanguageSkill,
+  buildWorkerRole,
+} from '../../testing/worker-role-catalog.fixture';
 import { WorkerRoleCard } from '../worker-role.service';
 
 function render(roles: readonly WorkerRoleCard[]): HTMLElement {
@@ -26,6 +31,41 @@ function tags(el: HTMLElement): string[] {
 
 describe('RoleListComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  function renderWithLanguages(role: WorkerRoleCard, rules: number, skills: number): HTMLElement {
+    TestBed.configureTestingModule({ imports: [RoleListComponent], providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(RoleListComponent);
+    fixture.componentRef.setInput('roles', [role]);
+    fixture.componentRef.setInput(
+      'languageRules',
+      Array.from({ length: rules }, () => buildLanguageRule()),
+    );
+    fixture.componentRef.setInput(
+      'languageSkills',
+      Array.from({ length: skills }, () => buildLanguageSkill()),
+    );
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('should tag the language rules and skills of a role that carries them', () => {
+    const el = renderWithLanguages(buildWorkerRole({ carriesLanguageRules: true }), 2, 1);
+
+    expect(tags(el)).toContain('2 language rules');
+    expect(tags(el)).toContain('1 language skill');
+  });
+
+  it('should not tag language rules on a role that does not carry them', () => {
+    const el = renderWithLanguages(buildWorkerRole({ carriesLanguageRules: false }), 2, 1);
+
+    expect(tags(el).filter((t) => t.includes('language'))).toEqual([]);
+  });
+
+  it('should not tag a language count of zero', () => {
+    const el = renderWithLanguages(buildWorkerRole({ carriesLanguageRules: true }), 1, 0);
+
+    expect(tags(el).filter((t) => t.includes('language'))).toEqual(['1 language rule']);
+  });
 
   it('should render one list with one row per role', () => {
     const el = render([buildWorkerRole(), buildWorkerRole({ name: 'review' })]);

@@ -46,6 +46,7 @@ internal sealed record WorkerRoleImage(string Tag, string? ImageId, DateTimeOffs
 /// The role's assembled Worker Principles: the framing followed by its sections; empty when it selects none.
 /// </param>
 /// <param name="DecisionRule">The ask-or-decide rule the role's system prompt carries; empty when it carries none.</param>
+/// <param name="CarriesLanguageRules">Whether runs of the role get the Language Rules and Language Skills.</param>
 internal sealed record WorkerRoleCard(
     string Name,
     string? Purpose,
@@ -59,7 +60,8 @@ internal sealed record WorkerRoleCard(
     IReadOnlyList<ImplementDemandModel> DemandModels,
     IReadOnlyList<string> PrincipleSections,
     string Principles,
-    string DecisionRule);
+    string DecisionRule,
+    bool CarriesLanguageRules);
 
 /// <summary>The plugin loaded for every role.</summary>
 internal sealed record SharedRolePlugin(
@@ -76,6 +78,8 @@ internal sealed record SharedRolePlugin(
 /// <param name="PrinciplesSlot">The marker standing for the role's Worker Principles in <paramref name="PromptSections"/>.</param>
 /// <param name="DecisionsSlot">The marker standing for the role's ask-or-decide rule in <paramref name="PromptSections"/>.</param>
 /// <param name="PrincipleSections">Every Principle Section name, in the fixed order.</param>
+/// <param name="LanguageRules">The Language Rules under <c>workers/languages/</c>.</param>
+/// <param name="LanguageSkills">The Language Skills under <c>workers/languages/</c>.</param>
 internal sealed record WorkerRoleCatalogResponse(
     WorkerRoleImage Image,
     IReadOnlyList<WorkerRoleCard> Roles,
@@ -84,7 +88,9 @@ internal sealed record WorkerRoleCatalogResponse(
     string RolePromptSlot,
     string PrinciplesSlot,
     string DecisionsSlot,
-    IReadOnlyList<string> PrincipleSections);
+    IReadOnlyList<string> PrincipleSections,
+    IReadOnlyList<LanguageRuleEntry> LanguageRules,
+    IReadOnlyList<LanguageSkillEntry> LanguageSkills);
 
 internal static class GetWorkerRoleCatalog
 {
@@ -124,7 +130,8 @@ internal static class GetWorkerRoleCatalog
                     role.Role == WorkerRole.Implement ? demandModels : [],
                     [.. role.Role.PrincipleSections.InOrder.Select(section => section.ToName())],
                     catalog.Content.PrinciplesFor(role.Role),
-                    catalog.Content.DecisionRuleFor(role.Role))),
+                    catalog.Content.DecisionRuleFor(role.Role),
+                    role.Role.CarriesLanguageRules)),
             ],
             new SharedRolePlugin(
                 catalog.Content.Shared.Description,
@@ -134,7 +141,9 @@ internal static class GetWorkerRoleCatalog
             SystemPromptBuilder.RolePromptSlot,
             SystemPromptBuilder.PrinciplesSlot,
             SystemPromptBuilder.DecisionsSlot,
-            [.. PrincipleSectionNames.All.Select(section => section.ToName())]);
+            [.. PrincipleSectionNames.All.Select(section => section.ToName())],
+            catalog.Content.LanguageRules,
+            catalog.Content.LanguageSkills);
     }
 
     internal static class Endpoint

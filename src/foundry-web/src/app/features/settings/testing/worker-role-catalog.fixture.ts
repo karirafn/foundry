@@ -1,4 +1,6 @@
 import {
+  LanguageRule,
+  LanguageSkill,
   DemandModel,
   WorkerRoleCard,
   WorkerRoleCatalog,
@@ -48,6 +50,7 @@ export function buildWorkerRole(overrides: Partial<WorkerRoleCard> = {}): Worker
     principleSections: [...PRINCIPLE_SECTIONS],
     principles: IMPLEMENT_PRINCIPLES,
     decisionRule: DECISION_RULE,
+    carriesLanguageRules: false,
     ...overrides,
   };
 }
@@ -135,6 +138,8 @@ export function buildWorkerRoleCatalog(
     principlesSlot: PRINCIPLES_SLOT,
     decisionsSlot: DECISIONS_SLOT,
     principleSections: [...PRINCIPLE_SECTIONS],
+    languageRules: [],
+    languageSkills: [],
     ...overrides,
   };
 }
@@ -150,6 +155,30 @@ export function buildModelOptions(
     ],
     refreshedAt: '2026-11-06T12:00:00Z',
     refreshError: null,
+    ...overrides,
+  };
+}
+
+export function buildLanguageRule(overrides: Partial<LanguageRule> = {}): LanguageRule {
+  return {
+    name: 'csharp-unions',
+    language: 'csharp',
+    extension: 'cs',
+    minTfm: 11,
+    knowledgeGap: 'csharp-unions since 2026-11',
+    path: 'languages/csharp/rules/csharp-unions.md',
+    content: 'C# 15 unions.\nLoad the `csharp-unions` skill.',
+    ...overrides,
+  };
+}
+
+export function buildLanguageSkill(overrides: Partial<LanguageSkill> = {}): LanguageSkill {
+  return {
+    name: 'csharp-unions',
+    language: 'csharp',
+    description: 'C# 15 union syntax.',
+    path: 'languages/csharp/skills/csharp-unions/SKILL.md',
+    content: '# C# 15 unions\nunion Pet(Cat, Dog);',
     ...overrides,
   };
 }

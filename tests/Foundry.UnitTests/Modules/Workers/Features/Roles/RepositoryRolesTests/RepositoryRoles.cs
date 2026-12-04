@@ -99,6 +99,18 @@ public sealed class RepositoryRoles
     }
 
     [Fact]
+    public void TheRepositoryCatalog_HoldsTheCsharpUnionsRuleAndSkill()
+    {
+        // Act
+        WorkerRoleCatalogContent catalog = LoadRepositoryCatalog();
+
+        // Assert
+        catalog.ShouldSatisfyAllConditions(
+            () => catalog.LanguageRules.ShouldContain(rule => rule.Name == "csharp-unions" && rule.Language == "csharp"),
+            () => catalog.LanguageSkills.ShouldContain(skill => skill.Name == "csharp-unions" && skill.Language == "csharp"));
+    }
+
+    [Fact]
     public void TheImplementRole_HasAVerdictSchema()
     {
         // Act

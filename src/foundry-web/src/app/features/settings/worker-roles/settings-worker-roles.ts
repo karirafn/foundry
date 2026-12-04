@@ -24,7 +24,11 @@ import { WorkerRoleCatalog, WorkerRoleService } from './worker-role.service';
           @if (c.roles.length === 0) {
             <p class="general-settings__section-description">The worker image declares no roles.</p>
           } @else {
-            <fd-role-list [roles]="c.roles" />
+            <fd-role-list
+              [roles]="c.roles"
+              [languageRules]="c.languageRules"
+              [languageSkills]="c.languageSkills"
+            />
           }
         } @else {
           @switch (roleService.status()) {

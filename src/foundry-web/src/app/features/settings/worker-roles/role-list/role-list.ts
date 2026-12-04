@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, InputSignal, Signal, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RoleCapabilityComponent } from '../role-shared/role-capability';
-import { ImplementDemand, WorkerRoleCard } from '../worker-role.service';
+import { ImplementDemand, LanguageRule, LanguageSkill, WorkerRoleCard } from '../worker-role.service';
 
 const DEMAND_TERMS: readonly { readonly demand: ImplementDemand; readonly term: string }[] = [
   { demand: 'routine', term: 'Routine' },
@@ -30,10 +30,13 @@ function modelLine(role: WorkerRoleCard): string {
   return demands.length > 0 ? demands.join(' · ') : `Model ${role.model || 'Default'}`;
 }
 
-function tags(role: WorkerRoleCard): string[] {
+function tags(role: WorkerRoleCard, languageRules: number, languageSkills: number): string[] {
+  const carries: boolean = role.carriesLanguageRules;
   return [
     ...(role.skills.length > 0 ? [count(role.skills.length, 'skill')] : []),
     ...(role.agents.length > 0 ? [count(role.agents.length, 'agent')] : []),
+    ...(carries && languageRules > 0 ? [count(languageRules, 'language rule')] : []),
+    ...(carries && languageSkills > 0 ? [count(languageSkills, 'language skill')] : []),
     ...(role.verdictSchema === null ? ['No verdict'] : []),
   ];
 }
@@ -97,7 +100,16 @@ function tags(role: WorkerRoleCard): string[] {
 export class RoleListComponent {
   readonly roles: InputSignal<readonly WorkerRoleCard[]> = input.required<readonly WorkerRoleCard[]>();
 
+  readonly languageRules: InputSignal<readonly LanguageRule[]> = input<readonly LanguageRule[]>([]);
+  readonly languageSkills: InputSignal<readonly LanguageSkill[]> = input<readonly LanguageSkill[]>(
+    [],
+  );
+
   protected readonly _rows: Signal<readonly RoleRow[]> = computed(() =>
-    this.roles().map((role) => ({ role, modelLine: modelLine(role), tags: tags(role) })),
+    this.roles().map((role) => ({
+      role,
+      modelLine: modelLine(role),
+      tags: tags(role, this.languageRules().length, this.languageSkills().length),
+    })),
   );
 }

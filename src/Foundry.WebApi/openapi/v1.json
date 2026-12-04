@@ -6279,6 +6279,80 @@
           }
         }
       },
+      "LanguageRuleEntry": {
+        "required": [
+          "name",
+          "language",
+          "extension",
+          "minTfm",
+          "knowledgeGap",
+          "path",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "extension": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "minTfm": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "knowledgeGap": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      },
+      "LanguageSkillEntry": {
+        "required": [
+          "name",
+          "language",
+          "description",
+          "path",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      },
       "LastAuditResponse": {
         "required": [
           "workerRunId",
@@ -8863,7 +8937,8 @@
           "demandModels",
           "principleSections",
           "principles",
-          "decisionRule"
+          "decisionRule",
+          "carriesLanguageRules"
         ],
         "type": "object",
         "properties": {
@@ -8923,6 +8998,9 @@
           },
           "decisionRule": {
             "type": "string"
+          },
+          "carriesLanguageRules": {
+            "type": "boolean"
           }
         }
       },
@@ -8935,7 +9013,9 @@
           "rolePromptSlot",
           "principlesSlot",
           "decisionsSlot",
-          "principleSections"
+          "principleSections",
+          "languageRules",
+          "languageSkills"
         ],
         "type": "object",
         "properties": {
@@ -8970,6 +9050,18 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "languageRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LanguageRuleEntry"
+            }
+          },
+          "languageSkills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LanguageSkillEntry"
             }
           }
         }
