@@ -139,7 +139,7 @@ internal static class SuggestionIntake
 
                 if (!suggestion.Withdraw(withdrawal, context.At))
                 {
-                    Drop(IntakeDropReason.WithdrawalRejected, subject, SuggestionStateTokens.Table.ToToken(suggestion.State));
+                    Drop(IntakeDropReason.WithdrawalRejected, subject, WithdrawalRejectedDetail(suggestion));
                     continue;
                 }
 
@@ -263,6 +263,13 @@ internal static class SuggestionIntake
 
             return evidence;
         }
+
+        // An open suggestion refuses a withdrawal only while its filing request is pending; the "filing_" prefix keeps
+        // the filing token from reading as a state token.
+        private static string WithdrawalRejectedDetail(Suggestion suggestion) =>
+            suggestion is { State: SuggestionState.Open, FilingStatus: FilingStatus.Requested }
+                ? $"filing_{FilingStatusTokens.Table.ToToken(FilingStatus.Requested)}"
+                : SuggestionStateTokens.Table.ToToken(suggestion.State);
 
         private void Drop(IntakeDropReason reason, string subject, string detail) =>
             Drops.Add(new IntakeDrop(reason, subject, detail));

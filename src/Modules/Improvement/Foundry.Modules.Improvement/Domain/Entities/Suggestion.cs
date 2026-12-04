@@ -219,20 +219,30 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         return CitationOutcome.Reopened;
     }
 
-    /// <summary>Withdraws an open suggestion; returns <see langword="false"/> and changes nothing in any other state.</summary>
+    /// <summary>
+    /// Withdraws an open suggestion; returns <see langword="false"/> and changes nothing in any other state or while a
+    /// filing request is pending, since the issue it files would then have no suggestion tracking it.
+    /// </summary>
     public bool Withdraw(Withdrawal withdrawal, DateTimeOffset withdrawnAt)
     {
         ArgumentNullException.ThrowIfNull(withdrawal);
+
+        if (IsFilingPending(withdrawnAt))
+        {
+            return false;
+        }
+
         return TryMove(SuggestionState.Open, SuggestionState.Withdrawn, withdrawnAt, withdrawal.Reason);
     }
 
     /// <summary>
     /// Counts one accepted <c>retrospective</c> verdict that did not cite this open suggestion, and moves it to stale when
     /// <see cref="ImprovementThresholds.RetrospectivesUntilStale"/> such verdicts came in a row. Returns whether it went stale.
+    /// Counts nothing while a filing request is pending.
     /// </summary>
     public bool CountUncitedRetrospective(DateTimeOffset verdictAt)
     {
-        if (State != SuggestionState.Open)
+        if (State != SuggestionState.Open || IsFilingPending(verdictAt))
         {
             return false;
         }
@@ -271,7 +281,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
             return SuggestionFilingErrors.NotOpen(SuggestionStateTokens.Table.ToToken(State));
         }
 
-        if (FilingStatus == ValueObjects.FilingStatus.Requested && requestedAt - FilingRequestedAt < PendingRequestExpiry)
+        if (IsFilingPending(requestedAt))
         {
             return SuggestionFilingErrors.RequestPending;
         }
@@ -410,6 +420,9 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         or SuggestionState.ClosedUnmerged
         or SuggestionState.Withdrawn
         or SuggestionState.Stale;
+
+    private bool IsFilingPending(DateTimeOffset at) =>
+        FilingStatus == ValueObjects.FilingStatus.Requested && at - FilingRequestedAt < PendingRequestExpiry;
 
     private List<Guid> NewRunIds(IReadOnlyList<EvidenceSnapshot> evidence)
     {

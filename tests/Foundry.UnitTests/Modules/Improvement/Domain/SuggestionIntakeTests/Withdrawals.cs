@@ -1,6 +1,9 @@
 using Foundry.Modules.Improvement.Domain.Entities;
+using Foundry.Modules.Improvement.Domain.Filing;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Shared;
 
 using Shouldly;
 
@@ -139,5 +142,30 @@ public sealed class Withdrawals
         result.Drops.ShouldHaveSingleItem().ShouldBe(
             new IntakeDrop(IntakeDropReason.WithdrawalRejected, $"withdrawal of {suggestion.Id.Value}", "postmortem"));
         suggestion.State.ShouldBe(SuggestionState.Open);
+    }
+
+    [Fact]
+    public void WhenAFilingRequestIsPending_RejectsTheWithdrawalNamingTheFilingStateAndTakesInTheOthers()
+    {
+        // Arrange
+        Suggestion pending = Raise(E1);
+        Suggestion other = Raise(E1);
+        IssueText issueText = IssueText.Create("Name the test command", "Body").ShouldBeOfType<Result<IssueText>.Success>().Value;
+        pending.RequestIssue(issueText, MonitoredRepositoryId.New(), WithdrawnAt.AddMinutes(-1));
+
+        // Act
+        IntakeResult result = TakeIn(
+            ImprovementRole.Retrospective,
+            Withdrawing(Resolved(pending, "e1"), Resolved(other, "e1")),
+            [E1],
+            stored: [pending, other],
+            at: WithdrawnAt);
+
+        // Assert
+        result.ShouldSatisfyAllConditions(
+            () => result.Drops.ShouldHaveSingleItem().ShouldBe(
+                new IntakeDrop(IntakeDropReason.WithdrawalRejected, $"withdrawal of {pending.Id.Value}", "filing_requested")),
+            () => pending.State.ShouldBe(SuggestionState.Open),
+            () => other.State.ShouldBe(SuggestionState.Withdrawn));
     }
 }
