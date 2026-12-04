@@ -31,7 +31,7 @@ public sealed class TickAsync : StaleStartingRunServiceTestBase
     }
 
     [Fact]
-    public async Task WhenStaleStartingRunHasNoContainer_FailedRunHasContainerErrorReason()
+    public async Task WhenStaleStartingRunHasNoContainer_FailedRunHasStartInterruptedReason()
     {
         // Arrange
         StartingRun starting = await SeedStaleStartingRunAsync(StaleStartingRunService.StaleStartingRunThreshold + TimeSpan.FromMinutes(1));
@@ -46,7 +46,8 @@ public sealed class TickAsync : StaleStartingRunServiceTestBase
         FailedRun failedRun = db.Set<WorkerRun>()
             .OfType<FailedRun>()
             .Single(r => r.Id == starting.Id);
-        failedRun.Reason.ShouldBeOfType<FailureReason.ContainerError>();
+        failedRun.Reason.ShouldBe(new FailureReason.StartInterrupted(
+            "The run's start was interrupted (host restart, starter error or start deadline)."));
     }
 
     [Fact]

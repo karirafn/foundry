@@ -22,6 +22,7 @@ public sealed record FailureCategory
     public const string PackageSourceUnreachableToken = "package_source_unreachable";
     public const string PackageRestoreFailedToken = "package_restore_failed";
     public const string TransientApiErrorToken = "transient_api_error";
+    public const string StartInterruptedToken = "start_interrupted";
     public const string CreditsExhaustedToken = "credits_exhausted";
     public const string ModelUnavailableToken = "model_unavailable";
     public const string PrClosedToken = "pr_closed";
@@ -136,6 +137,16 @@ public sealed record FailureCategory
     public static readonly FailureCategory TransientApiError = new(
         TransientApiErrorToken,
         AutomaticRetrySchedule.Create(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1)));
+
+    /// <summary>
+    /// The stale-start sweep failed a <c>StartingRun</c> that nobody owns any more: a host restart, a starter exception,
+    /// or the start deadline.
+    /// </summary>
+    /// <remarks>A restart is over in seconds, so the short schedule of a transient API fault suffices.</remarks>
+    public static readonly FailureCategory StartInterrupted = new(
+        StartInterruptedToken,
+        AutomaticRetrySchedule.Create(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1)));
+
     public static readonly FailureCategory CreditsExhausted = new(CreditsExhaustedToken);
     public static readonly FailureCategory ModelUnavailable = new(ModelUnavailableToken);
     public static readonly FailureCategory PrClosed = new(PrClosedToken);
@@ -181,6 +192,7 @@ public sealed record FailureCategory
         PackageSourceUnreachable,
         PackageRestoreFailed,
         TransientApiError,
+        StartInterrupted,
         CreditsExhausted,
         ModelUnavailable,
         PrClosed,

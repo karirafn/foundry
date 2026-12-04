@@ -177,6 +177,18 @@ public sealed class Members
     }
 
     [Fact]
+    public void StartInterrupted_ValueIsStartInterrupted()
+    {
+        // Arrange
+
+        // Act
+        FailureCategory category = FailureCategory.StartInterrupted;
+
+        // Assert
+        category.Value.ShouldBe("start_interrupted");
+    }
+
+    [Fact]
     public void CreditsExhausted_ValueMatchesToken()
     {
         // Arrange

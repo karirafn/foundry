@@ -170,7 +170,9 @@ internal sealed class StaleStartingRunService : PeriodicBackgroundService
                 await TryStopAndRemoveAsync(orchestrator, containerId.Value, live.Id, cancellationToken);
             }
 
-            FailedRun failed = live.Fail(new FailureReason.ContainerError("Container did not start within the allowed time."));
+            FailedRun failed = live.Fail(
+                new FailureReason.StartInterrupted(
+                    "The run's start was interrupted (host restart, starter error or start deadline)."));
             await db.TransitionAsync(live, failed, domainEventDispatcher, cancellationToken);
 
             _log.LogWarning(

@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Features.TransientRetry;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
@@ -29,9 +30,9 @@ using Xunit;
 
 namespace Foundry.IntegrationTests.Modules.Workers.Dispatch;
 
-// End-to-end integration test for AC 6 and AC 7:
+// End-to-end integration tests from the stale-start sweep to the issue:
 // A stale StartingRun is failed by the sweep → WorkerRunFailed is delivered via the outbox →
-// the Issues module transitions InProgressIssue → FailedIssue → POST /retry requeues the issue.
+// the Issues module fails the issue as start_interrupted, which retries automatically or through POST /retry.
 public sealed class WhenStartingRunIsStale : IAsyncDisposable
 {
     // Seed CreatedAt old enough to exceed the 10-minute staleness threshold.
@@ -72,28 +73,43 @@ public sealed class WhenStartingRunIsStale : IAsyncDisposable
     /// </summary>
     private async Task<(InProgressIssue Issue, StartingRun Run)> SeedStaleScenarioAsync()
     {
-        // Use DbContext directly — no HTTP endpoint produces these states.
-        using IServiceScope scope = _factory.Services.CreateScope();
-        DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
-
-        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
         WorkerRunId workerRunId = WorkerRunId.New();
+        InProgressIssue inProgress = NewIssueBuilder(workerRunId).InProgress();
+        StartingRun starting = await SeedStaleStartingRunAsync(inProgress, workerRunId);
+        return (inProgress, starting);
+    }
 
-        // Seed InProgressIssue with the same WorkerRunId as the StartingRun.
-        // WorkerRunFailedHandler checks @event.WorkerRunId == inProgress.WorkerRunId, so they must match.
-        InProgressIssue inProgress = new IssueBuilder()
-            .WithMonitoredRepositoryId(repositoryId)
+    /// <summary>
+    /// Seeds a ReviewInProgressIssue whose WorkerRunId matches a StartingRun that is back-dated
+    /// past the staleness threshold.
+    /// </summary>
+    private async Task<ReviewInProgressIssue> SeedStaleReviewScenarioAsync()
+    {
+        WorkerRunId workerRunId = WorkerRunId.New();
+        ReviewInProgressIssue reviewing = NewIssueBuilder(workerRunId).ReviewInProgress();
+        await SeedStaleStartingRunAsync(reviewing, workerRunId);
+        return reviewing;
+    }
+
+    // WorkerRunFailedHandler checks @event.WorkerRunId against the issue's WorkerRunId, so they must match.
+    private static IssueBuilder NewIssueBuilder(WorkerRunId workerRunId) =>
+        new IssueBuilder()
+            .WithMonitoredRepositoryId(MonitoredRepositoryId.New())
             .WithIssueNumber(1)
             .WithTitle("Stale starting-run integration test issue")
             .WithLabels(["foundry"])
             .WithDetectedAt(DateTimeOffset.UtcNow.AddHours(-1))
-            .WithWorkerRunId(workerRunId)
-            .InProgress();
+            .WithWorkerRunId(workerRunId);
 
-        dbContext.Set<Issue>().Add(inProgress);
+    private async Task<StartingRun> SeedStaleStartingRunAsync(Issue issue, WorkerRunId workerRunId)
+    {
+        // Use DbContext directly — no HTTP endpoint produces these states.
+        using IServiceScope scope = _factory.Services.CreateScope();
+        DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
 
-        // Seed StartingRun with the same WorkerRunId.
-        StartingRun starting = StartingRun.Begin(inProgress.Id, workerRunId);
+        dbContext.Set<Issue>().Add(issue);
+
+        StartingRun starting = StartingRun.Begin(issue.Id, workerRunId);
         dbContext.Set<WorkerRun>().Add(starting);
 
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -104,7 +120,91 @@ public sealed class WhenStartingRunIsStale : IAsyncDisposable
             $"UPDATE worker_runs SET created_at = {staleCreatedAt:O} WHERE id = {starting.Id.Value}",
             TestContext.Current.CancellationToken);
 
-        return (inProgress, starting);
+        return starting;
+    }
+
+    private async Task SweepAndDeliverAsync()
+    {
+        StaleStartingRunService sweep = _factory.Services.GetRequiredService<StaleStartingRunService>();
+        OutboxRelayService relay = _factory.Services.GetRequiredService<OutboxRelayService>();
+
+        await sweep.TickForTest(TestContext.Current.CancellationToken);
+        await relay.TickForTest(TestContext.Current.CancellationToken);
+    }
+
+    private async Task<Issue?> LoadIssueAsync(IssueId issueId)
+    {
+        using IServiceScope scope = _factory.Services.CreateScope();
+        DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
+        return await dbContext.Set<Issue>()
+            .FirstOrDefaultAsync(i => i.Id == issueId, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task WhenSweepFailsAnImplementStart_IssueFailsAsStartInterrupted()
+    {
+        // Arrange
+        (InProgressIssue inProgress, StartingRun _) = await SeedStaleScenarioAsync();
+
+        // Act
+        await SweepAndDeliverAsync();
+
+        // Assert
+        Issue? persisted = await LoadIssueAsync(inProgress.Id);
+        persisted.ShouldBeOfType<FailedIssue>().FailureCategory.ShouldBe(FailureCategory.StartInterrupted);
+    }
+
+    [Fact]
+    public async Task WhenFirstBackoffHasElapsedAfterTheSweep_TransientRetryRequeuesTheIssue()
+    {
+        // Arrange
+        (InProgressIssue inProgress, StartingRun _) = await SeedStaleScenarioAsync();
+        await SweepAndDeliverAsync();
+        using TransientRetryService retry = new(
+            _factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<TransientRetryService>.Instance,
+            nowOverride: DateTimeOffset.UtcNow + FailureCategory.StartInterrupted.AutomaticRetry!.BackoffAfter(1)
+                + TimeSpan.FromSeconds(5));
+
+        // Act
+        await retry.TickForTest(TestContext.Current.CancellationToken);
+
+        // Assert
+        Issue? persisted = await LoadIssueAsync(inProgress.Id);
+        persisted.ShouldBeOfType<FreshQueuedIssue>();
+    }
+
+    [Fact]
+    public async Task WhenFirstBackoffHasNotElapsedAfterTheSweep_TransientRetryLeavesTheIssueFailed()
+    {
+        // Arrange
+        (InProgressIssue inProgress, StartingRun _) = await SeedStaleScenarioAsync();
+        await SweepAndDeliverAsync();
+        using TransientRetryService retry = new(
+            _factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<TransientRetryService>.Instance,
+            nowOverride: DateTimeOffset.UtcNow);
+
+        // Act
+        await retry.TickForTest(TestContext.Current.CancellationToken);
+
+        // Assert
+        Issue? persisted = await LoadIssueAsync(inProgress.Id);
+        persisted.ShouldBeOfType<FailedIssue>();
+    }
+
+    [Fact]
+    public async Task WhenSweepFailsAReviewStart_IssueWaitsInReviewFailedForTheAutomaticRetry()
+    {
+        // Arrange
+        ReviewInProgressIssue reviewing = await SeedStaleReviewScenarioAsync();
+
+        // Act
+        await SweepAndDeliverAsync();
+
+        // Assert
+        Issue? persisted = await LoadIssueAsync(reviewing.Id);
+        persisted.ShouldBeOfType<ReviewFailedIssue>().FailureCategory.ShouldBe(FailureCategory.StartInterrupted);
     }
 
     [Fact]
