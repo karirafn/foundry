@@ -39,7 +39,7 @@ public sealed class FailingJobLogs
         BuildPrompt(checks, logs).ShouldBeOfType<Result<string>.Success>().Value;
 
     private static FailingJobLog TailOnly(string name, string text) =>
-        new(name, text, Encoding.UTF8.GetByteCount(text), []);
+        new(name, text, Encoding.UTF8.GetByteCount(text), [], []);
 
     private static string LogBody(string prompt, string name)
     {
@@ -191,7 +191,7 @@ public sealed class FailingJobLogs
 
     // A log of `length` bytes whose tail is its last `tail` bytes of filler, with the given lines read from its start.
     private static FailingJobLog WithExcerpt(string name, long length, int tail, params JobLogLine[] excerpt) =>
-        new(name, new string('t', tail), length, excerpt);
+        new(name, new string('t', tail), length, excerpt, []);
 
     [Fact]
     public void WhenAnExcerptLineSitsBeforeThePromptTail_RendersItInAFailureExcerptBeforeTheTail()
@@ -284,7 +284,8 @@ public sealed class FailingJobLogs
             "ci/build",
             Text,
             Encoding.UTF8.GetByteCount(Text),
-            [new JobLogLine(2, 8, "error CS1002: ; expected"), new JobLogLine(3, 33, "  at line 3"), new JobLogLine(4, 45, "Build FAILED.")]);
+            [new JobLogLine(2, 8, "error CS1002: ; expected"), new JobLogLine(3, 33, "  at line 3"), new JobLogLine(4, 45, "Build FAILED.")],
+            []);
 
         // Act
         string prompt = BuildPromptText([Build], [withExcerpt]);

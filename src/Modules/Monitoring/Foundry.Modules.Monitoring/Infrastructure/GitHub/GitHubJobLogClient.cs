@@ -95,7 +95,7 @@ internal sealed class GitHubJobLogClient(HttpClient httpClient)
 
         if (totalLength == 0)
         {
-            return Result<CiJobLog.Available>.Ok(new CiJobLog.Available(string.Empty, 0, []));
+            return Result<CiJobLog.Available>.Ok(new CiJobLog.Available(string.Empty, 0, [], []));
         }
 
         long start = totalLength <= FailureExcerptScanner.ScanBytes
@@ -121,18 +121,25 @@ internal sealed class GitHubJobLogClient(HttpClient httpClient)
             }
         }
 
-        IReadOnlyList<JobLogLine> excerpt = await ReadHeadExcerptAsync(downloadUri, cancellationToken);
-        return Result<CiJobLog.Available>.Ok(new CiJobLog.Available(tail.Text, tail.Length, excerpt));
+        FailedTestScanner failedTests = new();
+        IReadOnlyList<JobLogLine> excerpt = await ReadHeadExcerptAsync(downloadUri, failedTests, cancellationToken);
+        failedTests.AddText(tail.Text);
+        return Result<CiJobLog.Available>.Ok(
+            new CiJobLog.Available(tail.Text, tail.Length, excerpt, failedTests.Complete()));
     }
 
-    // The tail is already read, so a head the storage host will not serve leaves only the excerpt empty.
-    private async Task<IReadOnlyList<JobLogLine>> ReadHeadExcerptAsync(Uri downloadUri, CancellationToken cancellationToken)
+    // The tail is already read, so a head the storage host will not serve leaves only the excerpt empty and the failed
+    // tests to the tail.
+    private async Task<IReadOnlyList<JobLogLine>> ReadHeadExcerptAsync(
+        Uri downloadUri,
+        FailedTestScanner failedTests,
+        CancellationToken cancellationToken)
     {
         using HttpResponseMessage head = await SendDownloadAsync(
             downloadUri, new RangeHeaderValue(0, FailureExcerptScanner.ScanBytes - 1), cancellationToken);
 
         return head.StatusCode is HttpStatusCode.OK or HttpStatusCode.PartialContent
-            ? await FailureExcerptScanner.ScanAsync(head.Content, cancellationToken)
+            ? await FailureExcerptScanner.ScanAsync(head.Content, failedTests, cancellationToken)
             : [];
     }
 
@@ -153,9 +160,12 @@ internal sealed class GitHubJobLogClient(HttpClient httpClient)
 
     private static async Task<CiJobLog.Available> ReadWholeLogAsync(HttpContent content, CancellationToken cancellationToken)
     {
-        FailureExcerptScanner scanner = new();
+        FailedTestScanner failedTests = new();
+        FailureExcerptScanner scanner = new(failedTests);
         JobLogTail tail = await JobLogTailReader.ReadAsync(content, 0, scanner, cancellationToken);
-        return new CiJobLog.Available(tail.Text, tail.Length, scanner.Complete());
+        IReadOnlyList<JobLogLine> excerpt = scanner.Complete();
+        failedTests.AddText(tail.Text);
+        return new CiJobLog.Available(tail.Text, tail.Length, excerpt, failedTests.Complete());
     }
 
     // The download URL is pre-signed: it carries its own short-lived authorization, so the request sends no

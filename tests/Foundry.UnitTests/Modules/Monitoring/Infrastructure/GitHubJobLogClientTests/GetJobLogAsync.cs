@@ -152,6 +152,20 @@ public sealed class GetJobLogAsync
     }
 
     [Fact]
+    public async Task WhenATestFailsNearTheStartOfALargeLog_TheRenderedPromptNamesItWithItsMessage()
+    {
+        // Arrange: a 9 MB log whose failed test sits in its first 64 KiB, far outside its last 256 KiB.
+        StorageHandler handler = Redirecting(StorageMode.HonoursRange, LogSource.Headed(FailingJobLogPrompt.Head(), 9_000_000));
+
+        // Act
+        Result<CiJobLog.Available> result = await ActAsync(handler);
+
+        // Assert
+        string prompt = FailingJobLogPrompt.Render(result.ShouldBeOfType<Result<CiJobLog.Available>.Success>().Value);
+        prompt.ShouldContain(FailingJobLogPrompt.FailedTestsElement);
+    }
+
+    [Fact]
     public async Task WhenTheHeadOfALargeLogCannotBeRead_StillReturnsItsTailWithAnEmptyExcerpt()
     {
         // Arrange

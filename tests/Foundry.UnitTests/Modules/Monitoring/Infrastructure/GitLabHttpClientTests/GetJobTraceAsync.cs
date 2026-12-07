@@ -116,6 +116,20 @@ public sealed class GetJobTraceAsync
     }
 
     [Fact]
+    public async Task WhenATestFailsNearTheStartOfALargeTrace_TheRenderedPromptNamesItWithItsMessage()
+    {
+        // Arrange: a 9 MB trace whose failed test sits in its first 64 KiB, far outside its last 256 KiB.
+        GeneratedTraceHandler handler = new(9_000_000, FailingJobLogPrompt.Head());
+
+        // Act
+        Result<CiJobLog.Available> result = await ActAsync(handler);
+
+        // Assert
+        string prompt = FailingJobLogPrompt.Render(result.ShouldBeOfType<Result<CiJobLog.Available>.Success>().Value);
+        prompt.ShouldContain(FailingJobLogPrompt.FailedTestsElement);
+    }
+
+    [Fact]
     public async Task WhenTheTraceIsSmallerThanTheTail_ReportsItsLengthAndScansItForFailureLines()
     {
         // Arrange

@@ -74,7 +74,7 @@ public sealed class GetFailingJobLogAsync : IAsyncDisposable
     {
         // Arrange
         _provider.Lookup = Result<CiJobLookup>.Ok(new CiJobLookup.Found(2));
-        CiJobLog.Available log = new("boom", 4, [new JobLogLine(1, 0, "boom")]);
+        CiJobLog.Available log = new("boom", 4, [new JobLogLine(1, 0, "boom")], []);
         _provider.Log = Result<CiJobLog.Available>.Ok(log);
 
         // Act
@@ -144,7 +144,7 @@ public sealed class GetFailingJobLogAsync : IAsyncDisposable
 
         public Result<CiJobLookup> Lookup { get; set; } = Result<CiJobLookup>.Ok(new CiJobLookup.NotACiJob());
 
-        public Result<CiJobLog.Available> Log { get; set; } = Result<CiJobLog.Available>.Ok(new CiJobLog.Available(string.Empty, 0, []));
+        public Result<CiJobLog.Available> Log { get; set; } = Result<CiJobLog.Available>.Ok(new CiJobLog.Available(string.Empty, 0, [], []));
 
         public IReadOnlyList<long> RequestedJobIds => _requestedJobIds;
 

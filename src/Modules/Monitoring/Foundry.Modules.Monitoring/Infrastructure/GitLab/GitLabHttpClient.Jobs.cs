@@ -60,9 +60,13 @@ internal sealed partial class GitLabHttpClient
         }
 
         RecordRestHeadroom(response);
-        FailureExcerptScanner scanner = new();
+        FailedTestScanner failedTests = new();
+        FailureExcerptScanner scanner = new(failedTests);
         JobLogTail tail = await JobLogTailReader.ReadAsync(response.Content, 0, scanner, cancellationToken);
-        return Result<CiJobLog.Available>.Ok(new CiJobLog.Available(tail.Text, tail.Length, scanner.Complete()));
+        IReadOnlyList<JobLogLine> excerpt = scanner.Complete();
+        failedTests.AddText(tail.Text);
+        return Result<CiJobLog.Available>.Ok(
+            new CiJobLog.Available(tail.Text, tail.Length, excerpt, failedTests.Complete()));
     }
 
     /// <summary>Retries CI job <paramref name="jobId"/> (<c>POST /projects/:id/jobs/:job_id/retry</c>).</summary>
