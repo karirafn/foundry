@@ -1,3 +1,4 @@
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Workers.Contracts;
@@ -259,14 +260,15 @@ public sealed partial class PublishAsync
     private Task PublishOnOpenPullRequestAsync(
         StubIssueContentQueries contentQueries,
         ILogger<WorkerRunPublisher>? logger = null,
-        RecordingRunPublishingCommands? commands = null)
+        RecordingRunPublishingCommands? commands = null,
+        string? issueRunKind = IssueSummary.FreshRunKind)
     {
         FakePublisher publisher = new FakePublisher().WithPublishResults(new PublishResult.Published(Head, 3, ["fix: b"], [], []));
         StubPostExitProviderQueries provider = new(
             hasCommits: true,
             mergeRequest: new MergeRequestByBranch(MergeRequestPresence.Open, OpenPullRequestUrl));
 
-        return RunPublisherAsync(publisher, provider, commands: commands, contentQueries: contentQueries, logger: logger);
+        return RunPublisherAsync(publisher, provider, issueRunKind, commands: commands, contentQueries: contentQueries, logger: logger);
     }
 
     // The run under test is the newest one; the earlier ones are seeded before it.

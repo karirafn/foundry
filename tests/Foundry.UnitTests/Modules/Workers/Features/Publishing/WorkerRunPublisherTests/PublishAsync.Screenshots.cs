@@ -1,3 +1,4 @@
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
@@ -104,6 +105,112 @@ public sealed partial class PublishAsync
         run.ShouldSatisfyAllConditions(
             () => run.ShouldBeOfType<CompletedRun>(),
             () => run.ScreenshotRequirement.ShouldBe(ScreenshotRequirement.Required));
+    }
+
+    [Fact]
+    public async Task AChecksFixRunReplacingTheBody_KeepsTheEarlierRunsScreenshotSet()
+    {
+        // Arrange
+        SeedEarlierRunWithScreenshots(EarlierBody);
+        SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
+
+        // Act
+        await PublishOnOpenPullRequestAsync(new StubIssueContentQueries(pullRequestDescription: Result<string>.Ok(EarlierBody)), issueRunKind: IssueSummary.ChecksFixRunKind);
+
+        // Assert
+        _commands.BodyUpdates.ShouldHaveSingleItem().Body
+            .ShouldContain("**Screenshots**\n\nEarlier look\n\n![earlier.png](https://github.com/user-attachments/assets/0c1d2e3f-earlier)");
+    }
+
+    [Fact]
+    public async Task AChecksFixRunsSummaryComment_ShowsNoImages()
+    {
+        // Arrange
+        SeedEarlierRunWithScreenshots(EarlierBody);
+        SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
+
+        // Act
+        await PublishOnOpenPullRequestAsync(new StubIssueContentQueries(pullRequestDescription: Result<string>.Ok(EarlierBody)), issueRunKind: IssueSummary.ChecksFixRunKind);
+
+        // Assert
+        _commands.Summaries.ShouldHaveSingleItem().Body.ShouldNotContain("Screenshots");
+    }
+
+    [Fact]
+    public async Task AReviewFixRunThatAttachedNewImages_ReplacesTheSetInTheBody()
+    {
+        // Arrange
+        SeedEarlierRunWithScreenshots(EarlierBody);
+        SeedScreenshotRun();
+        FakePublisher publisher = new FakePublisher().WithPublishResults(ScreenshotResult());
+
+        // Act
+        await RunPublisherAsync(
+            publisher,
+            new StubPostExitProviderQueries(hasCommits: true, mergeRequest: new MergeRequestByBranch(MergeRequestPresence.Open, OpenPullRequestUrl)),
+            IssueSummary.ReviewFixRunKind,
+            contentQueries: new StubIssueContentQueries(pullRequestDescription: Result<string>.Ok(EarlierBody)));
+
+        // Assert
+        string body = _commands.BodyUpdates.ShouldHaveSingleItem().Body;
+        body.ShouldSatisfyAllConditions(
+            () => body.ShouldContain("![after.png]("),
+            () => body.ShouldNotContain("earlier.png"));
+    }
+
+    [Fact]
+    public async Task ABodyAPersonEdited_IsLeftAloneEvenWhenAnEarlierRunAttachedImages()
+    {
+        // Arrange
+        SeedEarlierRunWithScreenshots(EarlierBody);
+        SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
+
+        // Act
+        await PublishOnOpenPullRequestAsync(new StubIssueContentQueries(pullRequestDescription: Result<string>.Ok(EarlierBody + "\n\nEdited by a person.")), issueRunKind: IssueSummary.ChecksFixRunKind);
+
+        // Assert
+        _commands.BodyUpdates.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AnIssueWhoseRunsAttachedNoImages_RendersNoScreenshotsSection()
+    {
+        // Arrange
+        SeedEarlierRun(Branch, EarlierBody);
+        SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
+
+        // Act
+        await PublishOnOpenPullRequestAsync(new StubIssueContentQueries(pullRequestDescription: Result<string>.Ok(EarlierBody)), issueRunKind: IssueSummary.ChecksFixRunKind);
+
+        // Assert
+        _commands.BodyUpdates.ShouldHaveSingleItem().Body.ShouldNotContain("Screenshots");
+    }
+
+    private void SeedEarlierRunWithScreenshots(string bodyWritten)
+    {
+        using FoundryDbContext db = CreateDbContext();
+        StartingRun starting = StartingRun.Begin(_issueId, WorkerRunId.New());
+        starting.RecordPreparedBase(Base, MonitoredRepositoryId.New());
+        ActiveRun active = starting.Activate(ContainerId.From("container-0"), BranchName.From(Branch), _repositoryId);
+        PublishingRun publishing = active.BeginPublishing(
+            new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow),
+            containerOutput: null,
+            RunVerdict.Done([]),
+            new RunPullRequestText("Add page", new RunPullRequestDescription(null, ["The first run's description."], [], [], null))
+            {
+                Screenshots = [ListedScreenshot.TryCreate("earlier.png", "Earlier look")!],
+            });
+        publishing.RecordPublished(
+            new PublishResult.Published(Head, 1, ["feat: add page"], [], [])
+            {
+                Screenshots = [new ScreenshotUpload.Uploaded(
+                    ScreenshotFile.TryCreate("earlier.png")!,
+                    ScreenshotUrl.TryCreate("https://github.com/user-attachments/assets/0c1d2e3f-earlier")!)],
+            },
+            DateTimeOffset.UtcNow);
+        publishing.RecordPullRequestBodyHash(PullRequestBodyHash.Hash(bodyWritten));
+        db.Set<WorkerRun>().Add(publishing.Complete(0, BranchName.From(Branch), pullRequestUrl: null));
+        db.SaveChanges();
     }
 
     private static PublishResult.Published ScreenshotResult() =>
