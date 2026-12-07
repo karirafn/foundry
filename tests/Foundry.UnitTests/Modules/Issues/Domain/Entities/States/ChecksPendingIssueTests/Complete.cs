@@ -19,7 +19,7 @@ public sealed class Complete
         DateTimeOffset completedAt = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
 
         // Act
-        CompletedIssue completed = checksPending.Complete(completedAt);
+        CompletedIssue completed = checksPending.ReactToProviderIssueClosed(pullRequestMerged: false, completedAt)!;
 
         // Assert
         completed.Id.ShouldBe(checksPending.Id);
@@ -36,7 +36,7 @@ public sealed class Complete
         DateTimeOffset completedAt = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
 
         // Act
-        CompletedIssue completed = checksPending.Complete(completedAt);
+        CompletedIssue completed = checksPending.ReactToProviderIssueClosed(pullRequestMerged: false, completedAt)!;
 
         // Assert
         completed.ShouldSatisfyAllConditions(
@@ -52,7 +52,7 @@ public sealed class Complete
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
 
         // Act
-        CompletedIssue completed = checksPending.Complete(completedAt);
+        CompletedIssue completed = checksPending.ReactToProviderIssueClosed(pullRequestMerged: false, completedAt)!;
 
         // Assert
         completed.CompletedAt.ShouldBe(completedAt);
@@ -69,7 +69,7 @@ public sealed class Complete
         DateTimeOffset completedAt = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
 
         // Act
-        checksPending.Complete(completedAt);
+        checksPending.ReactToProviderIssueClosed(pullRequestMerged: false, completedAt);
 
         // Assert
         IssueCompleted domainEvent = checksPending.DomainEvents

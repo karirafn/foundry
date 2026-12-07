@@ -95,29 +95,10 @@ internal sealed class IssueQueries(
         MonitoredRepositoryId repositoryId,
         CancellationToken cancellationToken)
     {
-        // EF Core cannot translate a C# instance method call (Issue.IsRestingState()) into SQL,
-        // so the type-pattern Where clause is kept explicit here. A unit test in
-        // GetUntrackableIssueNumbersAsync.cs asserts that both sets agree, so any future drift
-        // between this expression and Issue.IsRestingState() fails a test.
-        // QueuedIssue covers all queued variants — EF Core translates `i is QueuedIssue`
-        // to `state IN ('queued', 'revision_queued', 'continuation_queued', ...)` via TPH discriminators.
-        // A queued review is not resting: its pull request is open, and its closure completes it (ADR 0113).
         List<int> numbers = await db.Set<Issue>()
             .AsNoTracking()
             .Where(i => i.MonitoredRepositoryId == repositoryId)
-            .Where(i =>
-                i is DetectedIssue ||
-                (i is QueuedIssue && !(i is ReviewQueuedIssue)) ||
-                i is BlockedIssue ||
-                i is TriageBlockedIssue ||
-                i is RevisionBlockedIssue ||
-                i is ContinuationBlockedIssue ||
-                i is FailedIssue ||
-                i is TriageFailedIssue ||
-                i is ContinuableFailedIssue ||
-                i is RevisionFailedIssue ||
-                i is BranchDivergedIssue ||
-                i is UnchangedIssue)
+            .Where(BuildTypeOrPredicate(IssueStateRegistry.Resting))
             .Select(i => i.IssueNumber)
             .ToListAsync(cancellationToken);
 

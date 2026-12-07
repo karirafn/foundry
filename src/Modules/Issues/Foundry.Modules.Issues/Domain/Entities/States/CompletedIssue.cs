@@ -8,6 +8,8 @@ public sealed class CompletedIssue : Issue
 {
     public override IssueStage Stage => IssueStage.Done;
 
+    internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Preserve.Instance;
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;

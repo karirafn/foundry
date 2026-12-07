@@ -165,7 +165,7 @@ public sealed class Transitions
         PublishFailedIssue publishFailed = new IssueBuilder().WithBranchName("feat/1-test").PublishFailed();
 
         // Act
-        CompletedIssue completed = publishFailed.Complete(ClosedAt);
+        CompletedIssue completed = publishFailed.ReactToProviderIssueClosed(pullRequestMerged: false, ClosedAt)!;
 
         // Assert
         completed.ShouldSatisfyAllConditions(
@@ -185,7 +185,7 @@ public sealed class Transitions
             .PublishFailedFromRevision();
 
         // Act
-        CompletedIssue completed = publishFailed.Complete(ClosedAt);
+        CompletedIssue completed = publishFailed.ReactToProviderIssueClosed(pullRequestMerged: false, ClosedAt)!;
 
         // Assert
         completed.ShouldSatisfyAllConditions(
@@ -200,7 +200,7 @@ public sealed class Transitions
         PublishFailedIssue publishFailed = new IssueBuilder().PublishFailed();
 
         // Act
-        publishFailed.Complete(ClosedAt);
+        publishFailed.ReactToProviderIssueClosed(pullRequestMerged: false, ClosedAt);
 
         // Assert
         publishFailed.ShouldSatisfyAllConditions(

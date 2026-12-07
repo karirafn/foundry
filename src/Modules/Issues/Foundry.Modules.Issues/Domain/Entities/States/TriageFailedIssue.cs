@@ -19,6 +19,8 @@ public sealed class TriageFailedIssue : Issue, IAutoRetryableFailedState
 {
     public override IssueStage Stage => IssueStage.Triage;
 
+    internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Rest.Instance;
+
     public override bool NeedsAction => true;
 
     public override bool AwaitsDispatch => false;

@@ -11,6 +11,8 @@ public sealed class FreshQueuedIssue : QueuedIssue
 {
     public override IssueStage Stage => IssueStage.Implement;
 
+    internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Rest.Instance;
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => true;

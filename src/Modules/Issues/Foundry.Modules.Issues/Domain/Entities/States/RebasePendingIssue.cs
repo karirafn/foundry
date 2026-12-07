@@ -18,6 +18,8 @@ public sealed class RebasePendingIssue : Issue
 {
     public override IssueStage Stage => IssueStage.Implement;
 
+    internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;
@@ -347,7 +349,7 @@ public sealed class RebasePendingIssue : Issue
         return checksPending;
     }
 
-    public CompletedIssue Complete(DateTimeOffset completedAt)
+    private CompletedIssue Complete(DateTimeOffset completedAt)
     {
         CompletedIssue completed = CompletedIssue.FromRebasePending(this, completedAt);
         AddDomainEvent(new Events.IssueCompleted(Id, MonitoredRepositoryId));

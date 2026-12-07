@@ -16,6 +16,8 @@ public sealed class PublishFailedIssue : Issue
 {
     public override IssueStage Stage => IssueStage.Implement;
 
+    internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
+
     public override bool NeedsAction => true;
 
     public override bool AwaitsDispatch => false;
@@ -125,7 +127,7 @@ public sealed class PublishFailedIssue : Issue
     /// The provider issue closed, so the run's unpublished work will never be published: the issue completes and the
     /// run is discarded.
     /// </summary>
-    public CompletedIssue Complete(DateTimeOffset completedAt)
+    private CompletedIssue Complete(DateTimeOffset completedAt)
     {
         CompletedIssue completed = CompletedIssue.FromPublishFailed(this, completedAt);
         AddDomainEvent(new Events.IssueCompleted(Id, MonitoredRepositoryId));

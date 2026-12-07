@@ -132,7 +132,7 @@ public sealed class Transitions
         PublishBlockedIssue blocked = new IssueBuilder().WithBranchName("feat/1-test").PublishBlocked();
 
         // Act
-        CompletedIssue completed = blocked.Complete(ClosedAt);
+        CompletedIssue completed = blocked.ReactToProviderIssueClosed(pullRequestMerged: false, ClosedAt)!;
 
         // Assert
         completed.ShouldSatisfyAllConditions(
@@ -152,7 +152,7 @@ public sealed class Transitions
             .PublishBlockedFromRevision();
 
         // Act
-        CompletedIssue completed = blocked.Complete(ClosedAt);
+        CompletedIssue completed = blocked.ReactToProviderIssueClosed(pullRequestMerged: false, ClosedAt)!;
 
         // Assert
         completed.ShouldSatisfyAllConditions(
@@ -167,7 +167,7 @@ public sealed class Transitions
         PublishBlockedIssue blocked = new IssueBuilder().PublishBlocked();
 
         // Act
-        blocked.Complete(ClosedAt);
+        blocked.ReactToProviderIssueClosed(pullRequestMerged: false, ClosedAt);
 
         // Assert
         blocked.ShouldSatisfyAllConditions(

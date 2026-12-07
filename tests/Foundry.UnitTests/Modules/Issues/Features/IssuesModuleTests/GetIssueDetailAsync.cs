@@ -253,7 +253,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
         ReviewIssue review = await ReviewThroughChecksGateAsync(inProgress, DateTimeOffset.UtcNow.AddDays(1));
 
         DateTimeOffset completedAt = DateTimeOffset.UtcNow;
-        CompletedIssue completed = review.Complete(completedAt);
+        CompletedIssue completed = review.ReactToProviderIssueClosed(pullRequestMerged: false, completedAt)!;
         await _dbContext.TransitionAsync(review, completed, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();
 

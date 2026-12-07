@@ -13,6 +13,8 @@ public sealed class RevisionQueuedIssue : QueuedIssue
 {
     public override IssueStage Stage => IssueStage.Implement;
 
+    internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Rest.Instance;
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => true;

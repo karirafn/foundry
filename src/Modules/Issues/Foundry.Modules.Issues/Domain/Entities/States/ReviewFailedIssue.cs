@@ -16,6 +16,8 @@ public sealed class ReviewFailedIssue : Issue, IReviewStepState, IAutoRetryableF
 {
     public override IssueStage Stage => IssueStage.Review;
 
+    internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;
@@ -96,7 +98,7 @@ public sealed class ReviewFailedIssue : Issue, IReviewStepState, IAutoRetryableF
     }
 
     /// <summary>A person merged the pull request (closing the issue) while the review waited for its retry.</summary>
-    public CompletedIssue Complete(DateTimeOffset completedAt)
+    private CompletedIssue Complete(DateTimeOffset completedAt)
     {
         CompletedIssue completed = CompletedIssue.FromReviewStep(this, completedAt);
         AddDomainEvent(new Events.IssueCompleted(Id, MonitoredRepositoryId));

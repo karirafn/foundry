@@ -24,7 +24,7 @@ public sealed class Window : IssueMetricsQueriesFixture
         // Arrange
         ChecksPendingIssue checksPending = await ChecksPendingAsync(NewIssue().FreshQueued(), T0);
         ReviewIssue review = await ToReviewAsync(checksPending, new ChecksOutcome.Passed(), T0.AddMinutes(30));
-        await StepAsync(review, review.Complete(WindowEnd));
+        await StepAsync(review, review.ReactToProviderIssueClosed(pullRequestMerged: false, WindowEnd)!);
 
         // Act
         IReadOnlyList<IssueId> completed = await Sut.GetCompletedIssueIdsAsync(WindowStart, WindowEnd, Ct);
@@ -39,10 +39,10 @@ public sealed class Window : IssueMetricsQueriesFixture
         // Arrange
         ChecksPendingIssue first = await ChecksPendingAsync(NewIssue().FreshQueued(), T0);
         ReviewIssue firstReview = await ToReviewAsync(first, new ChecksOutcome.Passed(), T0.AddMinutes(30));
-        await StepAsync(firstReview, firstReview.Complete(T0.AddHours(1)));
+        await StepAsync(firstReview, firstReview.ReactToProviderIssueClosed(pullRequestMerged: false, T0.AddHours(1))!);
         ChecksPendingIssue second = await ChecksPendingAsync(NewIssue().FreshQueued(), T0);
         ReviewIssue secondReview = await ToReviewAsync(second, new ChecksOutcome.Passed(), T0.AddMinutes(30));
-        await StepAsync(secondReview, secondReview.Complete(T0.AddHours(2)));
+        await StepAsync(secondReview, secondReview.ReactToProviderIssueClosed(pullRequestMerged: false, T0.AddHours(2))!);
         await ChecksPendingAsync(NewIssue().FreshQueued(), T0);
 
         // Act

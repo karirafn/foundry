@@ -18,6 +18,8 @@ public sealed class MergePendingIssue : Issue
 {
     public override IssueStage Stage => IssueStage.Merge;
 
+    internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;

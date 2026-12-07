@@ -16,6 +16,8 @@ public sealed class BranchDivergedIssue : Issue
 {
     public override IssueStage Stage => IssueStage.Implement;
 
+    internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Rest.Instance;
+
     public override bool NeedsAction => true;
 
     public override bool AwaitsDispatch => false;

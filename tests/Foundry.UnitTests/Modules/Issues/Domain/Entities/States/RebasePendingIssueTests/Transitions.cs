@@ -94,7 +94,7 @@ public sealed class Transitions
         DateTimeOffset completedAt = DateTimeOffset.UtcNow;
 
         // Act
-        CompletedIssue completed = rebasePending.Complete(completedAt);
+        CompletedIssue completed = rebasePending.ReactToProviderIssueClosed(pullRequestMerged: false, completedAt)!;
 
         // Assert
         completed.ShouldSatisfyAllConditions(

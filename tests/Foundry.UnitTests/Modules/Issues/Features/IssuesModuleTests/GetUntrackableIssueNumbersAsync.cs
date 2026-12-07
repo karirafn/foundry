@@ -3,6 +3,7 @@ using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Features;
 using Foundry.Modules.Issues.Features.Claiming;
+using Foundry.Modules.Issues.Features.StateChanges;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Testing;
 using Foundry.WebApi.Persistence;
@@ -531,49 +532,81 @@ public sealed class GetUntrackableIssueNumbersAsync : IAsyncDisposable
         return blocked;
     }
 
-    // Cross-reference test: the query's resting-state set and Issue.IsRestingState() must agree
-    // across all known issue types, so future state additions that update one but not the other
-    // fail here.
+    // One builder per state; the expected set is written out rather than derived, so a wrong declaration shows here.
+    private static readonly IReadOnlyList<(string State, Func<IssueBuilder, Issue> Build)> EveryState =
+    [
+        ("detected", b => b.Detected()),
+        ("queued", b => b.FreshQueued()),
+        ("triage_queued", b => b.TriageQueued()),
+        ("revision_queued", b => b.RevisionQueued()),
+        ("continuation_queued", b => b.ContinuationQueued()),
+        ("blocked", b => b.Blocked([99])),
+        ("triage_blocked", b => b.TriageBlocked([99])),
+        ("revision_blocked", b => b.RevisionBlocked([99])),
+        ("continuation_blocked", b => b.ContinuationBlocked([99])),
+        ("failed", b => b.Failed()),
+        ("triage_failed", b => b.TriageFailed()),
+        ("continuable_failed", b => b.ContinuableFailed()),
+        ("revision_failed", b => b.RevisionFailed()),
+        ("branch_diverged", b => b.BranchDiverged()),
+        ("unchanged", b => b.Unchanged()),
+        ("in_progress", b => b.InProgress()),
+        ("triage_in_progress", b => b.TriageInProgress()),
+        ("revision_in_progress", b => b.RevisionInProgress()),
+        ("completed", b => b.Completed()),
+        ("review", b => b.Review()),
+        ("checks_pending", b => b.ChecksPending()),
+        ("rebase_pending", b => b.RebasePending()),
+        ("merge_pending", b => b.MergePending()),
+        ("review_queued", b => b.ReviewQueued()),
+        ("review_in_progress", b => b.ReviewInProgress()),
+        ("review_failed", b => b.ReviewFailed()),
+        ("awaiting_input", b => b.AwaitingInput()),
+        ("publish_blocked", b => b.PublishBlocked()),
+        ("publish_failed", b => b.PublishFailed()),
+    ];
+
     [Fact]
-    public async Task QueryRestingSetAndDomainPredicateAgreeAcrossAllIssueStates()
+    public async Task WhenOneIssueIsInEachState_ReturnsExactlyTheRestingStates()
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-
-        // Seed one issue in every known state, each with a unique issue number.
-        SeedDetectedIssue(repositoryId, issueNumber: 101);
-        SeedQueuedIssue(repositoryId, issueNumber: 102);
-        SeedBlockedIssue(repositoryId, issueNumber: 103);
-        SeedFailedIssue(repositoryId, issueNumber: 104);
-        SeedContinuableFailedIssue(repositoryId, issueNumber: 105);
-        SeedRevisionQueuedIssue(repositoryId, issueNumber: 106);
-        SeedRevisionFailedIssue(repositoryId, issueNumber: 107);
-        SeedContinuationQueuedIssue(repositoryId, issueNumber: 108);
-        SeedInProgressIssue(repositoryId, issueNumber: 109);
-        SeedRevisionInProgressIssue(repositoryId, issueNumber: 110);
-        SeedReviewIssue(repositoryId, issueNumber: 111);
-        SeedUnchangedIssue(repositoryId, issueNumber: 112);
-        SeedCompletedIssue(repositoryId, issueNumber: 113);
-        SeedTriageBlockedIssue(repositoryId, issueNumber: 114);
-        Seed(new IssueBuilder().WithMonitoredRepositoryId(repositoryId).WithIssueNumber(115).RevisionBlocked([99]));
-        Seed(new IssueBuilder().WithMonitoredRepositoryId(repositoryId).WithIssueNumber(116).ContinuationBlocked([99]));
+        Dictionary<int, string> stateByNumber = [];
+        for (int index = 0; index < EveryState.Count; index++)
+        {
+            int issueNumber = 100 + index;
+            Seed(EveryState[index].Build(new IssueBuilder()
+                .WithMonitoredRepositoryId(repositoryId)
+                .WithIssueNumber(issueNumber)
+                .WithDetectedAt(Now)));
+            stateByNumber[issueNumber] = EveryState[index].State;
+        }
 
         // Act
-        IReadOnlySet<int> queryResult = await _sut.GetUntrackableIssueNumbersAsync(
+        IReadOnlySet<int> result = await _sut.GetUntrackableIssueNumbersAsync(
             repositoryId,
             TestContext.Current.CancellationToken);
 
-        List<Issue> allIssues = _dbContext.Set<Issue>()
-            .Where(i => i.MonitoredRepositoryId == repositoryId)
-            .ToList();
-
-        HashSet<int> domainPredicateResult = allIssues
-            .Where(i => i.IsRestingState())
-            .Select(i => i.IssueNumber)
-            .ToHashSet();
-
-        // Assert — both sets must match exactly; drift between the EF query and the domain predicate
-        // means a state would be incorrectly included or excluded on the irreversible delete path.
-        queryResult.ShouldBe(domainPredicateResult, ignoreOrder: true);
+        // Assert
+        stateByNumber.Values.ShouldBe(IssueStateRegistry.Active.Concat(IssueStateRegistry.Resolved), ignoreOrder: true);
+        result.Select(number => stateByNumber[number]).ShouldBe(
+            [
+                "detected",
+                "queued",
+                "triage_queued",
+                "revision_queued",
+                "continuation_queued",
+                "blocked",
+                "triage_blocked",
+                "revision_blocked",
+                "continuation_blocked",
+                "failed",
+                "triage_failed",
+                "continuable_failed",
+                "revision_failed",
+                "branch_diverged",
+                "unchanged",
+            ],
+            ignoreOrder: true);
     }
 }

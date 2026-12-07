@@ -16,6 +16,8 @@ public sealed class TriageInProgressIssue : Issue
 {
     public override IssueStage Stage => IssueStage.Triage;
 
+    internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Preserve.Instance;
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;

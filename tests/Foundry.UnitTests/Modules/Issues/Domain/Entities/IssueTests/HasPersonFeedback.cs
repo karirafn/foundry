@@ -161,7 +161,7 @@ public sealed class HasPersonFeedback
             "ContinuableFailedRetried" => ToReview(inProgress).Fail("closed", FailureCategory.PrClosed, Now).Retry(Now),
             "ContinuableFailedRetriedFresh" =>
                 ToReview(inProgress).Fail("closed", FailureCategory.PrClosed, Now).RetryFresh(Now),
-            "Completed" => ToReview(inProgress).Complete(Now),
+            "Completed" => ToReview(inProgress).ReactToProviderIssueClosed(pullRequestMerged: false, Now)!,
             _ => throw new ArgumentOutOfRangeException(nameof(path), path, null),
         };
     }
