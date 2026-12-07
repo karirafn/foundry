@@ -160,6 +160,7 @@ builder.Services.AddOpenApi(options =>
 });
 
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ConcurrencyConflictExceptionHandler>();
 
 builder.Services.AddSignalR()
     .AddJsonProtocol(options =>
@@ -194,6 +195,7 @@ GlobalExceptionLogging.Install(app.Services.GetRequiredService<ILoggerFactory>()
 // Ingress port guard (ADR 0085): first in the pipeline so each ingress port (the public webhook port) exposes
 // nothing but its own path prefix, and no other port serves that prefix.
 app.UseIngressPortGuard();
+app.UseExceptionHandler();
 
 if (!isDocGeneration)
 {

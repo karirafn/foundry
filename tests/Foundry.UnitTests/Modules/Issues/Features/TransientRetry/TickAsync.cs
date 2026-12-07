@@ -1,7 +1,9 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.Events;
+using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Issues.Features.TransientRetry;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
@@ -12,6 +14,7 @@ using Foundry.WebApi.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Shouldly;
@@ -78,11 +81,19 @@ public sealed class TickAsync : IAsyncDisposable
 
     private TransientRetryService BuildSut(
         IWorkerRunQueries? workerRunQueries = null,
-        DateTimeOffset? now = null)
+        DateTimeOffset? now = null,
+        ConcurrentWriterInterceptor? concurrentWriter = null,
+        CapturingLogger<TransientRetryService>? logger = null)
     {
         ServiceCollection services = new();
         services.AddDbContext<FoundryDbContext>(opts =>
-            opts.UseSqlite(_connection));
+        {
+            opts.UseSqlite(_connection);
+            if (concurrentWriter is not null)
+            {
+                opts.AddInterceptors(concurrentWriter);
+            }
+        });
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<FoundryDbContext>());
         services.AddScoped<IDomainEventDispatcher>(_ => _dispatcher);
         services.AddScoped<IWorkerRunQueries>(_ => workerRunQueries ?? new NullWorkerRunQueries());
@@ -92,8 +103,42 @@ public sealed class TickAsync : IAsyncDisposable
 
         return new TransientRetryService(
             sp.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<TransientRetryService>.Instance,
+            (ILogger<TransientRetryService>?)logger ?? NullLogger<TransientRetryService>.Instance,
             resolvedNow);
+    }
+
+    [Fact]
+    public async Task WhenAManualRetryWinsTheRace_TheRetryStandsAndNothingIsLogged()
+    {
+        // Arrange
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        FailedIssue failed = SeedTransientFailedIssue(now.AddMinutes(-2));
+        ConcurrentWriterInterceptor manualRetry = new(async cancellationToken =>
+        {
+            await using FoundryDbContext winner = new(new DbContextOptionsBuilder<FoundryDbContext>()
+                .UseSqlite(_connection)
+                .Options);
+            FailedIssue loaded = await winner.Set<FailedIssue>()
+                .SingleAsync(i => i.Id == failed.Id, cancellationToken);
+            await winner.TransitionAsync(
+                loaded,
+                loaded.Retry(now),
+                TransitionOrigin.Operator,
+                new CapturingDomainEventDispatcher(),
+                cancellationToken);
+        });
+        CapturingLogger<TransientRetryService> logger = new();
+        TransientRetryService sut = BuildSut(new StubWorkerRunQueries(count: 1), now, manualRetry, logger);
+
+        // Act
+        await sut.TickForTest(TestContext.Current.CancellationToken);
+
+        // Assert
+        IssueStepTransition lastEntry = await _dbContext.Set<IssueStepTransition>()
+            .Where(t => t.IssueId == failed.Id)
+            .OrderBy(t => t.Sequence)
+            .LastAsync(TestContext.Current.CancellationToken);
+        (lastEntry.State, lastEntry.Actor, logger.Entries.Count).ShouldBe(("queued", TransitionActor.Operator, 0));
     }
 
     [Fact]

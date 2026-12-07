@@ -613,6 +613,7 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnName("open_work_pull_request_url");
 
                     b.Property<string>("state")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("TEXT")
@@ -1787,6 +1788,7 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnName("verdict_status");
 
                     b.Property<string>("state")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT")

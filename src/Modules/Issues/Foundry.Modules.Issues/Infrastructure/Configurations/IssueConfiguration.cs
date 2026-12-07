@@ -317,6 +317,11 @@ public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
             .IsRequired(false)
             .HasColumnName("issue_kind");
 
+        // A transition deletes the loaded state row and inserts the next one under the same id, so the loaded
+        // state guards the delete: a writer whose state another writer replaced gets DbUpdateConcurrencyException
+        // instead of overwriting the winner (ADR 0137).
+        builder.Property<string>("state").IsConcurrencyToken();
+
         builder.HasDiscriminator<string>("state")
             .HasValue<DetectedIssue>("detected")
             .HasValue<FreshQueuedIssue>("queued")

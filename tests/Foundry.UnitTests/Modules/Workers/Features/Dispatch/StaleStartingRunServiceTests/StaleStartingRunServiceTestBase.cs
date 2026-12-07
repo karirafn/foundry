@@ -12,6 +12,7 @@ using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
+using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
 using DomainWorkerRunFailed = Foundry.Modules.Workers.Domain.Events.WorkerRunFailed;
@@ -19,6 +20,7 @@ using DomainWorkerRunFailed = Foundry.Modules.Workers.Domain.Events.WorkerRunFai
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Foundry.UnitTests.Modules.Workers.Features.Dispatch.StaleStartingRunServiceTests;
@@ -98,17 +100,23 @@ public abstract class StaleStartingRunServiceTestBase : IAsyncDisposable
         IWorkerOrchestrator orchestrator,
         IIntegrationEventDispatcher? integrationEventDispatcher = null,
         IDomainEventDispatcher? domainEventDispatcher = null,
-        StartingRunOwnership? ownership = null)
+        StartingRunOwnership? ownership = null,
+        ConcurrentWriterInterceptor? concurrentWriter = null,
+        ILogger<StaleStartingRunService>? logger = null)
     {
         SqliteConnection connection = _connection;
 
         ServiceCollection services = new();
         services.AddScoped<FoundryDbContext>(_ =>
         {
-            DbContextOptions<FoundryDbContext> options = new DbContextOptionsBuilder<FoundryDbContext>()
-                .UseSqlite(connection)
-                .Options;
-            return new FoundryDbContext(options);
+            DbContextOptionsBuilder<FoundryDbContext> options = new DbContextOptionsBuilder<FoundryDbContext>()
+                .UseSqlite(connection);
+            if (concurrentWriter is not null)
+            {
+                options.AddInterceptors(concurrentWriter);
+            }
+
+            return new FoundryDbContext(options.Options);
         });
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<FoundryDbContext>());
 
@@ -132,7 +140,7 @@ public abstract class StaleStartingRunServiceTestBase : IAsyncDisposable
         return new StaleStartingRunService(
             sp.GetRequiredService<IServiceScopeFactory>(),
             ownership ?? new StartingRunOwnership(),
-            NullLogger<StaleStartingRunService>.Instance);
+            logger ?? NullLogger<StaleStartingRunService>.Instance);
     }
 
     protected sealed class NullIntegrationEventDispatcher : IIntegrationEventDispatcher
