@@ -83,6 +83,27 @@ public sealed class Assembly : MetricsPacketBuilderFixture
     }
 
     [Fact]
+    public async Task WhenARunFigureIsRepositoryScoped_ItsEntryIdEndsInTheRepositoryIdAndCarriesIt()
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        WorkerRunId runId = WorkerRunId.New();
+        Workers.Metrics.Add(new WorkerMetric(WorkerMetricIds.PrepareP90, 9m, 2, [runId]));
+        Workers.Metrics.Add(new WorkerMetric(WorkerMetricIds.PrepareP90, 4m, 1, [runId], repositoryId: repositoryId));
+
+        // Act
+        MetricsPacket packet = await BuildAsync();
+
+        // Assert
+        MetricEntry scoped = Entry(packet, $"workers.phases.prepare.p90.{repositoryId.Value}");
+        MetricEntry total = Entry(packet, "workers.phases.prepare.p90");
+        packet.ShouldSatisfyAllConditions(
+            () => (scoped.Value, scoped.RepositoryId).ShouldBe((4m, repositoryId)),
+            () => scoped.RunIds.ShouldBe([runId.Value]),
+            () => (total.Value, total.RepositoryId).ShouldBe((9m, null)));
+    }
+
+    [Fact]
     public async Task WhenAFigureHasNothingToCount_IsMarkedNoData()
     {
         // Arrange

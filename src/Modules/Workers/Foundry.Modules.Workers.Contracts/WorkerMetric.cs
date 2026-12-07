@@ -1,10 +1,12 @@
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 
 namespace Foundry.Modules.Workers.Contracts;
 
 /// <summary>
 /// One code-computed run figure. A figure is identified by its <see cref="Id"/> together with its
-/// <see cref="IssueId"/>: a per-issue figure is returned once per issue with runs in the window.
+/// <see cref="IssueId"/> and <see cref="RepositoryId"/>: a per-issue figure is returned once per issue with runs in the
+/// window, and a repository-scoped figure once over all repositories (no repository id) and once per repository.
 /// </summary>
 public sealed record WorkerMetric
 {
@@ -16,13 +18,15 @@ public sealed record WorkerMetric
     /// <param name="runIds">The runs behind the figure, newest first; only the first <see cref="MaxRunIds"/> are kept.</param>
     /// <param name="issueId">The issue a per-issue figure is about; <see langword="null"/> for any other figure.</param>
     /// <param name="unknownCount">The runs left out of the figure because a field it needs was not recorded.</param>
+    /// <param name="repositoryId">The repository a repository-scoped figure is about; <see langword="null"/> for its total and any other figure.</param>
     public WorkerMetric(
         WorkerMetricDefinition definition,
         decimal? value,
         int? denominator,
         IReadOnlyList<WorkerRunId> runIds,
         Guid? issueId = null,
-        int unknownCount = 0)
+        int unknownCount = 0,
+        MonitoredRepositoryId? repositoryId = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(runIds);
@@ -44,6 +48,7 @@ public sealed record WorkerMetric
         RunIds = [.. runIds.Take(MaxRunIds)];
         IssueId = issueId;
         UnknownCount = unknownCount;
+        RepositoryId = repositoryId;
     }
 
     public string Id { get; }
@@ -71,6 +76,8 @@ public sealed record WorkerMetric
 
     public int UnknownCount { get; }
 
+    public MonitoredRepositoryId? RepositoryId { get; }
+
     public bool Equals(WorkerMetric? other) =>
         other is not null
         && Id == other.Id
@@ -83,7 +90,8 @@ public sealed record WorkerMetric
         && Denominator == other.Denominator
         && RunIds.SequenceEqual(other.RunIds)
         && IssueId == other.IssueId
-        && UnknownCount == other.UnknownCount;
+        && UnknownCount == other.UnknownCount
+        && RepositoryId == other.RepositoryId;
 
-    public override int GetHashCode() => HashCode.Combine(Id, Value, Denominator, RunIds.Count, IssueId, UnknownCount);
+    public override int GetHashCode() => HashCode.Combine(Id, Value, Denominator, RunIds.Count, IssueId, UnknownCount, RepositoryId);
 }

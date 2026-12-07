@@ -1,4 +1,5 @@
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Entities.States;
@@ -86,6 +87,9 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             .. Friction(rows),
             .. ReviewFindings(rows),
             .. LanguageLoadCounts(rows),
+            .. Phases(rows),
+            .. PrepareTimes(rows),
+            .. DependencyScanTimes(rows),
         ];
 
         WorkerNeverUsedTokens[] neverUsed =
@@ -144,7 +148,15 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
                     run.ReviewVerdict,
                     run.LanguageRulesLoaded,
                     run.LanguageSkillsLoaded,
-                    run.LanguageRulesFailed))
+                    run.LanguageRulesFailed,
+                    run.CreatedAt,
+                    run.StartAttemptedAt,
+                    run.StartedAt,
+                    run.ExitedAt,
+                    run.PublishedAt,
+                    run.PrepareMs,
+                    run.DependencyScanMs,
+                    run.PreparedRepositoryId))
                 .ToListAsync(cancellationToken);
 
         List<RunRow> failed = failedIds.Count == 0
@@ -173,7 +185,15 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
                     run.ReviewVerdict,
                     run.LanguageRulesLoaded,
                     run.LanguageSkillsLoaded,
-                    run.LanguageRulesFailed))
+                    run.LanguageRulesFailed,
+                    run.CreatedAt,
+                    run.StartAttemptedAt,
+                    run.StartedAt,
+                    run.ExitedAt,
+                    run.PublishedAt,
+                    run.PrepareMs,
+                    run.DependencyScanMs,
+                    run.PreparedRepositoryId))
                 .ToListAsync(cancellationToken);
 
         return [.. completed.Concat(failed).OrderByDescending(row => row.EndedAt)];
@@ -412,6 +432,111 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             .Concat(Loaded(loads => loads.Skills, loads => loads.Skills, WorkerMetricIds.LanguageSkillLoaded));
     }
 
+    /// <remarks>
+    /// A carried approval ran no container, so it is left out of every phase. A run counts in a phase only when it
+    /// reached both its ends; a run missing either counts as unknown, never as zero.
+    /// </remarks>
+    private static IEnumerable<WorkerMetric> Phases(IReadOnlyList<RunRow> rows)
+    {
+        List<RunRow> ran = [.. rows.Where(row => !IsCarriedApproval(row))];
+
+        IEnumerable<WorkerMetric> Phase(
+            WorkerMetricDefinition p50,
+            WorkerMetricDefinition p90,
+            IReadOnlyList<RunRow> population,
+            Func<RunRow, DateTimeOffset?> start,
+            Func<RunRow, DateTimeOffset?> end)
+        {
+            List<(RunRow Row, decimal Seconds)> reached =
+            [
+                .. population
+                    .Where(row => start(row) is not null && end(row) is not null)
+                    .Select(row => (row, (decimal)(end(row)!.Value - start(row)!.Value).TotalSeconds)),
+            ];
+            int unknown = population.Count - reached.Count;
+            return Percentiles(p50, p90, reached, unknown);
+        }
+
+        IEnumerable<WorkerMetric> single =
+        [
+            .. Phase(WorkerMetricIds.ClaimPhaseP50, WorkerMetricIds.ClaimPhaseP90, ran, row => row.CreatedAt, row => row.StartAttemptedAt),
+            .. Phase(WorkerMetricIds.StartPhaseP50, WorkerMetricIds.StartPhaseP90, ran, row => row.StartAttemptedAt, row => row.StartedAt),
+            .. Phase(WorkerMetricIds.PublishPhaseP50, WorkerMetricIds.PublishPhaseP90, ran, row => row.ExitedAt, row => row.PublishedAt),
+            .. Phase(WorkerMetricIds.SettlePhaseP50, WorkerMetricIds.SettlePhaseP90, ran, row => row.PublishedAt, row => row.EndedAt),
+        ];
+
+        IEnumerable<WorkerMetric> agent = ByRole(ran).SelectMany(role => Phase(
+            WorkerMetricIds.AgentPhaseP50(role.Key),
+            WorkerMetricIds.AgentPhaseP90(role.Key),
+            [.. role],
+            row => row.StartedAt,
+            row => row.ExitedAt));
+
+        return single.Concat(agent);
+    }
+
+    /// <remarks>
+    /// A carried approval did run a real Prepare, so it counts here. A run with no recorded Prepare time cannot tell
+    /// "ran none" from "ended before it was kept", so the population is the runs that recorded it and none is unknown. A
+    /// run with no prepared repository (its Prepare failed, or a retrospective's audit Prepare) counts only in the total.
+    /// </remarks>
+    private static IEnumerable<WorkerMetric> PrepareTimes(IReadOnlyList<RunRow> rows)
+    {
+        List<(RunRow Row, decimal Seconds)> timed =
+            [.. rows.Where(row => row.PrepareMs is not null).Select(row => (row, row.PrepareMs!.Value / 1000m))];
+
+        yield return Percentile(WorkerMetricIds.PrepareP90, 90, timed, unknownCount: 0);
+
+        IEnumerable<IGrouping<MonitoredRepositoryId, (RunRow Row, decimal Seconds)>> byRepository = timed
+            .Where(entry => entry.Row.PreparedRepositoryId is not null)
+            .GroupBy(entry => entry.Row.PreparedRepositoryId!.Value)
+            .OrderBy(group => group.Key.Value);
+        foreach (IGrouping<MonitoredRepositoryId, (RunRow Row, decimal Seconds)> repository in byRepository)
+        {
+            yield return Percentile(WorkerMetricIds.PrepareP90, 90, [.. repository], unknownCount: 0, repository.Key);
+        }
+    }
+
+    /// <remarks>Only a run that scanned records the time, so the population is those runs and none is unknown.</remarks>
+    private static IEnumerable<WorkerMetric> DependencyScanTimes(IReadOnlyList<RunRow> rows)
+    {
+        List<(RunRow Row, decimal Seconds)> timed =
+            [.. rows.Where(row => row.DependencyScanMs is not null).Select(row => (row, row.DependencyScanMs!.Value / 1000m))];
+        return Percentiles(WorkerMetricIds.DependencyScanP50, WorkerMetricIds.DependencyScanP90, timed, unknownCount: 0);
+    }
+
+    private static IEnumerable<WorkerMetric> Percentiles(
+        WorkerMetricDefinition p50,
+        WorkerMetricDefinition p90,
+        IReadOnlyList<(RunRow Row, decimal Seconds)> timed,
+        int unknownCount)
+    {
+        yield return Percentile(p50, 50, timed, unknownCount);
+        yield return Percentile(p90, 90, timed, unknownCount);
+    }
+
+    /// <summary>The nearest-rank percentile of the timed runs' seconds, unknown when no run was timed.</summary>
+    private static WorkerMetric Percentile(
+        WorkerMetricDefinition definition,
+        int percentile,
+        IReadOnlyList<(RunRow Row, decimal Seconds)> timed,
+        int unknownCount,
+        MonitoredRepositoryId? repositoryId = null)
+    {
+        List<decimal> sorted = [.. timed.Select(entry => entry.Seconds).Order()];
+        decimal? value = sorted.Count == 0 ? null : sorted[(int)Math.Ceiling(percentile / 100m * sorted.Count) - 1];
+        return new WorkerMetric(
+            definition,
+            value,
+            sorted.Count,
+            RunIds(timed.Select(entry => entry.Row)),
+            unknownCount: unknownCount,
+            repositoryId: repositoryId);
+    }
+
+    private static bool IsCarriedApproval(RunRow row) =>
+        row.Role == WorkerRole.Review && row.ReviewVerdict is { CarriedFrom: not null };
+
     private static string PrincipleKey(ReviewFinding finding) =>
         string.IsNullOrEmpty(finding.Rule?.Principle) ? WorkerMetricIds.NoPrincipleKey : finding.Rule.Principle;
 
@@ -461,7 +586,15 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         RecordedReviewVerdict? ReviewVerdict,
         IReadOnlyList<string>? LanguageRulesLoaded,
         IReadOnlyList<string>? LanguageSkillsLoaded,
-        IReadOnlyList<string>? LanguageRulesFailed)
+        IReadOnlyList<string>? LanguageRulesFailed,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset? StartAttemptedAt,
+        DateTimeOffset? StartedAt,
+        DateTimeOffset? ExitedAt,
+        DateTimeOffset? PublishedAt,
+        long? PrepareMs,
+        long? DependencyScanMs,
+        MonitoredRepositoryId? PreparedRepositoryId)
     {
         public LanguageLoads? LanguageLoads { get; } =
             LanguageLoads.FromStored(LanguageRulesLoaded, LanguageSkillsLoaded, LanguageRulesFailed);

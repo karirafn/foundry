@@ -17,14 +17,14 @@ public sealed class Window : WorkerMetricsQueriesFixture
     }
 
     [Fact]
-    public async Task AnEmptyWindowReturnsNoFiguresAndEveryCategoryAsNeverRaisedAndNoneBeyondEver()
+    public async Task AnEmptyWindowReturnsOnlyTheEmptyPhaseTotalsAndEveryCategoryAsNeverRaisedAndNoneBeyondEver()
     {
         // Act
         WorkerRunMetrics metrics = await MetricsAsync();
 
         // Assert
         metrics.ShouldSatisfyAllConditions(
-            () => metrics.Metrics.ShouldBeEmpty(),
+            () => ShouldCountNoRun(metrics),
             () => metrics.NeverUsed.Single(list => list.Definition == WorkerMetricIds.NeverUsedFailureCategoriesEver)
                 .Tokens.ShouldBe(FailureCategory.All.Select(category => category.Value)),
             () => metrics.NeverUsed.Single(list => list.Definition == WorkerMetricIds.NeverUsedFailureCategoriesWindowBeyondEver)
@@ -42,7 +42,7 @@ public sealed class Window : WorkerMetricsQueriesFixture
         WorkerRunMetrics metrics = await MetricsAsync();
 
         // Assert
-        metrics.Metrics.ShouldBeEmpty();
+        ShouldCountNoRun(metrics);
     }
 
     [Fact]
@@ -55,6 +55,15 @@ public sealed class Window : WorkerMetricsQueriesFixture
         WorkerRunMetrics metrics = await MetricsAsync();
 
         // Assert
-        metrics.Metrics.ShouldBeEmpty();
+        ShouldCountNoRun(metrics);
     }
+
+    /// <summary>The phase totals are always returned, so a window with no terminal run returns only those, counting none.</summary>
+    private static void ShouldCountNoRun(WorkerRunMetrics metrics) =>
+        metrics.Metrics.ShouldAllBe(metric =>
+            metric.Id.StartsWith("workers.phases.", StringComparison.Ordinal)
+            && metric.Value == null
+            && metric.Denominator == 0
+            && metric.UnknownCount == 0
+            && metric.RunIds.Count == 0);
 }
