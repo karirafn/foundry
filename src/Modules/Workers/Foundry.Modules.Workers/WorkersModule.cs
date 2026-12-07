@@ -155,6 +155,7 @@ public static class WorkersModule
         services.AddHostedService<WorkerRunStarter>();
         services.AddHostedService<StaleReservationService>();
         services.AddHostedService<RunTranscriptRetentionService>();
+        services.AddHostedService<DispatchPauseIntervalRetentionService>();
         services.AddHostedService<HostProbeService>();
         services.AddHostedService<PackageProxyProbeService>();
         services.AddHostedService(sp => sp.GetRequiredService<BranchRebaser>());

@@ -14,5 +14,7 @@ internal static class DispatchPauseDbContextExtensions
         DispatchPauseRow(dbContext).AsNoTracking().FirstOrDefaultAsync(cancellationToken);
 
     private static IQueryable<DispatchPause> DispatchPauseRow(DbContext dbContext) =>
-        dbContext.Set<DispatchPause>().Where(p => p.Id == DispatchPauseId.Default);
+        dbContext.Set<DispatchPause>()
+            .Where(p => p.Id == DispatchPauseId.Default)
+            .Include(p => p.Intervals.Where(i => i.EndedAt == null));
 }

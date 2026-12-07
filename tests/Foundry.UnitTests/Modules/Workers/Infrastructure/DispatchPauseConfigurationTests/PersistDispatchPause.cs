@@ -66,4 +66,30 @@ public sealed class PersistDispatchPause : IAsyncDisposable
             () => reloaded.HostPauses.ShouldBe([HostPause.Start("gitlab.com", pausedAt)]),
             () => reloaded.PackageProxyPause.ShouldBe(PackageProxyPause.Start(pausedAt)));
     }
+
+    [Fact]
+    public async Task WhenAnIntervalIsPersisted_CanBeReloadedWithItsReasonHostAndTimes()
+    {
+        // Arrange
+        DateTimeOffset pausedAt = new(2026, 11, 19, 7, 39, 0, TimeSpan.Zero);
+        DispatchPause pause = DispatchPause.Create();
+        pause.PauseHost("gitlab.com", pausedAt);
+        pause.ClearHostPause("gitlab.com");
+        DispatchPauseInterval interval = pause.Intervals.Single();
+        _dbContext.Set<DispatchPause>().Add(pause);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        DispatchPauseInterval reloaded = await _dbContext.Set<DispatchPauseInterval>()
+            .SingleAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        reloaded.ShouldSatisfyAllConditions(
+            () => reloaded.Id.ShouldBe(interval.Id),
+            () => reloaded.Reason.ShouldBe(DispatchPauseReason.Host),
+            () => reloaded.Host.ShouldBe("gitlab.com"),
+            () => reloaded.StartedAt.ShouldBe(pausedAt),
+            () => reloaded.EndedAt.ShouldBe(interval.EndedAt));
+    }
 }
