@@ -9,7 +9,9 @@ import { RoleRunRowComponent } from './role-run-row';
 
 const LONG_STEP = `Reading the metrics packet and the source of every module ${'Supercalifragilistic'.repeat(4)}`;
 
-function activity(): AgentActivity {
+const LONG_TARGET = `/workspace/${'a'.repeat(109)}…`;
+
+function activity(overrides: Partial<AgentActivity> = {}): AgentActivity {
   const task = { id: '1', subject: LONG_STEP, activeForm: LONG_STEP, status: 'in_progress' };
   return {
     workerRunId: 'run-audit',
@@ -24,6 +26,7 @@ function activity(): AgentActivity {
     inFlightTool: null,
     tokens: { inputTokens: 0, outputTokens: null },
     backgroundTasks: [],
+    ...overrides,
   };
 }
 
@@ -36,12 +39,12 @@ class HostComponent {
   readonly item = input.required<RoleRunItem>();
 }
 
-function render(item: RoleRunItem): HTMLElement {
+function render(item: RoleRunItem, live: AgentActivity = activity()): HTMLElement {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: WorkerSignalRService, useValue: { agentActivityForRun: () => activity(), roleRuns: signal([]) } },
+      { provide: WorkerSignalRService, useValue: { agentActivityForRun: () => live, roleRuns: signal([]) } },
     ],
   });
   const fixture = TestBed.createComponent(HostComponent);
@@ -81,6 +84,26 @@ describe('role run row layout', () => {
 
     // Assert
     const row = el.querySelector<HTMLElement>('.role-run-row')!;
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  });
+
+  it.each([360, 1280])('fits an unbroken tool target in the row at %ipx without scrolling', async (width) => {
+    // Arrange
+    await page.viewport(width, 800);
+    const noTaskList = activity({
+      lastEventAt: '2026-01-01T00:00:05Z',
+      tasks: [],
+      currentTask: null,
+      inFlightTool: { name: 'Read', target: LONG_TARGET },
+    });
+
+    // Act
+    const el = render(AUDIT, noTaskList);
+
+    // Assert
+    const row = el.querySelector<HTMLElement>('.role-run-row')!;
+    expect(row.querySelector('.role-run-row__status')?.textContent).toContain(LONG_TARGET);
     expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
   });
