@@ -4,7 +4,8 @@ Your input files are in the extra directory you can read:
 - `packet.json`: metric entries Foundry computed. Each entry has an `id` you may cite as evidence.
   - `definitions` maps each family to its definition template.
   - Each entry names its `family` and its `key`.
-  - Read an entry's definition as its family's template with `{key}` replaced by the entry's key.
+  - In a template, the word `key` in curly braces stands for the entry's key.
+  - Read an entry's definition as its family's template with the entry's key filled in.
   - Cite the entry's `id`.
   - A field an entry leaves out is false, null or empty.
 - `suggestions.json`: the open suggestions, the filed ones, the closed ones with title and reason, and the merged ones.
