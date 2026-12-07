@@ -295,7 +295,11 @@ internal sealed class WorkerRunPublisher(
             return Result.Fail(RunPublishingErrors.Transient("Reading the issue for the pull request failed."));
         }
 
-        PullRequestText text = BuildPullRequestText(run, issue, PullRequestDescription.TryCreate(run.PullRequestDescriptionDraft));
+        PullRequestText text = BuildPullRequestText(
+            run,
+            issue,
+            PullRequestDescription.TryCreate(run.PullRequestDescriptionDraft),
+            await ChooseShownImagesAsync(run, cancellationToken));
 
         Result<string> opened = await runPublishingCommands.OpenPullRequestAsync(
             run.MonitoredRepositoryId,
@@ -399,7 +403,7 @@ internal sealed class WorkerRunPublisher(
             return Result.Ok();
         }
 
-        string body = BuildPullRequestText(run, issue, description).Body;
+        string body = BuildPullRequestText(run, issue, description, await ChooseShownImagesAsync(run, cancellationToken)).Body;
 
         Result updated = await runPublishingCommands.UpdatePullRequestBodyAsync(
             run.MonitoredRepositoryId,
@@ -449,7 +453,8 @@ internal sealed class WorkerRunPublisher(
     private static PullRequestText BuildPullRequestText(
         PublishingRun run,
         IssueDetail issue,
-        PullRequestDescription? description) =>
+        PullRequestDescription? description,
+        IReadOnlyList<Screenshot.Attached> shownImages) =>
         PullRequestText.Build(
             KindOf(issue.Kind.Kind),
             PullRequestSummary.TryCreate(run.PullRequestSummary),
@@ -461,7 +466,32 @@ internal sealed class WorkerRunPublisher(
             run.GenericFindings,
             run.FalsePositiveConfirmation,
             run.Screenshots,
-            run.ScreenshotRequirement);
+            run.ScreenshotRequirement,
+            shownImages);
+
+    // The body keeps the latest images when this run attached none (a checks_fix run changes no UI). Branches are not
+    // filtered, so a pull request opened after a closed one still finds the set. An earlier run's failed uploads are not
+    // repeated: only its attached images carry forward.
+    private async Task<IReadOnlyList<Screenshot.Attached>> ChooseShownImagesAsync(PublishingRun run, CancellationToken cancellationToken)
+    {
+        Screenshot.Attached[] own = [.. run.Screenshots.OfType<Screenshot.Attached>()];
+        if (own.Length > 0)
+        {
+            return own;
+        }
+
+        // Each transition replaces the run's row, so the runs are filtered in memory.
+        List<WorkerRun> earlier = await dbContext.Set<WorkerRun>()
+            .AsNoTracking()
+            .Where(r => r.IssueId == run.IssueId && r.Id != run.Id)
+            .ToListAsync(cancellationToken);
+
+        return earlier
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => (IReadOnlyList<Screenshot.Attached>)[.. r.Screenshots.OfType<Screenshot.Attached>()])
+            .FirstOrDefault(images => images.Count > 0)
+            ?? [];
+    }
 
     private async Task<int> CountBranchCommitsAsync(PublishingRun run, CancellationToken cancellationToken)
     {

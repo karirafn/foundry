@@ -47,7 +47,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<SecretFinding> genericFindings,
         FalsePositiveConfirmation? confirmation = null,
         IReadOnlyList<Screenshot>? screenshots = null,
-        ScreenshotRequirement? screenshotRequirement = null)
+        ScreenshotRequirement? screenshotRequirement = null,
+        IReadOnlyList<Screenshot.Attached>? shownImages = null)
     {
         ArgumentNullException.ThrowIfNull(issueTitle);
         ArgumentNullException.ThrowIfNull(commitSubjects);
@@ -63,7 +64,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
                 genericFindings,
                 confirmation,
                 screenshots ?? [],
-                screenshotRequirement ?? ScreenshotRequirement.None)
+                screenshotRequirement ?? ScreenshotRequirement.None,
+                shownImages ?? [.. (screenshots ?? []).OfType<Screenshot.Attached>()])
             + "\n\nCloses #" + issueNumber.ToString(CultureInfo.InvariantCulture);
 
         return new PullRequestText(title, body);
@@ -96,7 +98,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
             genericFindings,
             confirmation,
             screenshots ?? [],
-            screenshotRequirement ?? ScreenshotRequirement.None);
+            screenshotRequirement ?? ScreenshotRequirement.None,
+            [.. (screenshots ?? []).OfType<Screenshot.Attached>()]);
     }
 
     // One alert leads with everything a reviewer must check; the diff gate's lists sit collapsed below, as their alert
@@ -110,7 +113,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<SecretFinding> genericFindings,
         FalsePositiveConfirmation? confirmation,
         IReadOnlyList<Screenshot> screenshots,
-        ScreenshotRequirement screenshotRequirement)
+        ScreenshotRequirement screenshotRequirement,
+        IReadOnlyList<Screenshot.Attached> shownImages)
     {
         List<string> blocks = [];
 
@@ -128,13 +132,13 @@ internal sealed partial record PullRequestText(string Title, string Body)
         if (description is null)
         {
             blocks.Add(ChangesFromCommitSubjects(commitSubjects));
-            AddScreenshots(blocks, screenshots);
+            AddScreenshots(blocks, shownImages);
         }
         else
         {
             blocks.Add(BulletList("**Changes**", description.Changes));
             blocks.Add(BulletList("**Verified**", description.Verification));
-            AddScreenshots(blocks, screenshots);
+            AddScreenshots(blocks, shownImages);
 
             if (description.Notes is { } notes)
             {
@@ -205,10 +209,9 @@ internal sealed partial record PullRequestText(string Title, string Body)
     // Every screenshot the run attached stays visible, whatever triage asked for: the images exist for the person reviewing.
     // The caption is model text, so it goes through Inline and sits in its own paragraph, where nothing it leaves open can
     // reach the image; the alt text is the allowlisted file name.
-    private static void AddScreenshots(List<string> blocks, IReadOnlyList<Screenshot> screenshots)
+    private static void AddScreenshots(List<string> blocks, IReadOnlyList<Screenshot.Attached> attached)
     {
-        Screenshot.Attached[] attached = [.. screenshots.OfType<Screenshot.Attached>()];
-        if (attached.Length == 0)
+        if (attached.Count == 0)
         {
             return;
         }
