@@ -446,6 +446,11 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .IsUnicode(false)
             .HasColumnName("supplied_spec_hash");
 
+        // A transition deletes the loaded state row and inserts the next one under the same id, so the loaded
+        // state guards the delete: a writer whose state another writer replaced gets DbUpdateConcurrencyException
+        // instead of overwriting the winner (ADR 0137).
+        builder.Property<string>("state").IsConcurrencyToken();
+
         builder.HasDiscriminator<string>("state")
             .HasValue<StartingRun>("starting")
             .HasValue<ActiveRun>("active")

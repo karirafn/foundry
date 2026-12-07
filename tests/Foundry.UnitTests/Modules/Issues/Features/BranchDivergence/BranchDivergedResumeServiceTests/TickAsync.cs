@@ -1,5 +1,7 @@
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
+using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Issues.Features.BranchDivergence;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Commands;
@@ -10,6 +12,7 @@ using Foundry.WebApi.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Shouldly;
@@ -55,10 +58,19 @@ public sealed class TickAsync : IAsyncDisposable
         return diverged;
     }
 
-    private BranchDivergedResumeService BuildSut()
+    private BranchDivergedResumeService BuildSut(
+        ConcurrentWriterInterceptor? concurrentWriter = null,
+        CapturingLogger<BranchDivergedResumeService>? logger = null)
     {
         ServiceCollection services = new();
-        services.AddDbContext<FoundryDbContext>(opts => opts.UseSqlite(_connection));
+        services.AddDbContext<FoundryDbContext>(opts =>
+        {
+            opts.UseSqlite(_connection);
+            if (concurrentWriter is not null)
+            {
+                opts.AddInterceptors(concurrentWriter);
+            }
+        });
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<FoundryDbContext>());
         services.AddScoped<IDomainEventDispatcher>(_ => new CapturingDomainEventDispatcher());
         services.AddScoped<IRunPublishingCommands>(_ => _publishing);
@@ -67,7 +79,7 @@ public sealed class TickAsync : IAsyncDisposable
         return new BranchDivergedResumeService(
             sp.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System,
-            NullLogger<BranchDivergedResumeService>.Instance);
+            (ILogger<BranchDivergedResumeService>?)logger ?? NullLogger<BranchDivergedResumeService>.Instance);
     }
 
     private async Task<Issue> ReloadAsync(Issue issue)
@@ -141,6 +153,39 @@ public sealed class TickAsync : IAsyncDisposable
         // Assert
         (await ReloadAsync(throwing)).ShouldBeOfType<BranchDivergedIssue>();
         (await ReloadAsync(merged)).ShouldBeOfType<ContinuationQueuedIssue>();
+    }
+
+    [Fact]
+    public async Task WhenAnOperatorRetryWinsTheRace_TheRetryStandsAndNothingIsLogged()
+    {
+        // Arrange
+        BranchDivergedIssue diverged = SeedDiverged(1, "feat/1-a", "feat/1-a-run-x");
+        _publishing.Answer("feat/1-a-run-x", "feat/1-a", new Result<bool>.Success(true));
+        ConcurrentWriterInterceptor operatorRetry = new(async cancellationToken =>
+        {
+            await using FoundryDbContext winner = new(new DbContextOptionsBuilder<FoundryDbContext>()
+                .UseSqlite(_connection)
+                .Options);
+            BranchDivergedIssue loaded = await winner.Set<BranchDivergedIssue>()
+                .SingleAsync(i => i.Id == diverged.Id, cancellationToken);
+            await winner.TransitionAsync(
+                loaded,
+                loaded.Retry(DateTimeOffset.UtcNow),
+                TransitionOrigin.Operator,
+                new CapturingDomainEventDispatcher(),
+                cancellationToken);
+        });
+        CapturingLogger<BranchDivergedResumeService> logger = new();
+
+        // Act
+        await BuildSut(operatorRetry, logger).TickForTest(TestContext.Current.CancellationToken);
+
+        // Assert
+        IssueStepTransition lastEntry = await _dbContext.Set<IssueStepTransition>()
+            .Where(t => t.IssueId == diverged.Id)
+            .OrderBy(t => t.Sequence)
+            .LastAsync(TestContext.Current.CancellationToken);
+        (lastEntry.State, lastEntry.Actor, logger.Entries.Count).ShouldBe(("continuation_queued", TransitionActor.Operator, 0));
     }
 
     [Fact]

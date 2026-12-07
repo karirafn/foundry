@@ -67,8 +67,8 @@ internal sealed class CredentialConfiguration(
             .IsUnicode(false)
             .HasColumnName("token");
 
-        // The only concurrency token in the model: a token verdict loaded before a rotation must not
-        // be saved after it, so a save whose loaded version no longer matches is rejected.
+        // A concurrency token beside the `state` discriminators of Issue and WorkerRun (ADR 0137): a token verdict
+        // loaded before a rotation must not be saved after it, so a save whose loaded version no longer matches is rejected.
         builder.Property(a => a.TokenVersion)
             .IsConcurrencyToken()
             .HasDefaultValue(0)
