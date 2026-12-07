@@ -827,7 +827,12 @@ internal sealed class WorkerRunStart(
 
             if (result is Result<CiJobLog>.Success { Value: CiJobLog.Available available })
             {
-                logs.Add(new FailingJobLog(check.Name, available.Text, available.Length, available.FailureExcerpt));
+                logs.Add(new FailingJobLog(
+                    check.Name,
+                    available.Text,
+                    available.Length,
+                    available.FailureExcerpt,
+                    available.FailedTests));
             }
             else if (result is Result<CiJobLog>.Failure failure)
             {

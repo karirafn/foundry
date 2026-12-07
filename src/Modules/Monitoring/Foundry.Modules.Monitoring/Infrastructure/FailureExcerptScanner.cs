@@ -10,8 +10,10 @@ namespace Foundry.Modules.Monitoring.Infrastructure;
 /// context for a stack trace. A test runner can print its failure early and then dump enough output to push it out
 /// of the log's tail, so these lines are read beside the tail. The log is fed in chunks as it streams; memory stays
 /// bounded by <see cref="MaxExcerptBytes"/> plus one <see cref="MaxLineBytes"/> line.
+/// When given a <see cref="FailedTestScanner"/>, it feeds it every line it reads and keeps reading past a full excerpt
+/// until that scanner is full too.
 /// </summary>
-internal sealed partial class FailureExcerptScanner
+internal sealed partial class FailureExcerptScanner(FailedTestScanner? failedTests = null)
 {
     /// <summary>The most of a log's first bytes scanned.</summary>
     public const int ScanBytes = 8 * 1024 * 1024;
@@ -37,13 +39,18 @@ internal sealed partial class FailureExcerptScanner
     private int _excerptBytes;
     private bool _isFull;
 
-    /// <summary>Whether the scan has reached its byte cap or filled its excerpt, so further bytes are ignored.</summary>
-    public bool IsDone => _isFull || _offset >= ScanBytes;
+    /// <summary>Whether the scan has reached its byte cap or filled everything it collects, so further bytes are ignored.</summary>
+    public bool IsDone => IsFilled || _offset >= ScanBytes;
+
+    private bool IsFilled => _isFull && (failedTests is null || failedTests.IsFull);
 
     /// <summary>Scans a log body from its first byte until the scan is done or the body ends.</summary>
-    public static async Task<IReadOnlyList<JobLogLine>> ScanAsync(HttpContent content, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<JobLogLine>> ScanAsync(
+        HttpContent content,
+        FailedTestScanner failedTests,
+        CancellationToken cancellationToken)
     {
-        FailureExcerptScanner scanner = new();
+        FailureExcerptScanner scanner = new(failedTests);
         byte[] buffer = new byte[81920];
 
         await using Stream stream = await content.ReadAsStreamAsync(cancellationToken);
@@ -102,7 +109,7 @@ internal sealed partial class FailureExcerptScanner
     /// <summary>Ends the scan, taking a last line that has no newline, and returns the excerpt in log order.</summary>
     public IReadOnlyList<JobLogLine> Complete()
     {
-        if (_offset > _lineStart && !_isFull)
+        if (_offset > _lineStart && !IsFilled)
         {
             EndLine();
         }
@@ -113,6 +120,7 @@ internal sealed partial class FailureExcerptScanner
     private void EndLine()
     {
         string text = Decode(_line.AsSpan(0, _lineLength));
+        failedTests?.AddLine(text);
         bool isMarker = MarkerPattern().IsMatch(text);
 
         if (isMarker || _contextLeft > 0)
@@ -128,6 +136,11 @@ internal sealed partial class FailureExcerptScanner
 
     private void Keep(string text)
     {
+        if (_isFull)
+        {
+            return;
+        }
+
         int bytes = Encoding.UTF8.GetByteCount(text) + 1;
         if (_excerptBytes + bytes > MaxExcerptBytes)
         {

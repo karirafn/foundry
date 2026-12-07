@@ -19,9 +19,14 @@ namespace Foundry.UnitTests.Modules.Monitoring.Infrastructure;
 internal static class FailingJobLogPrompt
 {
     public const string MarkerLine = "  failed MyTests.Adds (193ms)";
+    public const string MessageLine = "    Assert.Equal() Failure: Values differ";
     public const string StackFrame = "    at MyTests.Adds() in /src/AddsTests.cs:line 12";
 
-    /// <summary>The first 64 KiB of a log: setup noise, the failure and its stack frame, then dumped output.</summary>
+    /// <summary>The <c>failed-tests</c> element a prompt rendered from <see cref="Head"/> holds.</summary>
+    public const string FailedTestsElement =
+        "<failed-tests>\n- ci/test: MyTests.Adds\n  Assert.Equal() Failure: Values differ\n</failed-tests>";
+
+    /// <summary>The first 64 KiB of a log: setup noise, the failure with its message and stack frame, then dumped output.</summary>
     public static byte[] Head()
     {
         StringBuilder head = new();
@@ -30,7 +35,7 @@ internal static class FailingJobLogPrompt
             head.Append(CultureInfo.InvariantCulture, $"restoring package {index}\n");
         }
 
-        head.Append(MarkerLine).Append('\n').Append(StackFrame).Append('\n');
+        head.Append(MarkerLine).Append('\n').Append(MessageLine).Append('\n').Append(StackFrame).Append('\n');
         while (head.Length < 64 * 1024)
         {
             head.Append("captured stdout line\n");
@@ -50,7 +55,7 @@ internal static class FailingJobLogPrompt
             new IssueContent("Fix", "Body.", [], SpecHashFixtures.Any),
             timeoutMinutes: 120,
             toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
-            failingJobLogs: [new FailingJobLog(check.Name, log.Text, log.Length, log.FailureExcerpt)]);
+            failingJobLogs: [new FailingJobLog(check.Name, log.Text, log.Length, log.FailureExcerpt, log.FailedTests)]);
 
         return prompt.ShouldBeOfType<Result<string>.Success>().Value;
     }
