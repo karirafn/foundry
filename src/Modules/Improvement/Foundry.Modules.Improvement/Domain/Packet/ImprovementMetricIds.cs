@@ -12,6 +12,8 @@ namespace Foundry.Modules.Improvement.Domain.Packet;
 /// </summary>
 internal static class ImprovementMetricIds
 {
+    private const string Key = MetricTemplate.KeyPlaceholder;
+
     /// <summary>The packet's window: the 30 days before the audit.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromDays(30);
 
@@ -30,11 +32,13 @@ internal static class ImprovementMetricIds
         MetricDirection.LowerIsBetter);
 
     /// <summary>One repository's share of <see cref="MissedWebhookChanges"/>; its id ends in the repository id.</summary>
-    public static PacketEntryDefinition MissedWebhookChanges(MissedChangeCategory category, MonitoredRepositoryId repositoryId) => new(
-        $"monitoring.missed_webhook_changes.{ToToken(category)}.{repositoryId.Value}",
-        $"(10) Missed Changes of category {ToToken(category)} of repository {repositoryId.Value} in the window: provider "
-        + "changes a scheduled poll found that no webhook delivery announced; no denominator.",
-        MetricDirection.LowerIsBetter);
+    public static PacketEntryDefinition MissedWebhookChanges(MissedChangeCategory category, MonitoredRepositoryId repositoryId) =>
+        PacketEntryDefinition.Keyed(
+            $"monitoring.missed_webhook_changes.{ToToken(category)}",
+            repositoryId.Value.ToString(),
+            $"(10) Missed Changes of category {ToToken(category)} of repository {Key} in the window: provider "
+            + "changes a scheduled poll found that no webhook delivery announced; no denominator.",
+            MetricDirection.LowerIsBetter);
 
     public static PacketEntryDefinition SettingsAtDefault { get; } = new(
         "settings.never_used.at_default",
@@ -103,8 +107,45 @@ internal static class ImprovementMetricIds
     };
 }
 
-/// <summary>A packet entry's stable dotted id, the one-line definition stored beside its value, and which way it improves.</summary>
-internal sealed record PacketEntryDefinition(string Id, string Definition, MetricDirection Direction = MetricDirection.None);
+/// <summary>
+/// A packet entry's stable dotted id, the family it belongs to with its key and the family's definition template
+/// (<see cref="MetricTemplate"/>), and which way it improves. The definition stored beside the value is the template
+/// rendered with the key.
+/// </summary>
+internal sealed record PacketEntryDefinition
+{
+    /// <summary>A single entry: its own family, with an empty key and the whole definition as template.</summary>
+    public PacketEntryDefinition(string id, string definition, MetricDirection direction = MetricDirection.None)
+        : this(id, EntryFamily.Single(id, definition), direction)
+    {
+    }
+
+    private PacketEntryDefinition(string id, EntryFamily family, MetricDirection direction)
+    {
+        Id = id;
+        Family = family;
+        Direction = direction;
+    }
+
+    public string Id { get; }
+
+    public EntryFamily Family { get; }
+
+    public MetricDirection Direction { get; }
+
+    public string Definition => Family.Render();
+
+    /// <summary>An entry of the family <c>&lt;familyPrefix&gt;.*</c> whose id ends in <paramref name="key"/>.</summary>
+    public static PacketEntryDefinition Keyed(
+        string familyPrefix,
+        string key,
+        string template,
+        MetricDirection direction = MetricDirection.None) =>
+        new(
+            MetricTemplate.IdOf(familyPrefix, key),
+            new EntryFamily(MetricTemplate.FamilyOf(familyPrefix), key, template),
+            direction);
+}
 
 /// <summary>A family of grouped source figures sharing one id prefix, and its improvement metric group.</summary>
 internal sealed record SourceFamily(string Prefix, int Group, bool HasTotal);

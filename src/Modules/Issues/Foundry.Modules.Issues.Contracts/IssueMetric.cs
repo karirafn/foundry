@@ -36,6 +36,9 @@ public sealed record IssueMetric
 
         Id = definition.Id;
         Definition = definition.Definition;
+        Family = definition.Family;
+        Key = definition.Key;
+        Template = definition.Template;
         Direction = definition.Direction;
         Value = value;
         Denominator = denominator;
@@ -47,6 +50,14 @@ public sealed record IssueMetric
     public string Id { get; }
 
     public string Definition { get; }
+
+    /// <summary>The family the figure belongs to; see <see cref="MetricTemplate"/>.</summary>
+    public string Family { get; }
+
+    public string Key { get; }
+
+    /// <summary>The family's definition, which renders to <see cref="Definition"/> with <see cref="Key"/>.</summary>
+    public string Template { get; }
 
     /// <summary>Which way the figure improves, as its definition declares.</summary>
     public MetricDirection Direction { get; }
@@ -65,6 +76,9 @@ public sealed record IssueMetric
         other is not null
         && Id == other.Id
         && Definition == other.Definition
+        && Family == other.Family
+        && Key == other.Key
+        && Template == other.Template
         && Direction == other.Direction
         && Value == other.Value
         && Denominator == other.Denominator

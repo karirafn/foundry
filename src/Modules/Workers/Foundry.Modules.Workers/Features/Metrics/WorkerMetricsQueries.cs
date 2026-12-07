@@ -70,9 +70,9 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         }
 
         List<RunRow> rows = await RowsInWindowAsync(from, to, cancellationToken);
-        List<FailureReason> reasonsEver = await db.Set<FailedRun>()
+        List<RaisedReason> reasonsEver = await db.Set<FailedRun>()
             .AsNoTracking()
-            .Select(run => run.Reason)
+            .Select(run => new RaisedReason(run.FailedAt, run.Reason))
             .ToListAsync(cancellationToken);
 
         List<WorkerMetric> metrics =
@@ -91,9 +91,11 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         WorkerNeverUsedTokens[] neverUsed =
         [
             NeverRaised(
-                WorkerMetricIds.NeverUsedFailureCategoriesInWindow,
+                WorkerMetricIds.NeverUsedFailureCategoriesEver,
+                reasonsEver.Select(raised => raised.Reason.CategoryToken)),
+            RaisedOnlyBeforeWindow(
+                reasonsEver.Where(raised => raised.FailedAt < from).Select(raised => raised.Reason.CategoryToken),
                 rows.Where(row => row.Reason is not null).Select(row => row.Reason!.CategoryToken)),
-            NeverRaised(WorkerMetricIds.NeverUsedFailureCategoriesEver, reasonsEver.Select(reason => reason.CategoryToken)),
         ];
 
         return new WorkerRunMetrics(from, to, metrics, neverUsed);
@@ -420,8 +422,21 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         return new WorkerNeverUsedTokens(definition, [.. declared.Where(token => !raisedTokens.Contains(token))], declared.Count);
     }
 
+    private static WorkerNeverUsedTokens RaisedOnlyBeforeWindow(IEnumerable<string> raisedBefore, IEnumerable<string> raisedInWindow)
+    {
+        HashSet<string> before = new(raisedBefore, StringComparer.Ordinal);
+        HashSet<string> inWindow = new(raisedInWindow, StringComparer.Ordinal);
+        List<string> declared = [.. FailureCategory.All.Select(category => category.Value)];
+        return new WorkerNeverUsedTokens(
+            WorkerMetricIds.NeverUsedFailureCategoriesWindowBeyondEver,
+            [.. declared.Where(token => before.Contains(token) && !inWindow.Contains(token))],
+            declared.Count);
+    }
+
     /// <summary>The runs' ids newest first; every row list here is already ordered newest first.</summary>
     private static List<WorkerRunId> RunIds(IEnumerable<RunRow> rows) => [.. rows.Select(row => row.Id)];
+
+    private sealed record RaisedReason(DateTimeOffset FailedAt, FailureReason Reason);
 
     private sealed record RunTime(WorkerRunId Id, DateTimeOffset EndedAt);
 

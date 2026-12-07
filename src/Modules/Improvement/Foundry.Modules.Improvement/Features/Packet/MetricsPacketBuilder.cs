@@ -41,7 +41,13 @@ internal sealed class MetricsPacketBuilder(
         IReadOnlyList<MetricEntry> entries = await ComputeAsync(from, now, cancellationToken);
         IReadOnlyList<MetricEntry> marked = await MarkNewAsync(entries, previousAuditStartedAt, now, cancellationToken);
 
-        MetricsPacket packet = MetricsPacket.Assemble(auditId, from, now, marked, now);
+        // Marked before the trim, so a new run or issue beyond the newest ids still marks its entry new.
+        MetricsPacket packet = MetricsPacket.Assemble(
+            auditId,
+            from,
+            now,
+            [.. marked.Select(e => e.WithNewestIds(MetricsPacket.MaxIdsPerEntry))],
+            now);
 
         dbContext.Set<MetricsPacket>().Add(packet);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -118,13 +124,13 @@ internal sealed class MetricsPacketBuilder(
             .. MissedWebhookEntries(missed),
             Entry(
                 ImprovementMetricIds.SettingsAtDefault.Id,
-                ImprovementMetricIds.SettingsAtDefault.Definition,
+                ImprovementMetricIds.SettingsAtDefault.Family,
                 atDefault.Count,
                 denominator: null,
                 items: atDefault),
             Entry(
                 TrackRecord.Definition.Id,
-                TrackRecord.Definition.Definition,
+                TrackRecord.Definition.Family,
                 helped,
                 decided,
                 noData: trackRecord.Count == 0,
@@ -144,7 +150,7 @@ internal sealed class MetricsPacketBuilder(
         {
             yield return Entry(
                 metric.Id,
-                metric.Definition,
+                new EntryFamily(metric.Family, metric.Key, metric.Template),
                 metric.Value,
                 metric.Denominator,
                 runIds: [.. metric.RunIds.Select(r => r.Value)],
@@ -156,7 +162,7 @@ internal sealed class MetricsPacketBuilder(
         {
             yield return Entry(
                 neverUsed.Definition.Id,
-                neverUsed.Definition.Definition,
+                new EntryFamily(neverUsed.Definition.Family, neverUsed.Definition.Key, neverUsed.Definition.Template),
                 neverUsed.Tokens.Count,
                 neverUsed.DeclaredCount,
                 items: neverUsed.Tokens);
@@ -169,7 +175,7 @@ internal sealed class MetricsPacketBuilder(
         {
             yield return Entry(
                 metric.RepositoryId is { } repositoryId ? ImprovementMetricIds.ForRepository(metric.Id, repositoryId) : metric.Id,
-                metric.Definition,
+                new EntryFamily(metric.Family, metric.Key, metric.Template),
                 metric.Value,
                 metric.Denominator,
                 issueIds: [.. metric.IssueIds.Select(i => i.Value)],
@@ -182,7 +188,7 @@ internal sealed class MetricsPacketBuilder(
         {
             yield return Entry(
                 neverUsed.Definition.Id,
-                neverUsed.Definition.Definition,
+                new EntryFamily(neverUsed.Definition.Family, neverUsed.Definition.Key, neverUsed.Definition.Template),
                 neverUsed.Tokens.Count,
                 neverUsed.DeclaredCount,
                 items: neverUsed.Tokens);
@@ -213,7 +219,7 @@ internal sealed class MetricsPacketBuilder(
 
         return Entry(
             ImprovementMetricIds.CostPerCompletedIssue.Id,
-            ImprovementMetricIds.CostPerCompletedIssue.Definition,
+            ImprovementMetricIds.CostPerCompletedIssue.Family,
             known == 0 && unknown > 0 ? null : knownCost,
             known,
             issueIds: [.. completed.Take(MetricEntry.MaxIssueIds).Select(i => i.Value)],
@@ -231,7 +237,7 @@ internal sealed class MetricsPacketBuilder(
 
             yield return Entry(
                 total.Id,
-                total.Definition,
+                total.Family,
                 rows.Sum(r => r.Count),
                 denominator: null,
                 noData: rows.Count == 0,
@@ -242,7 +248,7 @@ internal sealed class MetricsPacketBuilder(
                 PacketEntryDefinition perRepository = ImprovementMetricIds.MissedWebhookChanges(category, row.RepositoryId);
                 yield return Entry(
                     perRepository.Id,
-                    perRepository.Definition,
+                    perRepository.Family,
                     row.Count,
                     denominator: null,
                     repositoryId: row.RepositoryId,
@@ -261,7 +267,7 @@ internal sealed class MetricsPacketBuilder(
             }
 
             PacketEntryDefinition definition = ImprovementMetricIds.EmptyFamily(family);
-            yield return Entry(definition.Id, definition.Definition, 0, 0, noData: true);
+            yield return Entry(definition.Id, definition.Family, 0, 0, noData: true);
         }
     }
 
@@ -293,7 +299,7 @@ internal sealed class MetricsPacketBuilder(
 
     private static MetricEntry Entry(
         string id,
-        string definition,
+        EntryFamily family,
         decimal? value,
         decimal? denominator,
         IReadOnlyList<Guid>? runIds = null,
@@ -307,7 +313,7 @@ internal sealed class MetricsPacketBuilder(
         Result<MetricEntry> created = MetricEntryId.Create(id).Match(
             onSuccess: entryId => MetricEntry.Create(
                 entryId,
-                definition,
+                family.Render(),
                 value,
                 denominator,
                 runIds ?? [],
@@ -316,7 +322,8 @@ internal sealed class MetricsPacketBuilder(
                 unknownCount,
                 noData ?? denominator == 0,
                 items,
-                direction: direction),
+                direction: direction,
+                family: family),
             onFailure: Result<MetricEntry>.Fail);
 
         // A source caps its ids at the same 20 and always names its figures, so a failure here is a defect in code.

@@ -10,10 +10,10 @@ namespace Foundry.UnitTests.Modules.Improvement.Features.MetricsPacketBuilderTes
 
 public sealed class Truncation : MetricsPacketBuilderFixture
 {
-    private const int LongListSize = 600;
+    private const int LongListSize = 2000;
 
     [Fact]
-    public async Task WhenThePacketWouldExceed40KB_StaysWithinItAndMarksTheCutListTruncated()
+    public async Task WhenThePacketWouldExceed160KB_StaysWithinItAndMarksTheCutListTruncated()
     {
         // Arrange
         AddLongFailureList();
@@ -22,7 +22,7 @@ public sealed class Truncation : MetricsPacketBuilderFixture
         MetricsPacket packet = await BuildAsync();
 
         // Assert
-        packet.ToJson().Length.ShouldBeLessThanOrEqualTo(40 * 1024);
+        packet.ToJson().Length.ShouldBeLessThanOrEqualTo(160 * 1024);
         TruncatedList cut = packet.TruncatedLists.ShouldHaveSingleItem();
         cut.Prefix.ShouldBe("workers.failures.implement");
         cut.DroppedCount.ShouldBe(LongListSize - packet.Entries.Count(e => e.Id.Value.StartsWith("workers.failures.implement.", StringComparison.Ordinal)));
@@ -50,7 +50,7 @@ public sealed class Truncation : MetricsPacketBuilderFixture
     {
         // Arrange
         AddLongFailureList();
-        Workers.Metrics.Add(new WorkerMetric(WorkerMetricIds.Failures("implement", "unknown_value"), null, 600, [], unknownCount: 1));
+        Workers.Metrics.Add(new WorkerMetric(WorkerMetricIds.Failures("implement", "unknown_value"), null, LongListSize, [], unknownCount: 1));
 
         // Act
         MetricsPacket packet = await BuildAsync();
@@ -87,7 +87,7 @@ public sealed class Truncation : MetricsPacketBuilderFixture
     }
 
     [Fact]
-    public async Task WhenThePacketFitsIn40KB_CutsNothing()
+    public async Task WhenThePacketFitsIn160KB_CutsNothing()
     {
         // Arrange
         Workers.Metrics.Add(new WorkerMetric(WorkerMetricIds.Failures("implement", "timeout"), 1m, 4, []));

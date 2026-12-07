@@ -8,9 +8,12 @@ namespace Foundry.Modules.Issues.Contracts;
 /// </summary>
 public static class IssueMetricIds
 {
-    public static IssueMetricDefinition RevisionsByTrigger(string trigger) => new(
-        $"issues.revisions.by_trigger.{trigger}",
-        $"(2) Revisions a {trigger} trigger started in the window: an issue's first transition row of a round above 1; "
+    private const string Key = MetricTemplate.KeyPlaceholder;
+
+    public static IssueMetricDefinition RevisionsByTrigger(string trigger) => IssueMetricDefinition.Keyed(
+        "issues.revisions.by_trigger",
+        trigger,
+        $"(2) Revisions a {Key} trigger started in the window: an issue's first transition row of a round above 1; "
         + "denominator: all revisions started in the window.");
 
     public static IssueMetricDefinition RoundsMax { get; } = new(
@@ -18,9 +21,10 @@ public static class IssueMetricIds
         "(2) The highest round any issue reached on its transition rows in the window; "
         + "denominator: issues with a transition row in the window.");
 
-    public static IssueMetricDefinition RoundsDistribution(int round) => new(
-        $"issues.rounds.distribution.{round}",
-        $"(2) Issues whose highest round on their transition rows in the window is {round}; "
+    public static IssueMetricDefinition RoundsDistribution(int round) => IssueMetricDefinition.Keyed(
+        "issues.rounds.distribution",
+        round.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        $"(2) Issues whose highest round on their transition rows in the window is {Key}; "
         + "denominator: issues with a transition row in the window.");
 
     public static IssueMetricDefinition QuestionRounds { get; } = new(
@@ -41,9 +45,10 @@ public static class IssueMetricIds
         + "recorded escalation time or cause; denominator: issues with a transition row in the window.",
         MetricDirection.LowerIsBetter);
 
-    public static IssueMetricDefinition DemandEscalationsByCause(string cause) => new(
-        $"issues.demand.escalations.{cause}",
-        $"(5) Issues whose implement demand a {cause} revision escalated to demanding in the window; "
+    public static IssueMetricDefinition DemandEscalationsByCause(string cause) => IssueMetricDefinition.Keyed(
+        "issues.demand.escalations",
+        cause,
+        $"(5) Issues whose implement demand a {Key} revision escalated to demanding in the window; "
         + "denominator: issues whose demand escalated in the window.");
 
     public static IssueMetricDefinition DemandingWithoutRevision { get; } = new(
@@ -52,14 +57,16 @@ public static class IssueMetricIds
         + "denominator: demanding issues that entered completed in the window.",
         MetricDirection.HigherIsBetter);
 
-    public static IssueMetricDefinition TimeInStepP50(string step) => new(
-        $"issues.time_in_step.p50.{step}",
-        $"(11) Median seconds an issue stayed on the {step} step, nearest rank over stays that started and ended in the "
+    public static IssueMetricDefinition TimeInStepP50(string step) => IssueMetricDefinition.Keyed(
+        "issues.time_in_step.p50",
+        step,
+        $"(11) Median seconds an issue stayed on the {Key} step, nearest rank over stays that started and ended in the "
         + "window; denominator: those finished stays.");
 
-    public static IssueMetricDefinition TimeInStepP90(string step) => new(
-        $"issues.time_in_step.p90.{step}",
-        $"(11) 90th percentile seconds an issue stayed on the {step} step, nearest rank over stays that started and "
+    public static IssueMetricDefinition TimeInStepP90(string step) => IssueMetricDefinition.Keyed(
+        "issues.time_in_step.p90",
+        step,
+        $"(11) 90th percentile seconds an issue stayed on the {Key} step, nearest rank over stays that started and "
         + "ended in the window; denominator: those finished stays.");
 
     public static IssueMetricDefinition OperatorInterventions { get; } = new(
@@ -68,9 +75,10 @@ public static class IssueMetricIds
         + "denominator: rows in the window with a recorded actor.",
         MetricDirection.LowerIsBetter);
 
-    public static IssueMetricDefinition OperatorInterventionsByState(string state) => new(
-        $"issues.interventions.operator.{state}",
-        $"(12) Transition rows in the window by which an operator put an issue in {state}; unknown: rows with no "
+    public static IssueMetricDefinition OperatorInterventionsByState(string state) => IssueMetricDefinition.Keyed(
+        "issues.interventions.operator",
+        state,
+        $"(12) Transition rows in the window by which an operator put an issue in {Key}; unknown: rows with no "
         + "recorded actor; denominator: rows in the window with a recorded actor.",
         MetricDirection.LowerIsBetter);
 
@@ -80,17 +88,19 @@ public static class IssueMetricIds
         + "denominator: issues with a checks_rerun row in the window.",
         MetricDirection.LowerIsBetter);
 
-    public static IssueMetricDefinition NeverUsedStatesInWindow { get; } = new(
-        "issues.never_used.states.window",
-        "(14) Declared lifecycle states no issue entered in the window; denominator: declared states.");
+    public static IssueMetricDefinition NeverUsedStatesWindowBeyondEver { get; } = new(
+        "issues.never_used.states.window_beyond_ever",
+        "(14) Declared lifecycle states an issue entered before the window began and no issue entered in the window; "
+        + "denominator: declared states.");
 
     public static IssueMetricDefinition NeverUsedStatesEver { get; } = new(
         "issues.never_used.states.ever",
         "(14) Declared lifecycle states no issue ever entered; denominator: declared states.");
 
-    public static IssueMetricDefinition NeverUsedCausesInWindow { get; } = new(
-        "issues.never_used.causes.window",
-        "(14) Declared state:cause transition pairs no row recorded in the window; denominator: declared pairs.");
+    public static IssueMetricDefinition NeverUsedCausesWindowBeyondEver { get; } = new(
+        "issues.never_used.causes.window_beyond_ever",
+        "(14) Declared state:cause transition pairs a row recorded before the window began and no row recorded in the "
+        + "window; denominator: declared pairs.");
 
     public static IssueMetricDefinition NeverUsedCausesEver { get; } = new(
         "issues.never_used.causes.ever",

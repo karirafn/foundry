@@ -55,6 +55,16 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
             .Select(t => new StateCause(t.State, t.Cause!))
             .Distinct()
             .ToListAsync(cancellationToken);
+        List<string> statesBefore = await db.Set<IssueStepTransition>()
+            .Where(t => t.EnteredAt < from)
+            .Select(t => t.State)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        List<StateCause> pairsBefore = await db.Set<IssueStepTransition>()
+            .Where(t => t.EnteredAt < from && t.Cause != null)
+            .Select(t => new StateCause(t.State, t.Cause!))
+            .Distinct()
+            .ToListAsync(cancellationToken);
 
         List<IssueLog> logs =
         [
@@ -80,17 +90,22 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
 
         IssueNeverUsedTokens[] neverUsed =
         [
-            NeverUsed(IssueMetricIds.NeverUsedStatesInWindow, DeclaredTransitionCauses.States, rows.Select(row => row.State)),
             NeverUsed(IssueMetricIds.NeverUsedStatesEver, DeclaredTransitionCauses.States, statesEver),
-            NeverUsed(
-                IssueMetricIds.NeverUsedCausesInWindow,
-                DeclaredTransitionCauses.Pairs,
-                rows.Where(row => row.Cause is not null)
-                    .Select(row => DeclaredTransitionCauses.PairToken(row.State, row.Cause!))),
+            UsedOnlyBeforeWindow(
+                IssueMetricIds.NeverUsedStatesWindowBeyondEver,
+                DeclaredTransitionCauses.States,
+                statesBefore,
+                rows.Select(row => row.State)),
             NeverUsed(
                 IssueMetricIds.NeverUsedCausesEver,
                 DeclaredTransitionCauses.Pairs,
                 pairsEver.Select(pair => DeclaredTransitionCauses.PairToken(pair.State, pair.Cause))),
+            UsedOnlyBeforeWindow(
+                IssueMetricIds.NeverUsedCausesWindowBeyondEver,
+                DeclaredTransitionCauses.Pairs,
+                pairsBefore.Select(pair => DeclaredTransitionCauses.PairToken(pair.State, pair.Cause)),
+                rows.Where(row => row.Cause is not null)
+                    .Select(row => DeclaredTransitionCauses.PairToken(row.State, row.Cause!))),
         ];
 
         return new IssueLifecycleMetrics(from, to, metrics, neverUsed);
@@ -477,6 +492,20 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
     {
         HashSet<string> usedTokens = new(used, StringComparer.Ordinal);
         return new IssueNeverUsedTokens(definition, [.. declared.Where(token => !usedTokens.Contains(token))], declared.Count);
+    }
+
+    private static IssueNeverUsedTokens UsedOnlyBeforeWindow(
+        IssueMetricDefinition definition,
+        IReadOnlyList<string> declared,
+        IEnumerable<string> usedBefore,
+        IEnumerable<string> usedInWindow)
+    {
+        HashSet<string> before = new(usedBefore, StringComparer.Ordinal);
+        HashSet<string> inWindow = new(usedInWindow, StringComparer.Ordinal);
+        return new IssueNeverUsedTokens(
+            definition,
+            [.. declared.Where(token => before.Contains(token) && !inWindow.Contains(token))],
+            declared.Count);
     }
 
     private static Evidence EvidenceOf(IEnumerable<IssueLog> logs)

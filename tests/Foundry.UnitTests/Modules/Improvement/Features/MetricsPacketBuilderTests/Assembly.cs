@@ -149,7 +149,7 @@ public sealed class Assembly : MetricsPacketBuilderFixture
     {
         // Arrange
         Workers.NeverUsed.Add(new WorkerNeverUsedTokens(WorkerMetricIds.NeverUsedFailureCategoriesEver, ["oom", "timeout"], 12));
-        Issues.NeverUsed.Add(new IssueNeverUsedTokens(IssueMetricIds.NeverUsedStatesInWindow, ["rebasing"], 20));
+        Issues.NeverUsed.Add(new IssueNeverUsedTokens(IssueMetricIds.NeverUsedStatesWindowBeyondEver, ["rebasing"], 20));
 
         // Act
         MetricsPacket packet = await BuildAsync();
@@ -158,7 +158,7 @@ public sealed class Assembly : MetricsPacketBuilderFixture
         MetricEntry categories = Entry(packet, "workers.never_used.failure_categories.ever");
         (categories.Value, categories.Denominator).ShouldBe((2m, 12m));
         categories.Items.ShouldBe(["oom", "timeout"]);
-        Entry(packet, "issues.never_used.states.window").Items.ShouldBe(["rebasing"]);
+        Entry(packet, "issues.never_used.states.window_beyond_ever").Items.ShouldBe(["rebasing"]);
     }
 
     [Fact]

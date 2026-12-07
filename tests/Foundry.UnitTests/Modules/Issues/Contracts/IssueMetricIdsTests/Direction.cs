@@ -24,9 +24,9 @@ public sealed class Direction
         { IssueMetricIds.OperatorInterventions, MetricDirection.LowerIsBetter },
         { IssueMetricIds.OperatorInterventionsByState("queued"), MetricDirection.LowerIsBetter },
         { IssueMetricIds.FlakyChecks, MetricDirection.LowerIsBetter },
-        { IssueMetricIds.NeverUsedStatesInWindow, MetricDirection.None },
+        { IssueMetricIds.NeverUsedStatesWindowBeyondEver, MetricDirection.None },
         { IssueMetricIds.NeverUsedStatesEver, MetricDirection.None },
-        { IssueMetricIds.NeverUsedCausesInWindow, MetricDirection.None },
+        { IssueMetricIds.NeverUsedCausesWindowBeyondEver, MetricDirection.None },
         { IssueMetricIds.NeverUsedCausesEver, MetricDirection.None },
     };
 
