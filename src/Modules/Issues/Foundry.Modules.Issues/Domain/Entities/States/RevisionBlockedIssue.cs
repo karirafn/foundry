@@ -18,6 +18,8 @@ public sealed class RevisionBlockedIssue : Issue
 
     internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Rest.Instance;
 
+    internal override PullRequestClosedReaction PullRequestClosedReaction => new PullRequestClosedReaction.Fail(Fail);
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => true;
@@ -123,7 +125,7 @@ public sealed class RevisionBlockedIssue : Issue
     }
 
     /// <summary>The pull request the held revision would revise was closed without merging.</summary>
-    public ContinuableFailedIssue Fail(string failureReason, FailureCategory failureCategory, DateTimeOffset failedAt)
+    private ContinuableFailedIssue Fail(string failureReason, FailureCategory failureCategory, DateTimeOffset failedAt)
     {
         ContinuableFailedIssue failed = ContinuableFailedIssue.FromRevisionBlocked(
             this,

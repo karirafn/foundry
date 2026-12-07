@@ -191,7 +191,7 @@ public sealed class IssueBuilder
         InProgress().MarkContinuableFailed(_branchName, _failureReason, _failureCategory, _failedAt);
 
     public ContinuableFailedIssue ContinuableFailedFromReview() =>
-        Review().Fail(_failureReason, _failureCategory, _failedAt);
+        ContinuableFailedIssue.FromReview(Review(), _failureReason, _failureCategory, _failedAt);
 
     public RevisionFailedIssue RevisionFailed() =>
         RevisionInProgress().MarkFailed(_failureReason, _failureCategory, _failedAt);

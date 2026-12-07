@@ -144,11 +144,11 @@ public sealed class DemandEscalationCarried
     public void WhenTheIssueFailsInReviewAndIsRetried_TheContinuationAndTheFreshRunKeepIt()
     {
         // Arrange
-        ContinuableFailedIssue failed = InReview().Fail("Pull request closed.", FailureCategory.NonZeroExit, Now);
+        ContinuableFailedIssue failed = InReview().ReactToProviderPullRequestClosed(Now)!;
 
         // Act
         ContinuationQueuedIssue continuation = failed.Retry(Now);
-        FreshQueuedIssue fresh = InReview().Fail("Pull request closed.", FailureCategory.NonZeroExit, Now).RetryFresh(Now);
+        FreshQueuedIssue fresh = InReview().ReactToProviderPullRequestClosed(Now)!.RetryFresh(Now);
 
         // Assert
         failed.ShouldSatisfyAllConditions(

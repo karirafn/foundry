@@ -31,7 +31,7 @@ public sealed class ChecksFixBudget
     {
         // Arrange
         InProgressIssue inProgress = SpentBudget()
-            .Fail("Container exited with code 1", FailureCategory.NonZeroExit, Now)
+            .ReactToProviderPullRequestClosed(Now)!
             .Retry(Now)
             .Claim(WorkerRunId.New(), Now);
 

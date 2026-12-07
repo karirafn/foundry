@@ -18,6 +18,8 @@ public sealed class PublishFailedIssue : Issue
 
     internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
 
+    internal override PullRequestClosedReaction PullRequestClosedReaction => PullRequestClosedReaction.Ignore.Instance;
+
     public override bool NeedsAction => true;
 
     public override bool AwaitsDispatch => false;

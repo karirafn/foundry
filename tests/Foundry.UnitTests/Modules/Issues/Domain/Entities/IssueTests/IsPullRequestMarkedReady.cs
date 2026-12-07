@@ -124,7 +124,7 @@ public sealed class IsPullRequestMarkedReady
         ReviewIssue review = Builder().Review();
         review.RecordPullRequestMarkedReady(PullRequestUrl);
         FreshQueuedIssue requeued = review
-            .Fail("Pull request closed without merge", FailureCategory.PrClosed, Now)
+            .ReactToProviderPullRequestClosed(Now)!
             .RetryFresh(Now);
 
         // Act

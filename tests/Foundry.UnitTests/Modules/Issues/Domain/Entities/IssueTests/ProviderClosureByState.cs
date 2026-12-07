@@ -16,7 +16,7 @@ using Xunit;
 namespace Foundry.UnitTests.Modules.Issues.Domain.Entities.IssueTests;
 
 /// <summary>
-/// Every state type declares its Issue Closed Reaction. A state type with no row here fails
+/// Every state type declares its Issue Closed Reaction and its Pull Request Closed Reaction. A state type with no row here fails
 /// <see cref="WhenEveryRegisteredStateTypeIsListed_EachHasARow"/>.
 /// </summary>
 public sealed class ProviderClosureByState
@@ -24,45 +24,48 @@ public sealed class ProviderClosureByState
     private const string Complete = "Complete";
     private const string Rest = "Rest";
     private const string Preserve = "Preserve";
+    private const string Fail = "Fail";
+    private const string Ignore = "Ignore";
 
     private static readonly DateTimeOffset ClosedAt = new(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
 
-    // state → (build, declared reaction, whether completion also raises IssueClosedWithUnpublishedRun)
-    private static readonly IReadOnlyDictionary<string, (Func<Issue> Build, string Reaction, bool UnpublishedRun)> Rows =
-        new Dictionary<string, (Func<Issue>, string, bool)>
+    // state → (build, declared Issue Closed Reaction, whether completion also raises IssueClosedWithUnpublishedRun,
+    // declared Pull Request Closed Reaction)
+    private static readonly IReadOnlyDictionary<string, (Func<Issue> Build, string Reaction, bool UnpublishedRun, string PullRequestClosedReaction)> Rows =
+        new Dictionary<string, (Func<Issue>, string, bool, string)>
         {
-            ["review"] = (() => new IssueBuilder().Review(), Complete, false),
-            ["checks_pending"] = (() => new IssueBuilder().ChecksPending(), Complete, false),
-            ["rebase_pending"] = (() => new IssueBuilder().RebasePending(), Complete, false),
-            ["merge_pending"] = (() => new IssueBuilder().MergePending(), Complete, false),
-            ["review_queued"] = (() => new IssueBuilder().ReviewQueued(), Complete, false),
-            ["review_in_progress"] = (() => new IssueBuilder().ReviewInProgress(), Complete, false),
-            ["review_failed"] = (() => new IssueBuilder().ReviewFailed(), Complete, false),
-            ["awaiting_input (revision)"] = (() => new IssueBuilder().AwaitingInput(), Complete, false),
-            ["awaiting_input (continuation)"] = (() => new IssueBuilder().AwaitingInputWithoutPullRequest(branchHasCommits: true), Complete, false),
-            ["awaiting_input (fresh)"] = (() => new IssueBuilder().AwaitingInputWithoutPullRequest(branchHasCommits: false), Complete, false),
-            ["awaiting_input (retriage)"] = (() => new IssueBuilder().AwaitingInputFromTriage(IssueKind.Feature), Complete, false),
-            ["publish_blocked"] = (() => new IssueBuilder().PublishBlocked(), Complete, true),
-            ["publish_failed"] = (() => new IssueBuilder().PublishFailed(), Complete, true),
-            ["detected"] = (() => new IssueBuilder().Detected(), Rest, false),
-            ["queued"] = (() => new IssueBuilder().FreshQueued(), Rest, false),
-            ["triage_queued"] = (() => new IssueBuilder().TriageQueued(), Rest, false),
-            ["revision_queued"] = (() => new IssueBuilder().RevisionQueued(), Rest, false),
-            ["continuation_queued"] = (() => new IssueBuilder().ContinuationQueued(), Rest, false),
-            ["blocked"] = (() => new IssueBuilder().Blocked([2]), Rest, false),
-            ["triage_blocked"] = (() => new IssueBuilder().TriageBlocked([2]), Rest, false),
-            ["revision_blocked"] = (() => new IssueBuilder().RevisionBlocked([2]), Rest, false),
-            ["continuation_blocked"] = (() => new IssueBuilder().ContinuationBlocked([2]), Rest, false),
-            ["failed"] = (() => new IssueBuilder().Failed(), Rest, false),
-            ["triage_failed"] = (() => new IssueBuilder().TriageFailed(), Rest, false),
-            ["continuable_failed"] = (() => new IssueBuilder().ContinuableFailed(), Rest, false),
-            ["revision_failed"] = (() => new IssueBuilder().RevisionFailed(), Rest, false),
-            ["branch_diverged"] = (() => new IssueBuilder().BranchDiverged(), Rest, false),
-            ["unchanged"] = (() => new IssueBuilder().Unchanged(), Rest, false),
-            ["in_progress"] = (() => new IssueBuilder().InProgress(), Preserve, false),
-            ["triage_in_progress"] = (() => new IssueBuilder().TriageInProgress(), Preserve, false),
-            ["revision_in_progress"] = (() => new IssueBuilder().RevisionInProgress(), Preserve, false),
-            ["completed"] = (() => new IssueBuilder().Completed(), Preserve, false),
+            ["review"] = (() => new IssueBuilder().Review(), Complete, false, Fail),
+            ["checks_pending"] = (() => new IssueBuilder().ChecksPending(), Complete, false, Fail),
+            ["rebase_pending"] = (() => new IssueBuilder().RebasePending(), Complete, false, Fail),
+            ["merge_pending"] = (() => new IssueBuilder().MergePending(), Complete, false, Fail),
+            ["review_queued"] = (() => new IssueBuilder().ReviewQueued(), Complete, false, Fail),
+            ["review_in_progress"] = (() => new IssueBuilder().ReviewInProgress(), Complete, false, Fail),
+            ["review_failed"] = (() => new IssueBuilder().ReviewFailed(), Complete, false, Fail),
+            ["awaiting_input (revision)"] = (() => new IssueBuilder().AwaitingInput(), Complete, false, Fail),
+            ["awaiting_input (continuation)"] = (() => new IssueBuilder().AwaitingInputWithoutPullRequest(branchHasCommits: true), Complete, false, Ignore),
+            ["awaiting_input (fresh)"] = (() => new IssueBuilder().AwaitingInputWithoutPullRequest(branchHasCommits: false), Complete, false, Ignore),
+            ["awaiting_input (retriage)"] = (() => new IssueBuilder().AwaitingInputFromTriage(IssueKind.Feature), Complete, false, Ignore),
+            ["publish_blocked"] = (() => new IssueBuilder().PublishBlocked(), Complete, true, Ignore),
+            ["publish_failed"] = (() => new IssueBuilder().PublishFailed(), Complete, true, Ignore),
+            ["detected"] = (() => new IssueBuilder().Detected(), Rest, false, Ignore),
+            ["queued"] = (() => new IssueBuilder().FreshQueued(), Rest, false, Ignore),
+            ["triage_queued"] = (() => new IssueBuilder().TriageQueued(), Rest, false, Ignore),
+            ["revision_queued"] = (() => new IssueBuilder().RevisionQueued(), Rest, false, Fail),
+            ["continuation_queued"] = (() => new IssueBuilder().ContinuationQueued(), Rest, false, Ignore),
+            ["blocked"] = (() => new IssueBuilder().Blocked([2]), Rest, false, Ignore),
+            ["triage_blocked"] = (() => new IssueBuilder().TriageBlocked([2]), Rest, false, Ignore),
+            ["revision_blocked"] = (() => new IssueBuilder().RevisionBlocked([2]), Rest, false, Fail),
+            ["continuation_blocked"] = (() => new IssueBuilder().ContinuationBlocked([2]), Rest, false, Ignore),
+            ["failed"] = (() => new IssueBuilder().Failed(), Rest, false, Ignore),
+            ["triage_failed"] = (() => new IssueBuilder().TriageFailed(), Rest, false, Ignore),
+            ["continuable_failed"] = (() => new IssueBuilder().ContinuableFailed(), Rest, false, Ignore),
+            ["revision_failed"] = (() => new IssueBuilder().RevisionFailed(), Rest, false, Ignore),
+            ["branch_diverged"] = (() => new IssueBuilder().BranchDiverged(), Rest, false, Ignore),
+            ["unchanged"] = (() => new IssueBuilder().Unchanged(), Rest, false, Ignore),
+            ["in_progress"] = (() => new IssueBuilder().InProgress(), Preserve, false, Ignore),
+            ["triage_in_progress"] = (() => new IssueBuilder().TriageInProgress(), Preserve, false, Ignore),
+            ["revision_in_progress"] = (() => new IssueBuilder().RevisionInProgress(), Preserve, false, Ignore),
+            ["completed"] = (() => new IssueBuilder().Completed(), Preserve, false, Ignore),
         };
 
     public static TheoryData<string> States => new(Rows.Keys);
@@ -76,6 +79,12 @@ public sealed class ProviderClosureByState
 
     public static TheoryData<string> NonCompletingStates => new(
         Rows.Where(row => row.Value.Reaction != Complete).Select(row => row.Key));
+
+    public static TheoryData<string> FailingStates => new(
+        Rows.Where(row => row.Value.PullRequestClosedReaction == Fail).Select(row => row.Key));
+
+    public static TheoryData<string> IgnoringStates => new(
+        Rows.Where(row => row.Value.PullRequestClosedReaction == Ignore).Select(row => row.Key));
 
     [Theory]
     [MemberData(nameof(States))]
@@ -147,6 +156,73 @@ public sealed class ProviderClosureByState
 
     [Theory]
     [MemberData(nameof(States))]
+    public void WhenAsked_TheStateDeclaresItsPullRequestClosedReaction(string state)
+    {
+        // Arrange
+        Issue issue = Rows[state].Build();
+
+        // Act
+        string reaction = CaseOf(issue.PullRequestClosedReaction);
+
+        // Assert
+        reaction.ShouldBe(Rows[state].PullRequestClosedReaction);
+    }
+
+    [Theory]
+    [MemberData(nameof(FailingStates))]
+    public void WhenThePullRequestClosesOnAFailingState_FailsContinuablyAsPrClosedKeepingTheBranchAndPullRequest(string state)
+    {
+        // Arrange
+        Issue issue = Rows[state].Build();
+        string? pullRequestUrl = issue.LinkedPullRequestUrl;
+
+        // Act
+        ContinuableFailedIssue? failed = issue.ReactToProviderPullRequestClosed(ClosedAt);
+
+        // Assert
+        failed.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            () => failed.Id.ShouldBe(issue.Id),
+            () => failed.FailureReason.ShouldBe("Pull request closed without merge"),
+            () => failed.FailureCategory.ShouldBe(FailureCategory.PrClosed),
+            () => failed.FailedAt.ShouldBe(ClosedAt),
+            () => failed.BranchName.ShouldBe("feat/1-test"),
+            () => failed.LinkedPullRequestUrl.ShouldNotBeNull().ShouldBe(pullRequestUrl));
+    }
+
+    [Theory]
+    [MemberData(nameof(FailingStates))]
+    public void WhenThePullRequestClosesOnAFailingState_RaisesIssueContinuableFailed(string state)
+    {
+        // Arrange
+        Issue issue = Rows[state].Build();
+        issue.ClearDomainEvents();
+
+        // Act
+        issue.ReactToProviderPullRequestClosed(ClosedAt);
+
+        // Assert
+        issue.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<IssueContinuableFailed>().IssueId.ShouldBe(issue.Id);
+    }
+
+    [Theory]
+    [MemberData(nameof(IgnoringStates))]
+    public void WhenThePullRequestClosesOnAnIgnoringState_ReturnsNullAndRaisesNothing(string state)
+    {
+        // Arrange
+        Issue issue = Rows[state].Build();
+        issue.ClearDomainEvents();
+
+        // Act
+        ContinuableFailedIssue? failed = issue.ReactToProviderPullRequestClosed(ClosedAt);
+
+        // Assert
+        issue.ShouldSatisfyAllConditions(
+            () => failed.ShouldBeNull(),
+            () => issue.DomainEvents.ShouldBeEmpty());
+    }
+
+    [Theory]
+    [MemberData(nameof(States))]
     public void WhenAskedWhetherItRests_OnlyAStateThatDeclaresRestDoes(string state)
     {
         // Arrange
@@ -197,6 +273,13 @@ public sealed class ProviderClosureByState
         IssueClosedReaction.Complete => Complete,
         IssueClosedReaction.Rest => Rest,
         IssueClosedReaction.Preserve => Preserve,
+        _ => throw new ArgumentOutOfRangeException(nameof(reaction), reaction, null),
+    };
+
+    private static string CaseOf(PullRequestClosedReaction reaction) => reaction switch
+    {
+        PullRequestClosedReaction.Fail => Fail,
+        PullRequestClosedReaction.Ignore => Ignore,
         _ => throw new ArgumentOutOfRangeException(nameof(reaction), reaction, null),
     };
 

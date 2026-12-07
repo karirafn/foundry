@@ -20,6 +20,8 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
 
     internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
 
+    internal override PullRequestClosedReaction PullRequestClosedReaction => new PullRequestClosedReaction.Fail(Fail);
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;
@@ -195,7 +197,7 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
     }
 
     /// <summary>The pull request closed without merging while the review ran.</summary>
-    public ContinuableFailedIssue Fail(string failureReason, FailureCategoryVO failureCategory, DateTimeOffset failedAt)
+    private ContinuableFailedIssue Fail(string failureReason, FailureCategoryVO failureCategory, DateTimeOffset failedAt)
     {
         ContinuableFailedIssue failed = ContinuableFailedIssue.FromReviewStep(this, failureReason, failureCategory, failedAt);
         AddDomainEvent(new Events.IssueContinuableFailed(Id, MonitoredRepositoryId));

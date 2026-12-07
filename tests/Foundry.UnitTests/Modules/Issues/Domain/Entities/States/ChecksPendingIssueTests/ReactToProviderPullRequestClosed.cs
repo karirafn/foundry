@@ -10,23 +10,23 @@ using Xunit;
 
 namespace Foundry.UnitTests.Modules.Issues.Domain.Entities.States.ChecksPendingIssueTests;
 
-public sealed class Fail
+public sealed class ReactToProviderPullRequestClosed
 {
     [Fact]
-    public void WhenFailed_ReturnsContinuableFailedIssueWithSameId()
+    public void WhenThePullRequestClosesUnmerged_ReturnsContinuableFailedIssueWithSameId()
     {
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
 
         // Act
-        ContinuableFailedIssue failed = checksPending.Fail("PR closed without merge", FailureCategory.PrClosed, DateTimeOffset.UtcNow);
+        ContinuableFailedIssue failed = checksPending.ReactToProviderPullRequestClosed(DateTimeOffset.UtcNow)!;
 
         // Assert
         failed.Id.ShouldBe(checksPending.Id);
     }
 
     [Fact]
-    public void WhenFailed_CarriesWorkerRunIdAndBranchNameAndPullRequestUrl()
+    public void WhenThePullRequestClosesUnmerged_CarriesWorkerRunIdAndBranchNameAndPullRequestUrl()
     {
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder()
@@ -35,7 +35,7 @@ public sealed class Fail
             .ChecksPending();
 
         // Act
-        ContinuableFailedIssue failed = checksPending.Fail("PR closed without merge", FailureCategory.PrClosed, DateTimeOffset.UtcNow);
+        ContinuableFailedIssue failed = checksPending.ReactToProviderPullRequestClosed(DateTimeOffset.UtcNow)!;
 
         // Assert
         failed.ShouldSatisfyAllConditions(
@@ -45,24 +45,24 @@ public sealed class Fail
     }
 
     [Fact]
-    public void WhenFailed_SetsFailureReasonAndCategoryAndFailedAt()
+    public void WhenThePullRequestClosesUnmerged_SetsFailureReasonAndCategoryAndFailedAt()
     {
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
         DateTimeOffset failedAt = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
 
         // Act
-        ContinuableFailedIssue failed = checksPending.Fail("PR closed without merge", FailureCategory.PrClosed, failedAt);
+        ContinuableFailedIssue failed = checksPending.ReactToProviderPullRequestClosed(failedAt)!;
 
         // Assert
         failed.ShouldSatisfyAllConditions(
-            () => failed.FailureReason.ShouldBe("PR closed without merge"),
+            () => failed.FailureReason.ShouldBe("Pull request closed without merge"),
             () => failed.FailureCategory.ShouldBe(FailureCategory.PrClosed),
             () => failed.FailedAt.ShouldBe(failedAt));
     }
 
     [Fact]
-    public void WhenFailed_RaisesIssueContinuableFailedDomainEvent()
+    public void WhenThePullRequestClosesUnmerged_RaisesIssueContinuableFailedDomainEvent()
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
@@ -71,7 +71,7 @@ public sealed class Fail
             .ChecksPending();
 
         // Act
-        checksPending.Fail("PR closed without merge", FailureCategory.PrClosed, DateTimeOffset.UtcNow);
+        checksPending.ReactToProviderPullRequestClosed(DateTimeOffset.UtcNow);
 
         // Assert
         IssueContinuableFailed domainEvent = checksPending.DomainEvents

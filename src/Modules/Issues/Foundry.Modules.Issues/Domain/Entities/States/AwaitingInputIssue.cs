@@ -52,6 +52,9 @@ public sealed class AwaitingInputIssue : Issue
 
     internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
 
+    internal override PullRequestClosedReaction PullRequestClosedReaction =>
+        ResumeTarget is ResumeTarget.Revision ? new PullRequestClosedReaction.Fail(Fail) : PullRequestClosedReaction.Ignore.Instance;
+
     public override bool NeedsAction => true;
 
     public override bool AwaitsDispatch => false;
@@ -284,7 +287,7 @@ public sealed class AwaitingInputIssue : Issue
     }
 
     /// <summary>The pull request closed without merging while waiting: the branch stays continuable, as from review.</summary>
-    public ContinuableFailedIssue Fail(string failureReason, FailureCategory failureCategory, DateTimeOffset failedAt)
+    private ContinuableFailedIssue Fail(string failureReason, FailureCategory failureCategory, DateTimeOffset failedAt)
     {
         if (ResumeTarget is not ResumeTarget.Revision revision)
         {

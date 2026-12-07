@@ -13,6 +13,8 @@ public sealed class ReviewIssue : Issue
 
     internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
 
+    internal override PullRequestClosedReaction PullRequestClosedReaction => new PullRequestClosedReaction.Fail(Fail);
+
     public override bool NeedsAction => true;
 
     public override bool AwaitsDispatch => false;
@@ -289,7 +291,7 @@ public sealed class ReviewIssue : Issue
         return completed;
     }
 
-    public ContinuableFailedIssue Fail(string failureReason, FailureCategory failureCategory, DateTimeOffset failedAt)
+    private ContinuableFailedIssue Fail(string failureReason, FailureCategory failureCategory, DateTimeOffset failedAt)
     {
         ContinuableFailedIssue failed = ContinuableFailedIssue.FromReview(
             this,

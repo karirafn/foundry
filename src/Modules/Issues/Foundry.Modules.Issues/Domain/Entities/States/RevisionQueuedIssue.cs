@@ -15,6 +15,8 @@ public sealed class RevisionQueuedIssue : QueuedIssue
 
     internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Rest.Instance;
 
+    internal override PullRequestClosedReaction PullRequestClosedReaction => new PullRequestClosedReaction.Fail(Fail);
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => true;
@@ -286,7 +288,7 @@ public sealed class RevisionQueuedIssue : QueuedIssue
     }
 
     /// <summary>The pull request the queued revision would revise was closed without merging.</summary>
-    public ContinuableFailedIssue Fail(string failureReason, FailureCategory failureCategory, DateTimeOffset failedAt)
+    private ContinuableFailedIssue Fail(string failureReason, FailureCategory failureCategory, DateTimeOffset failedAt)
     {
         ContinuableFailedIssue failed = ContinuableFailedIssue.FromRevisionQueued(
             this,

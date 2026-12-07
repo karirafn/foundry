@@ -243,6 +243,10 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     // irreversible hard delete of an untracked issue.
     internal abstract IssueClosedReaction IssueClosedReaction { get; }
 
+    // Unlike IssueClosedReaction, this may read instance fields: no SQL query is derived from it, so a state may
+    // answer per instance (AwaitingInput fails only while its resume target holds a pull request).
+    internal abstract PullRequestClosedReaction PullRequestClosedReaction { get; }
+
     /// <summary>True when the issue progresses only after a person acts.</summary>
     public abstract bool NeedsAction { get; }
 
@@ -296,6 +300,17 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     public CompletedIssue? ReactToProviderIssueClosed(bool pullRequestMerged, DateTimeOffset closedAt) =>
         IssueClosedReaction is IssueClosedReaction.Complete complete
             ? complete.ToCompleted(closedAt).WithPullRequestMerged(pullRequestMerged)
+            : null;
+
+    private const string PullRequestClosedFailureReason = "Pull request closed without merge";
+
+    /// <summary>
+    /// Reacts to the pull request closing without merging: the continuably failed issue when this state fails,
+    /// otherwise <see langword="null"/>.
+    /// </summary>
+    public ContinuableFailedIssue? ReactToProviderPullRequestClosed(DateTimeOffset closedAt) =>
+        PullRequestClosedReaction is PullRequestClosedReaction.Fail fail
+            ? fail.ToFailed(PullRequestClosedFailureReason, FailureCategory.PrClosed, closedAt)
             : null;
 
     internal void RecordTransitionOrigin(TransitionOrigin origin)

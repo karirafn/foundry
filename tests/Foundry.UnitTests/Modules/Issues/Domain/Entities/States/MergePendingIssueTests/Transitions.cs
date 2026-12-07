@@ -86,13 +86,13 @@ public sealed class Transitions
     }
 
     [Fact]
-    public void Fail_ReturnsContinuableFailedIssueWithCategory()
+    public void WhenThePullRequestClosesUnmerged_ReturnsContinuableFailedIssueWithCategory()
     {
         // Arrange
         MergePendingIssue mergePending = new IssueBuilder().MergePending();
 
         // Act
-        ContinuableFailedIssue failed = mergePending.Fail("Pull request closed without merge", FailureCategory.PrClosed, DateTimeOffset.UtcNow);
+        ContinuableFailedIssue failed = mergePending.ReactToProviderPullRequestClosed(DateTimeOffset.UtcNow)!;
 
         // Assert
         failed.ShouldSatisfyAllConditions(

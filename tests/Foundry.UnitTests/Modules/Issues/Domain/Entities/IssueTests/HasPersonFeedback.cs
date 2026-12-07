@@ -158,9 +158,9 @@ public sealed class HasPersonFeedback
             "BranchDivergedRetried" => inProgress
                 .MarkBranchDiverged("feat/1-test-run-1", BranchDivergenceReason.BranchMoved, Now)
                 .Retry(Now),
-            "ContinuableFailedRetried" => ToReview(inProgress).Fail("closed", FailureCategory.PrClosed, Now).Retry(Now),
+            "ContinuableFailedRetried" => ToReview(inProgress).ReactToProviderPullRequestClosed(Now)!.Retry(Now),
             "ContinuableFailedRetriedFresh" =>
-                ToReview(inProgress).Fail("closed", FailureCategory.PrClosed, Now).RetryFresh(Now),
+                ToReview(inProgress).ReactToProviderPullRequestClosed(Now)!.RetryFresh(Now),
             "Completed" => ToReview(inProgress).ReactToProviderIssueClosed(pullRequestMerged: false, Now)!,
             _ => throw new ArgumentOutOfRangeException(nameof(path), path, null),
         };
