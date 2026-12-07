@@ -133,6 +133,40 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     /// </summary>
     public MonitoredRepositoryId? PreparedRepositoryId { get; private set; }
 
+    /// <summary>
+    /// When starting the run was attempted; <see langword="null"/> until then. Every later state keeps it, so a terminal
+    /// run still shows how far it got.
+    /// </summary>
+    public DateTimeOffset? StartAttemptedAt { get; private set; }
+
+    /// <summary>
+    /// How long the Publisher's Prepare took for the run, in milliseconds, whether it succeeded or failed;
+    /// <see langword="null"/> for a run that never ran Prepare (or was recorded before this was kept).
+    /// </summary>
+    public long? PrepareMs { get; private set; }
+
+    /// <summary>
+    /// How long the dependency scan of a review run took, in milliseconds, whether it returned or failed;
+    /// <see langword="null"/> for a run that did not scan (no dependency manifest changed, or not a review) and for runs
+    /// recorded before this was kept.
+    /// </summary>
+    public long? DependencyScanMs { get; private set; }
+
+    protected void StoreStartAttemptedAt(DateTimeOffset attemptedAt)
+    {
+        StartAttemptedAt = attemptedAt;
+    }
+
+    protected void StorePrepareDuration(TimeSpan duration)
+    {
+        PrepareMs = (long)duration.TotalMilliseconds;
+    }
+
+    protected void StoreDependencyScanDuration(TimeSpan duration)
+    {
+        DependencyScanMs = (long)duration.TotalMilliseconds;
+    }
+
     /// <summary>The branch head Foundry pushed when it published the run (ADR 0100); <see langword="null"/> when it pushed nothing.</summary>
     public CommitSha? PublishedHead { get; private set; }
 
@@ -483,6 +517,9 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         RefusesNeedsInput = source.RefusesNeedsInput;
         Kind = source.Kind;
         FoundryCommit = source.FoundryCommit;
+        StartAttemptedAt = source.StartAttemptedAt;
+        PrepareMs = source.PrepareMs;
+        DependencyScanMs = source.DependencyScanMs;
     }
 
     protected void RecordVerdict(RunVerdict? verdict)

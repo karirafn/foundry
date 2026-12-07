@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
@@ -182,6 +183,7 @@ internal sealed class WorkerRunStart(
         // The Publisher fetches with the token and leaves a base bundle for the worker, so the worker's own spec
         // carries no GIT_PAT (ADR 0100). Without a base bundle no worker starts. It runs before the spec is built
         // because a review's prompt shows the facts computed from what it prepared.
+        long prepareStartedAt = Stopwatch.GetTimestamp();
         PrepareOutcome prepareOutcome = await publisher.PrepareAsync(
             new PrepareRequest(
                 startingRun.Id,
@@ -191,6 +193,7 @@ internal sealed class WorkerRunStart(
                 await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken),
                 review?.Target),
             cancellationToken);
+        startingRun.RecordPrepareDuration(Stopwatch.GetElapsedTime(prepareStartedAt));
 
         if (prepareOutcome is PrepareOutcome.Failed prepareFailure)
         {
@@ -373,6 +376,7 @@ internal sealed class WorkerRunStart(
             return;
         }
 
+        long prepareStartedAt = Stopwatch.GetTimestamp();
         PrepareOutcome prepareOutcome = await publisher.PrepareAsync(
             new PrepareRequest(
                 startingRun.Id,
@@ -382,6 +386,7 @@ internal sealed class WorkerRunStart(
                 await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken),
                 null),
             cancellationToken);
+        startingRun.RecordPrepareDuration(Stopwatch.GetElapsedTime(prepareStartedAt));
 
         if (prepareOutcome is PrepareOutcome.Failed prepareFailure)
         {
@@ -451,6 +456,7 @@ internal sealed class WorkerRunStart(
         string? unavailableReason = (auditSource as AuditSource.Unavailable)?.Reason;
         WorkerResourceLimitsSnapshot limits = await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken);
 
+        long prepareStartedAt = Stopwatch.GetTimestamp();
         AuditPrepareOutcome outcome = await publisher.PrepareAuditAsync(
             new AuditPrepareRequest(
                 startingRun.Id,
@@ -461,6 +467,7 @@ internal sealed class WorkerRunStart(
                 sourceRequest,
                 limits),
             cancellationToken);
+        startingRun.RecordPrepareDuration(Stopwatch.GetElapsedTime(prepareStartedAt));
 
         if (outcome is AuditPrepareOutcome.Failed failed)
         {
@@ -862,6 +869,7 @@ internal sealed class WorkerRunStart(
             return DependencyScanFacts.Unchanged();
         }
 
+        long scanStartedAt = Stopwatch.GetTimestamp();
         try
         {
             DependencyScanRequest request = new(
@@ -884,6 +892,10 @@ internal sealed class WorkerRunStart(
                 startingRun.Id,
                 claimed.IssueNumber);
             return DependencyScanFacts.Failed(ScanFailureReason.ToolError);
+        }
+        finally
+        {
+            startingRun.RecordDependencyScanDuration(Stopwatch.GetElapsedTime(scanStartedAt));
         }
     }
 

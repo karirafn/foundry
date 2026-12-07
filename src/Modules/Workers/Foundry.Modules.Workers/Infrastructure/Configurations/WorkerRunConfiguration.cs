@@ -24,6 +24,11 @@ file static class WorkerRunValueConverters
     // Shared by ActiveRun, CompletedRun and FailedRun: the request is carried into the terminal state.
     internal const string CancelRequestedAtColumn = "cancel_requested_at";
 
+    // Shared by every state that reaches them and by CompletedRun and FailedRun, which keep the phase times a run reached.
+    internal const string StartedAtColumn = "started_at";
+    internal const string ExitedAtColumn = "exited_at";
+    internal const string PublishedAtColumn = "published_at";
+
     internal static readonly ValueConverter<BranchName, string> BranchNameConverter = new(
         bn => bn.Value,
         value => BranchName.From(value));
@@ -446,6 +451,15 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .IsUnicode(false)
             .HasColumnName("supplied_spec_hash");
 
+        builder.Property(r => r.StartAttemptedAt)
+            .HasColumnName("start_attempted_at");
+
+        builder.Property(r => r.PrepareMs)
+            .HasColumnName("prepare_ms");
+
+        builder.Property(r => r.DependencyScanMs)
+            .HasColumnName("dependency_scan_ms");
+
         // A transition deletes the loaded state row and inserts the next one under the same id, so the loaded
         // state guards the delete: a writer whose state another writer replaced gets DbUpdateConcurrencyException
         // instead of overwriting the winner (ADR 0137).
@@ -493,8 +507,6 @@ public sealed class StartingRunConfiguration : IEntityTypeConfiguration<Starting
             .HasColumnType("TEXT")
             .HasColumnName("finished_issue");
 
-        builder.Property(r => r.StartAttemptedAt)
-            .HasColumnName("start_attempted_at");
     }
 }
 
@@ -516,7 +528,7 @@ public sealed class ActiveRunConfiguration : IEntityTypeConfiguration<ActiveRun>
             .HasColumnName("container_id");
 
         builder.Property(r => r.StartedAt)
-            .HasColumnName("started_at");
+            .HasColumnName(WorkerRunValueConverters.StartedAtColumn);
 
         builder.Property(r => r.BranchName)
             .HasConversion(WorkerRunValueConverters.BranchNameConverter)
@@ -577,6 +589,15 @@ public sealed class CompletedRunConfiguration : IEntityTypeConfiguration<Complet
 
         builder.Property(r => r.CancelRequestedAt)
             .HasColumnName(WorkerRunValueConverters.CancelRequestedAtColumn);
+
+        builder.Property(r => r.StartedAt)
+            .HasColumnName(WorkerRunValueConverters.StartedAtColumn);
+
+        builder.Property(r => r.ExitedAt)
+            .HasColumnName(WorkerRunValueConverters.ExitedAtColumn);
+
+        builder.Property(r => r.PublishedAt)
+            .HasColumnName(WorkerRunValueConverters.PublishedAtColumn);
 
         builder.OwnsOne(r => r.ResultSummary, summary =>
         {
@@ -658,6 +679,15 @@ public sealed class FailedRunConfiguration : IEntityTypeConfiguration<FailedRun>
         builder.Property(r => r.CancelRequestedAt)
             .HasColumnName(WorkerRunValueConverters.CancelRequestedAtColumn);
 
+        builder.Property(r => r.StartedAt)
+            .HasColumnName(WorkerRunValueConverters.StartedAtColumn);
+
+        builder.Property(r => r.ExitedAt)
+            .HasColumnName(WorkerRunValueConverters.ExitedAtColumn);
+
+        builder.Property(r => r.PublishedAt)
+            .HasColumnName(WorkerRunValueConverters.PublishedAtColumn);
+
         builder.OwnsOne(r => r.ResultSummary, summary =>
         {
             summary.Property(s => s.ResultText)
@@ -727,7 +757,7 @@ public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<Unpub
     public void Configure(EntityTypeBuilder<UnpublishedRun> builder)
     {
         builder.Property(r => r.StartedAt)
-            .HasColumnName("started_at");
+            .HasColumnName(WorkerRunValueConverters.StartedAtColumn);
 
         builder.Property(r => r.BranchName)
             .HasConversion(WorkerRunValueConverters.BranchNameConverter)
@@ -755,7 +785,7 @@ public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<Unpub
             .HasColumnName("stop_reason");
 
         builder.Property(r => r.ExitedAt)
-            .HasColumnName("exited_at");
+            .HasColumnName(WorkerRunValueConverters.ExitedAtColumn);
 
         builder.Property(r => r.ContainerOutput)
             .HasMaxLength(int.MaxValue)
@@ -791,7 +821,7 @@ public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<Unpub
             .HasColumnName("published_commit_subjects");
 
         builder.Property(r => r.PublishedAt)
-            .HasColumnName("published_at");
+            .HasColumnName(WorkerRunValueConverters.PublishedAtColumn);
 
         builder.Property(r => r.PullRequestSettledAt)
             .HasColumnName("pull_request_settled_at");
