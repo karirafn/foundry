@@ -59,7 +59,7 @@ public sealed class Definitions : MetricsPacketBuilderFixture
         entry.GetProperty("unknown_count").GetInt32().ShouldBe(3);
         entry.GetProperty("no_data").GetBoolean().ShouldBeTrue();
         string[] leftOut = ["is_new", "run_ids", "issue_ids", "repository_id", "items"];
-        leftOut.ShouldAllBe(name => !entry.TryGetProperty(name, out _));
+        leftOut.Where(name => entry.TryGetProperty(name, out _)).ShouldBeEmpty();
     }
 
     [Fact]

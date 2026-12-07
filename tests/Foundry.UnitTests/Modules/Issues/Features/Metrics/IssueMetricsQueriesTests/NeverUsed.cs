@@ -50,7 +50,8 @@ public sealed class NeverUsed : IssueMetricsQueriesFixture
         IssueNeverUsedTokens beyondEver = List(metrics, IssueMetricIds.NeverUsedCausesWindowBeyondEver);
         IssueNeverUsedTokens ever = List(metrics, IssueMetricIds.NeverUsedCausesEver);
         beyondEver.Tokens.ShouldContain("checks_pending:after_run");
-        beyondEver.Tokens.ShouldNotContain("rebase_pending:after_run");
+        beyondEver.Tokens.ShouldContain("rebase_pending:after_run");
+        beyondEver.Tokens.ShouldNotContain("rebase_pending:catch_up");
         beyondEver.Tokens.ShouldNotContain("review:passed");
         ever.Tokens.ShouldNotContain("checks_pending:after_run");
         ever.Tokens.ShouldContain("rebase_pending:catch_up");
