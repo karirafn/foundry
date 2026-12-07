@@ -3,6 +3,14 @@ using Foundry.Shared;
 namespace Foundry.Modules.Workers.Contracts;
 
 /// <summary>
+/// A Worker Slot was given to the retrospective for <paramref name="AuditId"/>: its run exists and is preparing.
+/// </summary>
+public sealed record RetrospectiveRunClaimed(
+    Guid AuditId,
+    WorkerRunId WorkerRunId,
+    DateTimeOffset ClaimedAt) : IIntegrationEvent;
+
+/// <summary>
 /// The retrospective for <paramref name="AuditId"/> started its container. <paramref name="Commit"/> is the Foundry
 /// commit whose source the run reads; <see langword="null"/> when it reads the packet only, and then
 /// <paramref name="SourceUnavailableReason"/> says why.

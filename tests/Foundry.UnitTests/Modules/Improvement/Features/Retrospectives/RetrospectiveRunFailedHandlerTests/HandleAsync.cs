@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts;
 using Foundry.Modules.Improvement.Domain.Audits;
 using Foundry.Modules.Improvement.Features.Retrospectives;
 using Foundry.Modules.Workers.Contracts;
@@ -15,10 +16,15 @@ public sealed class HandleAsync : RetrospectiveDatabase
 {
     private static readonly DateTimeOffset FailedAt = OpenedAt.AddHours(1);
 
+    private readonly RecordingAuditBroadcaster _broadcaster = new();
+
     private async Task FailAsync(RetrospectiveRunFailed @event)
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        RetrospectiveRunFailedHandler sut = new(dbContext, NullLogger<RetrospectiveRunFailedHandler>.Instance);
+        RetrospectiveRunFailedHandler sut = new(
+            dbContext,
+            _broadcaster.UpdatesFor(dbContext),
+            NullLogger<RetrospectiveRunFailedHandler>.Instance);
         await sut.HandleAsync(@event, Ct);
     }
 
@@ -40,14 +46,32 @@ public sealed class HandleAsync : RetrospectiveDatabase
         failed.ShouldSatisfyAllConditions(
             () => failed.IsRunning.ShouldBeFalse(),
             () => failed.EndedAt.ShouldBe(FailedAt),
-            () => failed.Result.ShouldBe(AuditResult.Failed),
+            () => failed.Status.ShouldBe(AuditStatus.Failed),
             () => failed.FailureCategory.ShouldBe("timed_out"),
             () => failed.WorkerRunId.ShouldBe(@event.WorkerRunId.Value),
             () => failed.Counts.ShouldBeNull());
     }
 
     [Fact]
-    public async Task WhenTheFailureIsRedelivered_KeepsTheFirstEnd()
+    public async Task WhenTheAuditFails_PushesItsFailedSnapshot()
+    {
+        // Arrange
+        Audit audit = await OpenAuditAsync();
+
+        // Act
+        await FailAsync(Failed(audit));
+
+        // Assert
+        AuditSnapshot pushed = _broadcaster.Sent.ShouldHaveSingleItem();
+        pushed.ShouldSatisfyAllConditions(
+            () => pushed.Status.ShouldBe("failed"),
+            () => pushed.Result.ShouldBe("failed"),
+            () => pushed.EndedAt.ShouldBe(FailedAt),
+            () => pushed.FailureCategory.ShouldBe("timed_out"));
+    }
+
+    [Fact]
+    public async Task WhenTheFailureIsRedelivered_KeepsTheFirstEndAndPushesOnce()
     {
         // Arrange
         Audit audit = await OpenAuditAsync();
@@ -60,7 +84,8 @@ public sealed class HandleAsync : RetrospectiveDatabase
         Audit failed = await ReadAuditAsync(audit.Id);
         failed.ShouldSatisfyAllConditions(
             () => failed.EndedAt.ShouldBe(FailedAt),
-            () => failed.FailureCategory.ShouldBe("timed_out"));
+            () => failed.FailureCategory.ShouldBe("timed_out"),
+            () => _broadcaster.Sent.Count.ShouldBe(1));
     }
 
     [Fact]

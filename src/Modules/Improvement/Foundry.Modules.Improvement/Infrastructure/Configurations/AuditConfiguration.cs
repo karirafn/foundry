@@ -67,9 +67,19 @@ internal sealed class AuditConfiguration : IEntityTypeConfiguration<Audit>
             .HasConversion(new StronglyTypedIdValueConverter<MetricsPacketId>())
             .HasColumnName("packet_id");
 
-        builder.Property(a => a.Result)
-            .HasConversion(ImprovementValueConverters.Tokens(AuditResultTokens.Table))
-            .HasColumnName("result");
+        builder.Property(a => a.Status)
+            .HasConversion(ImprovementValueConverters.Tokens(AuditStatusTokens.Table))
+            .HasColumnName("status");
+
+        builder.Property(a => a.ClaimedAt)
+            .HasConversion(ImprovementValueConverters.Timestamp)
+            .HasColumnType("TEXT")
+            .HasColumnName("claimed_at");
+
+        builder.Property(a => a.RunStartedAt)
+            .HasConversion(ImprovementValueConverters.Timestamp)
+            .HasColumnType("TEXT")
+            .HasColumnName("run_started_at");
 
         builder.Property(a => a.FailureCategory)
             .HasColumnName("failure_category");

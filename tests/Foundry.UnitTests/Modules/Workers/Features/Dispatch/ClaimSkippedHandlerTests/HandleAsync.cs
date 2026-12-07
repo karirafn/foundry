@@ -306,6 +306,25 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenARetrospectiveStarts_PublishesItsClaimForTheAudit()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        Guid auditId = Guid.NewGuid();
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingRetrospective>().Add(PendingRetrospective.Request(auditId, Now.AddMinutes(-8)));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler().HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+
+        // Assert
+        _dispatcher.DispatchedEvents.ShouldHaveSingleItem()
+            .ShouldBe(new RetrospectiveRunClaimed(auditId, workerRunId, Now));
+    }
+
+    [Fact]
     public async Task WhenThePostmortemsIssueIsGone_PublishesThatItsRequestWasDropped()
     {
         // Arrange

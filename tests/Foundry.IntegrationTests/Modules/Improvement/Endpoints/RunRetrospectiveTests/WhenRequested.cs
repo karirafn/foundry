@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Foundry.Modules.Improvement.Contracts;
 using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Improvement.Domain.Audits;
 using Foundry.Modules.Improvement.Domain.Packet;
@@ -11,6 +12,7 @@ using Foundry.Shared.Infrastructure.Outbox;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Shouldly;
 
@@ -24,10 +26,15 @@ public sealed class WhenRequested : IAsyncDisposable
 
     private readonly FoundryWebAppFactory _factory;
     private readonly HttpClient _client;
+    private readonly RecordingAuditBroadcaster _broadcaster = new();
 
     public WhenRequested()
     {
-        _factory = new FoundryWebAppFactory();
+        _factory = FoundryWebAppFactory.WithOverrides(services =>
+        {
+            services.RemoveAll<IAuditBroadcaster>();
+            services.AddSingleton<IAuditBroadcaster>(_broadcaster);
+        });
         _client = _factory.CreateClient();
     }
 
@@ -55,11 +62,41 @@ public sealed class WhenRequested : IAsyncDisposable
         List<OutboxMessage> messages = await dbContext.Set<OutboxMessage>().AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
         audit.ShouldSatisfyAllConditions(
             () => audit.Id.Value.ShouldBe(auditId),
+            () => audit.Status.ShouldBe(AuditStatus.Requested),
             () => audit.IsRunning.ShouldBeTrue(),
             () => audit.PacketId.ShouldBe(packet.Id),
             () => packet.AuditId.ShouldBe(auditId),
             () => messages.ShouldContain(m => m.Type.Contains(nameof(RetrospectiveRequested), StringComparison.Ordinal)
                 && m.Payload.Contains(auditId.ToString(), StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
+    public async Task WhenTheAuditOpens_PushesItsRequestedSnapshot()
+    {
+        // Act
+        HttpResponseMessage response = await _client.PostAsync(RunUri, content: null, TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        AuditSnapshot pushed = _broadcaster.Sent.ShouldHaveSingleItem();
+        pushed.ShouldSatisfyAllConditions(
+            () => pushed.Status.ShouldBe("requested"),
+            () => pushed.Result.ShouldBe("running"),
+            () => pushed.EndedAt.ShouldBeNull());
+    }
+
+    [Fact]
+    public async Task WhenTheRequestedAuditIsStillWaiting_ReturnsConflictAndPushesNothingMore()
+    {
+        // Arrange
+        (await _client.PostAsync(RunUri, content: null, TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+        // Act
+        HttpResponseMessage response = await _client.PostAsync(RunUri, content: null, TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        _broadcaster.Sent.ShouldHaveSingleItem().Status.ShouldBe("requested");
     }
 
     [Fact]

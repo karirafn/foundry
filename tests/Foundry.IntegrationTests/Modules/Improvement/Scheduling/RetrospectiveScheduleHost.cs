@@ -104,14 +104,14 @@ public abstract class RetrospectiveScheduleHost : IAsyncDisposable
         await dbContext.SaveChangesAsync(Ct);
     }
 
-    /// <summary>Ends every running audit by <paramref name="end"/>, as the run's completion or failure handler would.</summary>
-    private protected async Task EndRunningAuditsAsync(Action<Audit> end)
+    /// <summary>Moves every running audit by <paramref name="change"/>, as the run's event handlers would.</summary>
+    private protected async Task ChangeRunningAuditsAsync(Action<Audit> change)
     {
         using IServiceScope scope = Factory.Services.CreateScope();
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
         foreach (Audit audit in await dbContext.Set<Audit>().Where(a => a.EndedAt == null).ToListAsync(Ct))
         {
-            end(audit);
+            change(audit);
         }
 
         await dbContext.SaveChangesAsync(Ct);

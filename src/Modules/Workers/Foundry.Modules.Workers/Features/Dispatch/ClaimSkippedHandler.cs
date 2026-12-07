@@ -72,8 +72,11 @@ internal sealed class ClaimSkippedHandler(
             {
                 dbContext.Set<PendingRetrospective>().Remove(retrospective);
 
-                // The reservation delete, the pending row delete and the run insert commit in one save.
+                // The reservation delete, the pending row delete, the run insert and its claim event commit in one save.
                 dbContext.Set<WorkerRun>().Add(await BeginRetrospectiveAsync(retrospective.AuditId, @event.WorkerRunId, cancellationToken));
+                await integrationEventDispatcher.DispatchAsync(
+                    [new RetrospectiveRunClaimed(retrospective.AuditId, @event.WorkerRunId, timeProvider.GetUtcNow())],
+                    cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);
                 startSignal.Signal();
                 activitySignal.Signal();

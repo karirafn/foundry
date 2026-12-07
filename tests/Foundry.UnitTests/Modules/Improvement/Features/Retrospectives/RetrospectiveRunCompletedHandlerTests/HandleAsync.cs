@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts;
 using Foundry.Modules.Improvement.Domain.Audits;
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
@@ -24,6 +25,8 @@ public sealed class HandleAsync : RetrospectiveDatabase
     private static readonly Guid RunBehindE1 = Guid.NewGuid();
     private static readonly MetricEntry E1 = Entry("e1", [RunBehindE1]);
 
+    private readonly RecordingAuditBroadcaster _broadcaster = new();
+
     private async Task CompleteAsync(RetrospectiveRunCompleted @event)
     {
         await using FoundryDbContext dbContext = CreateDbContext();
@@ -33,7 +36,11 @@ public sealed class HandleAsync : RetrospectiveDatabase
             new RecordingSuggestionBroadcaster().UpdatesFor(dbContext),
             new FixedTimeProvider(CompletedAt),
             NullLogger<VerdictIntake>.Instance);
-        RetrospectiveRunCompletedHandler sut = new(dbContext, intake, NullLogger<RetrospectiveRunCompletedHandler>.Instance);
+        RetrospectiveRunCompletedHandler sut = new(
+            dbContext,
+            intake,
+            _broadcaster.UpdatesFor(dbContext),
+            NullLogger<RetrospectiveRunCompletedHandler>.Instance);
         await sut.HandleAsync(@event, Ct);
     }
 
@@ -64,7 +71,7 @@ public sealed class HandleAsync : RetrospectiveDatabase
         // Assert
         Audit completed = await ReadAuditAsync(audit.Id);
         completed.ShouldSatisfyAllConditions(
-            () => completed.Result.ShouldBe(AuditResult.Completed),
+            () => completed.Status.ShouldBe(AuditStatus.Completed),
             () => completed.EndedAt.ShouldBe(CompletedAt),
             () => completed.Commit.ShouldBe("abc123"),
             () => completed.WorkerRunId.ShouldBe(@event.WorkerRunId.Value),
@@ -157,6 +164,24 @@ public sealed class HandleAsync : RetrospectiveDatabase
     }
 
     [Fact]
+    public async Task WhenTheAuditCompletes_PushesItsCompletedSnapshotWithTheCounts()
+    {
+        // Arrange
+        Audit audit = await OpenAuditAsync([E1]);
+
+        // Act
+        await CompleteAsync(Completed(audit, suggestions: [Suggested("foundry")]));
+
+        // Assert
+        AuditSnapshot pushed = _broadcaster.Sent.ShouldHaveSingleItem();
+        pushed.ShouldSatisfyAllConditions(
+            () => pushed.Status.ShouldBe("completed"),
+            () => pushed.Result.ShouldBe("completed"),
+            () => pushed.EndedAt.ShouldBe(CompletedAt),
+            () => pushed.Counts.ShouldBe(new AuditSnapshotCounts(New: 1, Resighted: 0, Withdrawn: 0, Reverts: 0, Dropped: 0)));
+    }
+
+    [Fact]
     public async Task WhenTheAuditHasFailed_TakesNothingIn()
     {
         // Arrange
@@ -173,7 +198,8 @@ public sealed class HandleAsync : RetrospectiveDatabase
 
         // Assert
         (await ReadSuggestionsAsync()).ShouldBeEmpty();
-        (await ReadAuditAsync(audit.Id)).Result.ShouldBe(AuditResult.Failed);
+        (await ReadAuditAsync(audit.Id)).Status.ShouldBe(AuditStatus.Failed);
+        _broadcaster.Sent.ShouldBeEmpty();
     }
 
     [Fact]
