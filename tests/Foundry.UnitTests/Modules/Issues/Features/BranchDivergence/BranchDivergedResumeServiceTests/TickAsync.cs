@@ -155,7 +155,6 @@ public sealed class TickAsync : IAsyncDisposable
         (await ReloadAsync(merged)).ShouldBeOfType<ContinuationQueuedIssue>();
     }
 
-
     [Fact]
     public async Task WhenAnOperatorRetryWinsTheRace_TheRetryStandsAndNothingIsLogged()
     {
@@ -188,6 +187,7 @@ public sealed class TickAsync : IAsyncDisposable
             .LastAsync(TestContext.Current.CancellationToken);
         (lastEntry.State, lastEntry.Actor, logger.Entries.Count).ShouldBe(("continuation_queued", TransitionActor.Operator, 0));
     }
+
     [Fact]
     public void TickInterval_IsOneMinute()
     {
