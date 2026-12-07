@@ -60,7 +60,7 @@ describe('laneStepText', () => {
   it('should fall back to the latest subagent without a current task', () => {
     // Arrange
     const activity = buildActivity({
-      subagents: [{ subagentType: 'developer', description: null, lastTool: 'Bash' }],
+      subagents: [{ subagentType: 'developer', description: null, lastTool: 'Bash', lastToolTarget: null }],
     });
 
     // Act / Assert
@@ -136,8 +136,8 @@ describe('taskListItems', () => {
       tasks: [read, write, run],
       currentTask: write,
       subagents: [
-        { subagentType: 'Explore', description: null, lastTool: null },
-        { subagentType: 'developer', description: null, lastTool: 'Bash' },
+        { subagentType: 'Explore', description: null, lastTool: null, lastToolTarget: null },
+        { subagentType: 'developer', description: null, lastTool: 'Bash', lastToolTarget: null },
       ],
     });
 
@@ -153,7 +153,7 @@ describe('taskListItems', () => {
     const activity = buildActivity({
       tasks: [write],
       currentTask: write,
-      subagents: [{ subagentType, description: null, lastTool: null }],
+      subagents: [{ subagentType, description: null, lastTool: null, lastToolTarget: null }],
     });
 
     // Act / Assert

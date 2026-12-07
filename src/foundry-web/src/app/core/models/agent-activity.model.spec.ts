@@ -32,7 +32,7 @@ describe('agentActivitySummary', () => {
       tasks,
       completedTaskCount: 3,
       currentTask: { id: '4', subject: 'Run tests', activeForm: 'Running tests', status: 'in_progress' },
-      subagents: [{ subagentType: 'developer', description: 'Implement', lastTool: 'Bash' }],
+      subagents: [{ subagentType: 'developer', description: 'Implement', lastTool: 'Bash', lastToolTarget: null }],
     });
 
     // Act / Assert
@@ -55,8 +55,8 @@ describe('agentActivitySummary', () => {
     // Arrange
     const activity = buildActivity({
       subagents: [
-        { subagentType: 'developer', description: null, lastTool: null },
-        { subagentType: 'Explore', description: null, lastTool: null },
+        { subagentType: 'developer', description: null, lastTool: null, lastToolTarget: null },
+        { subagentType: 'Explore', description: null, lastTool: null, lastToolTarget: null },
       ],
     });
 
@@ -67,12 +67,66 @@ describe('agentActivitySummary', () => {
   it('should show the in-flight tool when there is no task list', () => {
     // Arrange
     const activity = buildActivity({
-      subagents: [{ subagentType: 'developer', description: null, lastTool: null }],
-      inFlightTool: { name: 'Bash' },
+      subagents: [{ subagentType: 'developer', description: null, lastTool: null, lastToolTarget: null }],
+      inFlightTool: { name: 'Bash', target: null },
     });
 
     // Act / Assert
     expect(agentActivitySummary(activity)).toBe('developer · Bash');
+  });
+
+  it('should show the in-flight tool and its target when the main agent keeps no task list', () => {
+    // Arrange
+    const activity = buildActivity({ inFlightTool: { name: 'Grep', target: 'screenshot' } });
+
+    // Act / Assert
+    expect(agentActivitySummary(activity)).toBe('main agent · Grep screenshot');
+  });
+
+  it('should show the subagent last tool and its target when no tool is in flight', () => {
+    // Arrange
+    const activity = buildActivity({
+      subagents: [{ subagentType: 'Explore', description: null, lastTool: 'Read', lastToolTarget: '/workspace/a.ts' }],
+    });
+
+    // Act / Assert
+    expect(agentActivitySummary(activity)).toBe('Explore · Read /workspace/a.ts');
+  });
+
+  it('should take the target from the in-flight tool, not the subagent last tool', () => {
+    // Arrange
+    const activity = buildActivity({
+      subagents: [{ subagentType: 'Explore', description: null, lastTool: 'Read', lastToolTarget: '/workspace/a.ts' }],
+      inFlightTool: { name: 'WebFetch', target: null },
+    });
+
+    // Act / Assert
+    expect(agentActivitySummary(activity)).toBe('Explore · WebFetch');
+  });
+
+  it('should keep the current task over the tool target when a task is in progress', () => {
+    // Arrange
+    const activity = buildActivity({
+      tasks,
+      completedTaskCount: 3,
+      currentTask: { id: '4', subject: 'Run tests', activeForm: 'Running tests', status: 'in_progress' },
+      inFlightTool: { name: 'Bash', target: 'dotnet test' },
+    });
+
+    // Act / Assert
+    expect(agentActivitySummary(activity)).toBe('main agent · Running tests (3/7)');
+  });
+
+  it('should show progress with the in-flight tool and target when no task is in progress', () => {
+    // Arrange
+    const activity = buildActivity({
+      tasks,
+      completedTaskCount: 3,
+      inFlightTool: { name: 'Read', target: '/workspace/a.ts' },
+    });
+
+    // Act / Assert
+    expect(agentActivitySummary(activity)).toBe('main agent · Read /workspace/a.ts (3/7)');
   });
 
   it('should show progress with the in-flight tool when no task is in progress', () => {
@@ -80,7 +134,7 @@ describe('agentActivitySummary', () => {
     const activity = buildActivity({
       tasks,
       completedTaskCount: 3,
-      inFlightTool: { name: 'Read' },
+      inFlightTool: { name: 'Read', target: null },
     });
 
     // Act / Assert
@@ -106,11 +160,11 @@ describe('isPreparing', () => {
 
   it('is false for a run with an active subagent, even without an event time', () => {
     // Act / Assert
-    expect(isPreparing(buildActivity({ subagents: [{ subagentType: 'developer', description: null, lastTool: null }] }))).toBe(false);
+    expect(isPreparing(buildActivity({ subagents: [{ subagentType: 'developer', description: null, lastTool: null, lastToolTarget: null }] }))).toBe(false);
   });
 
   it('is false for a run with an in-flight tool, even without an event time', () => {
     // Act / Assert
-    expect(isPreparing(buildActivity({ inFlightTool: { name: 'Bash' } }))).toBe(false);
+    expect(isPreparing(buildActivity({ inFlightTool: { name: 'Bash', target: null } }))).toBe(false);
   });
 });

@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AGENT_SILENCE_THRESHOLD_MINUTES, AgentActivity, isPreparing } from '../../../core/models/agent-activity.model';
+import { AGENT_SILENCE_THRESHOLD_MINUTES, AgentActivity, isPreparing, toolText } from '../../../core/models/agent-activity.model';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { LogViewComponent } from '../../../shared/components/log-view/log-view';
 import {
@@ -99,6 +99,10 @@ export class PaneActivityComponent {
       return null;
     }
     const task = a.currentTask;
+    const tool = a.inFlightTool;
+    if (task === null && a.subagents.length === 0 && tool !== null) {
+      return { text: toolText(tool.name, tool.target), ordinal: null };
+    }
     if (task === null) {
       return { text: laneStepText(a), ordinal: null };
     }
@@ -160,7 +164,10 @@ export class PaneActivityComponent {
     return { text: `silent ${text}${running !== null ? ` · ${running} running` : ''}`, silent: true };
   });
 
-  /** Polite live-region text: changes on step changes only, never on token or clock ticks. */
+  /**
+   * Polite live-region text: changes on step changes only, never on token or clock ticks. Unlike the
+   * visible step line, it never names the in-flight tool, so a tool change announces nothing.
+   */
   protected readonly announcement: Signal<string> = computed(() => {
     const a = this.activity();
     return a === null ? '' : laneStepText(a);

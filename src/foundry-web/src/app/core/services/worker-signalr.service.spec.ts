@@ -109,8 +109,8 @@ describe('WorkerSignalRService', () => {
       vi.useFakeTimers();
       const { svc, hub } = setup();
       await vi.advanceTimersByTimeAsync(0);
-      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-1', issueId: 'issue-1', inFlightTool: { name: 'Bash' } }));
-      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-2', issueId: 'issue-2', inFlightTool: { name: 'Bash' } }));
+      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-1', issueId: 'issue-1', inFlightTool: { name: 'Bash', target: null } }));
+      hub.emit('AgentActivity', buildAgentActivity({ workerRunId: 'run-2', issueId: 'issue-2', inFlightTool: { name: 'Bash', target: null } }));
       // run-2 ended while disconnected, so the hub reports only run-1.
       hub.invokeResult = () => Promise.resolve({
         workerActivities: [],

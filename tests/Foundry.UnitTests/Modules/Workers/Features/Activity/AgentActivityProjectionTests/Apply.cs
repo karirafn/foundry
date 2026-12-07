@@ -122,7 +122,7 @@ public sealed class Apply
         ApplyToolUse("t1", "Bash", """{"command":"dotnet test"}""");
 
         // Assert
-        Snapshot().InFlightTool.ShouldBe(new InFlightTool("Bash"));
+        Snapshot().InFlightTool.ShouldBe(new InFlightTool("Bash", "dotnet test"));
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public sealed class Apply
 
         // Assert
         ActiveSubagent subagent = Snapshot().Subagents.ShouldHaveSingleItem();
-        subagent.ShouldBe(new ActiveSubagent("developer", "Implement parser", null));
+        subagent.ShouldBe(new ActiveSubagent("developer", "Implement parser", null, null));
     }
 
     [Fact]
@@ -175,6 +175,149 @@ public sealed class Apply
 
         // Assert
         Snapshot().Subagents.ShouldHaveSingleItem().LastTool.ShouldBe("Edit");
+    }
+
+    [Theory]
+    [InlineData("Read", """{"file_path":"/workspace/src/A.cs","limit":40}""", "/workspace/src/A.cs")]
+    [InlineData("Edit", """{"file_path":"/workspace/src/B.cs","old_string":"a","new_string":"b"}""", "/workspace/src/B.cs")]
+    [InlineData("Write", """{"file_path":"/workspace/src/C.cs","content":"x"}""", "/workspace/src/C.cs")]
+    [InlineData("Grep", """{"pattern":"screenshot","path":"/workspace"}""", "screenshot")]
+    [InlineData("Glob", """{"pattern":"**/*.spec.ts"}""", "**/*.spec.ts")]
+    [InlineData("Bash", """{"command":"dotnet test","description":"Run tests"}""", "dotnet test")]
+    public void WhenMappedToolIsInFlight_TargetIsItsMappedInputField(string tool, string input, string target)
+    {
+        // Act
+        ApplyToolUse("t1", tool, input);
+
+        // Assert
+        Snapshot().InFlightTool.ShouldBe(new InFlightTool(tool, target));
+    }
+
+    [Theory]
+    [InlineData("WebFetch", """{"url":"https://example.com","prompt":"p"}""")]
+    [InlineData("Skill", """{"skill":"code-review"}""")]
+    [InlineData("TaskCreate", """{"subject":"Plan"}""")]
+    [InlineData("mcp__docs__read", """{"file_path":"/workspace/A.cs"}""")]
+    [InlineData("read", """{"file_path":"/workspace/A.cs"}""")]
+    public void WhenUnmappedToolIsInFlight_TargetIsNull(string tool, string input)
+    {
+        // Act
+        ApplyToolUse("t1", tool, input);
+
+        // Assert
+        Snapshot().InFlightTool.ShouldBe(new InFlightTool(tool, null));
+    }
+
+    [Theory]
+    [InlineData("Read", """{"limit":40}""")]
+    [InlineData("Read", """{"file_path":42}""")]
+    [InlineData("Grep", """{"pattern":null}""")]
+    [InlineData("Bash", """{"command":["dotnet","test"]}""")]
+    [InlineData("Bash", """{"command":"  \n\t "}""")]
+    public void WhenMappedFieldIsMissingNotAStringOrBlank_TargetIsNull(string tool, string input)
+    {
+        // Act
+        ApplyToolUse("t1", tool, input);
+
+        // Assert
+        Snapshot().InFlightTool.ShouldBe(new InFlightTool(tool, null));
+    }
+
+    [Fact]
+    public void WhenTargetSpansLines_CollapsesItsWhitespace()
+    {
+        // Act
+        ApplyToolUse("t1", "Bash", """{"command":"cd /workspace &&\n   dotnet\ttest"}""");
+
+        // Assert
+        Snapshot().InFlightTool.ShouldNotBeNull().Target.ShouldBe("cd /workspace && dotnet test");
+    }
+
+    [Fact]
+    public void WhenTargetIsLongerThan120Characters_TruncatesItWithAnEllipsis()
+    {
+        // Arrange
+        string command = "echo " + new string('x', 300);
+
+        // Act
+        ApplyToolUse("t1", "Bash", $$"""{"command":"{{command}}"}""");
+
+        // Assert
+        Snapshot().InFlightTool.ShouldNotBeNull().Target.ShouldBe(command[..120] + "…");
+    }
+
+    [Fact]
+    public void WhenTargetIsExactly120Characters_KeepsItWhole()
+    {
+        // Arrange
+        string command = "echo " + new string('x', 115);
+
+        // Act
+        ApplyToolUse("t1", "Bash", $$"""{"command":"{{command}}"}""");
+
+        // Assert
+        Snapshot().InFlightTool.ShouldNotBeNull().Target.ShouldBe(command);
+    }
+
+    [Fact]
+    public void WhenCommandContainsSecret_TargetHoldsTheRedactedCommand()
+    {
+        // Arrange
+        string token = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789";
+
+        // Act
+        ApplyToolUse("t1", "Bash", $$"""{"command":"gh auth login --with-token {{token}} && git push https://x-access-token:{{token}}@github.com/o/r"}""");
+
+        // Assert
+        Snapshot().InFlightTool.ShouldNotBeNull().Target
+            .ShouldBe("gh auth login --with-token *** && git push https://***@github.com/o/r");
+    }
+
+    [Fact]
+    public void WhenQuotedSecretStraddlesTheTruncationBoundary_NoPartOfItLeaks()
+    {
+        // Arrange: the closing quote sits past character 120, so truncating before redacting would
+        // leave the quoted value half-masked.
+        string padding = "echo " + new string('x', 75);
+        string command = padding + " CLAUDE_CODE_OAUTH_TOKEN='alpha bravo charlie delta echo' && run";
+
+        // Act
+        ApplyToolUse("t1", "Bash", $$"""{"command":"{{command}}"}""");
+
+        // Assert
+        Snapshot().InFlightTool.ShouldNotBeNull().Target
+            .ShouldBe(padding + " CLAUDE_CODE_OAUTH_TOKEN=*** && run");
+    }
+
+    [Fact]
+    public void WhenSubagentRunsAMappedTool_RecordsItsLastToolTarget()
+    {
+        // Arrange
+        ApplyToolUse("a1", "Agent", """{"subagent_type":"developer","description":"Implement"}""");
+
+        // Act
+        ApplyToolUse("x1", "Read", """{"file_path":"/workspace/src/A.cs"}""", parentToolUseId: "a1");
+
+        // Assert
+        Snapshot().Subagents.ShouldHaveSingleItem()
+            .ShouldBe(new ActiveSubagent("developer", "Implement", "Read", "/workspace/src/A.cs"));
+    }
+
+    [Fact]
+    public void WhenTaskProgressNamesTheSubagentsLastTool_ClearsItsLastToolTarget()
+    {
+        // Arrange
+        ApplyToolUse("a1", "Agent", """{"subagent_type":"developer","description":"Implement"}""");
+        ApplySystem("""{"type":"system","subtype":"task_started","task_id":"t-1","tool_use_id":"a1","description":"Implement"}""");
+        ApplyToolUse("x1", "Grep", """{"pattern":"Foo"}""", parentToolUseId: "a1");
+
+        // Act
+        ApplySystem("""{"type":"system","subtype":"task_progress","task_id":"t-1","last_tool_name":"Edit"}""");
+
+        // Assert
+        ActiveSubagent subagent = Snapshot().Subagents.ShouldHaveSingleItem();
+        subagent.LastTool.ShouldBe("Edit");
+        subagent.LastToolTarget.ShouldBeNull();
     }
 
     [Fact]
@@ -207,10 +350,10 @@ public sealed class Apply
         // Assert
         AgentActivity snapshot = Snapshot();
         snapshot.Subagents.ShouldBe([
-            new ActiveSubagent("developer", "Implement", "Agent"),
-            new ActiveSubagent("Explore", "Look", "Grep"),
+            new ActiveSubagent("developer", "Implement", "Agent", null),
+            new ActiveSubagent("Explore", "Look", "Grep", "Foo"),
         ]);
-        snapshot.InFlightTool.ShouldBe(new InFlightTool("Grep"));
+        snapshot.InFlightTool.ShouldBe(new InFlightTool("Grep", "Foo"));
     }
 
     [Fact]
@@ -220,7 +363,7 @@ public sealed class Apply
         ApplySystem("""{"type":"system","subtype":"task_started","task_id":"t-9","subagent_type":"reviewer","description":"Review","spawn_depth":3}""");
 
         // Assert
-        Snapshot().Subagents.ShouldHaveSingleItem().ShouldBe(new ActiveSubagent("reviewer", "Review", null));
+        Snapshot().Subagents.ShouldHaveSingleItem().ShouldBe(new ActiveSubagent("reviewer", "Review", null, null));
     }
 
     [Fact]
