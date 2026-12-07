@@ -156,7 +156,7 @@ public sealed class BeforeReadyRounds
     {
         // Arrange
         InProgressIssue inProgress = ReviewWithARoundSpent()
-            .Fail("The pull request was closed.", FailureCategory.PrClosed, Now)
+            .ReactToProviderPullRequestClosed(Now)!
             .Retry(Now)
             .Claim(WorkerRunId.New(), Now);
 

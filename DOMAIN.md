@@ -1477,6 +1477,24 @@ The resting states are exactly the states whose reaction is `Rest`.
 `Issue.ReactToProviderIssueClosed` returns the completed issue for a `Complete` state and nothing otherwise; `ProviderIssueClosedHandler` transitions on the former and logs a warning on the latter.
 It is the first half of **Closure Reaction**; the second half is the Pull Request Closed Reaction.
 
+## Pull Request Closed Reaction
+
+What an Issue state does when its pull request closes without merging:
+
+- `Fail` — transitions to `ContinuableFailedIssue` with reason "Pull request closed without merge" and `FailureCategory.PrClosed`.
+- `Ignore` — nothing happens.
+
+Every state declares one (`Issue.PullRequestClosedReaction`).
+Unlike the Issue Closed Reaction, it may depend on the instance: `AwaitingInputIssue` fails only when its `ResumeTarget` is `Revision`, the one target that holds a pull request.
+The states that fail are Review, ChecksPending, RebasePending, MergePending, ReviewQueued, ReviewInProgress, ReviewFailed, RevisionQueued, RevisionBlocked and AwaitingInput on a `Revision` target; every other state ignores the closure.
+`Issue.ReactToProviderPullRequestClosed` returns the continuably failed issue for a `Fail` state and nothing otherwise; `ProviderPullRequestClosedHandler` transitions on the former and logs a warning on the latter.
+It is the second half of **Closure Reaction**.
+
+## Closure Reaction
+
+What an Issue state does when the provider closes its work, declared by the state itself in two halves: the [Issue Closed Reaction](#issue-closed-reaction), for its provider issue closing, and the [Pull Request Closed Reaction](#pull-request-closed-reaction), for its pull request closing without merging.
+The provider-reaction handlers only load the issue, ask its state, and transition; no handler lists states.
+
 ## Provider as Source of Truth for Issue Closure
 
 The provider is the authoritative signal for issue closure.
@@ -1828,7 +1846,7 @@ Each variant's `CategoryToken` value flows from the matching `FailureCategory` c
 
 A value object in `Foundry.Modules.Workers.Contracts` owning the 27-token vocabulary that names *why* a run or issue failed, and the single owning type for that vocabulary (see [ADR 0068](docs/adr/0068-failurecategory-value-object-owns-token-vocabulary.md)).
 The 27 tokens are the 24 `FailureReason` category tokens (including `cancelled`) plus three issue-only tokens: `pr_closed`, `blocker_cycle` and `blocker_link_failed`.
-`FailureReason`'s 24 `CategoryToken` values derive from the matching `FailureCategory` const fields, so every producer obtains its value from the owning type: `WorkerRunFailedHandler` converts `FailureReason.CategoryToken` at the domain boundary, `ProviderPullRequestClosedHandler` uses `FailureCategory.PrClosed`, `TriageInProgressIssue` uses `FailureCategory.BlockerCycle` and `TriageBlockedIssue` uses `FailureCategory.BlockerLinkFailed` directly.
+`FailureReason`'s 24 `CategoryToken` values derive from the matching `FailureCategory` const fields, so every producer obtains its value from the owning type: `WorkerRunFailedHandler` converts `FailureReason.CategoryToken` at the domain boundary, `Issue.ReactToProviderPullRequestClosed` uses `FailureCategory.PrClosed`, `TriageInProgressIssue` uses `FailureCategory.BlockerCycle` and `TriageBlockedIssue` uses `FailureCategory.BlockerLinkFailed` directly.
 The `IAutoRetryableFailedState` property on `FailedIssue`, `ContinuableFailedIssue`, `TriageFailedIssue`, `RevisionFailedIssue` and `ReviewFailedIssue` is typed `FailureCategory` and persisted via an EF `ValueConverter` to the unchanged `TEXT` column (`failure_category`) — no migration needed, and the `TransientRetryService` predicate stays SQL-translatable by testing membership in `FailureCategory.AutoRetryable` (`IN (…)`).
 The converter's read direction is lenient: unknown stored tokens coalesce defensively to `FailureCategory.NonZeroExit` without throwing, so a stale or legacy row never disables auto-retry. The domain-boundary conversion in `WorkerRunFailedHandler` remains the point that rejects and logs unknown tokens from incoming events.
 The `WorkerRunFailed` contract `Category` field remains `string?`; rejection of unknown or null values happens at the domain boundary in `WorkerRunFailedHandler`, which falls back to `FailureCategory.NonZeroExit` (logging a warning) so the issue always transitions to failed.

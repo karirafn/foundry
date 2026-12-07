@@ -20,6 +20,8 @@ public sealed class RebasePendingIssue : Issue
 
     internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
 
+    internal override PullRequestClosedReaction PullRequestClosedReaction => new PullRequestClosedReaction.Fail(Fail);
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;
@@ -356,7 +358,7 @@ public sealed class RebasePendingIssue : Issue
         return completed;
     }
 
-    public ContinuableFailedIssue Fail(
+    private ContinuableFailedIssue Fail(
         string failureReason,
         FailureCategoryVO failureCategory,
         DateTimeOffset failedAt)

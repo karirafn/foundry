@@ -18,6 +18,8 @@ public sealed class TriageQueuedIssue : QueuedIssue
 
     internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Rest.Instance;
 
+    internal override PullRequestClosedReaction PullRequestClosedReaction => PullRequestClosedReaction.Ignore.Instance;
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => true;

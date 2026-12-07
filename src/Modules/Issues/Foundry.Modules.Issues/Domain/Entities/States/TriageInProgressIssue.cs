@@ -18,6 +18,8 @@ public sealed class TriageInProgressIssue : Issue
 
     internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Preserve.Instance;
 
+    internal override PullRequestClosedReaction PullRequestClosedReaction => PullRequestClosedReaction.Ignore.Instance;
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;

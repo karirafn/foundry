@@ -105,14 +105,14 @@ public sealed class Transitions
     }
 
     [Fact]
-    public void Fail_TransitionsToContinuableFailedAndRaisesIssueContinuableFailed()
+    public void WhenThePullRequestClosesUnmerged_TransitionsToContinuableFailedAndRaisesIssueContinuableFailed()
     {
         // Arrange
         RebasePendingIssue rebasePending = new IssueBuilder().RebasePending();
         DateTimeOffset failedAt = DateTimeOffset.UtcNow;
 
         // Act
-        ContinuableFailedIssue failed = rebasePending.Fail("Pull request closed without merge", FailureCategory.PrClosed, failedAt);
+        ContinuableFailedIssue failed = rebasePending.ReactToProviderPullRequestClosed(failedAt)!;
 
         // Assert
         failed.ShouldSatisfyAllConditions(

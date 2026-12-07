@@ -32,28 +32,18 @@ public sealed class WaysOut
     }
 
     [Fact]
-    public void Fail_KeepsTheBranchContinuable()
+    public void WhenThePullRequestClosesUnmerged_KeepsTheBranchContinuable()
     {
         // Arrange
         AwaitingInputIssue awaiting = new IssueBuilder().WithBranchName("feat/1-test").AwaitingInput();
 
         // Act
-        ContinuableFailedIssue failed = awaiting.Fail("Pull request closed without merge", FailureCategory.PrClosed, Now);
+        ContinuableFailedIssue failed = awaiting.ReactToProviderPullRequestClosed(Now)!;
 
         // Assert
         failed.ShouldSatisfyAllConditions(
             () => failed.BranchName.ShouldBe("feat/1-test"),
             () => failed.FailureCategory.ShouldBe(FailureCategory.PrClosed),
             () => failed.Clarifications.ShouldBe(awaiting.Clarifications));
-    }
-
-    [Fact]
-    public void Fail_WithoutAPullRequest_Throws()
-    {
-        // Arrange
-        AwaitingInputIssue awaiting = new IssueBuilder().AwaitingInputWithoutPullRequest(branchHasCommits: true);
-
-        // Act + Assert
-        Should.Throw<InvalidOperationException>(() => awaiting.Fail("closed", FailureCategory.PrClosed, Now));
     }
 }

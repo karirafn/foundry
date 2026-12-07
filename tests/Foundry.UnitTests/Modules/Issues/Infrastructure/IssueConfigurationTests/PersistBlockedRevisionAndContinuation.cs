@@ -111,7 +111,7 @@ public sealed class PersistBlockedRevisionAndContinuation : IAsyncDisposable
         ContinuableFailedIssue failed = new IssueBuilder()
             .WithIssueNumber(75)
             .RevisionQueued()
-            .Fail("Pull request closed without merge", FailureCategory.PrClosed, DateTimeOffset.UtcNow);
+            .ReactToProviderPullRequestClosed(DateTimeOffset.UtcNow)!;
 
         _dbContext.Set<Issue>().Add(failed);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
