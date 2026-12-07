@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Docker.DotNet;
 using Docker.DotNet.Models;
 
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
@@ -215,6 +216,17 @@ internal sealed class DockerWorkerOrchestrator(IDockerContainerRuntime runtime) 
             // Best-effort: the orphan sweep removes a Hand-off volume whose run no longer holds one.
         }
     }
+
+    public async Task<bool> ScreenshotsVolumeExistsAsync(IssueId issueId, CancellationToken cancellationToken)
+    {
+        string name = WorkerVolumeNames.ScreenshotsVolumeName(issueId.Value);
+        IReadOnlyList<(string Name, IReadOnlyDictionary<string, string> Labels)> volumes =
+            await runtime.ListVolumesByLabelAsync(WorkerVolumeNames.ScreenshotsIssueLabelKey, cancellationToken);
+        return volumes.Any(volume => volume.Name == name);
+    }
+
+    public Task RemoveScreenshotsVolumeAsync(IssueId issueId, CancellationToken cancellationToken) =>
+        runtime.RemoveVolumeAsync(WorkerVolumeNames.ScreenshotsVolumeName(issueId.Value), force: true, cancellationToken);
 
     public async Task<WorkerStatusProbe> GetStatusAsync(
         string containerId,

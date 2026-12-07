@@ -2518,6 +2518,11 @@ public sealed partial class HandleAsync : IAsyncDisposable
 
         public int EnsureCredentialVolumeCallCount { get; private set; }
 
+        public bool ScreenshotsVolumeExists { get; init; }
+
+        public Task<bool> ScreenshotsVolumeExistsAsync(IssueId issueId, CancellationToken cancellationToken)
+            => Task.FromResult(ScreenshotsVolumeExists);
+
         public StubWorkerOrchestrator(bool succeeds, string? containerId = null, string? errorMessage = null)
         {
             _succeeds = succeeds;
