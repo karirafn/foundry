@@ -10,7 +10,13 @@ namespace Foundry.Modules.Improvement.Domain.Packet;
 internal sealed class MetricsPacket : AggregateRoot<MetricsPacketId>
 {
     /// <summary>The most bytes the packet's UTF-8 JSON may take, so a role can read all of it.</summary>
-    public const int MaxBytes = 40 * 1024;
+    public const int MaxBytes = 160 * 1024;
+
+    /// <summary>
+    /// The most run ids and issue ids a packet entry keeps, the newest; a source gives more, which a postmortem fact
+    /// and the dashboard still use.
+    /// </summary>
+    public const int MaxIdsPerEntry = 5;
 
     public static readonly TimeSpan RetentionPeriod = TimeSpan.FromDays(180);
 

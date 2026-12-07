@@ -14,7 +14,7 @@ public sealed class NeverUsed : IssueMetricsQueriesFixture
         metrics.NeverUsed.Single(list => list.Definition == definition);
 
     [Fact]
-    public async Task AStateEnteredOnlyBeforeTheWindowIsUnusedInTheWindowButNotEver()
+    public async Task AStateEnteredOnlyBeforeTheWindowIsListedBeyondEverButNotEver()
     {
         // Arrange
         DateTimeOffset before = WindowStart.AddDays(-1);
@@ -25,13 +25,14 @@ public sealed class NeverUsed : IssueMetricsQueriesFixture
         IssueLifecycleMetrics metrics = await MetricsAsync();
 
         // Assert
-        IssueNeverUsedTokens window = List(metrics, IssueMetricIds.NeverUsedStatesInWindow);
+        IssueNeverUsedTokens beyondEver = List(metrics, IssueMetricIds.NeverUsedStatesWindowBeyondEver);
         IssueNeverUsedTokens ever = List(metrics, IssueMetricIds.NeverUsedStatesEver);
-        window.Tokens.ShouldContain("checks_pending");
-        window.Tokens.ShouldNotContain("review");
+        beyondEver.Tokens.ShouldContain("checks_pending");
+        beyondEver.Tokens.ShouldNotContain("review");
+        beyondEver.Tokens.ShouldNotContain("branch_diverged");
         ever.Tokens.ShouldNotContain("checks_pending");
         ever.Tokens.ShouldContain("branch_diverged");
-        (window.DeclaredCount, ever.DeclaredCount).ShouldBe((29, 29));
+        (beyondEver.DeclaredCount, ever.DeclaredCount).ShouldBe((29, 29));
     }
 
     [Fact]
@@ -46,11 +47,12 @@ public sealed class NeverUsed : IssueMetricsQueriesFixture
         IssueLifecycleMetrics metrics = await MetricsAsync();
 
         // Assert
-        IssueNeverUsedTokens window = List(metrics, IssueMetricIds.NeverUsedCausesInWindow);
+        IssueNeverUsedTokens beyondEver = List(metrics, IssueMetricIds.NeverUsedCausesWindowBeyondEver);
         IssueNeverUsedTokens ever = List(metrics, IssueMetricIds.NeverUsedCausesEver);
-        window.Tokens.ShouldContain("checks_pending:after_run");
-        window.Tokens.ShouldContain("rebase_pending:after_run");
-        window.Tokens.ShouldNotContain("review:passed");
+        beyondEver.Tokens.ShouldContain("checks_pending:after_run");
+        beyondEver.Tokens.ShouldContain("rebase_pending:after_run");
+        beyondEver.Tokens.ShouldNotContain("rebase_pending:catch_up");
+        beyondEver.Tokens.ShouldNotContain("review:passed");
         ever.Tokens.ShouldNotContain("checks_pending:after_run");
         ever.Tokens.ShouldContain("rebase_pending:catch_up");
         ever.Tokens.Count.ShouldBe(ever.DeclaredCount - 3);

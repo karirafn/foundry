@@ -2025,6 +2025,8 @@ One role run raising or re-raising a Suggestion, or citing it again, with a snap
 ### Metric Entry
 
 One code-computed figure a verdict may cite: a stable id, a definition, a value over a denominator (unknown is never zero), up to 20 run ids, up to 20 issue ids and an optional monitored repository id.
+A source still gives up to 20 run ids and 20 issue ids per figure, and a postmortem fact keeps them all; a packet entry keeps only the 5 newest of each (`MetricsPacket.MaxIdsPerEntry`), trimmed after the `new` mark is set.
+Its definition belongs to a family: a keyed family is named by the id with its last segment, the key, replaced by `*` (`workers.tokens.output.by_role.*`, key `implement`), and its one template holds `{key}` where the key goes. A single entry is its own family, with an empty key and its whole definition as template. The definition is the template rendered with the key.
 It also carries the source's unknown count, a `no data` mark (nothing to count in the window, so it reads apart from 0), the names a list figure counts (such as never-used tokens) and a `new` mark (a run or completed issue behind it ended after the previous audit started).
 
 ### Language Loads
@@ -2037,7 +2039,9 @@ The Metrics Packet carries one Metric Entry per rule (`workers.language_rules.lo
 
 The metric entries one audit's role may cite, built by `MetricsPacketBuilder` from the Workers, Issues, Monitoring and Settings Contracts queries over the 30 days before the audit (table `metrics_packets`, kept 180 days).
 A source figure keeps its source's id; one repository's share of a figure ends its id in the repository id. Improvement's own entries (`ImprovementMetricIds`) are the cost per completed issue, the missed webhook changes per category and repository, and the settings still at their default.
-Its UTF-8 JSON stays within 40 KB: the longest grouped entry list is cut to its highest-value rows and recorded as truncated; totals and never-used lists are never cut.
+The JSON the role reads states each family's template once, in a `definitions` map keyed by family, and each entry names its `family` and `key` instead of carrying its definition; it leaves out a false mark, a missing count or repository and an empty list, but always writes its value and denominator. A stored entry and an Evidence Snapshot keep the resolved definition.
+That JSON stays within 160 KB: the longest grouped entry list is cut to its highest-value rows and recorded as truncated; totals and never-used lists are never cut.
+Each never-used list with an `.ever` id also has a `.window_beyond_ever` id (`issues.never_used.states`, `issues.never_used.causes`, `workers.never_used.failure_categories`): the declared tokens used before the window began and not in it. It replaces the retired `.window` id, whose list repeated every `.ever` item; a measurement of a retired id reaches no decision.
 `RecomputeAsync` computes one entry over another window with the same definition.
 
 ### Self-improvement switch

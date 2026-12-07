@@ -26,7 +26,7 @@ public sealed class Direction
         { WorkerMetricIds.ReviewFindingsByPrinciple("code.1"), MetricDirection.LowerIsBetter },
         { WorkerMetricIds.ReviewFindingsBySeverity("important"), MetricDirection.LowerIsBetter },
         { WorkerMetricIds.ReviewOutcomes("approved"), MetricDirection.None },
-        { WorkerMetricIds.NeverUsedFailureCategoriesInWindow, MetricDirection.None },
+        { WorkerMetricIds.NeverUsedFailureCategoriesWindowBeyondEver, MetricDirection.None },
         { WorkerMetricIds.NeverUsedFailureCategoriesEver, MetricDirection.None },
     };
 

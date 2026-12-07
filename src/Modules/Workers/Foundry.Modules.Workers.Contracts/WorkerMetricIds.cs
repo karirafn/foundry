@@ -28,6 +28,8 @@ public enum WorkerTokenKind
 /// </summary>
 public static class WorkerMetricIds
 {
+    private const string Key = MetricTemplate.KeyPlaceholder;
+
     /// <summary>The key a grouped figure uses for runs whose grouping field was not recorded.</summary>
     public const string UnknownKey = "unknown";
 
@@ -46,39 +48,46 @@ public static class WorkerMetricIds
     /// <summary>The model key of a run whose managed settings named no model, so the account default applied.</summary>
     public const string DefaultModelKey = "default";
 
-    public static WorkerMetricDefinition Failures(string role, string category) => new(
-        $"workers.failures.{role}.{category}",
-        $"(1) {role} runs that failed in the window with category {category}; "
+    public static WorkerMetricDefinition Failures(string role, string category) => WorkerMetricDefinition.Keyed(
+        $"workers.failures.{role}",
+        category,
+        $"(1) {role} runs that failed in the window with category {Key}; "
         + $"denominator: {role} runs that completed or failed in the window.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition Verdicts(string role, string status) => new(
-        $"workers.verdicts.{role}.{status}",
-        $"(3) {role} runs that ended in the window with verdict state {status} (none: no verdict recorded); "
+    public static WorkerMetricDefinition Verdicts(string role, string status) => WorkerMetricDefinition.Keyed(
+        $"workers.verdicts.{role}",
+        status,
+        $"(3) {role} runs that ended in the window with verdict state {Key} (none: no verdict recorded); "
         + $"denominator: {role} runs that completed or failed in the window.",
         status == NoVerdictKey ? MetricDirection.LowerIsBetter : MetricDirection.None);
 
-    public static WorkerMetricDefinition Tokens(WorkerTokenKind kind, WorkerRunDimension dimension, string key) => new(
-        $"workers.tokens.{ToToken(kind)}.by_{ToToken(dimension)}.{key}",
-        $"(6) {ToToken(kind)} tokens of the runs in the window whose {ToToken(dimension)} is {key}; unknown: those runs "
-        + "with no recorded count; denominator: those runs with a recorded count.",
-        MetricDirection.LowerIsBetter);
+    public static WorkerMetricDefinition Tokens(WorkerTokenKind kind, WorkerRunDimension dimension, string key) =>
+        WorkerMetricDefinition.Keyed(
+            $"workers.tokens.{ToToken(kind)}.by_{ToToken(dimension)}",
+            key,
+            $"(6) {ToToken(kind)} tokens of the runs in the window whose {ToToken(dimension)} is {Key}; unknown: those "
+            + "runs with no recorded count; denominator: those runs with a recorded count.",
+            MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition Cost(WorkerRunDimension dimension, string key) => new(
-        $"workers.cost.by_{ToToken(dimension)}.{key}",
-        $"(6) Cost in USD of the runs in the window whose {ToToken(dimension)} is {key}; unknown: those runs with no "
+    public static WorkerMetricDefinition Cost(WorkerRunDimension dimension, string key) => WorkerMetricDefinition.Keyed(
+        $"workers.cost.by_{ToToken(dimension)}",
+        key,
+        $"(6) Cost in USD of the runs in the window whose {ToToken(dimension)} is {Key}; unknown: those runs with no "
         + "recorded cost; denominator: those runs with a recorded cost.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition Turns(WorkerRunDimension dimension, string key) => new(
-        $"workers.turns.by_{ToToken(dimension)}.{key}",
-        $"(6) Turns of the runs in the window whose {ToToken(dimension)} is {key}; unknown: those runs with no result "
+    public static WorkerMetricDefinition Turns(WorkerRunDimension dimension, string key) => WorkerMetricDefinition.Keyed(
+        $"workers.turns.by_{ToToken(dimension)}",
+        key,
+        $"(6) Turns of the runs in the window whose {ToToken(dimension)} is {Key}; unknown: those runs with no result "
         + "summary; denominator: those runs with a result summary.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition CostUnavailable(string reason) => new(
-        $"workers.cost.unavailable.{reason}",
-        $"(6) Runs in the window with no recorded cost because {reason}; denominator: runs in the window.",
+    public static WorkerMetricDefinition CostUnavailable(string reason) => WorkerMetricDefinition.Keyed(
+        "workers.cost.unavailable",
+        reason,
+        $"(6) Runs in the window with no recorded cost because {Key}; denominator: runs in the window.",
         MetricDirection.LowerIsBetter);
 
     /// <summary>Returned once per issue with runs in the window, carrying that issue's id.</summary>
@@ -87,72 +96,84 @@ public static class WorkerMetricIds
         "(6) Cost in USD of the issue's runs in the window; unknown: its runs with no recorded cost; "
         + "denominator: its runs with a recorded cost.");
 
-    public static WorkerMetricDefinition MissingBinaries(string binary) => new(
-        $"workers.tool_errors.missing_binary.{binary}",
-        $"(7) Times a failed Bash call reported binary {binary} not found in runs in the window; unknown: runs with no "
+    public static WorkerMetricDefinition MissingBinaries(string binary) => WorkerMetricDefinition.Keyed(
+        "workers.tool_errors.missing_binary",
+        binary,
+        $"(7) Times a failed Bash call reported binary {Key} not found in runs in the window; unknown: runs with no "
         + "captured transcript; denominator: runs with a captured transcript.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition FailedToolCalls(string tool) => new(
-        $"workers.tool_errors.failed_call.{tool}",
-        $"(7) Failed {tool} tool calls in runs in the window; unknown: runs with no captured transcript; "
+    public static WorkerMetricDefinition FailedToolCalls(string tool) => WorkerMetricDefinition.Keyed(
+        "workers.tool_errors.failed_call",
+        tool,
+        $"(7) Failed {Key} tool calls in runs in the window; unknown: runs with no captured transcript; "
         + "denominator: runs with a captured transcript.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition RunsWithMissingBinary(string binary) => new(
-        $"workers.tool_errors.runs_with_missing_binary.{binary}",
-        $"(7) Runs in the window in which a failed Bash call reported binary {binary} not found; unknown: runs with no "
+    public static WorkerMetricDefinition RunsWithMissingBinary(string binary) => WorkerMetricDefinition.Keyed(
+        "workers.tool_errors.runs_with_missing_binary",
+        binary,
+        $"(7) Runs in the window in which a failed Bash call reported binary {Key} not found; unknown: runs with no "
         + "captured transcript; denominator: runs with a captured transcript.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition RunsWithFailedCall(string tool) => new(
-        $"workers.tool_errors.runs_with_failed_call.{tool}",
-        $"(7) Runs in the window with at least one failed {tool} tool call; unknown: runs with no captured transcript; "
+    public static WorkerMetricDefinition RunsWithFailedCall(string tool) => WorkerMetricDefinition.Keyed(
+        "workers.tool_errors.runs_with_failed_call",
+        tool,
+        $"(7) Runs in the window with at least one failed {Key} tool call; unknown: runs with no captured transcript; "
         + "denominator: runs with a captured transcript.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition Friction(string category) => new(
-        $"workers.friction.{category}",
-        $"(8) Friction items of category {category} the verdicts of runs in the window reported; unknown: runs with no "
+    public static WorkerMetricDefinition Friction(string category) => WorkerMetricDefinition.Keyed(
+        "workers.friction",
+        category,
+        $"(8) Friction items of category {Key} the verdicts of runs in the window reported; unknown: runs with no "
         + "recorded friction; denominator: runs with recorded friction.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition ReviewFindingsByCategory(string category) => new(
-        $"workers.review.findings.by_category.{category}",
-        $"(9) Findings of category {category} in the review verdicts recorded by review runs in the window; "
+    public static WorkerMetricDefinition ReviewFindingsByCategory(string category) => WorkerMetricDefinition.Keyed(
+        "workers.review.findings.by_category",
+        category,
+        $"(9) Findings of category {Key} in the review verdicts recorded by review runs in the window; "
         + "denominator: review runs in the window that recorded a verdict of their own.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition ReviewFindingsByPrinciple(string principle) => new(
-        $"workers.review.findings.by_principle.{principle}",
-        $"(9) Findings citing principle {principle} (none: no principle id) in the review verdicts recorded by review "
+    public static WorkerMetricDefinition ReviewFindingsByPrinciple(string principle) => WorkerMetricDefinition.Keyed(
+        "workers.review.findings.by_principle",
+        principle,
+        $"(9) Findings citing principle {Key} (none: no principle id) in the review verdicts recorded by review "
         + "runs in the window; denominator: review runs in the window that recorded a verdict of their own.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition ReviewFindingsBySeverity(string severity) => new(
-        $"workers.review.findings.by_severity.{severity}",
-        $"(9) {severity} findings in the review verdicts recorded by review runs in the window; "
+    public static WorkerMetricDefinition ReviewFindingsBySeverity(string severity) => WorkerMetricDefinition.Keyed(
+        "workers.review.findings.by_severity",
+        severity,
+        $"(9) {Key} findings in the review verdicts recorded by review runs in the window; "
         + "denominator: review runs in the window that recorded a verdict of their own.",
         MetricDirection.LowerIsBetter);
 
-    public static WorkerMetricDefinition ReviewOutcomes(string outcome) => new(
-        $"workers.review.outcomes.{outcome}",
-        $"(9) Review runs in the window whose recorded verdict's outcome is {outcome}; "
+    public static WorkerMetricDefinition ReviewOutcomes(string outcome) => WorkerMetricDefinition.Keyed(
+        "workers.review.outcomes",
+        outcome,
+        $"(9) Review runs in the window whose recorded verdict's outcome is {Key}; "
         + "denominator: review runs in the window that recorded a verdict of their own.");
 
-    public static WorkerMetricDefinition LanguageRuleLoaded(string rule) => new(
-        $"workers.language_rules.loaded.{rule}",
-        $"(15) Runs in the window of roles that carry Language Rules whose recorded loads include rule {rule}; unknown: "
+    public static WorkerMetricDefinition LanguageRuleLoaded(string rule) => WorkerMetricDefinition.Keyed(
+        "workers.language_rules.loaded",
+        rule,
+        $"(15) Runs in the window of roles that carry Language Rules whose recorded loads include rule {Key}; unknown: "
         + "those runs with no recorded loads; denominator: those runs with recorded loads.");
 
-    public static WorkerMetricDefinition LanguageSkillLoaded(string skill) => new(
-        $"workers.language_skills.loaded.{skill}",
-        $"(15) Runs in the window of roles that carry Language Rules whose recorded loads include skill {skill}; unknown: "
+    public static WorkerMetricDefinition LanguageSkillLoaded(string skill) => WorkerMetricDefinition.Keyed(
+        "workers.language_skills.loaded",
+        skill,
+        $"(15) Runs in the window of roles that carry Language Rules whose recorded loads include skill {Key}; unknown: "
         + "those runs with no recorded loads; denominator: those runs with recorded loads.");
 
-    public static WorkerMetricDefinition NeverUsedFailureCategoriesInWindow { get; } = new(
-        "workers.never_used.failure_categories.window",
-        "(14) Declared failure categories no run that failed in the window raised; denominator: declared categories.");
+    public static WorkerMetricDefinition NeverUsedFailureCategoriesWindowBeyondEver { get; } = new(
+        "workers.never_used.failure_categories.window_beyond_ever",
+        "(14) Declared failure categories a run that failed before the window began raised and no run that failed in "
+        + "the window raised; denominator: declared categories.");
 
     public static WorkerMetricDefinition NeverUsedFailureCategoriesEver { get; } = new(
         "workers.never_used.failure_categories.ever",

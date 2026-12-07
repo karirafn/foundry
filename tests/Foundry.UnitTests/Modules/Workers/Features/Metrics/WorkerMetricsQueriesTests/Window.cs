@@ -17,7 +17,7 @@ public sealed class Window : WorkerMetricsQueriesFixture
     }
 
     [Fact]
-    public async Task AnEmptyWindowReturnsNoFiguresAndEveryCategoryAsNeverRaisedInIt()
+    public async Task AnEmptyWindowReturnsNoFiguresAndEveryCategoryAsNeverRaisedAndNoneBeyondEver()
     {
         // Act
         WorkerRunMetrics metrics = await MetricsAsync();
@@ -25,8 +25,10 @@ public sealed class Window : WorkerMetricsQueriesFixture
         // Assert
         metrics.ShouldSatisfyAllConditions(
             () => metrics.Metrics.ShouldBeEmpty(),
-            () => metrics.NeverUsed.Single(list => list.Definition == WorkerMetricIds.NeverUsedFailureCategoriesInWindow)
-                .Tokens.ShouldBe(FailureCategory.All.Select(category => category.Value)));
+            () => metrics.NeverUsed.Single(list => list.Definition == WorkerMetricIds.NeverUsedFailureCategoriesEver)
+                .Tokens.ShouldBe(FailureCategory.All.Select(category => category.Value)),
+            () => metrics.NeverUsed.Single(list => list.Definition == WorkerMetricIds.NeverUsedFailureCategoriesWindowBeyondEver)
+                .Tokens.ShouldBeEmpty());
     }
 
     [Fact]

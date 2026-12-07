@@ -19,6 +19,7 @@ internal sealed record MetricEntry
     private MetricEntry(
         MetricEntryId id,
         string definition,
+        EntryFamily family,
         decimal? value,
         decimal? denominator,
         IReadOnlyList<Guid> runIds,
@@ -32,6 +33,7 @@ internal sealed record MetricEntry
     {
         Id = id;
         Definition = definition;
+        Family = family;
         Value = value;
         Denominator = denominator;
         RunIds = runIds;
@@ -47,6 +49,9 @@ internal sealed record MetricEntry
     public MetricEntryId Id { get; }
 
     public string Definition { get; }
+
+    /// <summary>The entry's family and key; its template renders to <see cref="Definition"/>.</summary>
+    public EntryFamily Family { get; }
 
     public decimal? Value { get; }
 
@@ -82,13 +87,22 @@ internal sealed record MetricEntry
         bool noData = false,
         IReadOnlyList<string>? items = null,
         bool isNew = false,
-        MetricDirection direction = MetricDirection.None)
+        MetricDirection direction = MetricDirection.None,
+        EntryFamily? family = null)
     {
         IReadOnlyList<Guid> issues = issueIds ?? [];
+        EntryFamily entryFamily = family ?? EntryFamily.Single(id.Value, definition);
 
         if (string.IsNullOrWhiteSpace(definition))
         {
             return Result<MetricEntry>.Fail(new Error("Improvement.BlankDefinition", $"Metric entry '{id}' has no definition."));
+        }
+
+        if (entryFamily.Render() != definition)
+        {
+            return Result<MetricEntry>.Fail(new Error(
+                "Improvement.DefinitionMismatch",
+                $"Metric entry '{id}' has a family template that does not render to its definition."));
         }
 
         if (runIds.Count > MaxRunIds)
@@ -108,6 +122,7 @@ internal sealed record MetricEntry
         return Result<MetricEntry>.Ok(new MetricEntry(
             id,
             definition,
+            entryFamily,
             value,
             denominator,
             [.. runIds.Distinct()],
@@ -121,6 +136,11 @@ internal sealed record MetricEntry
     }
 
     public MetricEntry MarkedNew() =>
-        new(Id, Definition, Value, Denominator, RunIds, RepositoryId, IssueIds, UnknownCount, NoData, Items,
+        new(Id, Definition, Family, Value, Denominator, RunIds, RepositoryId, IssueIds, UnknownCount, NoData, Items,
             isNew: true, Direction);
+
+    /// <summary>The entry with only its first, newest, <paramref name="maxIds"/> run ids and issue ids.</summary>
+    public MetricEntry WithNewestIds(int maxIds) =>
+        new(Id, Definition, Family, Value, Denominator, [.. RunIds.Take(maxIds)], RepositoryId,
+            [.. IssueIds.Take(maxIds)], UnknownCount, NoData, Items, IsNew, Direction);
 }

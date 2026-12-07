@@ -56,7 +56,7 @@ public sealed class Storage : MetricsPacketBuilderFixture
     }
 
     private static string Describe(MetricEntry entry) =>
-        $"{entry.Id}|{entry.Definition}|{entry.Value}|{entry.Denominator}|{entry.NoData}|{entry.UnknownCount}|{entry.IsNew}|"
+        $"{entry.Id}|{entry.Definition}|{entry.Family}|{entry.Value}|{entry.Denominator}|{entry.NoData}|{entry.UnknownCount}|{entry.IsNew}|"
         + $"{string.Join(',', entry.RunIds)}|{string.Join(',', entry.IssueIds)}|{entry.RepositoryId}|{string.Join(',', entry.Items)}";
 
     private PacketRetentionService RetentionService()

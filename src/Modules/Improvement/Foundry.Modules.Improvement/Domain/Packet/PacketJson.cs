@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Contracts;
@@ -6,7 +7,11 @@ using Foundry.Shared;
 
 namespace Foundry.Modules.Improvement.Domain.Packet;
 
-/// <summary>The packet's JSON form: what the size cap measures, what a role reads and what is stored.</summary>
+/// <summary>
+/// The packet's JSON forms. The role reads, and the size cap measures, a document that states each family's definition
+/// template once in <c>definitions</c> and names each entry's family and key. A stored entry keeps its resolved
+/// definition beside its family, key and template, so it never depends on a template that changes later.
+/// </summary>
 internal static class PacketJson
 {
     private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
@@ -22,7 +27,8 @@ internal static class PacketJson
                 auditId,
                 windowFrom,
                 windowTo,
-                [.. entries.Select(ToStored)],
+                DefinitionsOf(entries),
+                [.. entries.Select(ToRoleEntry)],
                 [.. truncatedLists.Select(ToStored)]),
             Options);
 
@@ -39,10 +45,40 @@ internal static class PacketJson
         [.. (JsonSerializer.Deserialize<List<StoredTruncation>>(json, Options) ?? [])
             .Select(t => new TruncatedList(t.Prefix, t.DroppedCount))];
 
+    /// <summary>Each family's template, keyed by family in ordinal order; a family's entries share one template.</summary>
+    private static SortedDictionary<string, string> DefinitionsOf(IReadOnlyList<MetricEntry> entries)
+    {
+        SortedDictionary<string, string> definitions = new(StringComparer.Ordinal);
+        foreach (MetricEntry entry in entries)
+        {
+            definitions.TryAdd(entry.Family.Name, entry.Family.Template);
+        }
+
+        return definitions;
+    }
+
+    private static RoleEntry ToRoleEntry(MetricEntry entry) =>
+        new(
+            entry.Id.Value,
+            entry.Family.Name,
+            entry.Family.Key,
+            entry.Value,
+            entry.Denominator,
+            entry.NoData,
+            entry.UnknownCount,
+            entry.IsNew,
+            entry.RunIds.Count == 0 ? null : [.. entry.RunIds],
+            entry.IssueIds.Count == 0 ? null : [.. entry.IssueIds],
+            entry.RepositoryId?.Value,
+            entry.Items.Count == 0 ? null : [.. entry.Items]);
+
     private static StoredEntry ToStored(MetricEntry entry) =>
         new(
             entry.Id.Value,
             entry.Definition,
+            entry.Family.Name,
+            entry.Family.Key,
+            entry.Family.Template,
             entry.Value,
             entry.Denominator,
             entry.NoData,
@@ -72,7 +108,10 @@ internal static class PacketJson
                 stored.UnknownCount,
                 stored.NoData,
                 stored.Items,
-                stored.IsNew)
+                stored.IsNew,
+                family: stored.Family is { } family
+                    ? new EntryFamily(family, stored.Key ?? string.Empty, stored.Template ?? stored.Definition)
+                    : null)
             .Match(
                 onSuccess: v => v,
                 onFailure: e => throw new InvalidOperationException($"A stored metric entry is invalid: {e.Message}"));
@@ -82,12 +121,35 @@ internal static class PacketJson
         Guid AuditId,
         DateTimeOffset WindowFrom,
         DateTimeOffset WindowTo,
-        List<StoredEntry> Entries,
+        SortedDictionary<string, string> Definitions,
+        List<RoleEntry> Entries,
         List<StoredTruncation> TruncatedLists);
 
+    /// <summary>
+    /// An entry as the role reads it. A false mark, a missing count or repository and an empty list are left out, so
+    /// every entry fits under the size cap; the value and denominator are always written, as unknown is never 0.
+    /// </summary>
+    private sealed record RoleEntry(
+        string Id,
+        string Family,
+        string Key,
+        decimal? Value,
+        decimal? Denominator,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NoData,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? UnknownCount,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsNew,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Guid>? RunIds,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Guid>? IssueIds,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? RepositoryId,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Items);
+
+    /// <summary>A stored entry; one built before families existed has no family, key or template.</summary>
     private sealed record StoredEntry(
         string Id,
         string Definition,
+        string? Family,
+        string? Key,
+        string? Template,
         decimal? Value,
         decimal? Denominator,
         bool NoData,
