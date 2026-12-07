@@ -43,22 +43,14 @@ const SKIPPED_LINES: Readonly<Record<PostmortemSkippedReason, string>> = {
 
 /**
  * The one line the section shows for a state that has neither live activity nor a diagnosis; null for the states
- * that show those instead. `elapsed` is the time the post-mortem has waited, and `selfImprovementEnabled` is null
- * until the settings load.
+ * that show those instead. `waitReason` is the line a queued post-mortem shows.
  */
-export function postmortemLine(
-  state: PostmortemState,
-  elapsed: string | null,
-  selfImprovementEnabled: boolean | null,
-): string | null {
+export function postmortemLine(state: PostmortemState, waitReason: string | null): string | null {
   switch (state.kind) {
     case 'skipped':
       return state.reason === null ? 'No post-mortem.' : SKIPPED_LINES[state.reason];
     case 'queued':
-      if (selfImprovementEnabled === false) {
-        return 'Waiting: Self-improvement is off';
-      }
-      return elapsed === null ? 'Waiting for a free slot' : `Waiting for a free slot · ${elapsed}`;
+      return waitReason;
     case 'failed':
       return `Post-mortem failed: ${failureLabel(state.category)}`;
     default:

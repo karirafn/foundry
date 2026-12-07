@@ -14,9 +14,10 @@ import {
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { AgentActivity } from '../../../core/models/agent-activity.model';
+import { improvementWaitReason } from '../../../core/models/improvement-wait-reason';
+import { DispatchService } from '../../../core/services/dispatch.service';
 import { SettingsService } from '../../../core/services/settings.service';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
-import { formatElapsed } from '../../../shared/utils/agent-activity-format';
 import { IssueSummary } from '../../issues/issue.model';
 import { PaneActivityComponent } from '../pane-activity/pane-activity';
 import { Diagnosis } from './diagnosis.model';
@@ -52,6 +53,7 @@ export class PanePostmortemComponent {
   private readonly _workerSignalR = inject(WorkerSignalRService);
   private readonly _diagnosisService = inject(DiagnosisService);
   private readonly _settings = inject(SettingsService);
+  private readonly _dispatch = inject(DispatchService);
 
   protected readonly liveRun: Signal<AgentActivity | null> = computed(() => {
     const issueId = this.issueId();
@@ -76,8 +78,19 @@ export class PanePostmortemComponent {
 
   protected readonly line: Signal<string | null> = computed(() => {
     const state = this.state();
-    const elapsed = state.kind === 'queued' ? formatElapsed(this._now() - Date.parse(state.since)) : null;
-    return postmortemLine(state, elapsed, this._selfImprovementEnabled());
+    const waitReason =
+      state.kind === 'queued'
+        ? improvementWaitReason({
+            selfImprovementEnabled: this._selfImprovementEnabled(),
+            dispatchPaused: this._dispatch.isDispatchPaused(),
+            usageLimitResetsAt: this._dispatch.usageLimitResetsAt(),
+            pausedHosts: this._dispatch.pausedHosts(),
+            sourceHost: null,
+            waitingSince: state.since,
+            now: this._now(),
+          })
+        : null;
+    return postmortemLine(state, waitReason);
   });
 
   protected readonly shown: Signal<boolean> = computed(
