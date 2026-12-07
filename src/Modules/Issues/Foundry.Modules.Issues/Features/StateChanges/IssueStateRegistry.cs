@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 
+using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 
 namespace Foundry.Modules.Issues.Features.StateChanges;
@@ -57,6 +58,12 @@ internal static class IssueStateRegistry
 
     /// <summary>Returns the set of resolved state wire names.</summary>
     public static IReadOnlySet<string> Resolved { get; } = ResolvedMap.Keys.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Returns the set of resting state wire names: those hard-deleted when the issue is untracked.</summary>
+    public static IReadOnlySet<string> Resting { get; } = AllMap
+        .Where(entry => ((Issue)Activator.CreateInstance(entry.Value, nonPublic: true)!).IsRestingState())
+        .Select(entry => entry.Key)
+        .ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Returns true when <paramref name="name"/> is a recognised wire name.</summary>
     public static bool IsKnownName(string name) => AllMap.ContainsKey(name);

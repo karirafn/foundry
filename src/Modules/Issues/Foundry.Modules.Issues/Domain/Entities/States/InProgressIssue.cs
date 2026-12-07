@@ -9,6 +9,8 @@ public sealed class InProgressIssue : Issue
 {
     public override IssueStage Stage => IssueStage.Implement;
 
+    internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Preserve.Instance;
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;

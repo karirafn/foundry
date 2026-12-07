@@ -18,6 +18,8 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
 {
     public override IssueStage Stage => IssueStage.Review;
 
+    internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;
@@ -185,7 +187,7 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
     }
 
     /// <summary>A person merged the pull request (closing the issue) while the review ran.</summary>
-    public CompletedIssue Complete(DateTimeOffset completedAt)
+    private CompletedIssue Complete(DateTimeOffset completedAt)
     {
         CompletedIssue completed = CompletedIssue.FromReviewStep(this, completedAt);
         AddDomainEvent(new Events.IssueCompleted(Id, MonitoredRepositoryId));

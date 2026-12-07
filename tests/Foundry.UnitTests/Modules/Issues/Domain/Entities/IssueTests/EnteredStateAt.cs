@@ -188,7 +188,7 @@ public sealed class EnteredStateAt
         ReviewIssue review = Builder().Review();
 
         // Act
-        CompletedIssue completed = review.Complete(Later);
+        CompletedIssue completed = review.ReactToProviderIssueClosed(pullRequestMerged: false, Later)!;
 
         // Assert
         completed.EnteredStateAt.ShouldBe(Later);

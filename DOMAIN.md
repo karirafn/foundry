@@ -1033,7 +1033,8 @@ Defined as `abstract QueuedIssue : Issue`, it carries the members shared by ever
 - **`Context`** (abstract, computed) — the `DispatchContext` union value describing the nature of the work.
 - **`Claim(Guid workerRunId)`** (abstract) — transitions the aggregate to its in-progress state with covariant return type on each override.
 
-`QueuedIssue` collapses every three-way type union in the codebase — `is QueuedIssue` and `OfType<QueuedIssue>()` replace the former per-tier switches in `IsRestingState`, `IsQueuedVariant`, `GetUntrackableIssueNumbersAsync`, and `DispatchOrderKey.For`.
+`QueuedIssue` collapses every three-way type union in the codebase — `is QueuedIssue` and `OfType<QueuedIssue>()` replace the former per-tier switches in `IsQueuedVariant` and `DispatchOrderKey.For`.
+`IsRestingState` and `GetUntrackableIssueNumbersAsync` do not test for `QueuedIssue`: they read each state's Issue Closed Reaction, so `review_queued` completes while the other queued states rest.
 
 **EF Core registration.** EF Core 10 omits an abstract intermediate from the model unless it is explicitly registered — otherwise `OfType<QueuedIssue>()` and `is QueuedIssue` in translated queries throw `InvalidOperationException` at query time (not at model build or compile time).
 `QueuedIssue` is registered via a dedicated `IEntityTypeConfiguration<QueuedIssue>` with `HasBaseType<Issue>()`.
@@ -1463,6 +1464,19 @@ The constant label `foundry` applied to a provider-side issue to flag it for Fou
 The label stays on the issue untouched — Foundry does not add, remove, or swap labels on the provider.
 All lifecycle state is tracked internally in the database.
 
+## Issue Closed Reaction
+
+What an Issue state does when its provider issue closes:
+
+- `Complete` — transitions to `CompletedIssue`, carrying whether the pull request was merged.
+- `Rest` — a resting state, hard-deleted when the issue is untracked.
+- `Preserve` — kept; nothing happens.
+
+Every state declares one (`Issue.IssueClosedReaction`), and it is the same for every instance of a state type: `IssueStateRegistry.Resting` asks one instance per type, and that set filters the untrack query behind an irreversible hard delete.
+The resting states are exactly the states whose reaction is `Rest`.
+`Issue.ReactToProviderIssueClosed` returns the completed issue for a `Complete` state and nothing otherwise; `ProviderIssueClosedHandler` transitions on the former and logs a warning on the latter.
+It is the first half of **Closure Reaction**; the second half is the Pull Request Closed Reaction.
+
 ## Provider as Source of Truth for Issue Closure
 
 The provider is the authoritative signal for issue closure.
@@ -1472,7 +1486,9 @@ The provider clients stop paginating at a fixed page cap and return `IssueListin
 An incomplete listing cannot distinguish an issue closed on the provider from one that simply fell outside the fetched window, so the untrack pass is skipped entirely and the repository enters **untrack suppression**, logged once on entry rather than every cycle.
 Detection, detail-change, dependency, and review passes all continue normally and the poll still succeeds — only deletion is withheld.
 Suppression clears automatically on the first later cycle whose listing is complete; no operator action is involved.
-The `ProviderIssueUntrackedHandler` hard-deletes tracked records in resting states (`Issue.IsRestingState()`): `detected`, `triage_queued`, `queued`, `revision_queued`, `continuation_queued`, `blocked`, `triage_blocked`, `revision_blocked`, `continuation_blocked`, `failed`, `triage_failed`, `continuable_failed`, `revision_failed`, `branch_diverged`, and `unchanged`.
+The `ProviderIssueUntrackedHandler` hard-deletes tracked records in resting states (`Issue.IsRestingState()`).
+Each state's Issue Closed Reaction is the source of this list: the resting states are those that declare `Rest`, and `GetUntrackableIssueNumbersAsync` filters on the same set (`IssueStateRegistry.Resting`).
+They are `detected`, `triage_queued`, `queued`, `revision_queued`, `continuation_queued`, `blocked`, `triage_blocked`, `revision_blocked`, `continuation_blocked`, `failed`, `triage_failed`, `continuable_failed`, `revision_failed`, `branch_diverged`, and `unchanged`.
 `completed` is preserved — completion wins over provider closure.
 `triage_in_progress`, `in_progress`, and `revision_in_progress` are preserved — a live worker is running. Untracking never stops a worker; stopping one is an explicit user action (see Run Cancellation).
 `review`, `review_queued`, `review_in_progress`, `review_failed`, `checks_pending`, `rebase_pending`, `merge_pending`, `awaiting_input`, `publish_failed`, and `publish_blocked` are preserved — each asks the provider whether the issue is closed (`ProviderIssueClosed`) and completes when it is.

@@ -13,6 +13,8 @@ public sealed class ChecksPendingIssue : Issue
 {
     public override IssueStage Stage => IssueStage.Implement;
 
+    internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => false;
@@ -373,7 +375,7 @@ public sealed class ChecksPendingIssue : Issue
 
     private static bool IsFixable(FailingCheck check) => !check.IsInfrastructureFailure;
 
-    public CompletedIssue Complete(DateTimeOffset completedAt)
+    private CompletedIssue Complete(DateTimeOffset completedAt)
     {
         CompletedIssue completed = CompletedIssue.FromChecksPending(this, completedAt);
         AddDomainEvent(new Events.IssueCompleted(Id, MonitoredRepositoryId));

@@ -97,11 +97,11 @@ public sealed class Demand : IssueMetricsQueriesFixture
     {
         // Arrange
         ReviewIssue noRevision = await FirstRoundToReviewAsync(NewIssue().FreshQueued(), T0);
-        await StepAsync(noRevision, noRevision.Complete(T0.AddHours(2)));
+        await StepAsync(noRevision, noRevision.ReactToProviderIssueClosed(pullRequestMerged: false, T0.AddHours(2))!);
         ReviewIssue revised = await RevisedToReviewAsync(NewIssue().FreshQueued(), T0);
-        await StepAsync(revised, revised.Complete(T0.AddHours(3)));
+        await StepAsync(revised, revised.ReactToProviderIssueClosed(pullRequestMerged: false, T0.AddHours(3))!);
         ReviewIssue routine = await FirstRoundToReviewAsync(RoutineQueued(), T0);
-        await StepAsync(routine, routine.Complete(T0.AddHours(4)));
+        await StepAsync(routine, routine.ReactToProviderIssueClosed(pullRequestMerged: false, T0.AddHours(4))!);
 
         // Act
         IssueLifecycleMetrics metrics = await MetricsAsync();

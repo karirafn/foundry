@@ -238,6 +238,11 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     /// <summary>The part of the lifecycle that currently owns the issue.</summary>
     public abstract IssueStage Stage { get; }
 
+    // Must be the same for every instance of a state type and must not read instance fields:
+    // IssueStateRegistry.Resting asks one field-less instance per type, and that set is the SQL behind the
+    // irreversible hard delete of an untracked issue.
+    internal abstract IssueClosedReaction IssueClosedReaction { get; }
+
     /// <summary>True when the issue progresses only after a person acts.</summary>
     public abstract bool NeedsAction { get; }
 
@@ -281,30 +286,17 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     private protected static string? NullIfEmpty(string value) =>
         string.IsNullOrEmpty(value) ? null : value;
 
+    /// <summary>True for states that are hard-deleted when the provider untracks the issue.</summary>
+    public bool IsRestingState() => IssueClosedReaction is IssueClosedReaction.Rest;
+
     /// <summary>
-    /// Returns true for states that can be safely hard-deleted when a provider untrack event is received.
-    /// Active states (in_progress, revision_in_progress, triage_in_progress, review) return false — a live worker is running or
-    /// the issue is under active review. The terminal state completed returns false — completion wins over
-    /// provider closure. publish_failed and publish_blocked return false — their run still holds unpublished work. All other states
-    /// (including unchanged) return true and are hard-deleted on untrack.
-    /// QueuedIssue covers the queued variants (queued, triage_queued, revision_queued, continuation_queued) — any future
-    /// queued tier added under QueuedIssue is included by default, which is the correct safe default. review_queued is the
-    /// exception: its pull request is open, so like review its provider closure completes it rather than deleting it.
-    /// The blocked states (blocked, triage_blocked, revision_blocked, continuation_blocked) hold no run and rest too.
+    /// Reacts to the provider issue closing: the completed issue when this state completes, otherwise
+    /// <see langword="null"/>.
     /// </summary>
-    public bool IsRestingState() =>
-        this is DetectedIssue
-            or QueuedIssue and not ReviewQueuedIssue
-            or BlockedIssue
-            or TriageBlockedIssue
-            or RevisionBlockedIssue
-            or ContinuationBlockedIssue
-            or FailedIssue
-            or TriageFailedIssue
-            or ContinuableFailedIssue
-            or RevisionFailedIssue
-            or BranchDivergedIssue
-            or UnchangedIssue;
+    public CompletedIssue? ReactToProviderIssueClosed(bool pullRequestMerged, DateTimeOffset closedAt) =>
+        IssueClosedReaction is IssueClosedReaction.Complete complete
+            ? complete.ToCompleted(closedAt).WithPullRequestMerged(pullRequestMerged)
+            : null;
 
     internal void RecordTransitionOrigin(TransitionOrigin origin)
     {

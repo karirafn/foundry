@@ -20,7 +20,7 @@ public sealed class Complete
         DateTimeOffset completedAt = DateTimeOffset.UtcNow;
 
         // Act
-        CompletedIssue completed = review.Complete(completedAt);
+        CompletedIssue completed = review.ReactToProviderIssueClosed(pullRequestMerged: false, completedAt)!;
 
         // Assert
         completed.Id.ShouldBe(review.Id);
@@ -35,7 +35,7 @@ public sealed class Complete
         DateTimeOffset completedAt = DateTimeOffset.UtcNow;
 
         // Act
-        review.Complete(completedAt);
+        review.ReactToProviderIssueClosed(pullRequestMerged: false, completedAt);
 
         // Assert
         IssueCompleted domainEvent = review.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<IssueCompleted>();
@@ -53,7 +53,7 @@ public sealed class Complete
         DateTimeOffset completedAt = DateTimeOffset.UtcNow;
 
         // Act
-        CompletedIssue completed = review.Complete(completedAt);
+        CompletedIssue completed = review.ReactToProviderIssueClosed(pullRequestMerged: false, completedAt)!;
 
         // Assert
         completed.ShouldSatisfyAllConditions(

@@ -11,6 +11,8 @@ public sealed class ReviewIssue : Issue
 {
     public override IssueStage Stage => IssueStage.Merge;
 
+    internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
+
     public override bool NeedsAction => true;
 
     public override bool AwaitsDispatch => false;
@@ -280,7 +282,7 @@ public sealed class ReviewIssue : Issue
         return revisionQueued;
     }
 
-    public CompletedIssue Complete(DateTimeOffset completedAt)
+    private CompletedIssue Complete(DateTimeOffset completedAt)
     {
         CompletedIssue completed = CompletedIssue.FromReview(this, completedAt);
         AddDomainEvent(new Events.IssueCompleted(Id, MonitoredRepositoryId));

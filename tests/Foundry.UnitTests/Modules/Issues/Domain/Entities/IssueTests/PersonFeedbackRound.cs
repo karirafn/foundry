@@ -159,7 +159,7 @@ public sealed class PersonFeedbackRound
             "AwaitingInputAnswered" => AnswerQuestion(inProgress),
             "RevisionFailedRetried" => inProgress.MarkFailed("boom", FailureCategory.NonZeroExit, Now).Retry(Now),
             "ChecksFixRevision" => ToChecksPending(inProgress).FixChecks(Failing, Now),
-            "Completed" => ToReview(inProgress).Complete(Now),
+            "Completed" => ToReview(inProgress).ReactToProviderIssueClosed(pullRequestMerged: false, Now)!,
             _ => throw new ArgumentOutOfRangeException(nameof(path), path, null),
         };
     }

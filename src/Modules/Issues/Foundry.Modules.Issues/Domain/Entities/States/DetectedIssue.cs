@@ -9,6 +9,8 @@ public sealed class DetectedIssue : Issue
 {
     public override IssueStage Stage => IssueStage.Triage;
 
+    internal override IssueClosedReaction IssueClosedReaction => IssueClosedReaction.Rest.Instance;
+
     public override bool NeedsAction => false;
 
     public override bool AwaitsDispatch => true;

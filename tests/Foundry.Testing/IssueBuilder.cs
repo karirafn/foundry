@@ -151,6 +151,8 @@ public sealed class IssueBuilder
     /// <summary>A queued issue that skipped triage: no verdict recorded, its kind as the labels decided.</summary>
     public FreshQueuedIssue FreshQueued() => (FreshQueuedIssue)TriageFailed().SkipTriage(_transitionedAt);
 
+    public BlockedIssue Blocked(IReadOnlyList<int> blockers) => FreshQueued().Block(blockers, _transitionedAt);
+
     /// <summary>A queued issue triage judged ready as <paramref name="kind"/>.</summary>
     public FreshQueuedIssue FreshQueuedFromTriage(IssueKind kind) =>
         (FreshQueuedIssue)TriageInProgress().MarkReady(new TriageVerdict.Ready(kind, _runStartedAt), [], _transitionedAt);
@@ -346,7 +348,7 @@ public sealed class IssueBuilder
 
     public UnchangedIssue Unchanged() => InProgress().MarkUnchanged(_transitionedAt);
 
-    public CompletedIssue Completed() => Review().Complete(_completedAt);
+    public CompletedIssue Completed() => Review().ReactToProviderIssueClosed(pullRequestMerged: false, _completedAt)!;
 
     /// <summary>The default questions an awaiting-input terminal asks.</summary>
     public static IReadOnlyList<InputQuestion> DefaultQuestions { get; } =

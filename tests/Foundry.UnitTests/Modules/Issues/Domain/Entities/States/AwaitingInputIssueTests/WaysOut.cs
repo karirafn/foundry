@@ -22,7 +22,7 @@ public sealed class WaysOut
             .AwaitingInput();
 
         // Act
-        CompletedIssue completed = awaiting.Complete(Now);
+        CompletedIssue completed = awaiting.ReactToProviderIssueClosed(pullRequestMerged: false, Now)!;
 
         // Assert
         completed.ShouldSatisfyAllConditions(

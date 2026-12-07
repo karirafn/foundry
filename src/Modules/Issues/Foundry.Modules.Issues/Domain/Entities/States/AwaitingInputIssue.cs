@@ -50,6 +50,8 @@ public sealed class AwaitingInputIssue : Issue
     public override IssueStage Stage =>
         ResumeTarget is ResumeTarget.Retriage ? IssueStage.Triage : IssueStage.Implement;
 
+    internal override IssueClosedReaction IssueClosedReaction => new IssueClosedReaction.Complete(Complete);
+
     public override bool NeedsAction => true;
 
     public override bool AwaitsDispatch => false;
@@ -274,7 +276,7 @@ public sealed class AwaitingInputIssue : Issue
     }
 
     /// <summary>The provider issue closed while waiting: the issue completes, as from review.</summary>
-    public CompletedIssue Complete(DateTimeOffset completedAt)
+    private CompletedIssue Complete(DateTimeOffset completedAt)
     {
         CompletedIssue completed = CompletedIssue.FromAwaitingInput(this, completedAt);
         AddDomainEvent(new Events.IssueCompleted(Id, MonitoredRepositoryId));
