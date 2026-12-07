@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 
+using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 
 namespace Foundry.Modules.Workers.Features.ContainerSpec;
@@ -76,6 +77,7 @@ internal static partial class SystemPromptBuilder
         }
 
         AppendPullRequestDescription(sb, review.Description);
+        AppendScreenshots(sb, review.Screenshots);
 
         sb.Append("### Checks gate\n\n");
         sb.Append(facts.ChecksPassed
@@ -217,6 +219,23 @@ internal static partial class SystemPromptBuilder
             sb.Append(CultureInfo.InvariantCulture,
                 $"Note: the description is longer than {MaxPullRequestDescriptionChars} characters; the rest was omitted.\n\n");
         }
+    }
+
+    private static void AppendScreenshots(StringBuilder sb, IReadOnlyList<ListedScreenshot> screenshots)
+    {
+        if (screenshots.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append(CultureInfo.InvariantCulture, $"### Screenshots\n\nRead each image at `{WorkerVolumeNames.ScreenshotsReviewContainerPath}/<file>`.\n\n<screenshots>\n");
+        // A file name is allowlisted by ScreenshotFile, so only the caption needs encoding.
+        foreach (ListedScreenshot screenshot in screenshots)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"{screenshot.File.Value}: {EncodeForXmlData(screenshot.Caption.Value)}\n");
+        }
+
+        sb.Append("</screenshots>\n\n");
     }
 
     // A cut never splits a surrogate pair, so the shown text stays valid UTF-16.

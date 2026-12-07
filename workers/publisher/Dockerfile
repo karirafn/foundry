@@ -35,13 +35,13 @@ COPY publisher/gitleaks.toml /etc/foundry/gitleaks.toml
 RUN chmod 444 /etc/foundry/gitleaks.toml
 
 # An unprivileged user: Foundry starts the container with every capability dropped and a read-only
-# root filesystem, so nothing here needs root. /work (the scratch repository) and /handoff (the
-# per-run Hand-off volume) are created owned by it, and the volumes mounted there inherit that
-# ownership on first mount.
+# root filesystem, so nothing here needs root. /work (the scratch repository), /handoff (the
+# per-run Hand-off volume) and /screenshots (the per-issue screenshot volume) are created owned by
+# it, and the volumes mounted there inherit that ownership on first mount.
 RUN addgroup -S -g 10001 publisher \
     && adduser -S -D -H -u 10001 -G publisher -h /work -s /sbin/nologin publisher \
-    && mkdir -p /work /handoff \
-    && chown publisher:publisher /work /handoff
+    && mkdir -p /work /handoff /screenshots \
+    && chown publisher:publisher /work /handoff /screenshots
 
 COPY publisher/publisher.sh /usr/local/bin/publisher.sh
 RUN chmod 555 /usr/local/bin/publisher.sh

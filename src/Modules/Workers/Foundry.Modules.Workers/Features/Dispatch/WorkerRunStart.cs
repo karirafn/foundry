@@ -235,7 +235,10 @@ internal sealed class WorkerRunStart(
             ? null
             : new ReviewPromptInput(
                 reviewFacts,
-                await ReadPullRequestDescriptionAsync(startingRun, claimed, reviewFacts.PullRequestUrl, cancellationToken));
+                await ReadPullRequestDescriptionAsync(startingRun, claimed, reviewFacts.PullRequestUrl, cancellationToken))
+            {
+                Screenshots = await ReadMountableScreenshotsAsync(claimed.IssueId, cancellationToken),
+            };
 
         Result<WorkerContainerSpec> specResult = await BuildSpecAsync(
             startingRun,
@@ -935,6 +938,32 @@ internal sealed class WorkerRunStart(
         return added ? host : null;
     }
 
+    // The issue's latest attached Screenshot Set is what Publish last kept in the screenshot volume. It is listed only
+    // when that volume exists, so the prompt never names files the run cannot read. The set is a JSON column, so the
+    // issue's runs are filtered in memory.
+    private async Task<IReadOnlyList<ListedScreenshot>> ReadMountableScreenshotsAsync(IssueId issueId, CancellationToken cancellationToken)
+    {
+        List<WorkerRun> runs = await dbContext.Set<WorkerRun>()
+            .AsNoTracking()
+            .Where(run => run.IssueId == issueId)
+            .ToListAsync(cancellationToken);
+
+        List<ListedScreenshot> latest = runs
+            .OrderByDescending(run => run.CreatedAt)
+            .Select(run => run.Screenshots
+                .OfType<Screenshot.Attached>()
+                .Select(attached => new ListedScreenshot(attached.File, attached.Caption))
+                .ToList())
+            .FirstOrDefault(attached => attached.Count > 0) ?? [];
+
+        if (latest.Count == 0 || !await orchestrator.ScreenshotsVolumeExistsAsync(issueId, cancellationToken))
+        {
+            return [];
+        }
+
+        return latest;
+    }
+
     // A Continuation or Revision resumes the branch's earlier work, so its branch goes into the base bundle. A Fresh
     // run creates its branch from the default branch, and a restricted run gets no branch at all.
     private static BranchName? RunBranchToPrepare(ClaimedIssueDispatch claimed, bool restricted) =>
@@ -1089,6 +1118,14 @@ internal sealed class WorkerRunStart(
         [
             new VolumeMount(WorkerVolumeNames.HandOffVolumeName(startingRun.Id), WorkerVolumeNames.HandOffContainerPath),
         ];
+
+        if (reviewPrompt is { Screenshots.Count: > 0 } && subject.Claim is { } reviewClaim)
+        {
+            volumeMounts.Add(new VolumeMount(
+                WorkerVolumeNames.ScreenshotsVolumeName(reviewClaim.IssueId.Value),
+                WorkerVolumeNames.ScreenshotsReviewContainerPath,
+                ReadOnly: true));
+        }
 
         if (isOAuthMode)
         {

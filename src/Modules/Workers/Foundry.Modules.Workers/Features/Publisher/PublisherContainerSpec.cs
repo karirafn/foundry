@@ -113,7 +113,19 @@ internal static class PublisherContainerSpec
             environment["SCREENSHOTS"] = string.Join('\n', screenshots.Files.Select(file => file.Value));
         }
 
-        return Build(request.RunId, environment, "publish", request.Limits);
+        WorkerContainerSpec spec = Build(request.RunId, environment, "publish", request.Limits);
+        return request.Screenshots is null
+            ? spec
+            : spec with
+            {
+                VolumeMounts =
+                [
+                    .. spec.VolumeMounts,
+                    new VolumeMount(
+                        WorkerVolumeNames.ScreenshotsVolumeName(request.IssueId.Value),
+                        WorkerVolumeNames.ScreenshotsPublisherContainerPath),
+                ],
+            };
     }
 
     // gitleaks' own ignore-file form, so publisher.sh can pass the lines to --gitleaks-ignore-path unchanged.

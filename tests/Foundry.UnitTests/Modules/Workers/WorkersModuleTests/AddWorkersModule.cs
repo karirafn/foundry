@@ -3,6 +3,7 @@ using Docker.DotNet;
 using Foundry.Modules.Credentials.Contracts;
 using Foundry.Modules.Credentials.Features.Login;
 using Foundry.Modules.Credentials.Features.Usage;
+using Foundry.Modules.Issues.Contracts.Events;
 using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers;
 using Foundry.Modules.Workers.Contracts;
@@ -15,6 +16,7 @@ using Foundry.Modules.Workers.Features.ImageBuild;
 using Foundry.Modules.Workers.Features.Metrics;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Outcome;
+using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Infrastructure;
 using Foundry.Shared;
 using Foundry.UnitTests.Fakes.Workers;
@@ -284,6 +286,21 @@ public sealed class AddWorkersModule
         IEnumerable<IIntegrationEventHandler<DispatchPaused>> handlers =
             provider.GetServices<IIntegrationEventHandler<DispatchPaused>>();
         handlers.ShouldContain(h => h is DispatchPausedBroadcastHandler);
+    }
+
+    [Fact]
+    public void WhenCalled_RegistersTheScreenshotVolumeRemovalForAFinishedIssue()
+    {
+        // Arrange
+        ServiceCollection services = new();
+
+        // Act
+        services.AddWorkersModule();
+
+        // Assert
+        services.ShouldContain(descriptor =>
+            descriptor.ServiceType == typeof(IIntegrationEventHandler<IssueFinished>)
+            && descriptor.ImplementationType == typeof(IssueFinishedScreenshotsHandler));
     }
 
     [Fact]

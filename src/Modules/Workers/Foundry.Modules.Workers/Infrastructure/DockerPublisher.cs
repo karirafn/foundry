@@ -1,6 +1,7 @@
 using Docker.DotNet;
 using Docker.DotNet.Models;
 
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
@@ -113,6 +114,11 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
 
         try
         {
+            if (request.Screenshots is not null)
+            {
+                await CreateScreenshotsVolumeAsync(request.IssueId, cancellationToken);
+            }
+
             containerId = await runtime.CreateAndStartAsync(DockerWorkerOrchestrator.ToCreateParameters(spec), cancellationToken);
 
             long? exitCode = await WaitWithinTimeoutAsync(containerId, PublishTimeout, cancellationToken);
@@ -272,6 +278,21 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
                 {
                     [ManagedLabelKey] = "true",
                     [WorkerRunLabelKey] = runId.Value.ToString(),
+                },
+            },
+            cancellationToken);
+
+    // Created idempotently on each Publish that lists screenshots. Never labelled with the run: the orphan sweep removes
+    // run-labelled volumes once their run ends, and this set must stay for the issue's later review runs.
+    private Task CreateScreenshotsVolumeAsync(IssueId issueId, CancellationToken cancellationToken) =>
+        runtime.CreateVolumeAsync(
+            new VolumesCreateParameters
+            {
+                Name = WorkerVolumeNames.ScreenshotsVolumeName(issueId.Value),
+                Labels = new Dictionary<string, string>
+                {
+                    [ManagedLabelKey] = "true",
+                    [WorkerVolumeNames.ScreenshotsIssueLabelKey] = issueId.Value.ToString(),
                 },
             },
             cancellationToken);

@@ -1,3 +1,4 @@
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
@@ -26,6 +27,17 @@ internal interface IWorkerOrchestrator
     /// <summary>Deletes a run's Hand-off volume once nothing needs its Run bundle any more. Best-effort.</summary>
     /// <remarks>Orchestrators without per-run volumes keep this default, which has nothing to delete.</remarks>
     Task DeleteHandOffVolumeAsync(WorkerRunId runId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// Whether the issue's screenshot volume exists. A review run mounts it only then: Docker would create an empty,
+    /// unlabelled volume for a missing name, which nothing would ever remove.
+    /// </summary>
+    /// <remarks>Orchestrators without volumes keep this default: there is no volume to mount.</remarks>
+    Task<bool> ScreenshotsVolumeExistsAsync(IssueId issueId, CancellationToken cancellationToken) => Task.FromResult(false);
+
+    /// <summary>Removes the issue's screenshot volume; a volume already gone counts as removed, any other failure throws.</summary>
+    /// <remarks>Orchestrators without volumes keep this default, which has nothing to remove.</remarks>
+    Task RemoveScreenshotsVolumeAsync(IssueId issueId, CancellationToken cancellationToken) => Task.CompletedTask;
 
     Task<WorkerStatusProbe> GetStatusAsync(string containerId, CancellationToken cancellationToken);
 

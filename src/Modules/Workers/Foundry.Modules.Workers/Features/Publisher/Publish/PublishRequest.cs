@@ -1,3 +1,4 @@
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Settings.Contracts;
@@ -15,6 +16,7 @@ namespace Foundry.Modules.Workers.Features.Publisher.Publish;
 /// </summary>
 internal sealed record PublishRequest(
     WorkerRunId RunId,
+    IssueId IssueId,
     Uri CloneUrl,
     string GitPat,
     BranchName RunBranch,
@@ -23,7 +25,10 @@ internal sealed record PublishRequest(
     WorkerResourceLimitsSnapshot Limits,
     IReadOnlyList<SecretFinding> ConfirmedFindings)
 {
-    /// <summary>The screenshots to upload after a published result (ADR 0136); <see langword="null"/> when the run lists none.</summary>
+    /// <summary>
+    /// The screenshots to upload after a published result (ADR 0136), whose attached files Publish then keeps in the
+    /// issue's screenshot volume; <see langword="null"/> when the run lists none.
+    /// </summary>
     public ScreenshotUploads? Screenshots { get; init; }
 }
 
