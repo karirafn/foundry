@@ -23,7 +23,7 @@ public sealed class WhenGitLabTokenIsChecked
     private const string UserJson = """{"username":"testuser"}""";
 
     private const string ConformingProjectPermissions =
-        """["read_project","read_work_item","create_work_item","read_merge_request","create_merge_request","update_merge_request","merge_merge_request","read_pipeline","read_job","run_job","read_webhook","create_webhook","update_webhook","delete_webhook","trigger_webhook","read_branch","create_branch","delete_branch","protect_branch","read_protected_branch","update_protected_branch","read_repository","read_commit","download_code","push_code","create_markdown_upload"]""";
+        """["read_project","read_work_item","create_work_item","read_label","read_merge_request","create_merge_request","update_merge_request","merge_merge_request","read_pipeline","read_job","run_job","read_webhook","create_webhook","update_webhook","delete_webhook","trigger_webhook","read_branch","create_branch","delete_branch","protect_branch","read_protected_branch","update_protected_branch","read_repository","read_commit","download_code","push_code","create_markdown_upload"]""";
 
     private const string UserEntry =
         """{"access":"user","permissions":["read_personal_access_token","read_user"],"project_id":null,"group_id":null}""";
@@ -125,6 +125,27 @@ public sealed class WhenGitLabTokenIsChecked
             () => body.Kind.ShouldBe(ValidateToken.Kinds.Authenticated),
             () => body.AccountName.ShouldBe("testuser"),
             () => body.MissingScopes.ShouldBeEmpty(),
+            () => body.NotAllowed.ShouldBeEmpty(),
+            () => body.BroadReach.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenTheGrantLacksLabelRead_ListsItMissing()
+    {
+        // Arrange
+        string withoutLabelRead = ConformingProjectPermissions.Replace("\"read_label\",", "", StringComparison.Ordinal);
+
+        // Act
+        (HttpStatusCode status, ValidateToken.Response? body) = await ValidateAsync(
+            HttpStatusCode.OK,
+            GrantJson(ProjectEntry(withoutLabelRead), UserEntry));
+
+        // Assert
+        status.ShouldBe(HttpStatusCode.OK);
+        body.ShouldNotBeNull();
+        body.ShouldSatisfyAllConditions(
+            () => body.Kind.ShouldBe(ValidateToken.Kinds.Authenticated),
+            () => body.MissingScopes.ShouldBe(["Label (Project Planning): Read"]),
             () => body.NotAllowed.ShouldBeEmpty(),
             () => body.BroadReach.ShouldBeEmpty());
     }

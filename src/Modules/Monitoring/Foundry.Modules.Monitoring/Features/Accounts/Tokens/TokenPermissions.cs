@@ -202,6 +202,7 @@ internal static class TokenPermissions
         GitLabPermission("read_project", GitLabGrantLevel.Project, "Project", "Read"),
         GitLabPermission("read_work_item", GitLabGrantLevel.Project, "Work Item (Project Planning)", "Read"),
         GitLabPermission("create_work_item", GitLabGrantLevel.Project, "Work Item (Project Planning)", "Create"),
+        GitLabPermission("read_label", GitLabGrantLevel.Project, "Label (Project Planning)", "Read"),
         GitLabPermission("read_merge_request", GitLabGrantLevel.Project, "Merge Request (Repository)", "Read"),
         GitLabPermission("create_merge_request", GitLabGrantLevel.Project, "Merge Request (Repository)", "Create"),
         GitLabPermission("update_merge_request", GitLabGrantLevel.Project, "Merge Request (Repository)", "Update"),
