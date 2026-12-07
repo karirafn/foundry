@@ -45,7 +45,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Returns the last audit's start and outcome, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue */
+        /** Returns the last audit's status and outcome, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue */
         get: operations["GetRetrospectiveSchedule"];
         put?: never;
         post?: never;
@@ -1317,7 +1317,25 @@ export interface components {
             repository: components["schemas"]["RepositorySummary"];
             branchRules: components["schemas"]["BranchRulesOutcome"];
         };
-        AuditCountsResponse: {
+        AuditSnapshot: {
+            status: string;
+            result: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            claimedAt: null | string;
+            /** Format: date-time */
+            runStartedAt: null | string;
+            /** Format: date-time */
+            endedAt: null | string;
+            /** Format: uuid */
+            workerRunId: null | string;
+            sourceHost: null | string;
+            sourceUnavailableReason: null | string;
+            failureCategory: null | string;
+            counts: null | components["schemas"]["AuditSnapshotCounts"];
+        };
+        AuditSnapshotCounts: {
             /** Format: int32 */
             new: number | string;
             /** Format: int32 */
@@ -1844,17 +1862,6 @@ export interface components {
             path: string;
             content: string;
         };
-        LastAuditResponse: {
-            /** Format: uuid */
-            workerRunId: null | string;
-            /** Format: date-time */
-            startedAt: string;
-            /** Format: date-time */
-            endedAt: null | string;
-            result: string;
-            failureCategory: null | string;
-            counts: null | components["schemas"]["AuditCountsResponse"];
-        };
         LifecycleStepInfo: {
             step: string;
             actor: string;
@@ -2097,7 +2104,7 @@ export interface components {
             /** Format: int32 */
             issuesFinishedSince: number | string;
             waitingForQuietQueue: boolean;
-            lastAudit: null | components["schemas"]["LastAuditResponse"];
+            lastAudit: null | components["schemas"]["AuditSnapshot"];
         };
         ReviewCarry: {
             /** Format: uuid */

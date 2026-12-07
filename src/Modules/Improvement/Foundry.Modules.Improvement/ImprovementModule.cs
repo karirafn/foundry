@@ -39,8 +39,11 @@ public static class ImprovementModule
         services.AddIntegrationEventHandler<PostmortemRequestDropped, PostmortemRequestDroppedHandler>();
 
         services.AddScoped<AuditInputBuilder>();
+        services.AddScoped<AuditSnapshots>();
+        services.AddScoped<AuditUpdates>();
         services.AddScoped<IRetrospectiveInputQueries, RetrospectiveInputQueries>();
         services.AddCommandHandler<RunRetrospective.Command, RunRetrospective.Response, RunRetrospective.Handler>();
+        services.AddIntegrationEventHandler<RetrospectiveRunClaimed, RetrospectiveRunClaimedHandler>();
         services.AddIntegrationEventHandler<RetrospectiveRunStarted, RetrospectiveRunStartedHandler>();
         services.AddIntegrationEventHandler<RetrospectiveRunCompleted, RetrospectiveRunCompletedHandler>();
         services.AddIntegrationEventHandler<RetrospectiveRunFailed, RetrospectiveRunFailedHandler>();

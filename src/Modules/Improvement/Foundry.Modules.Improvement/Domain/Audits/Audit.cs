@@ -4,9 +4,11 @@ using Foundry.Shared;
 namespace Foundry.Modules.Improvement.Domain.Audits;
 
 /// <summary>
-/// One retrospective over Foundry: opened with its Metrics Packet and its input, begun when its run starts, and ended
-/// when the run completes or fails. It is running while <see cref="EndedAt"/> is <see langword="null"/>, and at most one
-/// audit runs at a time.
+/// One retrospective over Foundry: opened as <see cref="AuditStatus.Requested"/> with its Metrics Packet and its input,
+/// claimed when its run takes a Worker Slot, running once the run starts its container, and ended when the run
+/// completes or fails. A transition applies only from an earlier status that has not ended, so an event that arrives
+/// late or twice changes nothing and returns <see langword="false"/>. It is running while <see cref="EndedAt"/> is
+/// <see langword="null"/>, and at most one audit runs at a time.
 /// </summary>
 internal sealed class Audit : AggregateRoot<AuditId>
 {
@@ -20,6 +22,7 @@ internal sealed class Audit : AggregateRoot<AuditId>
         PacketId = packetId;
         Input = input;
         StartedAt = startedAt;
+        Status = AuditStatus.Requested;
     }
 
     public MetricsPacketId PacketId { get; private set; }
@@ -28,8 +31,16 @@ internal sealed class Audit : AggregateRoot<AuditId>
 
     public DateTimeOffset StartedAt { get; private set; }
 
-    /// <summary>The retrospective run; <see langword="null"/> until it starts.</summary>
+    public AuditStatus Status { get; private set; }
+
+    /// <summary>The retrospective run; <see langword="null"/> until it is claimed or starts.</summary>
     public Guid? WorkerRunId { get; private set; }
+
+    /// <summary>When the run took a Worker Slot; <see langword="null"/> until then, and on an audit recorded before claims were.</summary>
+    public DateTimeOffset? ClaimedAt { get; private set; }
+
+    /// <summary>When the run started its container.</summary>
+    public DateTimeOffset? RunStartedAt { get; private set; }
 
     /// <summary>The Foundry commit whose source the run read; <see langword="null"/> when it read the packet only.</summary>
     public string? Commit { get; private set; }
@@ -39,8 +50,6 @@ internal sealed class Audit : AggregateRoot<AuditId>
 
     public DateTimeOffset? EndedAt { get; private set; }
 
-    public AuditResult? Result { get; private set; }
-
     public string? FailureCategory { get; private set; }
 
     /// <summary><see langword="null"/> until the audit completes.</summary>
@@ -48,16 +57,32 @@ internal sealed class Audit : AggregateRoot<AuditId>
 
     public bool IsRunning => EndedAt is null;
 
+    private bool HasEnded => Status is AuditStatus.Completed or AuditStatus.Failed;
+
     public static Audit Open(AuditId id, MetricsPacketId packetId, AuditInput input, DateTimeOffset startedAt)
     {
         ArgumentNullException.ThrowIfNull(input);
         return new Audit(id, packetId, input, startedAt);
     }
 
-    /// <summary>Records the started run and its source; returns <see langword="false"/> and changes nothing once ended.</summary>
-    public bool Begin(Guid workerRunId, string? commit, string? sourceUnavailableReason)
+    /// <summary>A Worker Slot was given to the audit's run and the run exists.</summary>
+    public bool Claim(Guid workerRunId, DateTimeOffset claimedAt)
     {
-        if (!IsRunning)
+        if (!CanMoveTo(AuditStatus.Claimed))
+        {
+            return false;
+        }
+
+        WorkerRunId = workerRunId;
+        ClaimedAt = claimedAt;
+        Status = AuditStatus.Claimed;
+        return true;
+    }
+
+    /// <summary>Records the started run, its source and when its container started.</summary>
+    public bool Begin(Guid workerRunId, string? commit, string? sourceUnavailableReason, DateTimeOffset runStartedAt)
+    {
+        if (!CanMoveTo(AuditStatus.Running))
         {
             return false;
         }
@@ -65,15 +90,17 @@ internal sealed class Audit : AggregateRoot<AuditId>
         WorkerRunId = workerRunId;
         Commit = commit;
         SourceUnavailableReason = commit is null ? sourceUnavailableReason : null;
+        RunStartedAt = runStartedAt;
+        Status = AuditStatus.Running;
         return true;
     }
 
-    /// <summary>Ends the audit with its verdict's counts; returns <see langword="false"/> and changes nothing once ended.</summary>
+    /// <summary>Ends the audit with its verdict's counts.</summary>
     public bool Complete(Guid workerRunId, string? commit, AuditCounts counts, DateTimeOffset completedAt)
     {
         ArgumentNullException.ThrowIfNull(counts);
 
-        if (!IsRunning)
+        if (HasEnded)
         {
             return false;
         }
@@ -81,25 +108,28 @@ internal sealed class Audit : AggregateRoot<AuditId>
         WorkerRunId ??= workerRunId;
         Commit = commit ?? Commit;
         Counts = counts;
-        Result = AuditResult.Completed;
+        Status = AuditStatus.Completed;
         EndedAt = completedAt;
         return true;
     }
 
-    /// <summary>Ends the audit as failed; returns <see langword="false"/> and changes nothing once ended.</summary>
+    /// <summary>Ends the audit as failed; <paramref name="category"/> is the failure category token.</summary>
     public bool Fail(Guid workerRunId, string category, DateTimeOffset failedAt)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(category);
 
-        if (!IsRunning)
+        if (HasEnded)
         {
             return false;
         }
 
         WorkerRunId ??= workerRunId;
         FailureCategory = category;
-        Result = AuditResult.Failed;
+        Status = AuditStatus.Failed;
         EndedAt = failedAt;
         return true;
     }
+
+    // Requested, Claimed and Running are ordered by their enum values; an ended audit never moves.
+    private bool CanMoveTo(AuditStatus next) => !HasEnded && next > Status;
 }

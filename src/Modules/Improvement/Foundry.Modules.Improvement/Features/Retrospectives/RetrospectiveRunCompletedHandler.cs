@@ -20,6 +20,7 @@ namespace Foundry.Modules.Improvement.Features.Retrospectives;
 internal sealed partial class RetrospectiveRunCompletedHandler(
     DbContext dbContext,
     VerdictIntake intake,
+    AuditUpdates updates,
     ILogger<RetrospectiveRunCompletedHandler> logger) : IIntegrationEventHandler<RetrospectiveRunCompleted>
 {
     public async Task HandleAsync(RetrospectiveRunCompleted @event, CancellationToken cancellationToken)
@@ -74,6 +75,8 @@ internal sealed partial class RetrospectiveRunCompletedHandler(
         {
             await transaction.CommitAsync(cancellationToken);
         }
+
+        await updates.BroadcastAsync(audit, cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Ignored the completion of audit {AuditId}: it does not exist or has already ended")]

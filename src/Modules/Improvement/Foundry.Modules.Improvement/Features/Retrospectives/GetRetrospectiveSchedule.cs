@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts;
 using Foundry.Modules.Improvement.Domain.Audits;
 using Foundry.Modules.Improvement.Domain.Schedule;
 using Foundry.Modules.Issues.Contracts;
@@ -22,32 +23,7 @@ internal sealed record RetrospectiveScheduleResponse(
     DateTimeOffset? NextDueAt,
     int IssuesFinishedSince,
     bool WaitingForQuietQueue,
-    LastAuditResponse? LastAudit);
-
-/// <summary>
-/// An audit's run and outcome. <see cref="Result"/> is <c>running</c>, <c>completed</c> or <c>failed</c>;
-/// <see cref="Counts"/> is set only once it completed.
-/// </summary>
-internal sealed record LastAuditResponse(
-    Guid? WorkerRunId,
-    DateTimeOffset StartedAt,
-    DateTimeOffset? EndedAt,
-    string Result,
-    string? FailureCategory,
-    AuditCountsResponse? Counts)
-{
-    public static LastAuditResponse From(Audit audit) => new(
-        audit.WorkerRunId,
-        audit.StartedAt,
-        audit.EndedAt,
-        audit.Result is { } result ? AuditResultTokens.Table.ToToken(result) : "running",
-        audit.FailureCategory,
-        audit.Counts is { } counts
-            ? new AuditCountsResponse(counts.New, counts.Resighted, counts.Withdrawn, counts.Reverts, counts.Dropped)
-            : null);
-}
-
-internal sealed record AuditCountsResponse(int New, int Resighted, int Withdrawn, int Reverts, int Dropped);
+    AuditSnapshot? LastAudit);
 
 internal static class GetRetrospectiveSchedule
 {
@@ -55,6 +31,7 @@ internal static class GetRetrospectiveSchedule
     {
         routes.MapGet("/api/retrospective/schedule", static async Task<Ok<RetrospectiveScheduleResponse>> (
                 DbContext dbContext,
+                AuditSnapshots snapshots,
                 IIssueMetricsQueries issueMetricsQueries,
                 IGlobalSettingsQueries settingsQueries,
                 TimeProvider timeProvider,
@@ -74,11 +51,11 @@ internal static class GetRetrospectiveSchedule
                     RetrospectiveScheduleRules.NextDueAt(lastAuditAt),
                     finishedSince,
                     waiting,
-                    lastAudit is null ? null : LastAuditResponse.From(lastAudit)));
+                    lastAudit is null ? null : await snapshots.DescribeAsync(lastAudit, cancellationToken)));
             })
             .WithTags("Retrospective")
             .WithName("GetRetrospectiveSchedule")
-            .WithSummary("Returns the last audit's start and outcome, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue")
+            .WithSummary("Returns the last audit's status and outcome, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue")
             .Produces<RetrospectiveScheduleResponse>(StatusCodes.Status200OK);
     }
 }

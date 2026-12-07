@@ -74,6 +74,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("id");
 
+                    b.Property<string>("ClaimedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("claimed_at");
+
                     b.Property<string>("Commit")
                         .HasColumnType("TEXT")
                         .HasColumnName("commit");
@@ -95,9 +99,9 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("packet_id");
 
-                    b.Property<string>("Result")
+                    b.Property<string>("RunStartedAt")
                         .HasColumnType("TEXT")
-                        .HasColumnName("result");
+                        .HasColumnName("run_started_at");
 
                     b.Property<string>("SourceUnavailableReason")
                         .HasColumnType("TEXT")
@@ -107,6 +111,11 @@ namespace Foundry.WebApi.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
 
                     b.Property<Guid?>("WorkerRunId")
                         .HasColumnType("TEXT")

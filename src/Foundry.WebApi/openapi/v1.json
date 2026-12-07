@@ -86,7 +86,7 @@
         "tags": [
           "Retrospective"
         ],
-        "summary": "Returns the last audit's start and outcome, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue",
+        "summary": "Returns the last audit's status and outcome, whether one runs, when the next is due, the issues finished since, and whether a due audit waits for a quiet queue",
         "operationId": "GetRetrospectiveSchedule",
         "responses": {
           "200": {
@@ -3984,7 +3984,91 @@
           }
         }
       },
-      "AuditCountsResponse": {
+      "AuditSnapshot": {
+        "required": [
+          "status",
+          "result",
+          "startedAt",
+          "claimedAt",
+          "runStartedAt",
+          "endedAt",
+          "workerRunId",
+          "sourceHost",
+          "sourceUnavailableReason",
+          "failureCategory",
+          "counts"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "claimedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "runStartedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "workerRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "sourceHost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceUnavailableReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failureCategory": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "counts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AuditSnapshotCounts"
+              }
+            ]
+          }
+        }
+      },
+      "AuditSnapshotCounts": {
         "required": [
           "new",
           "resighted",
@@ -6365,56 +6449,6 @@
           }
         }
       },
-      "LastAuditResponse": {
-        "required": [
-          "workerRunId",
-          "startedAt",
-          "endedAt",
-          "result",
-          "failureCategory",
-          "counts"
-        ],
-        "type": "object",
-        "properties": {
-          "workerRunId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "endedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "result": {
-            "type": "string"
-          },
-          "failureCategory": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "counts": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/AuditCountsResponse"
-              }
-            ]
-          }
-        }
-      },
       "LifecycleStepInfo": {
         "required": [
           "step",
@@ -7429,7 +7463,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/LastAuditResponse"
+                "$ref": "#/components/schemas/AuditSnapshot"
               }
             ]
           }

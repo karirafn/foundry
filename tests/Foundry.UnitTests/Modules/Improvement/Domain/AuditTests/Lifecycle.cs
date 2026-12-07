@@ -11,8 +11,11 @@ namespace Foundry.UnitTests.Modules.Improvement.Domain.AuditTests;
 public sealed class Lifecycle
 {
     private static readonly DateTimeOffset OpenedAt = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset ClaimedAt = OpenedAt.AddMinutes(8);
+    private static readonly DateTimeOffset RunStartedAt = ClaimedAt.AddMinutes(1);
     private static readonly DateTimeOffset EndedAt = OpenedAt.AddHours(1);
     private static readonly AuditCounts Counts = new(New: 2, Resighted: 1, Withdrawn: 1, Reverts: 1, Dropped: 3);
+    private static readonly Guid RunId = Guid.NewGuid();
 
     internal static Audit Open() =>
         Audit.Open(
@@ -21,49 +24,147 @@ public sealed class Lifecycle
             new AuditInput("{}", "[]", null, [], [], null, SourceUnavailableReasons.RepositoryUnset),
             OpenedAt);
 
+    private static Audit Claimed()
+    {
+        Audit audit = Open();
+        audit.Claim(RunId, ClaimedAt);
+        return audit;
+    }
+
+    private static Audit Running()
+    {
+        Audit audit = Claimed();
+        audit.Begin(RunId, "abc123", null, RunStartedAt);
+        return audit;
+    }
+
+    private static Audit Completed()
+    {
+        Audit audit = Running();
+        audit.Complete(RunId, "abc123", Counts, EndedAt);
+        return audit;
+    }
+
+    private static Audit Failed()
+    {
+        Audit audit = Running();
+        audit.Fail(RunId, "timed_out", EndedAt);
+        return audit;
+    }
+
     [Fact]
-    public void WhenOpened_IsRunningWithNoRunNoResultAndNoCounts()
+    public void WhenOpened_IsRequestedAndRunningWithNoRunAndNoCounts()
     {
         // Act
         Audit audit = Open();
 
         // Assert
         audit.ShouldSatisfyAllConditions(
+            () => audit.Status.ShouldBe(AuditStatus.Requested),
             () => audit.IsRunning.ShouldBeTrue(),
             () => audit.StartedAt.ShouldBe(OpenedAt),
             () => audit.WorkerRunId.ShouldBeNull(),
+            () => audit.ClaimedAt.ShouldBeNull(),
+            () => audit.RunStartedAt.ShouldBeNull(),
             () => audit.EndedAt.ShouldBeNull(),
-            () => audit.Result.ShouldBeNull(),
             () => audit.Counts.ShouldBeNull());
     }
 
     [Fact]
-    public void WhenBegun_RecordsTheRunAndItsSource()
+    public void WhenClaimed_RecordsTheRunAndWhenItWasClaimed()
     {
         // Arrange
         Audit audit = Open();
-        Guid runId = Guid.NewGuid();
 
         // Act
-        bool begun = audit.Begin(runId, "abc123", null);
+        bool claimed = audit.Claim(RunId, ClaimedAt);
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => claimed.ShouldBeTrue(),
+            () => audit.Status.ShouldBe(AuditStatus.Claimed),
+            () => audit.WorkerRunId.ShouldBe(RunId),
+            () => audit.ClaimedAt.ShouldBe(ClaimedAt),
+            () => audit.IsRunning.ShouldBeTrue());
+    }
+
+    [Fact]
+    public void WhenClaimedTwice_KeepsTheFirstClaim()
+    {
+        // Arrange
+        Audit audit = Claimed();
+
+        // Act
+        bool claimed = audit.Claim(Guid.NewGuid(), ClaimedAt.AddMinutes(5));
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => claimed.ShouldBeFalse(),
+            () => audit.WorkerRunId.ShouldBe(RunId),
+            () => audit.ClaimedAt.ShouldBe(ClaimedAt));
+    }
+
+    [Fact]
+    public void WhenTheClaimArrivesAfterTheRunStarted_ChangesNothing()
+    {
+        // Arrange
+        Audit audit = Open();
+        audit.Begin(RunId, "abc123", null, RunStartedAt);
+
+        // Act
+        bool claimed = audit.Claim(RunId, ClaimedAt);
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => claimed.ShouldBeFalse(),
+            () => audit.Status.ShouldBe(AuditStatus.Running),
+            () => audit.ClaimedAt.ShouldBeNull());
+    }
+
+    [Fact]
+    public void WhenBegun_RecordsTheRunItsSourceAndWhenItStarted()
+    {
+        // Arrange
+        Audit audit = Claimed();
+
+        // Act
+        bool begun = audit.Begin(RunId, "abc123", null, RunStartedAt);
 
         // Assert
         audit.ShouldSatisfyAllConditions(
             () => begun.ShouldBeTrue(),
-            () => audit.WorkerRunId.ShouldBe(runId),
+            () => audit.Status.ShouldBe(AuditStatus.Running),
+            () => audit.WorkerRunId.ShouldBe(RunId),
+            () => audit.RunStartedAt.ShouldBe(RunStartedAt),
             () => audit.Commit.ShouldBe("abc123"),
             () => audit.SourceUnavailableReason.ShouldBeNull(),
             () => audit.IsRunning.ShouldBeTrue());
     }
 
     [Fact]
-    public void WhenBegunWithoutASource_RecordsWhy()
+    public void WhenBegunWithoutAClaim_MovesFromRequestedToRunning()
     {
         // Arrange
         Audit audit = Open();
 
         // Act
-        audit.Begin(Guid.NewGuid(), null, SourceUnavailableReasons.CommitNotOnRemote);
+        bool begun = audit.Begin(RunId, "abc123", null, RunStartedAt);
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => begun.ShouldBeTrue(),
+            () => audit.Status.ShouldBe(AuditStatus.Running),
+            () => audit.WorkerRunId.ShouldBe(RunId));
+    }
+
+    [Fact]
+    public void WhenBegunWithoutASource_RecordsWhy()
+    {
+        // Arrange
+        Audit audit = Claimed();
+
+        // Act
+        audit.Begin(RunId, null, SourceUnavailableReasons.CommitNotOnRemote, RunStartedAt);
 
         // Assert
         audit.ShouldSatisfyAllConditions(
@@ -72,22 +173,36 @@ public sealed class Lifecycle
     }
 
     [Fact]
-    public void WhenCompleted_EndsWithTheResultCompletedAndTheCounts()
+    public void WhenBegunTwice_KeepsTheFirstStart()
     {
         // Arrange
-        Audit audit = Open();
-        Guid runId = Guid.NewGuid();
-        audit.Begin(runId, "abc123", null);
+        Audit audit = Running();
 
         // Act
-        bool completed = audit.Complete(runId, "abc123", Counts, EndedAt);
+        bool begun = audit.Begin(RunId, "def456", null, RunStartedAt.AddMinutes(5));
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => begun.ShouldBeFalse(),
+            () => audit.RunStartedAt.ShouldBe(RunStartedAt),
+            () => audit.Commit.ShouldBe("abc123"));
+    }
+
+    [Fact]
+    public void WhenCompleted_EndsAsCompletedWithTheCounts()
+    {
+        // Arrange
+        Audit audit = Running();
+
+        // Act
+        bool completed = audit.Complete(RunId, "abc123", Counts, EndedAt);
 
         // Assert
         audit.ShouldSatisfyAllConditions(
             () => completed.ShouldBeTrue(),
+            () => audit.Status.ShouldBe(AuditStatus.Completed),
             () => audit.IsRunning.ShouldBeFalse(),
             () => audit.EndedAt.ShouldBe(EndedAt),
-            () => audit.Result.ShouldBe(AuditResult.Completed),
             () => audit.Counts.ShouldBe(Counts),
             () => audit.Commit.ShouldBe("abc123"),
             () => audit.FailureCategory.ShouldBeNull());
@@ -98,54 +213,115 @@ public sealed class Lifecycle
     {
         // Arrange
         Audit audit = Open();
-        Guid runId = Guid.NewGuid();
 
         // Act
-        audit.Complete(runId, null, Counts, EndedAt);
+        bool completed = audit.Complete(RunId, null, Counts, EndedAt);
 
         // Assert
-        audit.WorkerRunId.ShouldBe(runId);
+        audit.ShouldSatisfyAllConditions(
+            () => completed.ShouldBeTrue(),
+            () => audit.Status.ShouldBe(AuditStatus.Completed),
+            () => audit.WorkerRunId.ShouldBe(RunId));
     }
 
     [Fact]
-    public void WhenFailed_EndsWithTheResultFailedAndTheCategory()
+    public void WhenFailedWhileRunning_EndsAsFailedWithTheCategory()
     {
         // Arrange
-        Audit audit = Open();
+        Audit audit = Running();
 
         // Act
-        bool failed = audit.Fail(Guid.NewGuid(), "timed_out", EndedAt);
+        bool failed = audit.Fail(RunId, "timed_out", EndedAt);
 
         // Assert
         audit.ShouldSatisfyAllConditions(
             () => failed.ShouldBeTrue(),
+            () => audit.Status.ShouldBe(AuditStatus.Failed),
             () => audit.IsRunning.ShouldBeFalse(),
             () => audit.EndedAt.ShouldBe(EndedAt),
-            () => audit.Result.ShouldBe(AuditResult.Failed),
             () => audit.FailureCategory.ShouldBe("timed_out"),
             () => audit.Counts.ShouldBeNull());
     }
 
     [Fact]
-    public void WhenEnded_IgnoresAnyLaterBeginCompleteOrFail()
+    public void WhenFailedWhileClaimed_EndsAsFailed()
+    {
+        // Arrange
+        Audit audit = Claimed();
+
+        // Act
+        bool failed = audit.Fail(RunId, "prepare_failed", EndedAt);
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => failed.ShouldBeTrue(),
+            () => audit.Status.ShouldBe(AuditStatus.Failed),
+            () => audit.EndedAt.ShouldBe(EndedAt));
+    }
+
+    [Fact]
+    public void WhenFailedWhileRequested_EndsAsFailedAndRecordsTheRun()
     {
         // Arrange
         Audit audit = Open();
-        audit.Fail(Guid.NewGuid(), "timed_out", EndedAt);
 
         // Act
-        bool begun = audit.Begin(Guid.NewGuid(), "def456", null);
+        bool failed = audit.Fail(RunId, "timed_out", EndedAt);
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => failed.ShouldBeTrue(),
+            () => audit.Status.ShouldBe(AuditStatus.Failed),
+            () => audit.WorkerRunId.ShouldBe(RunId));
+    }
+
+    [Fact]
+    public void WhenFailed_IgnoresAnyLaterClaimBeginCompleteOrFail()
+    {
+        // Arrange
+        Audit audit = Failed();
+
+        // Act
+        bool claimed = audit.Claim(Guid.NewGuid(), EndedAt.AddHours(1));
+        bool begun = audit.Begin(Guid.NewGuid(), "def456", null, EndedAt.AddHours(1));
         bool completed = audit.Complete(Guid.NewGuid(), "def456", Counts, EndedAt.AddHours(1));
         bool failed = audit.Fail(Guid.NewGuid(), "non_zero_exit", EndedAt.AddHours(1));
 
         // Assert
         audit.ShouldSatisfyAllConditions(
+            () => claimed.ShouldBeFalse(),
             () => begun.ShouldBeFalse(),
             () => completed.ShouldBeFalse(),
             () => failed.ShouldBeFalse(),
-            () => audit.Result.ShouldBe(AuditResult.Failed),
+            () => audit.Status.ShouldBe(AuditStatus.Failed),
             () => audit.FailureCategory.ShouldBe("timed_out"),
             () => audit.EndedAt.ShouldBe(EndedAt),
-            () => audit.Commit.ShouldBeNull());
+            () => audit.Commit.ShouldBe("abc123"),
+            () => audit.ClaimedAt.ShouldBe(ClaimedAt),
+            () => audit.RunStartedAt.ShouldBe(RunStartedAt));
+    }
+
+    [Fact]
+    public void WhenCompleted_IgnoresAnyLaterClaimBeginCompleteOrFail()
+    {
+        // Arrange
+        Audit audit = Completed();
+
+        // Act
+        bool claimed = audit.Claim(Guid.NewGuid(), EndedAt.AddHours(1));
+        bool begun = audit.Begin(Guid.NewGuid(), "def456", null, EndedAt.AddHours(1));
+        bool completed = audit.Complete(Guid.NewGuid(), "def456", Counts with { New = 9 }, EndedAt.AddHours(1));
+        bool failed = audit.Fail(Guid.NewGuid(), "non_zero_exit", EndedAt.AddHours(1));
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => claimed.ShouldBeFalse(),
+            () => begun.ShouldBeFalse(),
+            () => completed.ShouldBeFalse(),
+            () => failed.ShouldBeFalse(),
+            () => audit.Status.ShouldBe(AuditStatus.Completed),
+            () => audit.Counts.ShouldBe(Counts),
+            () => audit.FailureCategory.ShouldBeNull(),
+            () => audit.EndedAt.ShouldBe(EndedAt));
     }
 }

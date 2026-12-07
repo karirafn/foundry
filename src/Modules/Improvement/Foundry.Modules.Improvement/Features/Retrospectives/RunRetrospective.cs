@@ -33,6 +33,7 @@ internal static class RunRetrospective
         MetricsPacketBuilder packetBuilder,
         AuditInputBuilder inputBuilder,
         IIntegrationEventDispatcher integrationEventDispatcher,
+        AuditUpdates updates,
         TimeProvider timeProvider) : ICommandHandler<Command, Response>
     {
         public async Task<Result<Response>> HandleAsync(Command command, CancellationToken cancellationToken)
@@ -56,7 +57,8 @@ internal static class RunRetrospective
             MetricsPacket packet = await packetBuilder.BuildAsync(auditId.Value, previousStartedAt, now, cancellationToken);
             AuditInput input = await inputBuilder.BuildAsync(cancellationToken);
 
-            dbContext.Set<Audit>().Add(Audit.Open(auditId, packet.Id, input, now));
+            Audit audit = Audit.Open(auditId, packet.Id, input, now);
+            dbContext.Set<Audit>().Add(audit);
             await integrationEventDispatcher.DispatchAsync([new RetrospectiveRequested(auditId.Value)], cancellationToken);
 
             // Any opened audit, scheduled or run now, ends the wait of a due one.
@@ -74,6 +76,7 @@ internal static class RunRetrospective
                 return Result<Response>.Fail(RetrospectiveErrors.AuditRunning);
             }
 
+            await updates.BroadcastAsync(audit, cancellationToken);
             return new Response(auditId.Value);
         }
 

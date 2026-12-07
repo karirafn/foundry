@@ -167,6 +167,7 @@ builder.Services.AddSignalR()
         options.PayloadSerializerOptions.Converters.Add(new WorkerRunIdJsonConverter()));
 builder.Services.AddScoped<IIssueBroadcaster, SignalRIssueBroadcaster>();
 builder.Services.AddScoped<ISuggestionBroadcaster, SignalRSuggestionBroadcaster>();
+builder.Services.AddScoped<IAuditBroadcaster, SignalRAuditBroadcaster>();
 builder.Services.AddSingleton<ISystemNotificationBroadcaster, SignalRSystemNotificationBroadcaster>();
 builder.Services.AddSingleton<IRepositoryWebhookBroadcaster, SignalRRepositoryWebhookBroadcaster>();
 builder.Services.AddSingleton<ILoginSessionBroadcaster, SignalRLoginSessionBroadcaster>();
