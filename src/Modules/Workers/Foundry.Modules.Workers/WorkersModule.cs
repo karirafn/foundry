@@ -113,6 +113,7 @@ public static class WorkersModule
         services.AddIntegrationEventHandler<PostmortemRequested, PostmortemRequestedHandler>();
         services.AddIntegrationEventHandler<RetrospectiveRequested, RetrospectiveRequestedHandler>();
         services.AddIntegrationEventHandler<IssueClosedWithUnpublishedRun, IssueClosedWithUnpublishedRunHandler>();
+        services.AddIntegrationEventHandler<IssueFinished, IssueFinishedScreenshotsHandler>();
         services.AddIntegrationEventHandler<MonitoredRepositoryRemoved, MonitoredRepositoryRemovedHandler>();
         services.AddIntegrationEventHandler<ReviewRunCompleted, ReviewCommentPoster>();
         services.AddIntegrationEventHandler<WorkerImageSettingsChanged, WorkerImageSettingsChangedHandler>();

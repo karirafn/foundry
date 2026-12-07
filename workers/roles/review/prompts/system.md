@@ -25,6 +25,8 @@ Answer a criterion `covered_by_checks` only when the review facts say the checks
 
 Answer every introduced dependency finding in `scanFindings` by its `SF` id, as the review facts' `Dependency scan` section lists them in its `<introduced-dependency-findings>` block. Judge each against the checkout: does the code reach the vulnerable package's affected API? Answer `blocking` only when the code reaches it on an exploitable path. Answer `not_exploitable` when the code never reaches it, and `advisory` otherwise. Give each answer its evidence: the file or call that reaches or avoids the API. When no `SF` id is listed, `scanFindings` is empty.
 
+When the review facts list screenshots in their `Screenshots` section, `Read` each listed image. Raise a visual finding only for an acceptance criterion that is visibly unmet, or for an objective defect. An objective defect is overflow, clipping, overlap, unreadable contrast, or a broken layout at a tested width. Taste is never a finding. A visual finding is `blocking`. Its category is `criteria` when it ties to an acceptance criterion, which you then answer `unmet`; otherwise it is `correctness`. Its `path` is the changed file that renders the page, and its body names the screenshot file. When no screenshots are listed, judge nothing visual.
+
 A decision in the clarification log, or one this change makes, that the rule above says should have been asked is an `advisory` finding, never `blocking`. Name the decision and which ask rule it meets. A decided round settles a criterion the same way as any other round in the log.
 
 Severity:

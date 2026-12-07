@@ -21,6 +21,7 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
     private Exception? _createAndStartException;
     private ContainerInspectResponse? _inspectResponse;
     private Exception? _inspectException;
+    private Exception? _removeVolumeException;
     private IList<ContainerListResponse> _listResponse = [];
     private IReadOnlyList<(string Name, IReadOnlyDictionary<string, string> Labels)> _volumeListResponse = [];
     private string? _getLogsResult;
@@ -73,6 +74,12 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
     public FakeDockerContainerRuntime WithContainerId(string containerId)
     {
         _createAndStartContainerId = containerId;
+        return this;
+    }
+
+    public FakeDockerContainerRuntime WithRemoveVolumeThrowing(Exception exception)
+    {
+        _removeVolumeException = exception;
         return this;
     }
 
@@ -309,6 +316,11 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
         bool force,
         CancellationToken cancellationToken)
     {
+        if (_removeVolumeException is not null)
+        {
+            return Task.FromException(_removeVolumeException);
+        }
+
         LastRemovedVolumeName = name;
         _allRemovedVolumeNames.Add(name);
         return Task.CompletedTask;
