@@ -85,8 +85,11 @@
       </span>
     } @else if (st.kind === 'step') {
       <span class="lifecycle-row__doing">{{ st.text }}</span>
-      <span class="lifecycle-row__clock"
-        >{{ st.clock }} {{ st.clock === 'waiting' ? waiting() : elapsed() }}</span
+      <span class="lifecycle-row__tail"
+        ><span class="lifecycle-row__sep" aria-hidden="true">·</span><span class="sr-only">, </span
+        ><span class="lifecycle-row__clock"
+          >{{ st.clock }} {{ st.clock === 'waiting' ? waiting() : elapsed() }}</span
+        ></span
       >
     }
     <ng-content select="[rowAction]" />

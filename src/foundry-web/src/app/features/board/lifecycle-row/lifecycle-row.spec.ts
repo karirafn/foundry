@@ -4,7 +4,7 @@ import { AgentActivity, AgentTaskItem } from '../../../core/models/agent-activit
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { IssueSummary } from '../../issues/issue.model';
 import { ItemView } from '../board-state.service';
-import { WorkerItem } from '../board.model';
+import { StepItem, WorkerItem } from '../board.model';
 import { LifecycleRowComponent } from './lifecycle-row';
 
 const TASKS: readonly AgentTaskItem[] = [
@@ -172,5 +172,60 @@ describe('LifecycleRowComponent task list', () => {
 
     // Assert
     expect(document.activeElement).toBe(elsewhere);
+  });
+});
+
+@Component({
+  selector: 'fd-lifecycle-step-row-host',
+  imports: [LifecycleRowComponent],
+  template: `<fd-lifecycle-row [item]="item" [now]="0" />`,
+})
+class StepHostComponent {
+  readonly item: ItemView<StepItem> = {
+    ...workerItem(),
+    band: 'steps',
+    issue: {
+      ...workerItem().issue,
+      state: 'checks_pending',
+      lifecycle: [{ step: 'checks', actor: 'code', status: 'current', phase: 'running' }],
+    },
+  };
+}
+
+describe('LifecycleRowComponent step row', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('separates the step text from its clock for sighted and screen-reader users', () => {
+    // Arrange
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: WorkerSignalRService,
+          useValue: { activeAgentCount: signal(0), agentActivityForIssue: () => null },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(StepHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+
+    // Act
+    fixture.detectChanges();
+
+    // Assert
+    const status = (fixture.nativeElement as HTMLElement).querySelector('.lifecycle-row__status')!;
+    const parts = Array.from(
+      status.querySelectorAll(
+        '.lifecycle-row__doing, .lifecycle-row__sep, .sr-only, .lifecycle-row__clock',
+      ),
+    );
+    expect(parts.map((e) => e.className)).toEqual([
+      'lifecycle-row__doing',
+      'lifecycle-row__sep',
+      'sr-only',
+      'lifecycle-row__clock',
+    ]);
+    expect(parts[0].textContent).toBe('Waiting for checks');
+    expect(parts[1].getAttribute('aria-hidden')).toBe('true');
+    expect(parts[2].textContent).toBe(', ');
   });
 });
