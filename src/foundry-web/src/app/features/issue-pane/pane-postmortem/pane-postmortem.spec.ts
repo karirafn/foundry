@@ -3,6 +3,7 @@ import { WritableSignal, signal } from '@angular/core';
 import { Observable, Subject, of } from 'rxjs';
 import { AgentActivity } from '../../../core/models/agent-activity.model';
 import { GlobalSettingsResponse } from '../../../core/models/settings.model';
+import { DispatchService } from '../../../core/services/dispatch.service';
 import { SettingsService } from '../../../core/services/settings.service';
 import { IssueSummary } from '../../issues/issue.model';
 import { LifecycleStep } from '../../issues/lifecycle.model';
@@ -79,6 +80,8 @@ interface SetupOptions {
   lookups?: Observable<DiagnosisLookup>[];
   summary?: IssueSummary | null;
   selfImprovementEnabled?: boolean;
+  dispatchPaused?: boolean;
+  usageLimitResetsAt?: string;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -112,6 +115,11 @@ function setup(options: SetupOptions = {}) {
       },
     ],
   });
+  TestBed.inject(DispatchService).updateFromSettings({
+    isDispatchPaused: options.dispatchPaused ?? false,
+    usageLimitResetsAt: options.usageLimitResetsAt ?? null,
+    pausedHosts: [],
+  } as unknown as GlobalSettingsResponse);
   const fixture = TestBed.createComponent(PanePostmortemComponent);
   fixture.componentRef.setInput('issueId', 'issue-1');
   fixture.componentRef.setInput('summary', options.summary ?? null);
@@ -270,6 +278,33 @@ describe('PanePostmortemComponent post-mortem step', () => {
 
     // Assert
     expect(text(el.querySelector('.pane-postmortem__line'))).toBe('Waiting: Self-improvement is off');
+  });
+
+  it('shows a post-mortem queued while dispatch is paused as waiting for the resume', () => {
+    // Act
+    const { el } = setup({
+      summary: finished({ status: 'current', phase: 'waiting' }, { status: 'upcoming' }),
+      dispatchPaused: true,
+    });
+
+    // Assert
+    expect(text(el.querySelector('.pane-postmortem__line'))).toBe('Waiting: Dispatch is paused');
+  });
+
+  it('shows a post-mortem queued under a usage limit with the time dispatch resumes', () => {
+    // Arrange
+    const resumes = new Date(Date.now() + 3_600_000);
+
+    // Act
+    const { el } = setup({
+      summary: finished({ status: 'current', phase: 'waiting' }, { status: 'upcoming' }),
+      usageLimitResetsAt: resumes.toISOString(),
+    });
+
+    // Assert
+    const hh = String(resumes.getHours()).padStart(2, '0');
+    const mm = String(resumes.getMinutes()).padStart(2, '0');
+    expect(text(el.querySelector('.pane-postmortem__line'))).toBe(`Waiting: Usage limit · resumes ${hh}:${mm}`);
   });
 
   it('shows a failed post-mortem with the label of its failure category', () => {
