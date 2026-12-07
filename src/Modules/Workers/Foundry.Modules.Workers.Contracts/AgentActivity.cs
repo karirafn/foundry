@@ -31,14 +31,24 @@ public sealed record AgentTaskItem(
     string Status);
 
 /// <summary>A subagent that has been spawned and has not yet reported completion.</summary>
+/// <param name="LastToolTarget">
+/// The target of <c>LastTool</c>, as <see cref="InFlightTool.Target"/>; null when <c>LastTool</c>
+/// came from a progress event, which names the tool only.
+/// </param>
 public sealed record ActiveSubagent(
     string SubagentType,
     string? Description,
-    string? LastTool);
+    string? LastTool,
+    string? LastToolTarget);
 
 /// <summary>The most recent tool call with no matching tool result yet.</summary>
+/// <param name="Target">
+/// What the tool acts on, redacted and truncated: the file path of <c>Read</c>, <c>Edit</c> and
+/// <c>Write</c>, the pattern of <c>Grep</c> and <c>Glob</c>, the command of <c>Bash</c>; null for any other tool.
+/// </param>
 public sealed record InFlightTool(
-    string Name);
+    string Name,
+    string? Target);
 
 /// <summary>Billable token totals for the run so far.</summary>
 /// <param name="InputTokens">

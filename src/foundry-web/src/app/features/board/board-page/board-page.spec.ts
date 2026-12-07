@@ -629,7 +629,7 @@ describe('BoardPageComponent', () => {
               'w',
               {
                 ...running(),
-                inFlightTool: { name: 'Bash' },
+                inFlightTool: { name: 'Bash', target: null },
               },
             ],
           ]),
@@ -763,7 +763,7 @@ describe('BoardPageComponent', () => {
               'w',
               activity('w', {
                 lastEventAt: minutesAgo(6.5),
-                inFlightTool: { name: 'Bash' },
+                inFlightTool: { name: 'Bash', target: null },
               }),
             ],
           ]),
@@ -789,7 +789,7 @@ describe('BoardPageComponent', () => {
               'w',
               activity('w', {
                 lastEventAt: minutesAgo(7.5),
-                inFlightTool: { name: 'Bash' },
+                inFlightTool: { name: 'Bash', target: null },
                 backgroundTasks: [
                   { taskType: 'local_bash', description: 'dotnet test' },
                   { taskType: 'local_bash', description: 'npm test' },

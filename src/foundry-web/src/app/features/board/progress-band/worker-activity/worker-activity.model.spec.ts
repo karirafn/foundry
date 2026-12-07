@@ -114,7 +114,7 @@ describe('activityPanel', () => {
   it('falls back to the working subagent without a current task', () => {
     // Arrange
     const activity = buildActivity({
-      subagents: [{ subagentType: 'Explore', description: null, lastTool: null }],
+      subagents: [{ subagentType: 'Explore', description: null, lastTool: null, lastToolTarget: null }],
     });
 
     // Act
@@ -375,7 +375,7 @@ describe('lastEventLine', () => {
     // Arrange
     const activity = buildActivity({
       lastEventAt: secondsBefore(5 * 60),
-      inFlightTool: { name: 'Bash' },
+      inFlightTool: { name: 'Bash', target: null },
     });
 
     // Act
@@ -397,7 +397,7 @@ describe('lastEventLine', () => {
     // Arrange
     const activity = buildActivity({
       lastEventAt: secondsBefore(7 * 60),
-      inFlightTool: { name: 'Bash' },
+      inFlightTool: { name: 'Bash', target: null },
       backgroundTasks: [bgTask('dotnet test')],
     });
 

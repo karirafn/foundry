@@ -25,6 +25,7 @@ namespace Foundry.Modules.Workers.Features.Activity;
 internal sealed partial class AgentActivityProjection
 {
     private const int MaxSummaryLength = 200;
+    private const int MaxToolTargetLength = 120;
     private const int MaxTrackedEntries = 1_000;
     private const int MaxTrackedMessageIds = 20_000;
     private const int MaxTasks = 200;
@@ -114,7 +115,7 @@ internal sealed partial class AgentActivityProjection
 
         List<ActiveSubagent> subagents = _subagents.Values
             .OrderBy(s => s.Sequence)
-            .Select(s => new ActiveSubagent(s.SubagentType, s.Description, s.LastTool))
+            .Select(s => new ActiveSubagent(s.SubagentType, s.Description, s.LastTool, s.LastToolTarget))
             .ToList();
 
         // Prefer an ordinary tool over the Agent call that is pending for a subagent's whole
@@ -122,7 +123,7 @@ internal sealed partial class AgentActivityProjection
         InFlightTool? inFlightTool = _pendingTools.Values
             .OrderBy(t => AgentTranscriptFormatter.IsAgentTool(t.Name) ? 0 : 1)
             .ThenBy(t => t.Sequence)
-            .Select(t => new InFlightTool(t.Name))
+            .Select(t => new InFlightTool(t.Name, ToolTarget(t.Name, t.Input)))
             .LastOrDefault();
 
         return new AgentActivity(
@@ -202,6 +203,7 @@ internal sealed partial class AgentActivityProjection
         if (parentToolUseId is not null && _subagents.TryGetValue(parentToolUseId, out SubagentEntry? parent))
         {
             parent.LastTool = name;
+            parent.LastToolTarget = ToolTarget(name, input as JsonObject);
         }
 
         switch (name)
@@ -262,6 +264,7 @@ internal sealed partial class AgentActivityProjection
                     && ReadString(evt["last_tool_name"]) is { } lastTool)
                 {
                     progressing.LastTool = lastTool;
+                    progressing.LastToolTarget = null;
                 }
 
                 break;
@@ -432,6 +435,30 @@ internal sealed partial class AgentActivityProjection
         return collapsed.Length == 0 ? null : SecretRedactor.Redact(collapsed);
     }
 
+    private static string? ToolTarget(string toolName, JsonObject? input)
+    {
+        string? field = toolName switch
+        {
+            "Read" or "Edit" or "Write" => "file_path",
+            "Grep" or "Glob" => "pattern",
+            "Bash" => "command",
+            _ => null,
+        };
+
+        if (field is null)
+        {
+            return null;
+        }
+
+        // Redact the whole value before truncating: a cut that drops a quoted secret's closing
+        // quote makes SecretRedactor mask only its first word.
+        string collapsed = AgentTranscriptFormatter.Collapse(ReadString(input?[field]), int.MaxValue);
+
+        return collapsed.Length == 0
+            ? null
+            : AgentTranscriptFormatter.Collapse(SecretRedactor.Redact(collapsed), MaxToolTargetLength);
+    }
+
     private static void Track<T>(Dictionary<string, T> map, string key, T value)
     {
         // Bound the correlation state: a run killed mid-tool leaves entries that never resolve.
@@ -455,6 +482,8 @@ internal sealed partial class AgentActivityProjection
         public string? Description { get; set; } = description;
 
         public string? LastTool { get; set; }
+
+        public string? LastToolTarget { get; set; }
 
         public long Sequence { get; } = sequence;
     }

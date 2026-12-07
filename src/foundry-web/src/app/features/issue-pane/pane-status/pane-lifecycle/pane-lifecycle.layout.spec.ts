@@ -44,7 +44,7 @@ const ACTIVITY: AgentActivity = {
   tasks: TASKS,
   currentTask: TASKS[20],
   completedTaskCount: 20,
-  subagents: [{ subagentType: 'developer', description: null, lastTool: null }],
+  subagents: [{ subagentType: 'developer', description: null, lastTool: null, lastToolTarget: null }],
   inFlightTool: null,
   tokens: { inputTokens: 0, outputTokens: null },
   backgroundTasks: [],

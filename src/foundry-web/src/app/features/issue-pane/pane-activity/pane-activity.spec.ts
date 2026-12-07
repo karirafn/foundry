@@ -25,7 +25,7 @@ function activity(overrides: Partial<AgentActivity> = {}): AgentActivity {
     currentTask: tasks[2],
     completedTaskCount: 2,
     subagents: [],
-    inFlightTool: { name: 'Bash' },
+    inFlightTool: { name: 'Bash', target: null },
     tokens: { inputTokens: 100, outputTokens: null },
     backgroundTasks: [],
     ...overrides,
@@ -101,12 +101,79 @@ describe('PaneActivityComponent', () => {
 
   it('shows the step without an ordinal when the agent keeps no task list', () => {
     // Act
-    const { el } = setup(activity({ tasks: [], currentTask: null, completedTaskCount: 0 }));
+    const { el } = setup(activity({ tasks: [], currentTask: null, completedTaskCount: 0, inFlightTool: null }));
 
     // Assert
     expect(text(el.querySelector('.pane-activity__step'))).toBe('Working');
     expect(el.querySelector('.pane-activity__ordinal')).toBeNull();
     expect(el.querySelector('.pane-activity__bar')).toBeNull();
+  });
+
+  it('shows the in-flight tool and its target as the step when there is no current task', () => {
+    // Act
+    const { el } = setup(activity({
+      tasks: [],
+      currentTask: null,
+      completedTaskCount: 0,
+      inFlightTool: { name: 'Grep', target: 'screenshot' },
+    }));
+
+    // Assert
+    expect(text(el.querySelector('.pane-activity__step'))).toBe('Grep screenshot');
+    expect(el.querySelector('.pane-activity__ordinal')).toBeNull();
+  });
+
+  it('shows the in-flight tool name alone when it has no target', () => {
+    // Act
+    const { el } = setup(activity({ tasks: [], currentTask: null, completedTaskCount: 0, inFlightTool: { name: 'WebFetch', target: null } }));
+
+    // Assert
+    expect(text(el.querySelector('.pane-activity__step'))).toBe('WebFetch');
+  });
+
+  it('shows the in-flight tool when a task list exists but no task is current', () => {
+    // Act
+    const { el } = setup(activity({ currentTask: null, inFlightTool: { name: 'Read', target: '/workspace/src/A.cs' } }));
+
+    // Assert
+    expect(text(el.querySelector('.pane-activity__step'))).toBe('Read /workspace/src/A.cs');
+  });
+
+  it('keeps the subagent step over the in-flight tool while a subagent works', () => {
+    // Act
+    const { el } = setup(activity({
+      tasks: [],
+      currentTask: null,
+      completedTaskCount: 0,
+      subagents: [{ subagentType: 'Explore', description: null, lastTool: 'Grep', lastToolTarget: 'Foo' }],
+      inFlightTool: { name: 'Grep', target: 'Foo' },
+    }));
+
+    // Assert
+    expect(text(el.querySelector('.pane-activity__step'))).toBe('Explore subagent working');
+  });
+
+  it('keeps the current task as the step while a tool with a target is in flight', () => {
+    // Act
+    const { el } = setup(activity({ inFlightTool: { name: 'Bash', target: 'dotnet test' } }));
+
+    // Assert
+    expect(text(el.querySelector('.pane-activity__step'))).toBe('Running unit tests');
+  });
+
+  it('announces nothing new when only the in-flight tool changes', () => {
+    // Arrange
+    const noTask = { tasks: [], currentTask: null, completedTaskCount: 0 };
+    const { fixture, el, fakes } = setup(activity({ ...noTask, inFlightTool: { name: 'Grep', target: 'screenshot' } }));
+    const region = el.querySelector('.pane-activity__announcer');
+
+    // Act
+    fakes.activity.set(activity({ ...noTask, inFlightTool: { name: 'Read', target: '/workspace/a.ts' } }));
+    fixture.detectChanges();
+
+    // Assert
+    expect(text(el.querySelector('.pane-activity__step'))).toBe('Read /workspace/a.ts');
+    expect(text(region)).toBe('Working');
   });
 
   it('fills the hidden progress bar by the share of completed tasks', () => {

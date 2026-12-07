@@ -99,7 +99,7 @@ public sealed class GetCurrentActivity
             CurrentTask: null,
             CompletedTaskCount: 0,
             Subagents: [],
-            InFlightTool: new InFlightTool("Bash"),
+            InFlightTool: new InFlightTool("Bash", "dotnet test"),
             Tokens: new AgentTokenTotals(1, 2),
             BackgroundTasks: []);
     }
