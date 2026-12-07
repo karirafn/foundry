@@ -20,7 +20,8 @@ setup() {
 
     export FOUNDRY_HANDOFF_DIR="$BATS_TEST_TMPDIR/handoff"
     export FOUNDRY_WORK_DIR="$BATS_TEST_TMPDIR/work"
-    mkdir -p "$FOUNDRY_HANDOFF_DIR" "$FOUNDRY_WORK_DIR"
+    export FOUNDRY_SCREENSHOTS_DIR="$BATS_TEST_TMPDIR/screenshots"
+    mkdir -p "$FOUNDRY_HANDOFF_DIR" "$FOUNDRY_WORK_DIR" "$FOUNDRY_SCREENSHOTS_DIR"
 
     # Publish mode scans with Foundry's own scanner configuration, the file the image copies to /etc/foundry.
     export FOUNDRY_GITLEAKS_CONFIG
@@ -2516,6 +2517,87 @@ screenshot_run() {
     [[ "$(result_line)" == "FOUNDRY_PUBLISH result=published "* ]]
     [ -z "$(screenshot_lines)" ]
     [ -z "$(curl_calls)" ]
+}
+
+# kept_screenshots — the file names in the issue's screenshot volume, sorted, hidden entries included.
+kept_screenshots() {
+    find "$FOUNDRY_SCREENSHOTS_DIR" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort
+}
+
+@test "screenshot volume: the attached files are copied byte for byte, readable by every user" {
+    png before.png
+    png after.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" before.png after.png
+
+    publish
+
+    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=published "* ]]
+    [ "$(kept_screenshots)" = "$(printf 'after.png\nbefore.png')" ]
+    cmp "$FOUNDRY_HANDOFF_DIR/out/screenshots/after.png" "$FOUNDRY_SCREENSHOTS_DIR/after.png"
+    [ "$(stat -c '%a' "$FOUNDRY_SCREENSHOTS_DIR/after.png")" = 644 ]
+    [ "$(stat -c '%a' "$FOUNDRY_SCREENSHOTS_DIR")" = 755 ]
+}
+
+@test "screenshot volume: a run that attaches new images replaces the earlier set" {
+    printf 'old' > "$FOUNDRY_SCREENSHOTS_DIR/old-one.png"
+    printf 'old' > "$FOUNDRY_SCREENSHOTS_DIR/after.png"
+    png after.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" after.png
+
+    publish
+
+    [ "$(kept_screenshots)" = "after.png" ]
+    cmp "$FOUNDRY_HANDOFF_DIR/out/screenshots/after.png" "$FOUNDRY_SCREENSHOTS_DIR/after.png"
+}
+
+@test "screenshot volume: only files reported with a url are kept, never a failed or unlisted one" {
+    png good.png
+    png big.png
+    truncate -s 10485761 "$FOUNDRY_HANDOFF_DIR/out/screenshots/big.png"
+    png unlisted.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" good.png big.png missing.png
+
+    publish
+
+    [ "$(kept_screenshots)" = "good.png" ]
+}
+
+@test "screenshot volume: a run that attaches nothing leaves the earlier set in place" {
+    printf 'old' > "$FOUNDRY_SCREENSHOTS_DIR/old-one.png"
+    png after.png
+    curl_status github_upload 500
+    screenshot_run github "$GITHUB_REPOSITORY_API" after.png
+
+    publish
+
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=after.png error=failed" ]
+    [ "$(kept_screenshots)" = "old-one.png" ]
+}
+
+@test "screenshot volume: a diverged run keeps nothing" {
+    add_remote_branch "$RUN_BRANCH_NAME"
+    png after.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" after.png
+    seed_commit "$RUN_BRANCH_NAME" a.txt "human version" "human work"
+
+    publish
+
+    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=diverged "* ]]
+    [ -z "$(kept_screenshots)" ]
+}
+
+@test "screenshot volume: a copy that fails goes to stderr only and the run still publishes with the same lines" {
+    rmdir "$FOUNDRY_SCREENSHOTS_DIR"
+    png after.png
+    screenshot_run github "$GITHUB_REPOSITORY_API" after.png
+
+    publish
+
+    [ "$status" -eq 0 ]
+    [[ "$(result_line)" == "FOUNDRY_PUBLISH result=published "* ]]
+    [ "$(screenshot_lines)" = "FOUNDRY_SCREENSHOT file=after.png url=https://github.com/user-attachments/assets/0c1d2e3f-after" ]
+    [ -z "$(grep -v '^FOUNDRY_' <<< "$output")" ]
+    [[ "$stderr" == *"not copied to the screenshot volume"* ]]
 }
 
 # ---------------------------------------------------------------------------

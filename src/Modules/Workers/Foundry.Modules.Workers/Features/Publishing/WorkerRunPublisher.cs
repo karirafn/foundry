@@ -170,6 +170,7 @@ internal sealed class WorkerRunPublisher(
         PublishResult result = await publisher.PublishAsync(
             new PublishRequest(
                 run.Id,
+                run.SubjectIssueId,
                 dispatchInfo.CloneUrl,
                 gitPat,
                 run.BranchName,

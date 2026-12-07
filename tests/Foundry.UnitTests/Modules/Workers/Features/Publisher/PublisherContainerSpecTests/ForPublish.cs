@@ -1,3 +1,4 @@
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Settings.Contracts;
@@ -16,6 +17,7 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Publisher.PublisherContaine
 
 public sealed class ForPublish
 {
+    private static readonly IssueId IssueId = new(Guid.NewGuid());
     private static readonly CommitSha Commit = CommitSha.From("3333333333333333333333333333333333333333");
 
     [Fact]
@@ -112,11 +114,48 @@ public sealed class ForPublish
             () => spec.EnvironmentVariables.ShouldNotContainKey("SCREENSHOTS"));
     }
 
+    [Fact]
+    public void ARunListingScreenshots_MountsTheIssuesScreenshotVolumeWritableAtScreenshots()
+    {
+        // Arrange
+        PublishRequest request = Request([]) with
+        {
+            Screenshots = ScreenshotUploads.For(
+                new WorkerProvider.GitHub(),
+                "https://api.github.com/repos/owner/repo/issues",
+                [Listed("after.png", "After")]),
+        };
+
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForPublish(request);
+
+        // Assert
+        spec.VolumeMounts.ShouldBe(
+        [
+            new VolumeMount(WorkerVolumeNames.HandOffVolumeName(request.RunId), "/handoff"),
+            new VolumeMount($"foundry-screenshots-{IssueId.Value}", "/screenshots"),
+        ]);
+    }
+
+    [Fact]
+    public void ARunListingNoScreenshots_MountsOnlyTheHandOffVolume()
+    {
+        // Arrange
+        PublishRequest request = Request([]);
+
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForPublish(request);
+
+        // Assert
+        spec.VolumeMounts.ShouldBe([new VolumeMount(WorkerVolumeNames.HandOffVolumeName(request.RunId), "/handoff")]);
+    }
+
     private static ListedScreenshot Listed(string file, string caption) => ListedScreenshot.TryCreate(file, caption)!;
 
     private static PublishRequest Request(IReadOnlyList<SecretFinding> confirmedFindings) =>
         new(
             WorkerRunId.New(),
+            IssueId,
             new Uri("https://github.com/owner/repo.git"),
             "ghp_token",
             BranchName.From("feat/42-add-retry"),

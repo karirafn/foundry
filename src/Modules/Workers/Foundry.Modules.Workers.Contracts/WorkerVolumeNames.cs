@@ -31,4 +31,17 @@ public static class WorkerVolumeNames
     public const string HandOffContainerPath = "/handoff";
 
     public static string HandOffVolumeName(WorkerRunId runId) => $"{HandOffVolumeNamePrefix}{runId.Value}";
+
+    /// <summary>
+    /// The per-issue screenshot volume: Publish replaces it with each run's attached screenshot files, a review run
+    /// mounts it read-only, and it is removed when the issue completes. It outlives every run, so it is labelled with
+    /// the issue, never a run. The id is a raw <see cref="Guid"/> because the Issues contracts depend on these.
+    /// </summary>
+    public const string ScreenshotsVolumeNamePrefix = "foundry-screenshots-";
+    public const string ScreenshotsPublisherContainerPath = "/screenshots";
+    public const string ScreenshotsReviewContainerPath = "/handoff/in/review/screenshots";
+
+    public const string ScreenshotsIssueLabelKey = "foundry.issue-id";
+
+    public static string ScreenshotsVolumeName(Guid issueId) => $"{ScreenshotsVolumeNamePrefix}{issueId}";
 }

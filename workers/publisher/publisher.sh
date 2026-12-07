@@ -73,10 +73,13 @@
 #                    suggestions.json and repositories.json (required)
 #   AUDIT_TRACK_RECORD — base64-encoded JSON, written to in/audit/track-record.json (optional)
 #   SOURCE_COMMIT    — optional: the source commit to bundle, 40 lowercase hex digits (needs CLONE_URL and GIT_PAT)
-# FOUNDRY_HANDOFF_DIR and FOUNDRY_WORK_DIR redirect /handoff and /work for the bats suite only.
+# FOUNDRY_HANDOFF_DIR, FOUNDRY_WORK_DIR and FOUNDRY_SCREENSHOTS_DIR redirect /handoff, /work and /screenshots for the
+# bats suite only.
 set -eu
 
 HANDOFF_DIR="${FOUNDRY_HANDOFF_DIR:-/handoff}"
+# The issue's screenshot volume, mounted with SCREENSHOTS only: it keeps the latest attached set for the review run.
+SCREENSHOTS_DIR="${FOUNDRY_SCREENSHOTS_DIR:-/screenshots}"
 WORK_DIR="${FOUNDRY_WORK_DIR:-/work}"
 # Foundry's own secret-scanner configuration (the image copies gitleaks.toml there); FOUNDRY_GITLEAKS_CONFIG
 # redirects it for the bats suite only.
@@ -771,6 +774,8 @@ upload_screenshots() {
 
     checks="$shot_dir/checks"
     : > "$checks"
+    attached="$shot_dir/attached"
+    : > "$attached"
     printf '%s\n' "$SCREENSHOTS" | while IFS= read -r name; do
         [ -n "$name" ] || continue
         printf '%s %s\n' "$(shot_check "$name")" "$name" >> "$checks"
@@ -791,7 +796,38 @@ upload_screenshots() {
             result="$(shot_upload "$name")"
         fi
         printf 'FOUNDRY_SCREENSHOT file=%s %s\n' "$name" "$result" | redact
+        case "$result" in
+            url=*) printf '%s\n' "$name" >> "$attached" ;;
+        esac
     done < "$checks"
+
+    if [ -s "$attached" ]; then
+        if ! keep_screenshots "$attached" 2> "$shot_dir/keep.err"; then
+            echo "The attached screenshots were not copied to the screenshot volume" >&2
+            redact < "$shot_dir/keep.err" >&2
+        fi
+    fi
+}
+
+# keep_screenshots <names file> — replaces the issue's screenshot set in SCREENSHOTS_DIR with the attached files the
+# names file lists, so the review run reads exactly the set the pull request shows. Each name already passed
+# shot_check and is copied as data. The reviewer runs unprivileged, so files are 0644 and the directory 0755.
+keep_screenshots() {
+    if [ -L "$SCREENSHOTS_DIR" ] || [ ! -d "$SCREENSHOTS_DIR" ]; then
+        echo "$SCREENSHOTS_DIR is not a directory" >&2
+        return 1
+    fi
+    staging="$SCREENSHOTS_DIR/.next"
+    rm -rf "$staging" || return 1
+    mkdir "$staging" || return 1
+    while IFS= read -r name; do
+        cp "$HANDOFF_DIR/out/screenshots/$name" "$staging/$name" || return 1
+        chmod 0644 "$staging/$name" || return 1
+    done < "$1"
+    find "$SCREENSHOTS_DIR" -maxdepth 1 ! -type d -name '*.png' -exec rm -f {} + || return 1
+    mv "$staging"/*.png "$SCREENSHOTS_DIR/" || return 1
+    rmdir "$staging" || return 1
+    chmod 0755 "$SCREENSHOTS_DIR"
 }
 
 # classify_error <text> — "unreachable", "transient", "rejected", "refused" or "permanent" for a git transfer failure,
