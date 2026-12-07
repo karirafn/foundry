@@ -156,14 +156,9 @@ public sealed class StartingRun : WorkerRun
     public ClaimedIssueDispatch? Claim { get; private init; }
 
     /// <summary>
-    /// When starting the run from its <see cref="Claim"/> was attempted; <see langword="null"/> until then. A start is
-    /// attempted at most once, so an interrupted start is left to fail as stale rather than started twice.
-    /// </summary>
-    public DateTimeOffset? StartAttemptedAt { get; private set; }
-
-    /// <summary>
     /// Marks the start attempted at <paramref name="attemptedAt"/> and mints the run's Run Source Token for it (ADR 0112):
-    /// a run loaded from the database has no token, so the start gets a fresh one and the run keeps only its hash.
+    /// a run loaded from the database has no token, so the start gets a fresh one and the run keeps only its hash. A start
+    /// is attempted at most once, so an interrupted start is left to fail as stale rather than started twice.
     /// </summary>
     public RunSourceToken BeginStartAttempt(DateTimeOffset attemptedAt)
     {
@@ -179,8 +174,20 @@ public sealed class StartingRun : WorkerRun
 
         RunSourceToken sourceToken = RunSourceToken.Mint();
         StoreSourceTokenHash(sourceToken.Hash);
-        StartAttemptedAt = attemptedAt;
+        StoreStartAttemptedAt(attemptedAt);
         return sourceToken;
+    }
+
+    /// <summary>Records how long the Publisher's Prepare took, on success or failure; later states carry it.</summary>
+    public void RecordPrepareDuration(TimeSpan duration)
+    {
+        StorePrepareDuration(duration);
+    }
+
+    /// <summary>Records how long the dependency scan took, whether it returned or failed; later states carry it.</summary>
+    public void RecordDependencyScanDuration(TimeSpan duration)
+    {
+        StoreDependencyScanDuration(duration);
     }
 
     /// <summary>

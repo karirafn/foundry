@@ -179,6 +179,75 @@ public static class WorkerMetricIds
         "workers.never_used.failure_categories.ever",
         "(14) Declared failure categories no failed run ever raised; denominator: declared categories.");
 
+    public static WorkerMetricDefinition ClaimPhaseP50 { get; } = Phase(
+        "claim", 50, "from its claim (created_at) to its start attempt (start_attempted_at)");
+
+    public static WorkerMetricDefinition ClaimPhaseP90 { get; } = Phase(
+        "claim", 90, "from its claim (created_at) to its start attempt (start_attempted_at)");
+
+    public static WorkerMetricDefinition StartPhaseP50 { get; } = Phase(
+        "start", 50, "from its start attempt (start_attempted_at) to its container start (started_at)");
+
+    public static WorkerMetricDefinition StartPhaseP90 { get; } = Phase(
+        "start", 90, "from its start attempt (start_attempted_at) to its container start (started_at)");
+
+    public static WorkerMetricDefinition PublishPhaseP50 { get; } = Phase(
+        "publish", 50, "from its container end (exited_at) to its publish (published_at)");
+
+    public static WorkerMetricDefinition PublishPhaseP90 { get; } = Phase(
+        "publish", 90, "from its container end (exited_at) to its publish (published_at)");
+
+    public static WorkerMetricDefinition SettlePhaseP50 { get; } = Phase(
+        "settle", 50, "from its publish (published_at) to its completion or failure");
+
+    public static WorkerMetricDefinition SettlePhaseP90 { get; } = Phase(
+        "settle", 90, "from its publish (published_at) to its completion or failure");
+
+    public static WorkerMetricDefinition AgentPhaseP50(string role) => AgentPhase(50, role);
+
+    public static WorkerMetricDefinition AgentPhaseP90(string role) => AgentPhase(90, role);
+
+    public static WorkerMetricDefinition DependencyScanP50 { get; } = new(
+        "workers.phases.dependency_scan.p50",
+        DependencyScanDefinition(50),
+        MetricDirection.LowerIsBetter);
+
+    public static WorkerMetricDefinition DependencyScanP90 { get; } = new(
+        "workers.phases.dependency_scan.p90",
+        DependencyScanDefinition(90),
+        MetricDirection.LowerIsBetter);
+
+    /// <summary>Returned once over all runs and once per repository the runs prepared, carrying that repository's id.</summary>
+    public static WorkerMetricDefinition PrepareP90 { get; } = new(
+        "workers.phases.prepare.p90",
+        "(16) 90th percentile seconds the Publisher's Prepare took, nearest rank over runs that completed or failed in "
+        + "the window and recorded it, a failed Prepare included; with a repository id, only that repository's runs; "
+        + "denominator: those runs. Unknown is always 0: a run with no Prepare time ran none or ended before it was kept.",
+        MetricDirection.LowerIsBetter);
+
+    private static WorkerMetricDefinition Phase(string phase, int percentile, string span) => new(
+        $"workers.phases.{phase}.p{percentile}",
+        $"(16) {PercentileName(percentile)} seconds a run took {span}, nearest rank over runs that completed or failed in "
+        + "the window and reached both times; unknown: those runs missing either time; denominator: those that reached "
+        + "both. A carried review approval is left out.",
+        MetricDirection.LowerIsBetter);
+
+    private static WorkerMetricDefinition AgentPhase(int percentile, string role) => WorkerMetricDefinition.Keyed(
+        $"workers.phases.agent.p{percentile}",
+        role,
+        $"(16) {PercentileName(percentile)} seconds a {Key} run's container ran, from its start (started_at) to its end "
+        + $"(exited_at), nearest rank over {Key} runs that completed or failed in the window and reached both times; "
+        + "unknown: those runs missing either time; denominator: those that reached both. A carried review approval is "
+        + "left out.",
+        MetricDirection.LowerIsBetter);
+
+    private static string DependencyScanDefinition(int percentile) =>
+        $"(16) {PercentileName(percentile)} seconds a review run's dependency scan took, nearest rank over runs that "
+        + "completed or failed in the window and scanned because a Dependency Manifest changed, a failed scan included; "
+        + "denominator: those runs. Unknown is always 0: a run with no scan time did not scan or ended before it was kept.";
+
+    private static string PercentileName(int percentile) => percentile == 50 ? "Median" : $"{percentile}th percentile";
+
     private static string ToToken(WorkerRunDimension dimension) => dimension switch
     {
         WorkerRunDimension.Role => "role",

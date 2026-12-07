@@ -58,6 +58,21 @@ public sealed class CompletedRun : WorkerRun
     public DateTimeOffset? CancelRequestedAt { get; private set; }
 
     /// <summary>
+    /// When the run's container started; <see langword="null"/> for a run that never started one. Kept from the state
+    /// that reached it, so the run's phase times outlive it.
+    /// </summary>
+    public DateTimeOffset? StartedAt { get; private set; }
+
+    /// <summary>
+    /// When Foundry observed the run's container end: the exit a publishing run recorded, or the terminal time of a run
+    /// that ended straight from running. <see langword="null"/> for a run that never started a container.
+    /// </summary>
+    public DateTimeOffset? ExitedAt { get; private set; }
+
+    /// <summary>When Foundry last finished publishing the run's commits; <see langword="null"/> for a run that never did.</summary>
+    public DateTimeOffset? PublishedAt { get; private set; }
+
+    /// <summary>
     /// Why posting the review comment on the run's pull request failed (ADR 0113); <see langword="null"/> when it was
     /// posted, for any other run, and for a review recorded before review comments were posted. A failed post is only
     /// recorded: it never changes how the review routes its issue and is not retried.
@@ -99,6 +114,9 @@ public sealed class CompletedRun : WorkerRun
             publishing.Image)
         {
             CancelRequestedAt = publishing.CancelRequestedAt,
+            StartedAt = publishing.StartedAt,
+            ExitedAt = publishing.ExitedAt,
+            PublishedAt = publishing.PublishedAt,
             ContainerOutput = containerOutput,
         };
 
@@ -150,12 +168,13 @@ public sealed class CompletedRun : WorkerRun
         string? containerOutput = null,
         RecordedReviewVerdict? reviewVerdict = null)
     {
+        DateTimeOffset completedAt = DateTimeOffset.UtcNow;
         CompletedRun completed = new(
             active.Id,
             active.IssueId,
             active.CreatedAt,
             exitCode,
-            DateTimeOffset.UtcNow,
+            completedAt,
             branchName,
             pullRequestUrl,
             resultSummary,
@@ -163,6 +182,8 @@ public sealed class CompletedRun : WorkerRun
             active.Image)
         {
             CancelRequestedAt = active.CancelRequestedAt,
+            StartedAt = active.StartedAt,
+            ExitedAt = completedAt,
             ContainerOutput = containerOutput,
         };
 

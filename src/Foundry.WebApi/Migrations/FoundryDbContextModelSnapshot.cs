@@ -1583,6 +1583,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("demand");
 
+                    b.Property<long?>("DependencyScanMs")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("dependency_scan_ms");
+
                     b.Property<string>("DivergedSideBranch")
                         .HasMaxLength(500)
                         .IsUnicode(false)
@@ -1665,6 +1669,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("plan_usage_at_start");
 
+                    b.Property<long?>("PrepareMs")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("prepare_ms");
+
                     b.Property<Guid?>("PreparedRepositoryId")
                         .HasColumnType("TEXT")
                         .HasColumnName("prepared_repository_id");
@@ -1732,6 +1740,10 @@ namespace Foundry.WebApi.Migrations
                         .IsUnicode(false)
                         .HasColumnType("TEXT")
                         .HasColumnName("source_token_hash");
+
+                    b.Property<DateTimeOffset?>("StartAttemptedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("start_attempted_at");
 
                     b.Property<string>("SubjectKind")
                         .IsRequired()
@@ -4359,6 +4371,16 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("exit_code");
 
+                    b.Property<DateTimeOffset?>("ExitedAt")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("exited_at");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("published_at");
+
                     b.Property<string>("PullRequestUrl")
                         .HasMaxLength(2000)
                         .IsUnicode(false)
@@ -4370,6 +4392,11 @@ namespace Foundry.WebApi.Migrations
                         .IsUnicode(true)
                         .HasColumnType("TEXT")
                         .HasColumnName("review_comment_failure");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("started_at");
 
                     b.ToTable(t =>
                         {
@@ -4414,15 +4441,30 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("container_output");
 
+                    b.Property<DateTimeOffset?>("ExitedAt")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("exited_at");
+
                     b.Property<DateTimeOffset>("FailedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("failed_at");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("published_at");
 
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(2147483647)
                         .HasColumnType("TEXT")
                         .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("started_at");
 
                     b.ToTable(t =>
                         {
@@ -4455,10 +4497,6 @@ namespace Foundry.WebApi.Migrations
                     b.Property<string>("FinishedIssue")
                         .HasColumnType("TEXT")
                         .HasColumnName("finished_issue");
-
-                    b.Property<DateTimeOffset?>("StartAttemptedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("start_attempted_at");
 
                     b.ToTable(t =>
                         {
@@ -4509,6 +4547,7 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnName("exit_status_code");
 
                     b.Property<DateTimeOffset>("ExitedAt")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("TEXT")
                         .HasColumnName("exited_at");
 
@@ -4543,6 +4582,7 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnName("pending_transcript_captured_at");
 
                     b.Property<DateTimeOffset?>("PublishedAt")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("TEXT")
                         .HasColumnName("published_at");
 

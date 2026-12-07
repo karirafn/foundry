@@ -49,6 +49,21 @@ public sealed class FailedRun : WorkerRun
     /// </summary>
     public DateTimeOffset? CancelRequestedAt { get; private set; }
 
+    /// <summary>
+    /// When the run's container started; <see langword="null"/> for a run that never started one. Kept from the state
+    /// that reached it, so the run's phase times outlive it.
+    /// </summary>
+    public DateTimeOffset? StartedAt { get; private set; }
+
+    /// <summary>
+    /// When Foundry observed the run's container end: the exit a publishing run recorded, or the terminal time of a run
+    /// that ended straight from running. <see langword="null"/> for a run that never started a container.
+    /// </summary>
+    public DateTimeOffset? ExitedAt { get; private set; }
+
+    /// <summary>When Foundry last finished publishing the run's commits; <see langword="null"/> for a run that never did.</summary>
+    public DateTimeOffset? PublishedAt { get; private set; }
+
     internal static FailedRun FromStarting(StartingRun starting, FailureReason reason)
     {
         FailedRun failed = new(
@@ -86,6 +101,9 @@ public sealed class FailedRun : WorkerRun
             unpublished.Image)
         {
             CancelRequestedAt = unpublished.CancelRequestedAt,
+            StartedAt = unpublished.StartedAt,
+            ExitedAt = unpublished.ExitedAt,
+            PublishedAt = unpublished.PublishedAt,
         };
 
         failed.RecordVerdict(verdict);
@@ -109,12 +127,13 @@ public sealed class FailedRun : WorkerRun
         RunResultSummary? resultSummary = null,
         RunVerdict? verdict = null)
     {
+        DateTimeOffset failedAt = DateTimeOffset.UtcNow;
         FailedRun failed = new(
             active.Id,
             active.IssueId,
             active.CreatedAt,
             reason,
-            DateTimeOffset.UtcNow,
+            failedAt,
             active.BranchName,
             containerOutput,
             resultSummary,
@@ -122,6 +141,8 @@ public sealed class FailedRun : WorkerRun
             active.Image)
         {
             CancelRequestedAt = active.CancelRequestedAt,
+            StartedAt = active.StartedAt,
+            ExitedAt = failedAt,
         };
 
         failed.RecordVerdict(verdict);

@@ -149,11 +149,12 @@ internal sealed class MetricsPacketBuilder(
         foreach (WorkerMetric metric in runs.Metrics.Where(m => m.Id != WorkerMetricIds.SpendByIssue.Id))
         {
             yield return Entry(
-                metric.Id,
+                metric.RepositoryId is { } repositoryId ? ImprovementMetricIds.ForRepository(metric.Id, repositoryId) : metric.Id,
                 new EntryFamily(metric.Family, metric.Key, metric.Template),
                 metric.Value,
                 metric.Denominator,
                 runIds: [.. metric.RunIds.Select(r => r.Value)],
+                repositoryId: metric.RepositoryId,
                 unknownCount: metric.UnknownCount,
                 direction: metric.Direction);
         }
