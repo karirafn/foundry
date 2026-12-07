@@ -74,6 +74,21 @@ public sealed class RenderingUiChanges
     }
 
     [Fact]
+    public void WhenIncluded_TellsTheAgentToLookAtItsScreenshotsAndRetakeAtMostOnce()
+    {
+        // Act
+        string prompt = BuildPrompt(ToolchainFixtures.With(chromium: true, playwrightCore: true));
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("For every change to rendered UI, take viewport-sized screenshots at the narrowest and widest widths the layout supports."),
+            () => prompt.ShouldContain("Shoot the viewport, not the full page, unless the change sits below the fold."),
+            () => prompt.ShouldContain("`Read` each image and judge it against the issue's intent and acceptance criteria"),
+            () => prompt.ShouldContain("layout, spacing, overflow, alignment, states, a blank page, an error overlay, a login wall"),
+            () => prompt.ShouldContain("Fix what is wrong and retake the screenshots, at most once."));
+    }
+
+    [Fact]
     public void WhenIncluded_PrecedesThePublishingSection()
     {
         // Act

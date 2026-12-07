@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Shared.Markdown;
 
@@ -33,6 +34,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
 
     private const string ImplementationNotesSummary = "Implementation notes";
 
+    internal const string MissingScreenshotsLine = "Screenshots were required but none were attached.";
+
     public static PullRequestText Build(
         PullRequestKind kind,
         PullRequestSummary? summary,
@@ -43,7 +46,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<RevertedFile> revertedFiles,
         IReadOnlyList<SecretFinding> genericFindings,
         FalsePositiveConfirmation? confirmation = null,
-        IReadOnlyList<Screenshot>? screenshots = null)
+        IReadOnlyList<Screenshot>? screenshots = null,
+        ScreenshotRequirement? screenshotRequirement = null)
     {
         ArgumentNullException.ThrowIfNull(issueTitle);
         ArgumentNullException.ThrowIfNull(commitSubjects);
@@ -51,7 +55,15 @@ internal sealed partial record PullRequestText(string Title, string Body)
         ArgumentNullException.ThrowIfNull(genericFindings);
 
         string title = $"{TypeOf(kind)}: {summary?.Value ?? SummaryFromIssueTitle(issueTitle, issueNumber)}";
-        string body = Compose(heading: null, description, commitSubjects, revertedFiles, genericFindings, confirmation, screenshots ?? [])
+        string body = Compose(
+                heading: null,
+                description,
+                commitSubjects,
+                revertedFiles,
+                genericFindings,
+                confirmation,
+                screenshots ?? [],
+                screenshotRequirement ?? ScreenshotRequirement.None)
             + "\n\nCloses #" + issueNumber.ToString(CultureInfo.InvariantCulture);
 
         return new PullRequestText(title, body);
@@ -69,13 +81,22 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<RevertedFile> revertedFiles,
         IReadOnlyList<SecretFinding> genericFindings,
         FalsePositiveConfirmation? confirmation = null,
-        IReadOnlyList<Screenshot>? screenshots = null)
+        IReadOnlyList<Screenshot>? screenshots = null,
+        ScreenshotRequirement? screenshotRequirement = null)
     {
         ArgumentNullException.ThrowIfNull(commitSubjects);
         ArgumentNullException.ThrowIfNull(revertedFiles);
         ArgumentNullException.ThrowIfNull(genericFindings);
 
-        return Compose(HeadingOf(runKind), description, commitSubjects, revertedFiles, genericFindings, confirmation, screenshots ?? []);
+        return Compose(
+            HeadingOf(runKind),
+            description,
+            commitSubjects,
+            revertedFiles,
+            genericFindings,
+            confirmation,
+            screenshots ?? [],
+            screenshotRequirement ?? ScreenshotRequirement.None);
     }
 
     // One alert leads with everything a reviewer must check; the diff gate's lists sit collapsed below, as their alert
@@ -88,11 +109,12 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<RevertedFile> revertedFiles,
         IReadOnlyList<SecretFinding> genericFindings,
         FalsePositiveConfirmation? confirmation,
-        IReadOnlyList<Screenshot> screenshots)
+        IReadOnlyList<Screenshot> screenshots,
+        ScreenshotRequirement screenshotRequirement)
     {
         List<string> blocks = [];
 
-        if (Alert(description?.Attention ?? [], revertedFiles.Count, genericFindings.Count, screenshots) is { } alert)
+        if (Alert(description?.Attention ?? [], revertedFiles.Count, genericFindings.Count, screenshots, screenshotRequirement) is { } alert)
         {
             blocks.Add(alert);
         }
@@ -147,7 +169,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<string> attention,
         int revertedFileCount,
         int genericFindingCount,
-        IReadOnlyList<Screenshot> screenshots)
+        IReadOnlyList<Screenshot> screenshots,
+        ScreenshotRequirement screenshotRequirement)
     {
         List<string> lines = [];
 
@@ -166,6 +189,12 @@ internal sealed partial record PullRequestText(string Title, string Body)
         }
 
         lines.AddRange(screenshots.OfType<Screenshot.NotAttached>().Select(NotAttachedLine));
+
+        // A listed image that failed to upload already has its own line, so only a set the verdict never listed warns here.
+        if (screenshotRequirement == ScreenshotRequirement.Required && screenshots.Count == 0)
+        {
+            lines.Add(MissingScreenshotsLine);
+        }
 
         lines.AddRange(attention.Select(ModelMarkdown.Inline));
 

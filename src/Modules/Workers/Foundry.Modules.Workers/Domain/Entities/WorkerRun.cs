@@ -324,6 +324,13 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     public ImplementDemand? Demand { get; private set; }
 
     /// <summary>
+    /// Whether the run owed its pull request a screenshot set: <see cref="Contracts.ScreenshotRequirement.Required"/>
+    /// exactly when its prompt asked for one. <see langword="null"/> for a run that never built an implement prompt and
+    /// for runs recorded before runs kept it; both read as <see cref="Contracts.ScreenshotRequirement.None"/>.
+    /// </summary>
+    public ScreenshotRequirement? ScreenshotRequirement { get; private set; }
+
+    /// <summary>
     /// The model written to the run's managed settings, empty when none was written so the account default applied;
     /// <see langword="null"/> for runs recorded before runs kept it.
     /// </summary>
@@ -356,6 +363,11 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         Demand = runModel.Demand;
         Model = runModel.Model;
         Effort = runModel.Effort;
+    }
+
+    protected void StoreScreenshotRequirement(ScreenshotRequirement screenshotRequirement)
+    {
+        ScreenshotRequirement = screenshotRequirement;
     }
 
     protected void StorePlanUsage(RunPlanUsage? planUsage)
@@ -463,6 +475,7 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         StoreToolErrors(source.ToolErrors);
         StoreLanguageLoads(source.LanguageLoads);
         Demand = source.Demand;
+        ScreenshotRequirement = source.ScreenshotRequirement;
         Model = source.Model;
         Effort = source.Effort;
         PlanUsageAtStart = source.PlanUsageAtStart;

@@ -207,6 +207,12 @@ public sealed class StartingRun : WorkerRun
         StoreSuppliedOpenIssueNumbers([.. openReferencedNumbers.Concat(indexNumbers).Distinct()]);
     }
 
+    /// <summary>Records whether the run's prompt asked for a pull request screenshot set; later states carry it.</summary>
+    public void RecordScreenshotRequirement(ScreenshotRequirement screenshotRequirement)
+    {
+        StoreScreenshotRequirement(screenshotRequirement);
+    }
+
     /// <summary>Records the fingerprint of the spec the issue body supplied to the run states; later states carry it.</summary>
     public void RecordSuppliedSpecHash(SpecHash specHash)
     {

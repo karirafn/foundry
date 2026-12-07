@@ -1712,6 +1712,12 @@ namespace Foundry.WebApi.Migrations
                         .HasDefaultValue("implement")
                         .HasColumnName("role");
 
+                    b.Property<string>("ScreenshotRequirement")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("screenshot_requirement");
+
                     b.Property<string>("Screenshots")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
