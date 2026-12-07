@@ -255,7 +255,7 @@ jobs:
 
       - name: Image test — workers get the task-list tools
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
-        run: WORKER_IMAGE=foundry-worker:ci bats workers/tests/task_tools.bats workers/tests/language_image.bats
+        run: WORKER_IMAGE=foundry-worker:ci bats workers/tests/task_tools.bats workers/tests/language_image.bats workers/tests/base_image.bats
 
       - name: Image contract check — the toolchain script reports the image's toolchain
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
