@@ -938,8 +938,6 @@ internal sealed class WorkerRunStart(
         return added ? host : null;
     }
 
-    // A Continuation or Revision resumes the branch's earlier work, so its branch goes into the base bundle. A Fresh
-    // run creates its branch from the default branch, and a restricted run gets no branch at all.
     // The issue's latest attached Screenshot Set is what Publish last kept in the screenshot volume. It is listed only
     // when that volume exists, so the prompt never names files the run cannot read. The set is a JSON column, so the
     // issue's runs are filtered in memory.
@@ -966,6 +964,8 @@ internal sealed class WorkerRunStart(
         return latest;
     }
 
+    // A Continuation or Revision resumes the branch's earlier work, so its branch goes into the base bundle. A Fresh
+    // run creates its branch from the default branch, and a restricted run gets no branch at all.
     private static BranchName? RunBranchToPrepare(ClaimedIssueDispatch claimed, bool restricted) =>
         !restricted && claimed.Context is DispatchContext.Continuation or DispatchContext.Revision ? claimed.BranchName : null;
 
