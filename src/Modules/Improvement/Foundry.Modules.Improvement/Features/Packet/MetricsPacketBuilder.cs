@@ -10,6 +10,7 @@ using Foundry.Modules.Settings.Contracts.Queries;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Shared;
+using Foundry.Shared.Infrastructure.Outbox;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +27,7 @@ internal sealed class MetricsPacketBuilder(
     IWebhookMetricsQueries webhookMetrics,
     IRepositoryDispatchQueries repositoryDispatch,
     IGlobalSettingsQueries settings,
+    IOutboxDeadLetterQueries outboxDeadLetters,
     DbContext dbContext)
 {
     /// <param name="previousAuditStartedAt">
@@ -117,6 +119,7 @@ internal sealed class MetricsPacketBuilder(
             [.. stays.Select(s => s.MonitoredRepositoryId).Distinct()],
             cancellationToken);
         IReadOnlyList<string> atDefault = await settings.GetSettingsAtDefaultAsync(cancellationToken);
+        IReadOnlyList<OutboxDeadLetterCount> deadLetters = await outboxDeadLetters.GetDeadLetterCountsAsync(cancellationToken);
         List<Suggestion> measured = await dbContext.Set<Suggestion>()
             .AsNoTracking()
             .Where(s => s.State == SuggestionState.Measured)
@@ -130,6 +133,7 @@ internal sealed class MetricsPacketBuilder(
             CostPerCompletedIssue(completed, runs),
             .. MissedWebhookEntries(missed),
             .. ReadyWaitComposer.Compose(to, stays, pauses, repositories),
+            .. OutboxDeadLetterEntries(deadLetters),
             Entry(
                 ImprovementMetricIds.SettingsAtDefault.Id,
                 ImprovementMetricIds.SettingsAtDefault.Family,
@@ -264,6 +268,41 @@ internal sealed class MetricsPacketBuilder(
                     direction: perRepository.Direction);
             }
         }
+    }
+
+    private static IEnumerable<MetricEntry> OutboxDeadLetterEntries(IReadOnlyList<OutboxDeadLetterCount> deadLetters)
+    {
+        PacketEntryDefinition total = ImprovementMetricIds.OutboxDeadLetters;
+
+        yield return Entry(
+            total.Id,
+            total.Family,
+            deadLetters.Sum(d => d.Count),
+            denominator: null,
+            direction: total.Direction);
+
+        // A dead letter's type may no longer resolve, so its name is read from the stored text, not from Type.GetType.
+        ILookup<string, OutboxDeadLetterCount> byShortName = deadLetters
+            .Where(d => d.Count > 0)
+            .ToLookup(d => ShortTypeName(d.EventType), StringComparer.Ordinal);
+
+        // The query returns each full type name once, so a short name shared by several rows spans namespaces.
+        foreach (IGrouping<string, OutboxDeadLetterCount> sameShortName in byShortName)
+        {
+            bool shared = sameShortName.Count() > 1;
+
+            foreach (OutboxDeadLetterCount type in sameShortName)
+            {
+                PacketEntryDefinition byType = ImprovementMetricIds.OutboxDeadLettersByType(shared ? type.EventType : sameShortName.Key);
+                yield return Entry(byType.Id, byType.Family, type.Count, denominator: null, direction: byType.Direction);
+            }
+        }
+    }
+
+    private static string ShortTypeName(string fullName)
+    {
+        int lastDot = fullName.LastIndexOf('.');
+        return lastDot < 0 ? fullName : fullName[(lastDot + 1)..];
     }
 
     private static IEnumerable<MetricEntry> EmptyFamilies(IReadOnlyList<MetricEntry> entries)

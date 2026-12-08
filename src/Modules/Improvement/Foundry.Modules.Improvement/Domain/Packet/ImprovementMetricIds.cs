@@ -73,6 +73,29 @@ internal static class ImprovementMetricIds
             MetricDirection.LowerIsBetter);
     }
 
+    private const string OutboxDeadLettersPrefix = "improvement.outbox_dead_letters";
+
+    private const string OutboxDeadLettersDefinition =
+        "Outbox messages whose delivery failed the relay's maximum attempts and stays unprocessed";
+
+    private const string OutboxDeadLettersScope =
+        "Counts every such message ever recorded, regardless of the window. No denominator.";
+
+    public static PacketEntryDefinition OutboxDeadLetters { get; } = new(
+        OutboxDeadLettersPrefix,
+        $"(21) {OutboxDeadLettersDefinition}. {OutboxDeadLettersScope}",
+        MetricDirection.LowerIsBetter);
+
+    /// <summary>
+    /// The <see cref="OutboxDeadLetters"/> of one event type, keyed by its short type name, or by its namespace-qualified
+    /// name when another dead-lettered type shares that short name.
+    /// </summary>
+    public static PacketEntryDefinition OutboxDeadLettersByType(string eventType) => PacketEntryDefinition.Keyed(
+        $"{OutboxDeadLettersPrefix}.by_type",
+        eventType,
+        $"(21) {OutboxDeadLettersDefinition}, of event type {Key}. {OutboxDeadLettersScope}",
+        MetricDirection.LowerIsBetter);
+
     public static PacketEntryDefinition SettingsAtDefault { get; } = new(
         "settings.never_used.at_default",
         "(14) Operator settings whose current value equals their default, named in items; this reflects current values "

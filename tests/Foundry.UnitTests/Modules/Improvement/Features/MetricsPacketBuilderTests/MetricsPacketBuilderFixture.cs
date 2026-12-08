@@ -6,6 +6,7 @@ using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Settings.Features;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Shared.Infrastructure.Outbox;
 using Foundry.Testing;
 using Foundry.UnitTests.Modules.Settings.Features;
 using Foundry.WebApi.Persistence;
@@ -49,6 +50,8 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
 
     protected StubRepositoryDispatchQueries Repositories { get; } = new(info: null);
 
+    protected StubOutboxDeadLetterQueries DeadLetters { get; } = new();
+
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask DisposeAsync()
@@ -83,6 +86,7 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
             Webhooks,
             Repositories,
             new GlobalSettingsQueries(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries(), MonitoredRepositoryChecks.Over(dbContext)),
+            DeadLetters,
             dbContext);
 
     protected sealed class StubWorkerMetrics : IWorkerMetricsQueries
@@ -151,5 +155,13 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
             DateTimeOffset to,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MissedWebhookChangeCount>>([.. Counts]);
+    }
+
+    protected sealed class StubOutboxDeadLetterQueries : IOutboxDeadLetterQueries
+    {
+        public List<OutboxDeadLetterCount> Counts { get; } = [];
+
+        public Task<IReadOnlyList<OutboxDeadLetterCount>> GetDeadLetterCountsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<OutboxDeadLetterCount>>([.. Counts]);
     }
 }
