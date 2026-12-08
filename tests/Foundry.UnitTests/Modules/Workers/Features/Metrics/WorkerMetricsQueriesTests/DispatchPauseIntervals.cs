@@ -113,6 +113,16 @@ public sealed class DispatchPauseIntervals : WorkerMetricsQueriesFixture
     }
 
     [Fact]
+    public async Task WithNoDispatchPauseRowNothingWasRecordedSoNoTimeIsKnown()
+    {
+        // Act
+        DispatchPauseHistory history = await Sut.GetDispatchPauseIntervalsAsync(_now.AddDays(-1), _now.AddHours(1), Ct);
+
+        // Assert
+        (history.IntervalsRecordedSince, history.Intervals.Count).ShouldBe((DateTimeOffset.MaxValue, 0));
+    }
+
+    [Fact]
     public async Task AWindowThatDoesNotEndAfterItStartsIsRejected()
     {
         // Act & Assert

@@ -17,6 +17,7 @@ public sealed class GetDispatchFactsAsync : IAsyncDisposable
     private const string SourceUrl = "https://gitlab.com/api/v4/groups/7/-/packages/nuget/index.json";
 
     private readonly FoundryWebAppFactory _factory = new();
+    private int _nextPosition;
 
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
@@ -91,7 +92,8 @@ public sealed class GetDispatchFactsAsync : IAsyncDisposable
         MonitoredRepository repository = MonitoredRepository.Create(
             RepositorySlug.Create(slug).ValueOrThrow(),
             host,
-            pollInterval: null).ValueOrThrow();
+            pollInterval: null,
+            position: _nextPosition++).ValueOrThrow();
         repository.RecordRootListing(
             new RootNuGetConfig.Declared(
                 "sha",

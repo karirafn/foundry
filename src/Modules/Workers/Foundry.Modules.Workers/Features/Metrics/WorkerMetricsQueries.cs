@@ -117,9 +117,11 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             throw new ArgumentException($"The window must end after it starts; it runs from {from:O} to {to:O}.", nameof(to));
         }
 
-        // The seeder adds the row at startup, so a missing row is a defect rather than an empty history.
-        DispatchPause pause = await db.FindDispatchPauseNoTrackingAsync(cancellationToken)
-            ?? throw new InvalidOperationException("The dispatch pause row is missing.");
+        // With no row nothing was ever recorded, so recording has not begun and no time is known.
+        if (await db.FindDispatchPauseNoTrackingAsync(cancellationToken) is not { } pause)
+        {
+            return new DispatchPauseHistory(DateTimeOffset.MaxValue, []);
+        }
 
         List<DispatchPauseInterval> intervals = await db.Set<DispatchPauseInterval>()
             .AsNoTracking()
