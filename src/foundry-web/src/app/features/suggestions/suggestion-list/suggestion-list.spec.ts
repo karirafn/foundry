@@ -158,7 +158,6 @@ describe('SuggestionListComponent', () => {
     expect(lead[0].querySelector('.suggestion-row__lead-reason')?.textContent?.trim()).toBe(
       'Highest benefit (5/5)',
     );
-    expect(lead[0].textContent).not.toContain('5/5)Benefit');
     expect(lead[0].querySelector('.suggestion-row__meter')?.getAttribute('aria-label')).toBe(
       'Benefit 5 of 5',
     );

@@ -586,6 +586,30 @@ describe('SuggestionsPageComponent', () => {
     expect(titles(el)).toEqual(['Newly raised', 'First by rank', 'Second by rank']);
   });
 
+  it('drops the arrival mark once the row has entered, so the row can later fold away', async () => {
+    // Arrange
+    const { fixture, http, hub, el } = await loaded();
+    const third = buildItem({ id: 'c', title: 'Newly raised' });
+    hub.updated.next(third);
+    expectList(http).flush({ items: [third, FIRST, SECOND], nextCursor: null, total: 3 });
+    await fixture.whenStable();
+    const row = () => el.querySelector('[data-suggestion-id="c"]');
+    expect(row()?.classList).toContain('suggestion-list__item--arrived');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(row()?.classList).not.toContain('suggestion-list__item--arrived');
+
+    // Act
+    hub.updated.next({ ...third, state: 'dismissed' });
+    await fixture.whenStable();
+
+    // Assert
+    expect(row()?.classList).toContain('fd-board-collapse');
+    await foldDone(fixture);
+    expect(titles(el)).toEqual(['First by rank', 'Second by rank']);
+  });
+
   it('ignores a new suggestion that does not match the filters', async () => {
     // Arrange
     const { fixture, http, hub, el } = await loaded();
@@ -729,6 +753,18 @@ describe('SuggestionsPageComponent', () => {
       expect(chip(el)).toBe('Changed by one audit');
       expect(req.request.params.has('change')).toBe(false);
     });
+
+    it.each(['bogus', 'constructor'])(
+      'passes an unknown change %s through to the server and words the chip generically',
+      async (change) => {
+        // Act
+        const { el, req } = await withRun({ run: RUN, change });
+
+        // Assert
+        expect(req.request.params.get('change')).toBe(change);
+        expect(chip(el)).toBe('Changed by one audit');
+      },
+    );
 
     it('ignores a change without a run', async () => {
       // Arrange

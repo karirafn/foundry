@@ -5,7 +5,6 @@ import {
   IssueDraft,
   IssueFiling,
   SuggestionDetail,
-  SuggestionChange,
   SuggestionListItem,
   SuggestionPage,
   SuggestionState,
@@ -22,8 +21,11 @@ export interface SuggestionQuery {
   readonly cursor: string | null;
   /** A worker run id: only the suggestions that run changed. */
   readonly run?: string | null;
-  /** Which of the run's changes; the server rejects it without a run. */
-  readonly change?: SuggestionChange | null;
+  /**
+   * Which of the run's changes (a SuggestionChange token). Passed through unchecked; the server
+   * rejects it without a run or when it is not a known token.
+   */
+  readonly change?: string | null;
   readonly limit?: number;
 }
 

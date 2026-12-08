@@ -15,15 +15,16 @@
   min-width: 0;
 }
 
-// A row that arrives through a live update enters once.
-.suggestion-list__item--arrived {
+// A row that arrives through a live update enters once. A row folding away or fading in after a
+// move plays that animation instead, which this scoped rule would otherwise outrank.
+.suggestion-list__item--arrived:not(.fd-board-collapse, .fd-board-moved) {
   animation: fd-board-card-in var(--fd-motion-enter) var(--fd-ease-enter) both;
 }
 
 // Under reduced motion the arrival is an opacity fade, outranking the global 0.01ms rule as
 // .fd-board-moved does in styles/_motion.scss.
 @media (prefers-reduced-motion: reduce) {
-  .suggestion-list__item--arrived {
+  .suggestion-list__item--arrived:not(.fd-board-collapse, .fd-board-moved) {
     animation: fd-fade-in 200ms ease both;
     animation-duration: 200ms !important;
   }

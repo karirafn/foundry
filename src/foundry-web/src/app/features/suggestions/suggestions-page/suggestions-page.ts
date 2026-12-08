@@ -57,6 +57,9 @@ const EMPTY_PENDING_MESSAGE = 'Nothing waiting on you.';
 // Longer than --fd-motion-exit (180ms) and the 200ms reduced-motion fade of .fd-board-collapse and
 // .fd-board-moved in styles/_motion.scss, so a row's animation has ended before its mark is dropped.
 const MOTION_DONE_MS = 240;
+// Longer than --fd-motion-enter (240ms) and the 200ms reduced-motion arrival fade, so a row's arrival
+// animation has ended before its mark is dropped and a later fold can play.
+const ENTER_DONE_MS = 280;
 const CHANGE_CHIPS: Readonly<Record<SuggestionChange, string>> = {
   raised: 'Raised by one audit',
   resighted: 'Re-sighted by one audit',
@@ -64,8 +67,8 @@ const CHANGE_CHIPS: Readonly<Record<SuggestionChange, string>> = {
 };
 const CHANGED_CHIP = 'Changed by one audit';
 
-function parseChange(value: string | null): SuggestionChange | null {
-  return value !== null && value in CHANGE_CHIPS ? (value as SuggestionChange) : null;
+function isChange(value: string): value is SuggestionChange {
+  return Object.hasOwn(CHANGE_CHIPS, value);
 }
 
 export type SuggestionView = 'pending' | 'all';
@@ -120,13 +123,14 @@ export class SuggestionsPageComponent implements OnInit {
 
   /** The worker run whose changes the list is filtered to; forces the All view. */
   protected readonly run: WritableSignal<string | null> = signal(null);
-  private readonly _change: WritableSignal<SuggestionChange | null> = signal(null);
+  /** The URL's change token, passed through as is: the server rejects one it does not know. */
+  private readonly _change: WritableSignal<string | null> = signal(null);
   protected readonly runChip: Signal<string | null> = computed(() => {
     if (this.run() === null) {
       return null;
     }
     const change = this._change();
-    return change === null ? CHANGED_CHIP : CHANGE_CHIPS[change];
+    return change !== null && isChange(change) ? CHANGE_CHIPS[change] : CHANGED_CHIP;
   });
   /** Rows that arrived through a live update; they enter once. */
   protected readonly arrivedIds: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -247,7 +251,7 @@ export class SuggestionsPageComponent implements OnInit {
     this._route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const run = params.get('run');
       // A change without a run is ignored: the server rejects it.
-      const change = run === null ? null : parseChange(params.get('change'));
+      const change = run === null ? null : params.get('change');
       const first = !this._started;
       if (!first && run === this.run() && change === this._change()) {
         return;
@@ -537,6 +541,10 @@ export class SuggestionsPageComponent implements OnInit {
     }
     if (arrived.length > 0) {
       this.arrivedIds.update((ids) => new Set([...ids, ...arrived]));
+      this._later(
+        () => this.arrivedIds.update((ids) => new Set([...ids].filter((x) => !arrived.includes(x)))),
+        ENTER_DONE_MS,
+      );
     }
     if (reordered) {
       this._markMoved(movedIds(previous, next));
