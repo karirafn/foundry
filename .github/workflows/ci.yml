@@ -196,7 +196,7 @@ jobs:
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
         # Renders the way the prompt tells workers to: an ES module importing playwright-core by absolute path from
         # another working directory, launching CHROME_BIN, as node with a read-only root and scratch home and /tmp.
-        # Catches a playwright-core bump that no longer drives the image's (older, Debian) Chromium.
+        # Catches a playwright-core bump that no longer drives the image's Chromium.
         run: |
           expected=$(node -p "require('./workers/package.json').dependencies['playwright-core']")
           actual=$(docker run --rm foundry-worker:ci jq -r .version /opt/claude-code/node_modules/playwright-core/package.json)
