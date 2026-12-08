@@ -63,11 +63,24 @@ RUN chmod 555 /opt/foundry/scan.sh
 # Angular CLI
 RUN npm install -g @angular/cli@21
 
-# Chromium — chromium-headless-shell is the smallest headless footprint on Bookworm (no GUI
-# dependencies). CHROME_BIN points Angular test runners at it.
+# Chromium and fonts. Screenshots a run takes must look like the app a user sees, so the browser must
+# ship full ICU locale data and Roboto must be the sans-serif default:
+#  - Neither Debian's chromium nor Playwright's build carries is-IS data (its icudtl.dat is trimmed), so
+#    Intl silently formats English ("1,234,567.5" where Icelandic is "1.234.567,5"). Playwright's build has its
+#    icudtl.dat replaced with the full icu4c data of the same major version; a different major makes Chromium
+#    refuse to start, which check-chromium.sh below reports.
+#  - The only sans-serif otherwise is DejaVu Sans, about 13% wider than Roboto, so layouts measure wider than
+#    in production. fonts-roboto alone does not change what system-ui resolves to, hence the fontconfig alias.
+# CHROME_BIN points Angular test runners and Playwright at the browser. check-chromium.sh fails the build
+# when the locale data or the Roboto default regresses.
+ARG ICU_VERSION=78.1
+ARG ICU_DATA_SHA256=0f7b03e88759b04b0d8e3b27efa5ccd6d01d2f7a03348e0de9317004ac167f51
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        chromium-headless-shell \
+        fontconfig \
+        fonts-roboto \
+        unzip \
         libglib2.0-0 \
         libnss3 \
         libatk1.0-0 \
@@ -81,9 +94,31 @@ RUN apt-get update && \
         libxrandr2 \
         libgbm1 \
         libasound2 && \
-    rm -rf /var/lib/apt/lists/*
-# Path must match the chromium-headless-shell package's installed binary location on Bookworm
-ENV CHROME_BIN=/usr/lib/chromium/chromium-headless-shell
+    rm -rf /var/lib/apt/lists/* && \
+    node /opt/claude-code/node_modules/playwright-core/cli.js install chromium --no-shell && \
+    chrome_dir="$(dirname "$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f -name chrome -path '*/chrome-linux*/chrome' | head -n1)")" && \
+    test -f "$chrome_dir/icudtl.dat" && \
+    curl -fsSL "https://github.com/unicode-org/icu/releases/download/release-${ICU_VERSION}/icu4c-${ICU_VERSION}-data-bin-l.zip" \
+        -o /tmp/icu-data.zip && \
+    echo "${ICU_DATA_SHA256}  /tmp/icu-data.zip" | sha256sum -c - && \
+    unzip -p /tmp/icu-data.zip "icudt${ICU_VERSION%%.*}l.dat" > "$chrome_dir/icudtl.dat" && \
+    rm /tmp/icu-data.zip && \
+    mkdir -p /opt/chromium && ln -s "$chrome_dir/chrome" /opt/chromium/chrome && \
+    chmod -R a+rX "$PLAYWRIGHT_BROWSERS_PATH"
+ENV CHROME_BIN=/opt/chromium/chrome
+RUN printf '%s\n' \
+        '<?xml version="1.0"?>' \
+        '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">' \
+        '<fontconfig>' \
+        '  <alias>' \
+        '    <family>sans-serif</family>' \
+        '    <prefer><family>Roboto</family></prefer>' \
+        '  </alias>' \
+        '</fontconfig>' > /etc/fonts/local.conf && \
+    fc-cache -f
+
+COPY check-chromium.sh /opt/foundry/check-chromium.sh
+RUN chmod 555 /opt/foundry/check-chromium.sh && /opt/foundry/check-chromium.sh
 
 # Docker engine + CLI — keyring is fetched over HTTPS from Docker's CDN
 # (trust anchored to download.docker.com TLS); apt verifies every package against it via signed-by.
