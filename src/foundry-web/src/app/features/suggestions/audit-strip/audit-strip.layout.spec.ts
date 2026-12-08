@@ -18,8 +18,13 @@ const SCHEDULE: RetrospectiveSchedule = {
   issuesFinishedSince: 12,
   waitingForQuietQueue: true,
   lastAudit: {
+    status: 'failed',
     workerRunId: 'run-1',
     startedAt: '2026-11-30T08:00:00Z',
+    claimedAt: null,
+    runStartedAt: null,
+    sourceHost: null,
+    sourceUnavailableReason: null,
     endedAt: '2026-11-30T08:40:00Z',
     result: 'failed',
     failureCategory: LONG_CATEGORY,

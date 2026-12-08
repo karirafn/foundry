@@ -67,8 +67,8 @@ function contrast(foreground: Element, background: Element): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-const AUDIT: RoleRunItem = { workerRunId: 'run-audit', role: 'retrospective', issueId: null };
-const POSTMORTEM: RoleRunItem = { workerRunId: 'run-pm', role: 'postmortem', issueId: 'issue-1' };
+const AUDIT: RoleRunItem = { workerRunId: 'run-audit', role: 'retrospective', issueId: null, claimedAt: null };
+const POSTMORTEM: RoleRunItem = { workerRunId: 'run-pm', role: 'postmortem', issueId: 'issue-1', claimedAt: null };
 
 // Runs in a real browser (test-layout target); jsdom would measure every box as 0.
 describe('role run row layout', () => {

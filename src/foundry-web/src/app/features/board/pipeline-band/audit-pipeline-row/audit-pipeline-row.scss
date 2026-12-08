@@ -1,0 +1,65 @@
+@use '../../../../../styles/controls' as *;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+// Dashed and muted: the audit waits for a slot it does not hold yet. Nothing on it loops.
+.audit-pipeline-row {
+  align-items: baseline;
+  border-inline-start: 3px dashed var(--fd-border-default);
+  column-gap: var(--fd-spacing-md);
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 40px;
+  min-width: 0;
+  padding: var(--fd-spacing-xs) var(--fd-spacing-md);
+  position: relative;
+  row-gap: 2px;
+
+  &:hover {
+    background: rgba(177, 186, 196, 0.06);
+  }
+
+  &:has(.audit-pipeline-row__title:focus-visible) {
+    @include focus-ring;
+    outline-offset: -2px;
+  }
+
+  @media (any-pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+.audit-pipeline-row__title {
+  align-self: center;
+  background: transparent;
+  border: 0;
+  color: var(--fd-text-secondary);
+  cursor: pointer;
+  flex: 1 1 auto;
+  font: inherit;
+  font-size: 0.875rem;
+  min-width: 0;
+  padding: 0;
+  text-align: start;
+
+  // Stretches the button over the row, so the whole row is the target.
+  &::after {
+    content: '';
+    inset: 0;
+    position: absolute;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.audit-pipeline-row__wait {
+  color: var(--fd-text-secondary);
+  font-size: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

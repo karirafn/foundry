@@ -21,7 +21,11 @@ import { IssueSummary } from '../issues/issue.model';
 import { IssueService } from '../issues/issue.service';
 import { RepositorySummary } from '../settings/repositories/repository.model';
 import { RepositoryService } from '../settings/repositories/repository.service';
+import { AuditStatusService } from '../../core/services/audit-status.service';
+import { LastAudit } from '../suggestions/audit-strip/audit-schedule.model';
 import {
+  AUDIT_KEY,
+  AuditItem,
   BlockedItem,
   BoardBand,
   BoardBands,
@@ -52,6 +56,12 @@ export type ItemView<T extends BoardItem = BoardItem> = T & {
   readonly moved: boolean;
 };
 
+/** The audit's row as the board renders it. */
+export type AuditView<T extends AuditItem = AuditItem> = T & {
+  /** The row changed band without a glide (reduced motion); it fades in instead. */
+  readonly moved: boolean;
+};
+
 export interface BoardBandsView {
   readonly alerts: readonly RepoAlert[];
   readonly needs: readonly ItemView<NeedsItem>[];
@@ -59,6 +69,7 @@ export interface BoardBandsView {
   readonly steps: readonly ItemView<StepItem>[];
   readonly pipeline: readonly ItemView<PipelineItem>[];
   readonly blocked: readonly ItemView<BlockedItem>[];
+  readonly audit: AuditView | null;
 }
 
 interface Ghost {
@@ -71,6 +82,7 @@ interface Batch {
   readonly issues: readonly IssueSummary[];
   readonly queueIds: readonly string[];
   readonly repositories: readonly RepositorySummary[];
+  readonly audit: LastAudit | null;
 }
 
 const DEBOUNCE_MS = 150;
@@ -93,15 +105,20 @@ type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => Promise<void>) => ViewTransition;
 };
 
-const EMPTY_BANDS: BoardBands = buildBoardBands([], [], []);
+const EMPTY_BANDS: BoardBands = buildBoardBands([], [], [], null);
 
 function itemsOf(bands: BoardBands): BoardItem[] {
   return ITEM_BANDS.flatMap((band) => bands[band] as readonly BoardItem[]);
 }
 
-// Keyed by band only: a pipeline row that is renumbered has not moved.
+// Keyed by band only: a pipeline row that is renumbered has not moved. The audit's row is placed
+// beside the issues, so its band change glides in the same transition as theirs.
 function placementKeys(bands: BoardBands): Map<string, BoardBand> {
-  return new Map(itemsOf(bands).map((item) => [item.issue.id, item.band]));
+  const keys = new Map(itemsOf(bands).map((item) => [item.issue.id, item.band]));
+  if (bands.audit !== null) {
+    keys.set(AUDIT_KEY, bands.audit.band);
+  }
+  return keys;
 }
 
 function itemsById(bands: BoardBands): Map<string, BoardItem> {
@@ -146,6 +163,7 @@ export class BoardStateService {
   private readonly _repositoryService = inject(RepositoryService);
   private readonly _signalR = inject(IssueSignalRService);
   private readonly _workerSignalR = inject(WorkerSignalRService);
+  private readonly _auditStatus = inject(AuditStatusService);
   private readonly _gate = inject(ConnectionGateService);
   private readonly _injector = inject(Injector);
   private readonly _document = inject(DOCUMENT) as ViewTransitionDocument;
@@ -210,6 +228,7 @@ export class BoardStateService {
       steps: list(rendered.steps, 'steps'),
       pipeline: list(rendered.pipeline, 'pipeline'),
       blocked: list(rendered.blocked, 'blocked'),
+      audit: rendered.audit === null ? null : { ...rendered.audit, moved: moved.has(AUDIT_KEY) },
     };
   });
 
@@ -228,10 +247,10 @@ export class BoardStateService {
     });
   }
 
-  /** Every alert and item on the board. */
+  /** Every alert and item on the board, the audit's row included. */
   readonly itemCount: Signal<number> = computed(() => {
     const rendered = this._rendered();
-    return rendered.alerts.length + itemsOf(rendered).length;
+    return rendered.alerts.length + itemsOf(rendered).length + (rendered.audit === null ? 0 : 1);
   });
 
   private _firstApplied = false;
@@ -299,6 +318,7 @@ export class BoardStateService {
       issues: this._issueService.issues(),
       queueIds: this._issueService.eligibleQueuedIssues().map((i) => i.id),
       repositories: this._repositoryService.repositories(),
+      audit: this._auditStatus.lastAudit(),
     };
   }
 
@@ -397,7 +417,7 @@ export class BoardStateService {
   }
 
   private _build(batch: Batch): BoardBands {
-    return buildBoardBands(batch.issues, batch.queueIds, batch.repositories);
+    return buildBoardBands(batch.issues, batch.queueIds, batch.repositories, batch.audit);
   }
 
   private _canGlide(): boolean {

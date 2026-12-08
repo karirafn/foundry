@@ -2,6 +2,7 @@ import { IssueStage, IssueSummary, RunKind } from '../issues/issue.model';
 import { formatMergeSkippedReason } from '../issues/merge-outcome.format';
 import { formatReviewSkippedReason } from '../issues/review-outcome.format';
 import { RepositorySummary } from '../settings/repositories/repository.model';
+import { LastAudit } from '../suggestions/audit-strip/audit-schedule.model';
 import { getFailureCategoryDisplay } from '../../shared/utils/failure-category';
 import { WORKING_STATES } from '../../shared/utils/issue-state';
 import { checksUrl, providerDisplayName, providerTerminology } from '../../shared/utils/provider.util';
@@ -77,6 +78,43 @@ export interface BlockedItem extends ItemBase {
 
 export type BoardItem = NeedsItem | WorkerItem | StepItem | PipelineItem | BlockedItem;
 
+/** An audit waiting for a Worker Slot: the Pipeline band's last row, after every queued issue. */
+export interface AuditPipelineItem {
+  readonly band: 'pipeline';
+  /** When it was requested; it has waited since. */
+  readonly startedAt: string;
+  readonly sourceHost: string | null;
+}
+
+/** An audit holding a Worker Slot: one In progress row, keyed by its run. */
+export interface AuditProgressItem {
+  readonly band: 'workers';
+  readonly workerRunId: string;
+  readonly claimedAt: string | null;
+}
+
+/** The audit as the board places it. Not an issue item: it has no issue, and at most one exists. */
+export type AuditItem = AuditPipelineItem | AuditProgressItem;
+
+/** The placement key of the audit's row, beside the issue ids; it is no issue id, which are GUIDs. */
+export const AUDIT_KEY = 'audit';
+
+/** Where the latest audit shows: Pipeline while requested, In progress once claimed; an ended audit leaves the board. */
+export function auditItem(audit: LastAudit | null): AuditItem | null {
+  switch (audit?.status) {
+    case 'requested':
+      return { band: 'pipeline', startedAt: audit.startedAt, sourceHost: audit.sourceHost };
+    case 'claimed':
+    case 'running':
+      // The claim sets the run id; without one there is no run to show, and its Agent Activity still would.
+      return audit.workerRunId === null
+        ? null
+        : { band: 'workers', workerRunId: audit.workerRunId, claimedAt: audit.claimedAt };
+    default:
+      return null;
+  }
+}
+
 /** One repository that holds queued issues because it can't be worked on. */
 export interface RepoAlert {
   readonly repositoryId: string;
@@ -95,6 +133,7 @@ export interface BoardBands {
   readonly steps: readonly StepItem[];
   readonly pipeline: readonly PipelineItem[];
   readonly blocked: readonly BlockedItem[];
+  readonly audit: AuditItem | null;
 }
 
 /** The lists that hold issue items, keyed by band. */
@@ -422,11 +461,13 @@ function buildAlerts(
 /**
  * Places the issues in bands. `dispatchQueueIds` is the dispatchable queue in dispatch order; a
  * row's position is its index there. `repositories` supplies the repository alerts' violations.
+ * `audit` is the latest audit's snapshot, placed by `auditItem`.
  */
 export function buildBoardBands(
   issues: readonly IssueSummary[],
   dispatchQueueIds: readonly string[],
   repositories: readonly RepositorySummary[],
+  audit: LastAudit | null = null,
 ): BoardBands {
   const positions = new Map<string, number>(dispatchQueueIds.map((id, i) => [id, i + 1]));
   const needs: NeedsItem[] = [];
@@ -482,6 +523,7 @@ export function buildBoardBands(
     steps,
     pipeline: orderedPipeline,
     blocked,
+    audit: auditItem(audit),
   };
 }
 

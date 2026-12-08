@@ -35,6 +35,7 @@
             [item]="run"
             [issueNumber]="issueNumber(run.issueId)"
             [now]="now()"
+            [moved]="run.role === 'retrospective' && (audit()?.moved ?? false)"
             (open)="run.issueId !== null && open.emit({ id: run.issueId, invoker: $event })"
           />
         </li>

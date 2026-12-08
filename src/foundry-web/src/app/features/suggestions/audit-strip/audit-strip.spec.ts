@@ -11,8 +11,13 @@ import { AuditScheduleService } from './audit-schedule.service';
 import { AuditStripComponent } from './audit-strip';
 
 const LAST: LastAudit = {
+  status: 'completed',
   workerRunId: 'run-audit-1',
   startedAt: '2026-11-30T08:00:00Z',
+  claimedAt: null,
+  runStartedAt: null,
+  sourceHost: null,
+  sourceUnavailableReason: null,
   endedAt: '2026-11-30T08:40:00Z',
   result: 'completed',
   failureCategory: null,
