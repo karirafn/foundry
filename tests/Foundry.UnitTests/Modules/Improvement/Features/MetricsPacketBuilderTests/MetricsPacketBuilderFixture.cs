@@ -122,6 +122,13 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
             DateTimeOffset to,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReviewApproval>>([.. Approvals.Where(a => a.CompletedAt >= from && a.CompletedAt < to)]);
+
+        public List<ReviewedChange> ReviewedChanges { get; } = [];
+
+        public Task<IReadOnlyList<ReviewedChange>> GetLatestReviewedChangesAsync(
+            IReadOnlyCollection<Guid> issueIds,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ReviewedChange>>([.. ReviewedChanges.Where(c => issueIds.Contains(c.IssueId))]);
     }
 
     protected sealed class StubIssueMetrics : IIssueMetricsQueries
@@ -159,6 +166,12 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
             IReadOnlyCollection<IssueId> issueIds,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<PersonReviewHistory>>([.. ReviewHistories.Where(h => issueIds.Contains(h.IssueId))]);
+
+        public List<MergedIssue> Merged { get; } = [];
+
+        public Task<IReadOnlyList<MergedIssue>> GetMergedIssuesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MergedIssue>>(
+                [.. Merged.Where(m => m.CompletedAt >= from && m.CompletedAt < to).OrderByDescending(m => m.CompletedAt)]);
     }
 
     protected sealed class StubWebhookMetrics : IWebhookMetricsQueries

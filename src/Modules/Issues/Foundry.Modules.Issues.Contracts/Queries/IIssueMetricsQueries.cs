@@ -45,4 +45,14 @@ public interface IIssueMetricsQueries
     Task<IReadOnlyList<PersonReviewHistory>> GetPersonReviewHistoryAsync(
         IReadOnlyCollection<IssueId> issueIds,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The issues that completed in the window with their pull request merged, newest first. An issue closed without a
+    /// merge is left out.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="to"/> is not after <paramref name="from"/>.</exception>
+    Task<IReadOnlyList<MergedIssue>> GetMergedIssuesAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken);
 }

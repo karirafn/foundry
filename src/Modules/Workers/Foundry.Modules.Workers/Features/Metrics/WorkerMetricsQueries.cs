@@ -192,6 +192,85 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         return [.. approvals.OrderBy(approval => approval.CompletedAt)];
     }
 
+    public async Task<IReadOnlyList<ReviewedChange>> GetLatestReviewedChangesAsync(
+        IReadOnlyCollection<Guid> issueIds,
+        CancellationToken cancellationToken)
+    {
+        if (issueIds.Count == 0)
+        {
+            return [];
+        }
+
+        List<IssueId?> ids = [.. issueIds.Distinct().Select(id => (IssueId?)IssueId.From(id))];
+
+        // The SQLite provider cannot order by a DateTimeOffset, so the completion times are read first and only the
+        // latest review's facts per issue are read in full.
+        List<ReviewTime> reviews = await db.Set<CompletedRun>()
+            .AsNoTracking()
+            .Where(run => ids.Contains(run.IssueId) && run.SuppliedReviewFacts != null)
+            .Select(run => new ReviewTime(run.Id, run.IssueId!.Value, run.CompletedAt))
+            .ToListAsync(cancellationToken);
+
+        List<ReviewTime> latest =
+        [
+            .. reviews.GroupBy(run => run.IssueId).Select(issue => issue.MaxBy(run => run.CompletedAt)!),
+        ];
+        List<WorkerRunId> latestIds = [.. latest.Select(run => run.Id)];
+        Dictionary<WorkerRunId, SuppliedReviewFacts> facts = (await db.Set<CompletedRun>()
+                .AsNoTracking()
+                .Where(run => latestIds.Contains(run.Id))
+                .Select(run => new { run.Id, run.SuppliedReviewFacts })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(run => run.Id, run => run.SuppliedReviewFacts!);
+
+        return
+        [
+            .. latest
+                .OrderBy(run => run.CompletedAt)
+                .Select(run => ToReviewedChange(run, facts[run.Id])),
+        ];
+    }
+
+    private static ReviewedChange ToReviewedChange(ReviewTime review, SuppliedReviewFacts facts)
+    {
+        Dictionary<string, ChangedFileClass> classByPath = new(StringComparer.Ordinal);
+        foreach (ClassifiedPath path in facts.ClassifiedPaths)
+        {
+            classByPath.TryAdd(path.Path.Path, path.Class);
+        }
+
+        return new ReviewedChange(
+            review.IssueId.Value,
+            review.Id,
+            review.CompletedAt,
+            [.. facts.ClassifiedPaths.Select(path => new ReviewedPath(path.Path.Path, ToContract(path.Path.Status), ToContract(path.Class)))],
+            [
+                .. facts.AddedLines.Select(range => new ReviewedLineRange(
+                    range.Path,
+                    range.Start,
+                    range.End,
+                    ToContract(classByPath.TryGetValue(range.Path, out ChangedFileClass known)
+                        ? known
+                        : ChangedFileClassifier.Classify(range.Path)))),
+            ]);
+    }
+
+    private static ReviewedPathStatus ToContract(ChangeStatus status) => status switch
+    {
+        ChangeStatus.Added => ReviewedPathStatus.Added,
+        ChangeStatus.Modified => ReviewedPathStatus.Modified,
+        ChangeStatus.Deleted => ReviewedPathStatus.Deleted,
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown change status."),
+    };
+
+    private static ReviewedPathClass ToContract(ChangedFileClass fileClass) => fileClass switch
+    {
+        ChangedFileClass.Production => ReviewedPathClass.Production,
+        ChangedFileClass.Test => ReviewedPathClass.Test,
+        ChangedFileClass.Other => ReviewedPathClass.Other,
+        _ => throw new ArgumentOutOfRangeException(nameof(fileClass), fileClass, "Unknown changed file class."),
+    };
+
     private static PauseIntervalReason ToContract(DispatchPauseReason reason) => reason switch
     {
         DispatchPauseReason.Operator => PauseIntervalReason.Operator,

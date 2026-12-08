@@ -350,6 +350,9 @@ public sealed class IssueBuilder
 
     public CompletedIssue Completed() => Review().ReactToProviderIssueClosed(pullRequestMerged: false, _completedAt)!;
 
+    /// <summary>A completed issue whose pull request merged.</summary>
+    public CompletedIssue Merged() => Review().ReactToProviderIssueClosed(pullRequestMerged: true, _completedAt)!;
+
     /// <summary>The default questions an awaiting-input terminal asks.</summary>
     public static IReadOnlyList<InputQuestion> DefaultQuestions { get; } =
         [StructuredQuestionBuilder.Build()];

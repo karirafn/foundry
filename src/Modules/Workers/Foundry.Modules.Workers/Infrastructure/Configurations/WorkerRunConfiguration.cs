@@ -237,6 +237,8 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .HasColumnName("supplied_open_issue_numbers");
 
         // Bounded by what Foundry computes at dispatch: the reviewed diff's paths and the issue's criteria.
+        // The Metrics Packet's pull request size and no-test-lines figures read these facts and their added lines
+        // (IWorkerMetricsQueries.GetLatestReviewedChangesAsync), so pruning them changes those figures silently.
         builder.Property(r => r.SuppliedReviewFacts)
             .HasConversion(ReviewValueConverters.SuppliedFactsConverter, ReviewValueConverters.SuppliedFactsComparer)
             .HasMaxLength(int.MaxValue)

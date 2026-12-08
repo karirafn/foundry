@@ -28,4 +28,12 @@ public interface IWorkerMetricsQueries
         DateTimeOffset from,
         DateTimeOffset to,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// For each of <paramref name="issueIds"/> that has one, the change its latest completed review run with review
+    /// facts saw, regardless of any window. An issue with no such run is left out.
+    /// </summary>
+    Task<IReadOnlyList<ReviewedChange>> GetLatestReviewedChangesAsync(
+        IReadOnlyCollection<Guid> issueIds,
+        CancellationToken cancellationToken);
 }

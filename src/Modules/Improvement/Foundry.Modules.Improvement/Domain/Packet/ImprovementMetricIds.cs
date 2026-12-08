@@ -115,6 +115,62 @@ internal static class ImprovementMetricIds
         + "still open at the window's end.",
         MetricDirection.LowerIsBetter);
 
+    private const string NoTestLinesPrefix = "improvement.no_test_lines";
+
+    private const string PullRequestSizePrefix = "improvement.pull_request_size";
+
+    private const string AsOfLastReview =
+        "Each pull request is read as of its last review: the issue's latest completed review run with review facts, a "
+        + "carried approval included; commits pushed after that review are not included, and deleted lines are never "
+        + "counted.";
+
+    private const string MergedUnknown = "Unknown: merged issues with no completed review run that has review facts.";
+
+    /// <summary>
+    /// The share of one repository's merged pull requests that add production lines and no test line.
+    /// </summary>
+    public static PacketEntryDefinition NoTestLines(MonitoredRepositoryId repositoryId) => PacketEntryDefinition.Keyed(
+        NoTestLinesPrefix,
+        repositoryId.Value.ToString(),
+        $"(23) Merged pull requests of repository {Key} whose issue completed in the window that add at least one "
+        + "production line and no test line. Denominator: those merged pull requests that add at least one production "
+        + $"line; a documentation-only or test-only pull request is left out. {AsOfLastReview} No added test line is a "
+        + "warning sign, not proof: some changes need no new test. "
+        + MergedUnknown,
+        MetricDirection.LowerIsBetter);
+
+    /// <summary>
+    /// The <paramref name="percentile"/> (50 or 90) of the production and test lines a merged pull request adds,
+    /// across repositories.
+    /// </summary>
+    public static PacketEntryDefinition PullRequestSize(int percentile) => PacketEntryDefinition.Keyed(
+        PullRequestSizePrefix,
+        $"p{percentile}",
+        $"(23) {PullRequestSizeRank(percentile)}, across repositories, of the {PullRequestSizeBody}",
+        MetricDirection.LowerIsBetter);
+
+    /// <summary>The 90th percentile of <see cref="PullRequestSize"/> over one repository's merged pull requests.</summary>
+    public static PacketEntryDefinition PullRequestSizeP90(MonitoredRepositoryId repositoryId) => PacketEntryDefinition.Keyed(
+        $"{PullRequestSizePrefix}.p90",
+        repositoryId.Value.ToString(),
+        $"(23) {PullRequestSizeRank(90)}, in repository {Key}, of the {PullRequestSizeBody}",
+        MetricDirection.LowerIsBetter);
+
+    private const string PullRequestSizeBody =
+        "added lines of a merged pull request whose issue completed in the window: lines of production and test paths, "
+        + "class other (documentation and images) excluded, nearest rank. Denominator: the merged pull requests counted, "
+        + "those adding no such line included. "
+        + AsOfLastReview
+        + " "
+        + MergedUnknown;
+
+    private static string PullRequestSizeRank(int percentile) => percentile switch
+    {
+        50 => "Median",
+        90 => "90th percentile",
+        _ => throw new ArgumentOutOfRangeException(nameof(percentile), percentile, "Pull request size reports p50 and p90 only."),
+    };
+
     public static PacketEntryDefinition SettingsAtDefault { get; } = new(
         "settings.never_used.at_default",
         "(14) Operator settings whose current value equals their default, named in items; this reflects current values "
@@ -155,6 +211,8 @@ internal static class ImprovementMetricIds
         new("issues.checks_pass", 19, HasTotal: true),
         new("issues.outside_commits", 20, HasTotal: true),
         new(FeedbackAfterApprovalPrefix, 22, HasTotal: true),
+        new(NoTestLinesPrefix, 23, HasTotal: false),
+        new(PullRequestSizePrefix, 23, HasTotal: true),
     ];
 
     /// <summary>
