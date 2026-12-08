@@ -1,5 +1,12 @@
-<div class="role-run-row">
+<div
+  class="role-run-row"
+  [class.role-run-row--silent]="silent()"
+  [class.fd-board-moved]="moved()"
+>
   <div class="role-run-row__head">
+    @if (audit()) {
+      <span class="role-run-row__arc" aria-hidden="true"></span>
+    }
     <button
       #button
       type="button"
@@ -12,6 +19,26 @@
     </button>
   </div>
   @if (summary(); as text) {
-    <p class="role-run-row__status">{{ text }}</p>
+    <div class="role-run-row__status">
+      <!-- One branch per phase, so the line is made afresh, and fades in, only when the phase changes. -->
+      @switch (phase()) {
+        @case ('preparing') {
+          <p class="role-run-row__summary">{{ text }}</p>
+        }
+        @default {
+          <p class="role-run-row__summary">{{ text }}</p>
+        }
+      }
+      @if (phase() === 'running') {
+        <p class="role-run-row__live">
+          <span class="sr-only">Running for </span><span aria-hidden="true">running </span
+          >{{ elapsed() }}
+          @if (lastEvent(); as event) {
+            <span class="role-run-row__sep" aria-hidden="true">·</span><span class="sr-only">, </span>
+            <fd-last-event [line]="event" />
+          }
+        </p>
+      }
+    </div>
   }
 </div>

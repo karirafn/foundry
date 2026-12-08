@@ -18,10 +18,10 @@ import { WorkerSignalRService } from '../../../core/services/worker-signalr.serv
 import { DispatchCapacityService } from '../../../core/services/dispatch-capacity.service';
 import { IssueService } from '../../issues/issue.service';
 import { BoardBandComponent } from '../board-band/board-band';
-import { BoardStateService, ItemView } from '../board-state.service';
-import { CardOpened, StepItem, WorkerItem } from '../board.model';
+import { AuditView, BoardStateService, ItemView } from '../board-state.service';
+import { AuditProgressItem, CardOpened, StepItem, WorkerItem } from '../board.model';
 import { LifecycleRowComponent } from '../lifecycle-row/lifecycle-row';
-import { RoleRunItem, toRoleRunItem } from './role-run-row/role-run.model';
+import { RoleRunItem, roleRunItems } from './role-run-row/role-run.model';
 import { RoleRunRowComponent } from './role-run-row/role-run-row';
 
 // Safety net for occupancy changes no live signal reports (reservations, lowered limits).
@@ -43,6 +43,9 @@ export class ProgressBandComponent {
     input.required<readonly ItemView<WorkerItem>[]>();
   readonly steps: InputSignal<readonly ItemView<StepItem>[]> =
     input.required<readonly ItemView<StepItem>[]>();
+  /** The audit its snapshot places here: claimed or running. */
+  readonly audit: InputSignal<AuditView<AuditProgressItem> | null> =
+    input<AuditView<AuditProgressItem> | null>(null);
   /** The current time, in epoch ms, from the page's shared tick. */
   readonly now: InputSignal<number> = input.required<number>();
   readonly open: OutputEmitterRef<CardOpened> = output<CardOpened>();
@@ -66,7 +69,7 @@ export class ProgressBandComponent {
 
   /** The live post-mortem and audit runs; each holds a slot, so each has a row. */
   protected readonly roleRuns: Signal<readonly RoleRunItem[]> = computed(() =>
-    this._workerSignalR.roleRuns().flatMap((a) => toRoleRunItem(a) ?? []));
+    roleRunItems(this._workerSignalR.roleRuns(), this.audit()));
 
   protected readonly empty: Signal<boolean> = computed(
     () => this.workers().length === 0 && this.steps().length === 0 && this.roleRuns().length === 0,

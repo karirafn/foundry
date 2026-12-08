@@ -1,7 +1,7 @@
 <fd-board-band bandId="pipeline" label="Pipeline">
   <span bandCount class="pipeline-band__count"
     ><span aria-hidden="true">·</span><span class="sr-only">,</span>
-    {{ items().length }} queued</span
+    {{ queued() }} queued</span
   >
   @if (orderStale()) {
     <p bandAside class="pipeline-band__stale">
@@ -71,6 +71,11 @@
             }
           </span>
         </fd-board-row>
+      </li>
+    }
+    @if (audit(); as audit) {
+      <li>
+        <fd-audit-pipeline-row [audit]="audit" [now]="now()" />
       </li>
     }
   </ol>

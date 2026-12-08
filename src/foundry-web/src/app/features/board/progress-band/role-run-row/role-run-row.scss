@@ -26,12 +26,28 @@
   &:has(.role-run-row__title:focus-visible) {
     @include focus-ring;
   }
+
+  &--silent {
+    border-inline-start-color: var(--fd-text-warning);
+  }
 }
 
 .role-run-row__head {
   align-items: center;
   display: flex;
+  gap: var(--fd-spacing-sm);
   min-width: 0;
+}
+
+// The audit runs: a small arc turns before its title. It is the row's only looping motion.
+.role-run-row__arc {
+  animation: fd-rail-spin var(--fd-motion-arc) linear infinite;
+  border: 2px solid var(--fd-border-default);
+  border-radius: 50%;
+  border-top-color: var(--fd-accent-working);
+  flex-shrink: 0;
+  height: 12px;
+  width: 12px;
 }
 
 .role-run-row__title {
@@ -65,8 +81,36 @@
 .role-run-row__status {
   border-top: 1px solid var(--fd-border-muted);
   color: var(--fd-text-secondary);
+  display: flex;
+  flex-direction: column;
   font-size: 0.75rem;
-  margin: 0;
-  overflow-wrap: anywhere;
+  gap: 2px;
+  min-width: 0;
   padding-top: var(--fd-spacing-sm);
+
+  p {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.role-run-row__summary {
+  animation: fd-fade-in var(--fd-motion-fade) ease both;
+}
+
+// Laid out like a lifecycle row's clock line: the last event's spans are items of it.
+.role-run-row__live {
+  align-items: center;
+  column-gap: var(--fd-spacing-xs);
+  display: flex;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .role-run-row__arc,
+  .role-run-row__summary {
+    animation: none;
+  }
 }

@@ -2,6 +2,9 @@
 
 export type AuditResult = 'running' | 'completed' | 'failed';
 
+/** Where an audit stands; it moves only forward, in this order. */
+export type AuditStatus = 'requested' | 'claimed' | 'running' | 'completed' | 'failed';
+
 export interface AuditCounts {
   readonly new: number;
   readonly resighted: number;
@@ -10,13 +13,19 @@ export interface AuditCounts {
   readonly dropped: number;
 }
 
-/** The latest audit by start. */
+/** The latest audit by start: the server's audit snapshot, also pushed as `AuditUpdated`. */
 export interface LastAudit {
-  /** Null until its run starts. */
+  readonly status: AuditStatus;
+  /** Null until a Worker Slot is claimed for it. */
   readonly workerRunId: string | null;
   readonly startedAt: string;
+  readonly claimedAt: string | null;
+  readonly runStartedAt: string | null;
   readonly endedAt: string | null;
   readonly result: AuditResult;
+  /** The provider host of its source repository; null when it reads the packet only. */
+  readonly sourceHost: string | null;
+  readonly sourceUnavailableReason: string | null;
   readonly failureCategory: string | null;
   /** Set once it completed. */
   readonly counts: AuditCounts | null;

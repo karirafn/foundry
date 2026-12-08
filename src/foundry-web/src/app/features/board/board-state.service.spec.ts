@@ -14,6 +14,10 @@ import {
 import { RepositorySummary } from '../settings/repositories/repository.model';
 import { RepositoryService } from '../settings/repositories/repository.service';
 import { BoardBandsView, BoardStateService } from './board-state.service';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { FakeHubTransport, provideFakeHubs } from '../../core/testing/fake-hub-transport';
+import { LastAudit } from '../suggestions/audit-strip/audit-schedule.model';
 
 function onStep(step: string, phase: LifecycleStep['phase'] = 'running'): LifecycleStep {
   return { step, actor: 'code', status: 'current', phase };
@@ -55,6 +59,7 @@ interface Harness {
   hubHandlers: Map<string, (data: IssueSummary) => void>;
   repositories: WritableSignal<RepositorySummary[]>;
   activities: WritableSignal<ReadonlyMap<string, AgentActivity>>;
+  suggestionsHub: FakeHubTransport;
 }
 
 function buildActivity(overrides: Partial<AgentActivity> = {}): AgentActivity {
@@ -82,6 +87,7 @@ function setup(): Harness {
   const gate = new FakeConnectionGate();
   const hubHandlers = new Map<string, (data: IssueSummary) => void>();
   const repositories = signal<RepositorySummary[]>([]);
+  const suggestionsHub = new FakeHubTransport();
   const issueService = {
     issues,
     initialLoading,
@@ -92,6 +98,9 @@ function setup(): Harness {
   TestBed.configureTestingModule({
     providers: [
       BoardStateService,
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideFakeHubs({ suggestions: suggestionsHub }),
       provideFakeConnectionGate(gate),
       { provide: IssueService, useValue: issueService },
       { provide: RepositoryService, useValue: { repositories } },
@@ -116,7 +125,41 @@ function setup(): Harness {
     hubHandlers,
     repositories,
     activities,
+    suggestionsHub,
   };
+}
+
+const REQUESTED_AUDIT: LastAudit = {
+  status: 'requested',
+  result: 'running',
+  workerRunId: null,
+  startedAt: '2026-12-07T12:12:30Z',
+  claimedAt: null,
+  runStartedAt: null,
+  endedAt: null,
+  sourceHost: 'github.com',
+  sourceUnavailableReason: null,
+  failureCategory: null,
+  counts: null,
+};
+
+const CLAIMED_AUDIT: LastAudit = {
+  ...REQUESTED_AUDIT,
+  status: 'claimed',
+  workerRunId: 'run-audit',
+  claimedAt: '2026-12-07T12:20:43Z',
+};
+
+// Pushes a snapshot and lets its batching window close, so each push is a batch of its own.
+async function pushAudit(h: Harness, audit: LastAudit): Promise<void> {
+  h.suggestionsHub.emit('AuditUpdated', audit);
+  TestBed.tick();
+  await vi.advanceTimersByTimeAsync(150);
+}
+
+// jsdom has no matchMedia; the board reads the setting through the document's window.
+function prefersReducedMotion(): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
 }
 
 function load(h: Harness, issues: IssueSummary[]): void {
@@ -776,6 +819,146 @@ describe('BoardStateService', () => {
 
       // Assert
       expect(idsIn(h.service.bands(), 'workers')).toEqual([]);
+    });
+  });
+
+  describe('the audit', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('places a requested audit in Pipeline and counts it', async () => {
+      // Arrange
+      const h = setup();
+      load(h, []);
+
+      // Act
+      await pushAudit(h, REQUESTED_AUDIT);
+
+      // Assert
+      expect(h.service.bands().audit).toEqual({
+        band: 'pipeline',
+        startedAt: REQUESTED_AUDIT.startedAt,
+        sourceHost: 'github.com',
+        moved: false,
+      });
+      expect(h.service.itemCount()).toBe(1);
+    });
+
+    it('places a claimed audit in In progress by its run', async () => {
+      // Arrange
+      const h = setup();
+      load(h, []);
+      await pushAudit(h, REQUESTED_AUDIT);
+
+      // Act
+      await pushAudit(h, CLAIMED_AUDIT);
+
+      // Assert
+      expect(h.service.bands().audit).toMatchObject({ band: 'workers', workerRunId: 'run-audit' });
+    });
+
+    it('drops an audit that ended from the board', async () => {
+      // Arrange
+      const h = setup();
+      load(h, []);
+      await pushAudit(h, CLAIMED_AUDIT);
+
+      // Act
+      await pushAudit(h, { ...CLAIMED_AUDIT, status: 'completed', result: 'completed', endedAt: '2026-12-07T12:21:30Z' });
+
+      // Assert
+      expect(h.service.bands().audit).toBeNull();
+      expect(h.service.itemCount()).toBe(0);
+    });
+
+    it('glides the audit from Pipeline to In progress when it is claimed', async () => {
+      // Arrange
+      const h = setup();
+      load(h, []);
+      await pushAudit(h, REQUESTED_AUDIT);
+      const start = stubViewTransition();
+
+      // Act
+      await pushAudit(h, CLAIMED_AUDIT);
+
+      // Assert
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(h.service.glided()).toBe(true);
+    });
+
+    it('glides the claim and an issue move of the same window as one transition', async () => {
+      // Arrange
+      const h = setup();
+      load(h, [buildIssue({ id: 'a' })]);
+      await pushAudit(h, REQUESTED_AUDIT);
+      const start = stubViewTransition();
+
+      // Act
+      change(h, [buildIssue({ id: 'a', needsAction: true, state: 'failed' })]);
+      await pushAudit(h, CLAIMED_AUDIT);
+
+      // Assert
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(idsIn(h.service.bands(), 'needs')).toEqual(['a']);
+      expect(h.service.bands().audit?.band).toBe('workers');
+    });
+
+    it('applies a claim that lands during an issue glide once that glide finishes', async () => {
+      // Arrange
+      const h = setup();
+      load(h, [buildIssue({ id: 'a' })]);
+      await pushAudit(h, REQUESTED_AUDIT);
+      let finish: () => void = () => undefined;
+      const start = stubViewTransition(() => ({
+        ready: Promise.resolve(),
+        updateCallbackDone: Promise.resolve(),
+        finished: new Promise<void>((resolve) => (finish = resolve)),
+      }));
+      change(h, [buildIssue({ id: 'a', needsAction: true, state: 'failed' })]);
+      await vi.advanceTimersByTimeAsync(150);
+
+      // Act
+      await pushAudit(h, CLAIMED_AUDIT);
+      await vi.advanceTimersByTimeAsync(500);
+      const auditDuringGlide = h.service.bands().audit?.band;
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+
+      // Assert
+      expect(auditDuringGlide).toBe('pipeline');
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(h.service.bands().audit?.band).toBe('workers');
+    });
+
+    it('skips the glide under reduced motion and fades the audit row in instead', async () => {
+      // Arrange
+      const h = setup();
+      load(h, []);
+      await pushAudit(h, REQUESTED_AUDIT);
+      const start = stubViewTransition();
+      prefersReducedMotion();
+
+      // Act
+      await pushAudit(h, CLAIMED_AUDIT);
+
+      // Assert
+      expect(start).not.toHaveBeenCalled();
+      expect(h.service.bands().audit).toMatchObject({ band: 'workers', moved: true });
+    });
+
+    it('skips the glide while the side sheet covers the board', async () => {
+      // Arrange
+      const h = setup();
+      load(h, []);
+      await pushAudit(h, REQUESTED_AUDIT);
+      const start = stubViewTransition();
+      h.service.sheetCoversBoard.set(true);
+
+      // Act
+      await pushAudit(h, CLAIMED_AUDIT);
+
+      // Assert
+      expect(start).not.toHaveBeenCalled();
+      expect(h.service.bands().audit?.band).toBe('workers');
     });
   });
 

@@ -2,8 +2,13 @@ import { AuditCounts, LastAudit, auditResultText } from './audit-schedule.model'
 
 function completed(counts: Partial<AuditCounts>): LastAudit {
   return {
+    status: 'completed',
     workerRunId: 'run-1',
     startedAt: '2026-12-01T08:00:00Z',
+    claimedAt: null,
+    runStartedAt: null,
+    sourceHost: null,
+    sourceUnavailableReason: null,
     endedAt: '2026-12-01T08:30:00Z',
     result: 'completed',
     failureCategory: null,

@@ -3,6 +3,7 @@ import { SuggestionSignalRService } from './suggestion-signalr.service';
 import { HUB_NAMES } from './hub-connection';
 import { FakeHubTransport, provideFakeHubs } from '../testing/fake-hub-transport';
 import { SuggestionListItem } from '../../features/suggestions/suggestion.model';
+import { LastAudit } from '../../features/suggestions/audit-strip/audit-schedule.model';
 
 const ITEM: SuggestionListItem = {
   id: 's-1',
@@ -19,6 +20,20 @@ const ITEM: SuggestionListItem = {
   sightings: 2,
   reRaised: false,
   createdAt: '2026-11-01T00:00:00Z',
+};
+
+const AUDIT: LastAudit = {
+  status: 'running',
+  result: 'running',
+  workerRunId: 'run-audit',
+  startedAt: '2026-12-07T12:12:30Z',
+  claimedAt: '2026-12-07T12:20:43Z',
+  runStartedAt: '2026-12-07T12:20:50Z',
+  endedAt: null,
+  sourceHost: 'github.com',
+  sourceUnavailableReason: null,
+  failureCategory: null,
+  counts: null,
 };
 
 function setup() {
@@ -52,6 +67,19 @@ describe('SuggestionSignalRService', () => {
 
     // Assert
     expect(received).toEqual([ITEM]);
+  });
+
+  it('emits the snapshot of every AuditUpdated message', () => {
+    // Arrange
+    const { svc, hub } = setup();
+    const received: LastAudit[] = [];
+    svc.auditUpdated.subscribe((audit) => received.push(audit));
+
+    // Act
+    hub.emit('AuditUpdated', AUDIT);
+
+    // Assert
+    expect(received).toEqual([AUDIT]);
   });
 
   it('reports reconnecting when the connection drops', async () => {

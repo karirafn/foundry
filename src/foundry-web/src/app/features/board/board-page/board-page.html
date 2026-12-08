@@ -37,16 +37,20 @@
               (open)="openCard($event)"
             />
           }
+          @let audit = bands.audit;
           <fd-progress-band
             [workers]="bands.workers"
             [steps]="bands.steps"
+            [audit]="audit?.band === 'workers' ? audit : null"
             [now]="now()"
             (open)="openCard($event)"
           />
-          @if (bands.pipeline.length > 0) {
+          @if (bands.pipeline.length > 0 || audit?.band === 'pipeline') {
             <fd-pipeline-band
               [items]="bands.pipeline"
+              [audit]="audit?.band === 'pipeline' ? audit : null"
               [orderStale]="issueService.queueOrderStale()"
+              [now]="now()"
               (open)="openCard($event)"
             />
           }

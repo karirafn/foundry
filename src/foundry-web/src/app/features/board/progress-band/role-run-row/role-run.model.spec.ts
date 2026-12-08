@@ -1,5 +1,12 @@
 import { AgentActivity } from '../../../../core/models/agent-activity.model';
-import { roleRunAccessibleName, roleRunLabel, toRoleRunItem } from './role-run.model';
+import { AuditProgressItem } from '../../board.model';
+import { roleRunAccessibleName, roleRunItems, roleRunLabel, toRoleRunItem } from './role-run.model';
+
+const CLAIMED_AUDIT: AuditProgressItem = {
+  band: 'workers',
+  workerRunId: 'run-audit',
+  claimedAt: '2026-12-07T12:20:43Z',
+};
 
 function activity(overrides: Partial<AgentActivity>): AgentActivity {
   return {
@@ -21,7 +28,12 @@ function activity(overrides: Partial<AgentActivity>): AgentActivity {
 
 describe('role run model', () => {
   it('makes a post-mortem item that keeps its issue', () => {
-    expect(toRoleRunItem(activity({}))).toEqual({ workerRunId: 'run-1', role: 'postmortem', issueId: 'issue-1' });
+    expect(toRoleRunItem(activity({}))).toEqual({
+      workerRunId: 'run-1',
+      role: 'postmortem',
+      issueId: 'issue-1',
+      claimedAt: null,
+    });
   });
 
   it('makes an audit item with no issue', () => {
@@ -29,6 +41,7 @@ describe('role run model', () => {
       workerRunId: 'run-1',
       role: 'retrospective',
       issueId: null,
+      claimedAt: null,
     });
   });
 
@@ -50,5 +63,40 @@ describe('role run model', () => {
     const item = toRoleRunItem(activity({ role: 'retrospective', issueId: null }))!;
     expect(roleRunLabel(item, null)).toBe('Audit');
     expect(roleRunAccessibleName(item, null)).toBe('Audit, open Suggestions');
+  });
+
+  it('lists a claimed audit once, from its snapshot, before its Agent Activity arrives', () => {
+    // Act
+    const items = roleRunItems([activity({})], CLAIMED_AUDIT);
+
+    // Assert
+    expect(items).toEqual([
+      { workerRunId: 'run-1', role: 'postmortem', issueId: 'issue-1', claimedAt: null },
+      { workerRunId: 'run-audit', role: 'retrospective', issueId: null, claimedAt: '2026-12-07T12:20:43Z' },
+    ]);
+  });
+
+  it('lists a claimed audit once when its Agent Activity has arrived', () => {
+    // Arrange
+    const live = activity({ workerRunId: 'run-audit', role: 'retrospective', issueId: null });
+
+    // Act
+    const items = roleRunItems([live], CLAIMED_AUDIT);
+
+    // Assert
+    expect(items).toEqual([
+      { workerRunId: 'run-audit', role: 'retrospective', issueId: null, claimedAt: '2026-12-07T12:20:43Z' },
+    ]);
+  });
+
+  it('lists an audit from its Agent Activity alone when no snapshot places it', () => {
+    // Arrange
+    const live = activity({ workerRunId: 'run-audit', role: 'retrospective', issueId: null });
+
+    // Act
+    const items = roleRunItems([live], null);
+
+    // Assert
+    expect(items.map((i) => i.workerRunId)).toEqual(['run-audit']);
   });
 });

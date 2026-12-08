@@ -23,6 +23,8 @@ import { RepositorySummary } from '../../settings/repositories/repository.model'
 import { RepositoryService } from '../../settings/repositories/repository.service';
 import { IssueService } from '../../issues/issue.service';
 import { BoardPageComponent } from './board-page';
+import { provideFakeHubs } from '../../../core/testing/fake-hub-transport';
+import { LastAudit } from '../../suggestions/audit-strip/audit-schedule.model';
 
 function item(id: string, issueNumber: number, overrides: Record<string, unknown> = {}) {
   return {
@@ -87,7 +89,8 @@ async function setup(url = '/'): Promise<Harness> {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideFakeConnectionGate(gate),
-      { provide: SettingsService, useValue: { loadSettings } },
+      provideFakeHubs(),
+      { provide: SettingsService, useValue: { loadSettings, settings: signal(null) } },
       {
         provide: IssueSignalRService,
         useValue: {
@@ -125,6 +128,7 @@ async function setup(url = '/'): Promise<Harness> {
         useValue: {
           isDispatchPaused: signal(false),
           usageLimitResetsAt: signal(null),
+          pausedHosts: signal([]),
           pausing: signal(false),
           resuming: signal(false),
           pauseResumeError: signal(null),
@@ -161,12 +165,34 @@ async function setup(url = '/'): Promise<Harness> {
   };
 }
 
-async function loaded(items: unknown[], url = '/'): Promise<Harness> {
+async function loaded(items: unknown[], url = '/', lastAudit: LastAudit | null = null): Promise<Harness> {
   const h = await setup(url);
+  h.httpMock.expectOne('/api/retrospective/schedule').flush({
+    lastAuditAt: lastAudit?.startedAt ?? null,
+    running: lastAudit !== null && lastAudit.endedAt === null,
+    nextDueAt: null,
+    issuesFinishedSince: 0,
+    waitingForQuietQueue: false,
+    lastAudit,
+  });
   h.httpMock.expectOne('/api/issues').flush({ items, nextCursor: null });
   await h.render();
   return h;
 }
+
+const REQUESTED_AUDIT: LastAudit = {
+  status: 'requested',
+  result: 'running',
+  workerRunId: null,
+  startedAt: '2026-12-07T12:12:30Z',
+  claimedAt: null,
+  runStartedAt: null,
+  endedAt: null,
+  sourceHost: null,
+  sourceUnavailableReason: null,
+  failureCategory: null,
+  counts: null,
+};
 
 function text(el: Element | null | undefined): string {
   return el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
@@ -1208,6 +1234,72 @@ describe('BoardPageComponent', () => {
 
       // Assert
       expect(el.querySelector('fd-blocked-band')).toBeNull();
+    });
+  });
+
+  describe('the audit', () => {
+    it('shows a requested audit as the Pipeline band\'s only row, reading 1 queued', async () => {
+      // Act
+      const { el } = await loaded([], '/', REQUESTED_AUDIT);
+
+      // Assert
+      expect(el.querySelector('.board-page__empty')).toBeNull();
+      const rows = el.querySelectorAll('ol[aria-label="Pipeline in dispatch order"] > li');
+      expect(rows).toHaveLength(1);
+      expect(text(rows[0].querySelector('button'))).toBe('Audit · after the queue');
+      expect(text(el.querySelector('.pipeline-band__count'))).toBe('·, 1 queued');
+      expect(el.querySelector('fd-progress-band fd-role-run-row')).toBeNull();
+    });
+
+    it('places a requested audit after every queued issue, outside the Show all cap', async () => {
+      // Arrange
+      const queued = Array.from({ length: 11 }, (_, i) =>
+        item(`q${i}`, i + 1, { state: 'queued', awaitsDispatch: true }),
+      );
+
+      // Act
+      const { el } = await loaded(queued, '/', REQUESTED_AUDIT);
+
+      // Assert
+      const rows = [...el.querySelectorAll('ol[aria-label="Pipeline in dispatch order"] > li')];
+      expect(rows).toHaveLength(11);
+      expect(rows.at(-1)?.querySelector('fd-audit-pipeline-row')).not.toBeNull();
+      expect(text(el.querySelector('.pipeline-band__count'))).toBe('·, 12 queued');
+      expect(text(el.querySelector('.pipeline-band__more'))).toBe('Show all 11');
+    });
+
+    it('shows a claimed audit in In progress only, reading Preparing before its Agent Activity', async () => {
+      // Arrange
+      const claimed: LastAudit = {
+        ...REQUESTED_AUDIT,
+        status: 'claimed',
+        workerRunId: 'run-audit',
+        claimedAt: new Date(Date.now() - 30_000).toISOString(),
+      };
+
+      // Act
+      const { el } = await loaded([], '/', claimed);
+
+      // Assert
+      expect(el.querySelector('fd-pipeline-band')).toBeNull();
+      expect(el.querySelector('.board-page__empty')).toBeNull();
+      const rows = el.querySelectorAll('fd-progress-band fd-role-run-row');
+      expect(rows).toHaveLength(1);
+      expect(text(rows[0].querySelector('.role-run-row__summary'))).toMatch(/^Preparing · \d+s$/);
+    });
+
+    it('leaves the board once the audit has ended', async () => {
+      // Act
+      const { el } = await loaded([], '/', {
+        ...REQUESTED_AUDIT,
+        status: 'completed',
+        result: 'completed',
+        workerRunId: 'run-audit',
+        endedAt: '2026-12-07T12:21:30Z',
+      });
+
+      // Assert
+      expect(el.querySelector('.board-page__empty')).not.toBeNull();
     });
   });
 

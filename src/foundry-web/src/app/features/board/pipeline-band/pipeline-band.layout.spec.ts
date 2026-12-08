@@ -1,10 +1,16 @@
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { GlobalSettingsResponse } from '../../../core/models/settings.model';
+import { DispatchService } from '../../../core/services/dispatch.service';
+import { SettingsService } from '../../../core/services/settings.service';
 import { TestBed } from '@angular/core/testing';
 import { page } from 'vitest/browser';
 import { IssueSummary } from '../../issues/issue.model';
 import { LifecycleStep } from '../../issues/lifecycle.model';
-import { ItemView } from '../board-state.service';
-import { PipelineItem } from '../board.model';
+import { AuditView, ItemView } from '../board-state.service';
+import { AuditPipelineItem, PipelineItem } from '../board.model';
 import { PipelineBandComponent } from './pipeline-band';
 
 // A round-2 revision queued for implement: every step served, the queue wait current.
@@ -79,15 +85,44 @@ const TYPICAL: readonly ItemView<PipelineItem>[] = [
 @Component({
   selector: 'fd-pipeline-band-layout-host',
   imports: [PipelineBandComponent],
-  template: `<div style="padding: 12px"><fd-pipeline-band [items]="items()" /></div>`,
+  template: `<div style="padding: 12px">
+    <fd-pipeline-band [items]="items()" [audit]="audit()" [now]="now" />
+  </div>`,
 })
 class HostComponent {
   readonly items = input<readonly ItemView<PipelineItem>[]>(TYPICAL);
+  readonly audit = input<AuditView<AuditPipelineItem> | null>(null);
+  readonly now = Date.parse('2026-01-01T08:00:00Z');
 }
 
-function render(items: readonly ItemView<PipelineItem>[] = TYPICAL): HTMLElement {
+// The longest wait line: the usage-limit reason.
+const QUEUED_AUDIT: AuditView<AuditPipelineItem> = {
+  band: 'pipeline',
+  startedAt: '2026-01-01T00:00:00Z',
+  sourceHost: 'gitlab.example.com',
+  moved: false,
+};
+
+function render(
+  items: readonly ItemView<PipelineItem>[] = TYPICAL,
+  audit: AuditView<AuditPipelineItem> | null = null,
+): HTMLElement {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: SettingsService, useValue: { settings: signal(null) } },
+    ],
+  });
+  TestBed.inject(DispatchService).updateFromSettings({
+    isDispatchPaused: false,
+    usageLimitResetsAt: '2026-01-01T09:30:00Z',
+    pausedHosts: [],
+  } as unknown as GlobalSettingsResponse);
   const fixture = TestBed.createComponent(HostComponent);
   fixture.componentRef.setInput('items', items);
+  fixture.componentRef.setInput('audit', audit);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
@@ -217,5 +252,38 @@ describe('pipeline band layout', () => {
       (node) => getComputedStyle(node).animationName !== 'none',
     );
     expect(animated).toEqual([]);
+  });
+
+  it.each([390, 1440])('fits the queued audit row after the issues at %ipx without scrolling', async (width) => {
+    // Arrange
+    await page.viewport(width, 800);
+
+    // Act
+    const el = render(TYPICAL, QUEUED_AUDIT);
+
+    // Assert
+    const audit = el.querySelector<HTMLElement>('.audit-pipeline-row')!;
+    const lastIssue = [...el.querySelectorAll('.board-row')].at(-1)!.getBoundingClientRect();
+    expect(audit.textContent).toContain('Waiting: Usage limit · resumes');
+    expect(audit.getBoundingClientRect().top).toBeGreaterThanOrEqual(lastIssue.bottom);
+    expect(audit.scrollWidth).toBeLessThanOrEqual(audit.clientWidth);
+    expect(audit.getBoundingClientRect().height).toBeGreaterThanOrEqual(40);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  });
+
+  it('draws the queued audit row with a dashed inline-start border, and loops nothing on it', async () => {
+    // Arrange
+    await page.viewport(1440, 800);
+
+    // Act
+    const el = render([], QUEUED_AUDIT);
+
+    // Assert
+    const audit = el.querySelector<HTMLElement>('.audit-pipeline-row')!;
+    expect(getComputedStyle(audit).borderInlineStartStyle).toBe('dashed');
+    const looping = [audit, ...audit.querySelectorAll('*')].filter(
+      (node) => getComputedStyle(node).animationIterationCount === 'infinite',
+    );
+    expect(looping).toEqual([]);
   });
 });
