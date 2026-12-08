@@ -54,8 +54,9 @@ const EMPTY_FILTERED_MESSAGE = 'No suggestions match these filters.';
 const EMPTY_RUN_MESSAGE = "No suggestions match this audit's changes.";
 const EMPTY_PENDING_MESSAGE = 'Nothing waiting on you.';
 
-// Longer than --fd-motion-exit (180ms), so a leaving row has finished folding when it is dropped.
-const LEAVE_MS = 200;
+// Longer than --fd-motion-exit (180ms) and the 200ms reduced-motion fade of .fd-board-collapse and
+// .fd-board-moved in styles/_motion.scss, so a row's animation has ended before its mark is dropped.
+const MOTION_DONE_MS = 240;
 const CHANGE_CHIPS: Readonly<Record<SuggestionChange, string>> = {
   raised: 'Raised by one audit',
   resighted: 'Re-sighted by one audit',
@@ -129,6 +130,8 @@ export class SuggestionsPageComponent implements OnInit {
   });
   /** Rows that arrived through a live update; they enter once. */
   protected readonly arrivedIds: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  /** Rows that changed place in a refetch that could not glide; they fade in once. */
+  protected readonly movedIds: WritableSignal<ReadonlySet<string>> = signal(new Set());
   /** Rows that left the Pending view and are folding away. */
   protected readonly leavingIds: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
@@ -367,6 +370,10 @@ export class SuggestionsPageComponent implements OnInit {
       if (item.id === this._paneId()) {
         this._lastSummary.set(item);
       }
+      const shown = this._items().find((i) => i.id === item.id);
+      if (shown !== undefined && shown.state !== item.state) {
+        this._announceState(item);
+      }
       this._refetchLoaded(true);
       return;
     }
@@ -420,7 +427,7 @@ export class SuggestionsPageComponent implements OnInit {
       this._items.update((items) => items.filter((i) => i.id !== id));
       this.leavingIds.update((ids) => new Set([...ids].filter((x) => x !== id)));
       this._refreshAllTotalWhenEmpty();
-    }, LEAVE_MS);
+    }, MOTION_DONE_MS);
   }
 
   private _later(action: () => void, ms: number): void {
@@ -453,6 +460,7 @@ export class SuggestionsPageComponent implements OnInit {
     this._clearTimers();
     this.leavingIds.set(new Set());
     this.arrivedIds.set(new Set());
+    this.movedIds.set(new Set());
     this._listSub?.unsubscribe();
     this._allTotalSub?.unsubscribe();
     this._allTotal.set(null);
@@ -508,7 +516,8 @@ export class SuggestionsPageComponent implements OnInit {
 
   /**
    * Shows a refetched range. Rows that changed place glide in a View Transition when the browser and
-   * the page allow it; otherwise the rows are set directly. A row new to a live refetch enters once.
+   * the page allow it; otherwise the rows are set directly and the rows that changed place fade in. A
+   * row new to a live refetch enters once.
    */
   private _showRefetched(next: SuggestionListItem[], live: boolean): void {
     const previous = this._items();
@@ -529,7 +538,18 @@ export class SuggestionsPageComponent implements OnInit {
     if (arrived.length > 0) {
       this.arrivedIds.update((ids) => new Set([...ids, ...arrived]));
     }
+    if (reordered) {
+      this._markMoved(movedIds(previous, next));
+    }
     this._items.set(next);
+  }
+
+  private _markMoved(ids: readonly string[]): void {
+    if (ids.length === 0) {
+      return;
+    }
+    this.movedIds.set(new Set(ids));
+    this._later(() => this.movedIds.set(new Set()), MOTION_DONE_MS);
   }
 
   private _canGlide(): boolean {
@@ -588,4 +608,16 @@ export class SuggestionsPageComponent implements OnInit {
       (invoker?.isConnected ? invoker : null) ?? row ?? this._host.querySelector<HTMLElement>('h1');
     target?.focus();
   }
+}
+
+/**
+ * The rows in both ranges whose order relative to each other changed. A row that only shifted because
+ * another arrived or left above it has not moved.
+ */
+function movedIds(previous: readonly SuggestionListItem[], next: readonly SuggestionListItem[]): string[] {
+  const nextIds = new Set(next.map((i) => i.id));
+  const known = new Set(previous.map((i) => i.id));
+  const before = previous.map((i) => i.id).filter((id) => nextIds.has(id));
+  const after = next.map((i) => i.id).filter((id) => known.has(id));
+  return after.filter((id, index) => before[index] !== id);
 }

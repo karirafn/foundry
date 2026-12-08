@@ -761,6 +761,20 @@ describe('SuggestionsPageComponent', () => {
       await fixture.whenStable();
     });
 
+    it('announces a state change of a shown row under a run filter', async () => {
+      // Arrange
+      const { http, hub, el, fixture } = await withRun();
+      const dismissed = { ...FIRST, state: 'dismissed' as const };
+
+      // Act
+      hub.updated.next(dismissed);
+      expectList(http).flush({ items: [dismissed], nextCursor: null, total: 1 });
+      await fixture.whenStable();
+
+      // Assert
+      expect(announcer(el)).toBe('Suggestion "First by rank" is now dismissed');
+    });
+
     it('reads the empty message with the chip still shown', async () => {
       // Arrange
       const ctx = setup(signal(2), { run: RUN });
@@ -865,6 +879,75 @@ describe('SuggestionsPageComponent', () => {
       expect(
         ctx.el.querySelector('[data-suggestion-id="c"]')?.classList.contains('suggestion-list__item--arrived'),
       ).toBe(true);
+    });
+
+    function reducedMotion(): void {
+      window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+    }
+
+    function movedRows(el: HTMLElement): string[] {
+      return Array.from(el.querySelectorAll<HTMLElement>('.fd-board-moved')).map(
+        (r) => r.dataset['suggestionId'] ?? '',
+      );
+    }
+
+    async function swap(ctx: Awaited<ReturnType<typeof loaded>>) {
+      ctx.hub.updated.next(buildItem({ id: 'c', title: 'Newly raised' }));
+      expectList(ctx.http).flush({ items: [SECOND, FIRST], nextCursor: null, total: 2 });
+      await ctx.fixture.whenStable();
+    }
+
+    it('fades in the rows that changed place when the reorder cannot glide', async () => {
+      // Arrange
+      stubTransition();
+      reducedMotion();
+      const ctx = await loaded();
+
+      // Act
+      await swap(ctx);
+
+      // Assert
+      expect(titles(ctx.el)).toEqual(['Second by rank', 'First by rank']);
+      expect(movedRows(ctx.el).sort()).toEqual(['a', 'b']);
+    });
+
+    it('does not fade rows that only shifted below a new row', async () => {
+      // Arrange
+      stubTransition();
+      reducedMotion();
+      const ctx = await loaded();
+
+      // Act
+      await reorder(ctx);
+
+      // Assert
+      expect(movedRows(ctx.el)).toEqual([]);
+    });
+
+    it('drops the fade mark once the fade is done', async () => {
+      // Arrange
+      stubTransition();
+      reducedMotion();
+      const ctx = await loaded();
+      await swap(ctx);
+
+      // Act
+      await foldDone(ctx.fixture);
+
+      // Assert
+      expect(movedRows(ctx.el)).toEqual([]);
+    });
+
+    it('marks no row as moved when the reorder glides', async () => {
+      // Arrange
+      stubTransition();
+      const ctx = await loaded();
+
+      // Act
+      await swap(ctx);
+
+      // Assert
+      expect(movedRows(ctx.el)).toEqual([]);
     });
 
     it('names each row for the transition', async () => {

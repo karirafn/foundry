@@ -43,6 +43,7 @@ export interface SuggestionOpenRequest {
           class="suggestion-list__item"
           [class.fd-board-collapse]="leavingIds().has(item.id)"
           [class.suggestion-list__item--arrived]="arrivedIds().has(item.id)"
+          [class.fd-board-moved]="movedIds().has(item.id)"
           [style.view-transition-name]="'fd-card-' + item.id"
           [style.view-transition-class]="'fd-card'"
           [attr.data-suggestion-id]="item.id"
@@ -162,6 +163,8 @@ export class SuggestionListComponent {
   readonly view: InputSignal<SuggestionView> = input<SuggestionView>('all');
   /** Rows that arrived through a live update: they enter once. */
   readonly arrivedIds: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set());
+  /** Rows that changed place without a glide: they fade in once. */
+  readonly movedIds: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set());
   /** Rows that left the view and are folding away before the page drops them. */
   readonly leavingIds: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set());
   readonly selectedId: InputSignal<string | null> = input<string | null>(null);
