@@ -195,6 +195,8 @@ internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggest
 
             sighting.Property(s => s.ReRaiseReason)
                 .HasColumnName("re_raise_reason");
+
+            sighting.HasIndex(s => s.WorkerRunId);
         });
 
         builder.OwnsMany(s => s.MeasuredEntries, entry =>
@@ -270,6 +272,11 @@ internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggest
 
             change.Property(c => c.Reason)
                 .HasColumnName("reason");
+
+            change.Property(c => c.WorkerRunId)
+                .HasColumnName("worker_run_id");
+
+            change.HasIndex(c => c.WorkerRunId);
         });
     }
 }

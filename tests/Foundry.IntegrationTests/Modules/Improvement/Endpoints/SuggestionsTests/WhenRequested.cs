@@ -45,7 +45,8 @@ public sealed class WhenRequested : IAsyncDisposable
     {
         // Arrange
         MonitoredRepository repository = await SeedRepositoryAsync("owner/target");
-        Guid low = await SeedSuggestionAsync("Low benefit", benefit: 3, target: repository.Id.Value);
+        Guid roleRun = Guid.NewGuid();
+        Guid low = await SeedSuggestionAsync("Low benefit", benefit: 3, target: repository.Id.Value, workerRunId: roleRun);
         Guid high = await SeedSuggestionAsync("High benefit", benefit: 5);
 
         // Act
@@ -67,6 +68,11 @@ public sealed class WhenRequested : IAsyncDisposable
             () => second.GetProperty("confidence").GetString().ShouldBe("medium"),
             () => second.GetProperty("sightings").GetInt32().ShouldBe(1),
             () => second.GetProperty("reRaised").GetBoolean().ShouldBeFalse(),
+            () => second.GetProperty("summary").GetString().ShouldBe("Runs guess the test command."),
+            () => second.GetProperty("origin").GetProperty("role").GetString().ShouldBe("postmortem"),
+            () => second.GetProperty("origin").GetProperty("at").GetDateTimeOffset().ShouldBe(RaisedAt),
+            () => second.GetProperty("origin").GetProperty("workerRunId").GetGuid().ShouldBe(roleRun),
+            () => second.GetProperty("origin").GetProperty("issueNumber").ValueKind.ShouldBe(JsonValueKind.Null),
             () => items[0].GetProperty("targetName").GetString().ShouldBe("Foundry"),
             () => page.RootElement.GetProperty("nextCursor").ValueKind.ShouldBe(JsonValueKind.Null));
     }

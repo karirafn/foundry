@@ -33,7 +33,7 @@ public sealed class PendingFiling
         Suggestion suggestion = Raise(Entry("e1"));
         for (int verdict = 1; verdict < ImprovementThresholds.RetrospectivesUntilStale; verdict++)
         {
-            suggestion.CountUncitedRetrospective(RaisedAt.AddHours(verdict));
+            suggestion.CountUncitedRetrospective(RaisedAt.AddHours(verdict), RoleRunId);
         }
 
         suggestion.RequestIssue(IssueText, Repository, RequestedAt).IsSuccess.ShouldBeTrue();
@@ -48,7 +48,7 @@ public sealed class PendingFiling
         int historyBefore = suggestion.StateHistory.Count;
 
         // Act
-        bool withdrawn = suggestion.Withdraw(Superseded, RequestedAt.AddMinutes(15).AddTicks(-1));
+        bool withdrawn = suggestion.Withdraw(Superseded, RequestedAt.AddMinutes(15).AddTicks(-1), RoleRunId);
 
         // Assert
         suggestion.ShouldSatisfyAllConditions(
@@ -66,7 +66,7 @@ public sealed class PendingFiling
         DateTimeOffset withdrawnAt = RequestedAt.AddMinutes(15);
 
         // Act
-        bool withdrawn = suggestion.Withdraw(Superseded, withdrawnAt);
+        bool withdrawn = suggestion.Withdraw(Superseded, withdrawnAt, RoleRunId);
 
         // Assert
         suggestion.ShouldSatisfyAllConditions(
@@ -83,7 +83,7 @@ public sealed class PendingFiling
         suggestion.RecordFilingFailed("Creating an issue returned 422.");
 
         // Act
-        bool withdrawn = suggestion.Withdraw(Superseded, RequestedAt.AddMinutes(1));
+        bool withdrawn = suggestion.Withdraw(Superseded, RequestedAt.AddMinutes(1), RoleRunId);
 
         // Assert
         withdrawn.ShouldBeTrue();
@@ -95,7 +95,7 @@ public sealed class PendingFiling
     {
         // Arrange
         Suggestion suggestion = RaiseWithPendingRequest();
-        suggestion.Withdraw(Superseded, RequestedAt.AddMinutes(1));
+        suggestion.Withdraw(Superseded, RequestedAt.AddMinutes(1), RoleRunId);
 
         // Act
         bool created = suggestion.MarkIssueCreated(12, "https://github.com/owner/repo/issues/12", triggerLabelApplied: true, RequestedAt.AddMinutes(2));
@@ -116,7 +116,7 @@ public sealed class PendingFiling
         int countBefore = suggestion.UncitedRetrospectiveVerdicts;
 
         // Act
-        bool stale = suggestion.CountUncitedRetrospective(RequestedAt.AddMinutes(15).AddTicks(-1));
+        bool stale = suggestion.CountUncitedRetrospective(RequestedAt.AddMinutes(15).AddTicks(-1), RoleRunId);
 
         // Assert
         suggestion.ShouldSatisfyAllConditions(
@@ -132,7 +132,7 @@ public sealed class PendingFiling
         Suggestion suggestion = RaiseOneVerdictShortOfStaleWithPendingRequest();
 
         // Act
-        bool stale = suggestion.CountUncitedRetrospective(RequestedAt.AddMinutes(15));
+        bool stale = suggestion.CountUncitedRetrospective(RequestedAt.AddMinutes(15), RoleRunId);
 
         // Assert
         stale.ShouldBeTrue();

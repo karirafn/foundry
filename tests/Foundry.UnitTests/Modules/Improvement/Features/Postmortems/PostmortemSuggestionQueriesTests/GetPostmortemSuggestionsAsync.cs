@@ -82,7 +82,7 @@ public sealed class GetPostmortemSuggestionsAsync : PostmortemDatabase
         Suggestion stale = Raise(E1);
         for (int verdict = 0; verdict < ImprovementThresholds.RetrospectivesUntilStale; verdict++)
         {
-            stale.CountUncitedRetrospective(RaisedAt.AddDays(1));
+            stale.CountUncitedRetrospective(RaisedAt.AddDays(1), RoleRunId);
         }
 
         Suggestion merged = Filed(RaisedAt.AddDays(1));

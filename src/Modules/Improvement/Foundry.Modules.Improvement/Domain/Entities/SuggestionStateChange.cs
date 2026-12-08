@@ -20,7 +20,18 @@ internal sealed class SuggestionStateChange
 
     public string Reason { get; private set; } = string.Empty;
 
-    internal static SuggestionStateChange Record(SuggestionState? from, SuggestionState to, DateTimeOffset changedAt, string reason) =>
+    /// <summary>
+    /// The role run whose verdict caused the change; <see langword="null"/> for an operator or filing change and for
+    /// changes stored before it was kept.
+    /// </summary>
+    public Guid? WorkerRunId { get; private set; }
+
+    internal static SuggestionStateChange Record(
+        SuggestionState? from,
+        SuggestionState to,
+        DateTimeOffset changedAt,
+        string reason,
+        Guid? workerRunId) =>
         new()
         {
             Id = Guid.CreateVersion7(),
@@ -28,5 +39,6 @@ internal sealed class SuggestionStateChange
             To = to,
             ChangedAt = changedAt,
             Reason = reason,
+            WorkerRunId = workerRunId,
         };
 }
