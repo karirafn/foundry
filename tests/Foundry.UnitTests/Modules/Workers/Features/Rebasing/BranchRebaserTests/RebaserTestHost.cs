@@ -100,6 +100,11 @@ internal sealed class RebaserTestHost : IAsyncDisposable
             await GetDispatchInfoAsync(repositoryId, cancellationToken) is { } info
                 ? new RepositoryPublishReadiness(info.Host, PublishHold.None)
                 : null;
+
+        public Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+            IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Dispatch wait facts are not asked here.");
     }
 
     internal sealed class SettablePauseQueries : IDispatchPauseQueries

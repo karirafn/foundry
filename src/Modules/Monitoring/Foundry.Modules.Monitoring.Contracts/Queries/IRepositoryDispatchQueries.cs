@@ -24,4 +24,12 @@ public interface IRepositoryDispatchQueries
         MonitoredRepositoryId repositoryId,
         string runSourceToken,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The host and current Package Source declaration of each of <paramref name="repositoryIds"/> that exists, removed
+    /// repositories included, so a removed repository keeps its host. An id that never existed is left out.
+    /// </summary>
+    Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+        IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+        CancellationToken cancellationToken);
 }

@@ -2,6 +2,7 @@ using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.Packet;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Features.Packet.ReadyWait;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -23,6 +24,7 @@ internal sealed class MetricsPacketBuilder(
     IWorkerRunQueries workerRuns,
     IIssueMetricsQueries issueMetrics,
     IWebhookMetricsQueries webhookMetrics,
+    IRepositoryDispatchQueries repositoryDispatch,
     IGlobalSettingsQueries settings,
     DbContext dbContext)
 {
@@ -109,6 +111,11 @@ internal sealed class MetricsPacketBuilder(
             from,
             to,
             cancellationToken);
+        IReadOnlyList<ReadyStay> stays = await issueMetrics.GetReadyStaysAsync(from, to, cancellationToken);
+        DispatchPauseHistory pauses = await workerMetrics.GetDispatchPauseIntervalsAsync(from, to, cancellationToken);
+        IReadOnlyList<RepositoryWaitFacts> repositories = await repositoryDispatch.GetDispatchFactsAsync(
+            [.. stays.Select(s => s.MonitoredRepositoryId).Distinct()],
+            cancellationToken);
         IReadOnlyList<string> atDefault = await settings.GetSettingsAtDefaultAsync(cancellationToken);
         List<Suggestion> measured = await dbContext.Set<Suggestion>()
             .AsNoTracking()
@@ -122,6 +129,7 @@ internal sealed class MetricsPacketBuilder(
             .. IssueEntries(lifecycle),
             CostPerCompletedIssue(completed, runs),
             .. MissedWebhookEntries(missed),
+            .. ReadyWaitComposer.Compose(to, stays, pauses, repositories),
             Entry(
                 ImprovementMetricIds.SettingsAtDefault.Id,
                 ImprovementMetricIds.SettingsAtDefault.Family,
@@ -298,7 +306,7 @@ internal sealed class MetricsPacketBuilder(
         ];
     }
 
-    private static MetricEntry Entry(
+    internal static MetricEntry Entry(
         string id,
         EntryFamily family,
         decimal? value,

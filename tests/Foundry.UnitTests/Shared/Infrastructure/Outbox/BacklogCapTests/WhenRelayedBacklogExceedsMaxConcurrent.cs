@@ -276,6 +276,11 @@ public sealed class WhenRelayedBacklogExceedsMaxConcurrent : IAsyncDisposable
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
             => Task.FromResult<RepositoryDispatchInfo?>(DefaultInfo);
+
+        public Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+            IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Dispatch wait facts are not asked here.");
     }
 
     private sealed class StubGlobalSettingsQueries(int maxConcurrent) : IGlobalSettingsQueries

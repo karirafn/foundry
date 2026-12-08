@@ -47,6 +47,8 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
 
     protected StubWebhookMetrics Webhooks { get; } = new();
 
+    protected StubRepositoryDispatchQueries Repositories { get; } = new(info: null);
+
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask DisposeAsync()
@@ -79,6 +81,7 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
             Runs,
             Issues,
             Webhooks,
+            Repositories,
             new GlobalSettingsQueries(dbContext, new StubWebhookIngressProbe(), new NullDispatchPauseQueries(), MonitoredRepositoryChecks.Over(dbContext)),
             dbContext);
 
@@ -90,11 +93,23 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
 
         public List<(DateTimeOffset From, DateTimeOffset To)> Windows { get; } = [];
 
+        public List<PauseInterval> PauseIntervals { get; } = [];
+
+        public DateTimeOffset IntervalsRecordedSince { get; set; } = DateTimeOffset.MinValue;
+
         public Task<WorkerRunMetrics> GetRunMetricsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
         {
             Windows.Add((from, to));
             return Task.FromResult(new WorkerRunMetrics(from, to, [.. Metrics], [.. NeverUsed]));
         }
+
+        public Task<DispatchPauseHistory> GetDispatchPauseIntervalsAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new DispatchPauseHistory(
+                IntervalsRecordedSince,
+                [.. PauseIntervals.Where(i => i.StartedAt < to && (i.EndedAt ?? to) > from)]));
     }
 
     protected sealed class StubIssueMetrics : IIssueMetricsQueries
@@ -120,6 +135,11 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
 
         public Task<int> CountFinishedIssuesAsync(DateTimeOffset? since, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The packet builder counts no finished issues.");
+
+        public List<ReadyStay> Stays { get; } = [];
+
+        public Task<IReadOnlyList<ReadyStay>> GetReadyStaysAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ReadyStay>>([.. Stays.Where(s => s.StartedAt >= from && s.ClaimedAt < to)]);
     }
 
     protected sealed class StubWebhookMetrics : IWebhookMetricsQueries

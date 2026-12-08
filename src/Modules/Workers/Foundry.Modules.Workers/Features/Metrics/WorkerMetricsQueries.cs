@@ -2,8 +2,10 @@ using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.DispatchPauses;
 using Foundry.Modules.Workers.Features.Verdicts;
 
 using Microsoft.EntityFrameworkCore;
@@ -104,6 +106,43 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
 
         return new WorkerRunMetrics(from, to, metrics, neverUsed);
     }
+
+    public async Task<DispatchPauseHistory> GetDispatchPauseIntervalsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        if (to <= from)
+        {
+            throw new ArgumentException($"The window must end after it starts; it runs from {from:O} to {to:O}.", nameof(to));
+        }
+
+        // The seeder adds the row at startup, so a missing row is a defect rather than an empty history.
+        DispatchPause pause = await db.FindDispatchPauseNoTrackingAsync(cancellationToken)
+            ?? throw new InvalidOperationException("The dispatch pause row is missing.");
+
+        List<DispatchPauseInterval> intervals = await db.Set<DispatchPauseInterval>()
+            .AsNoTracking()
+            .Where(i => i.StartedAt < to && (i.EndedAt == null || i.EndedAt > from))
+            .ToListAsync(cancellationToken);
+
+        return new DispatchPauseHistory(
+            pause.IntervalsRecordedSince,
+            [
+                .. intervals
+                    .OrderBy(i => i.StartedAt)
+                    .Select(i => new PauseInterval(ToContract(i.Reason), i.Host, i.StartedAt, i.EndedAt)),
+            ]);
+    }
+
+    private static PauseIntervalReason ToContract(DispatchPauseReason reason) => reason switch
+    {
+        DispatchPauseReason.Operator => PauseIntervalReason.Operator,
+        DispatchPauseReason.UsageLimit => PauseIntervalReason.UsageLimit,
+        DispatchPauseReason.Host => PauseIntervalReason.Host,
+        DispatchPauseReason.PackageProxy => PauseIntervalReason.PackageProxy,
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Unknown dispatch pause reason."),
+    };
 
     /// <summary>The window's terminal runs, newest first.</summary>
     private async Task<List<RunRow>> RowsInWindowAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)

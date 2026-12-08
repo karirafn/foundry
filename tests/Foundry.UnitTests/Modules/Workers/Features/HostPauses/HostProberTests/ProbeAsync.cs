@@ -297,6 +297,11 @@ public sealed class ProbeAsync : IAsyncDisposable
 
         public Task<RepositoryDispatchInfo?> GetDispatchInfoAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult(infos.GetValueOrDefault(repositoryId));
+
+        public Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+            IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Dispatch wait facts are not asked here.");
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider

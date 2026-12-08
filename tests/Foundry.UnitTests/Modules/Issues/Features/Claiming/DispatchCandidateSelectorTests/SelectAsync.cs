@@ -876,6 +876,11 @@ public sealed class SelectAsync : IAsyncDisposable
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
             => Task.FromResult(info);
+
+        public Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+            IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Dispatch wait facts are not asked here.");
     }
 
     // Returns dispatch info only for the specified resolvable repository; null for all others.
@@ -903,6 +908,11 @@ public sealed class SelectAsync : IAsyncDisposable
             RepositoryDispatchInfo? result = repositoryId == resolvable ? dispatchInfo : null;
             return Task.FromResult(result);
         }
+
+        public Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+            IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Dispatch wait facts are not asked here.");
     }
 
     // Counting stub that records how many times GetDispatchInfoAsync is called per repository.
@@ -936,5 +946,10 @@ public sealed class SelectAsync : IAsyncDisposable
             RepositoryDispatchInfo? result = repositoryId == resolvable ? dispatchInfo : null;
             return Task.FromResult(result);
         }
+
+        public Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+            IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Dispatch wait facts are not asked here.");
     }
 }

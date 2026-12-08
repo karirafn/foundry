@@ -5,6 +5,7 @@ using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.PackageSourceProxy;
+using Foundry.Modules.Monitoring.Infrastructure.Configurations;
 using Foundry.Shared;
 
 using Microsoft.EntityFrameworkCore;
@@ -73,6 +74,20 @@ internal sealed class RepositoryDispatchQueries(
             provider,
             issueApiUrlBase,
             repo.Host);
+    }
+
+    public async Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+        IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+        CancellationToken cancellationToken)
+    {
+        // Package Source declarations are computed from the stored root config, so the rows are read whole.
+        List<MonitoredRepository> repositories = await db.Set<MonitoredRepository>()
+            .IgnoreQueryFilters([MonitoredRepositoryConfiguration.RemovedRepositoryFilter])
+            .AsNoTracking()
+            .Where(r => repositoryIds.Contains(r.Id))
+            .ToListAsync(cancellationToken);
+
+        return [.. repositories.Select(r => new RepositoryWaitFacts(r.Id, r.Host, r.DeclaresPackageSources))];
     }
 
     public async Task<RepositoryPublishReadiness?> GetPublishReadinessAsync(
