@@ -7,7 +7,7 @@
 
 // Dashed and muted: the audit waits for a slot it does not hold yet. Nothing on it loops.
 .audit-pipeline-row {
-  align-items: baseline;
+  align-items: center;
   border-inline-start: 3px dashed var(--fd-border-default);
   column-gap: var(--fd-spacing-md);
   display: flex;
@@ -33,7 +33,6 @@
 }
 
 .audit-pipeline-row__title {
-  align-self: center;
   background: transparent;
   border: 0;
   color: var(--fd-text-secondary);

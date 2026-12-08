@@ -33,10 +33,11 @@ function activity(overrides: Partial<AgentActivity> = {}): AgentActivity {
 @Component({
   selector: 'fd-role-run-row-layout-host',
   imports: [RoleRunRowComponent],
-  template: `<div style="padding: 24px"><fd-role-run-row [item]="item()" [issueNumber]="1234567" [now]="0" /></div>`,
+  template: `<div style="padding: 24px"><fd-role-run-row [item]="item()" [issueNumber]="1234567" [now]="now" /></div>`,
 })
 class HostComponent {
   readonly item = input.required<RoleRunItem>();
+  readonly now = Date.parse('2026-01-01T00:10:00Z');
 }
 
 function render(item: RoleRunItem, live: AgentActivity = activity()): HTMLElement {
@@ -131,5 +132,39 @@ describe('role run row layout', () => {
     const row = el.querySelector('.role-run-row')!;
     expect(contrast(el.querySelector('.role-run-row__title')!, row)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(el.querySelector('.role-run-row__status')!, row)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([390, 1280])('fits the running line with a long background task at %ipx without scrolling', async (width) => {
+    // Arrange
+    await page.viewport(width, 800);
+    const waiting = activity({
+      lastEventAt: '2025-12-31T23:00:00Z',
+      backgroundTasks: [
+        { taskType: 'local_bash', description: `npm run build -- ${'--a-very-long-flag '.repeat(10)}` },
+        { taskType: 'local_bash', description: 'dotnet test' },
+      ],
+    });
+
+    // Act
+    const el = render(AUDIT, waiting);
+
+    // Assert
+    const row = el.querySelector<HTMLElement>('.role-run-row')!;
+    expect(row.querySelector('.role-run-row__live')?.textContent).toContain('waiting on');
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  });
+
+  it('turns only the arc of an audit row, as its one looping motion', async () => {
+    // Act
+    const el = render(AUDIT);
+
+    // Assert
+    const row = el.querySelector<HTMLElement>('.role-run-row')!;
+    const looping = [row, ...row.querySelectorAll('*')].filter(
+      (node) => getComputedStyle(node).animationIterationCount === 'infinite',
+    );
+    expect(looping.map((node) => node.className)).toEqual(['role-run-row__arc']);
+    expect(getComputedStyle(looping[0]).animationName).toBe('fd-rail-spin');
   });
 });
