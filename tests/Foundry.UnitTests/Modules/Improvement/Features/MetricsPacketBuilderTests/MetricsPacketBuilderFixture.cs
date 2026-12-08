@@ -114,6 +114,14 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
             Task.FromResult(new DispatchPauseHistory(
                 IntervalsRecordedSince,
                 [.. PauseIntervals.Where(i => i.StartedAt < to && (i.EndedAt ?? to) > from)]));
+
+        public List<ReviewApproval> Approvals { get; } = [];
+
+        public Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ReviewApproval>>([.. Approvals.Where(a => a.CompletedAt >= from && a.CompletedAt < to)]);
     }
 
     protected sealed class StubIssueMetrics : IIssueMetricsQueries
@@ -144,6 +152,13 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
 
         public Task<IReadOnlyList<ReadyStay>> GetReadyStaysAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReadyStay>>([.. Stays.Where(s => s.StartedAt >= from && s.ClaimedAt < to)]);
+
+        public List<PersonReviewHistory> ReviewHistories { get; } = [];
+
+        public Task<IReadOnlyList<PersonReviewHistory>> GetPersonReviewHistoryAsync(
+            IReadOnlyCollection<IssueId> issueIds,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<PersonReviewHistory>>([.. ReviewHistories.Where(h => issueIds.Contains(h.IssueId))]);
     }
 
     protected sealed class StubWebhookMetrics : IWebhookMetricsQueries

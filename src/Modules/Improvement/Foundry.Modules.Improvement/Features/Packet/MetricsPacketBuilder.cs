@@ -2,6 +2,7 @@ using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.Packet;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Features.Packet.FeedbackAfterApproval;
 using Foundry.Modules.Improvement.Features.Packet.ReadyWait;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
@@ -118,6 +119,10 @@ internal sealed class MetricsPacketBuilder(
         IReadOnlyList<RepositoryWaitFacts> repositories = await repositoryDispatch.GetDispatchFactsAsync(
             [.. stays.Select(s => s.MonitoredRepositoryId).Distinct()],
             cancellationToken);
+        IReadOnlyList<ReviewApproval> approvals = await workerMetrics.GetReviewApprovalsAsync(from, to, cancellationToken);
+        IReadOnlyList<PersonReviewHistory> reviewHistories = await issueMetrics.GetPersonReviewHistoryAsync(
+            [.. approvals.Select(a => IssueId.From(a.IssueId)).Distinct()],
+            cancellationToken);
         IReadOnlyList<string> atDefault = await settings.GetSettingsAtDefaultAsync(cancellationToken);
         IReadOnlyList<OutboxDeadLetterCount> deadLetters = await outboxDeadLetters.GetDeadLetterCountsAsync(cancellationToken);
         List<Suggestion> measured = await dbContext.Set<Suggestion>()
@@ -133,6 +138,7 @@ internal sealed class MetricsPacketBuilder(
             CostPerCompletedIssue(completed, runs),
             .. MissedWebhookEntries(missed),
             .. ReadyWaitComposer.Compose(to, stays, pauses, repositories),
+            .. FeedbackAfterApprovalComposer.Compose(to, approvals, reviewHistories),
             .. OutboxDeadLetterEntries(deadLetters),
             Entry(
                 ImprovementMetricIds.SettingsAtDefault.Id,
