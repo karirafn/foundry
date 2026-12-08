@@ -24,6 +24,19 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
     /// <summary>The revision trigger kinds that escalate the implement demand (<see cref="Issue.DemandEscalationCause"/>).</summary>
     private static readonly string[] EscalatingTriggers = ["review_findings", "failed_checks"];
 
+    /// <summary>The states an issue waits in for a free Worker Slot; a run of them ends at a claim.</summary>
+    private static readonly string[] ReadyStates =
+        ["queued", "continuation_queued", "revision_queued", "triage_queued", "review_queued"];
+
+    /// <summary>The claim states, each naming the queue whose ready stay it ends.</summary>
+    private static readonly Dictionary<string, ReadyQueue> ClaimQueues = new(StringComparer.Ordinal)
+    {
+        ["triage_in_progress"] = ReadyQueue.Triage,
+        ["in_progress"] = ReadyQueue.Implement,
+        ["revision_in_progress"] = ReadyQueue.Implement,
+        ["review_in_progress"] = ReadyQueue.Review,
+    };
+
     public async Task<IssueLifecycleMetrics> GetLifecycleMetricsAsync(
         DateTimeOffset from,
         DateTimeOffset to,
@@ -154,6 +167,67 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
         }
 
         return finished;
+    }
+
+    public async Task<IReadOnlyList<ReadyStay>> GetReadyStaysAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        EnsureWindow(from, to);
+
+        List<IssueStepTransition> rows = await RowsInWindow(from, to)
+            .OrderBy(t => t.Sequence)
+            .ToListAsync(cancellationToken);
+
+        // An issue whose last row before the window is ready started its first ready run in the window before it.
+        HashSet<IssueId> readyAtWindowStart =
+        [
+            .. await db.Set<IssueStepTransition>()
+                .AsNoTracking()
+                .Where(t => t.EnteredAt < from && ReadyStates.Contains(t.State))
+                .Where(t => !db.Set<IssueStepTransition>()
+                    .Any(later => later.IssueId == t.IssueId && later.EnteredAt < from && later.Sequence > t.Sequence))
+                .Select(t => t.IssueId)
+                .ToListAsync(cancellationToken),
+        ];
+
+        HashSet<IssueId> issueIds = [.. rows.Select(row => row.IssueId)];
+        Dictionary<IssueId, MonitoredRepositoryId> repositories = await db.Set<Issue>()
+            .AsNoTracking()
+            .Where(issue => issueIds.Contains(issue.Id))
+            .ToDictionaryAsync(issue => issue.Id, issue => issue.MonitoredRepositoryId, cancellationToken);
+
+        List<ReadyStay> stays = [];
+        foreach (IGrouping<IssueId, IssueStepTransition> log in rows.GroupBy(row => row.IssueId))
+        {
+            if (!repositories.TryGetValue(log.Key, out MonitoredRepositoryId repositoryId))
+            {
+                continue;
+            }
+
+            IssueStepTransition? runStart = null;
+            bool startedBeforeWindow = readyAtWindowStart.Contains(log.Key);
+
+            foreach (IssueStepTransition row in log)
+            {
+                if (ReadyStates.Contains(row.State))
+                {
+                    runStart ??= row;
+                    continue;
+                }
+
+                if (runStart is not null && !startedBeforeWindow && ClaimQueues.TryGetValue(row.State, out ReadyQueue queue))
+                {
+                    stays.Add(new ReadyStay(log.Key, repositoryId, queue, runStart.EnteredAt, row.EnteredAt));
+                }
+
+                runStart = null;
+                startedBeforeWindow = false;
+            }
+        }
+
+        return [.. stays.OrderBy(stay => stay.StartedAt)];
     }
 
     private static void EnsureWindow(DateTimeOffset from, DateTimeOffset to)

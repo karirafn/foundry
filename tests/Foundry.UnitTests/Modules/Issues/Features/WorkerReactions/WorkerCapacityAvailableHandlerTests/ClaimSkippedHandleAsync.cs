@@ -356,6 +356,11 @@ public sealed class ClaimSkippedHandleAsync : IAsyncDisposable
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
             => Task.FromResult(info);
+
+        public Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+            IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Dispatch wait facts are not asked here.");
     }
 
     private sealed class NullIntegrationEventDispatcher : IIntegrationEventDispatcher

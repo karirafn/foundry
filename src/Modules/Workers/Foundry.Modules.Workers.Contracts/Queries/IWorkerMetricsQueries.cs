@@ -8,4 +8,14 @@ public interface IWorkerMetricsQueries
 {
     /// <exception cref="ArgumentException"><paramref name="to"/> is not after <paramref name="from"/>.</exception>
     Task<WorkerRunMetrics> GetRunMetricsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Every dispatch pause interval that overlaps the window, open intervals included, oldest first, and when interval
+    /// recording began.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="to"/> is not after <paramref name="from"/>.</exception>
+    Task<DispatchPauseHistory> GetDispatchPauseIntervalsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken);
 }

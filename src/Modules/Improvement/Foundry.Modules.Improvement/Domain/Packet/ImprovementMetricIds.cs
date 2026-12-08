@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Shared;
@@ -16,6 +17,8 @@ internal static class ImprovementMetricIds
 
     /// <summary>The packet's window: the 30 days before the audit.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromDays(30);
+
+    private const string ReadyWaitPrefix = "improvement.ready_wait";
 
     public static PacketEntryDefinition CostPerCompletedIssue { get; } = new(
         "improvement.cost_per_completed_issue",
@@ -39,6 +42,36 @@ internal static class ImprovementMetricIds
             $"(10) Missed Changes of category {ToToken(category)} of repository {Key} in the window: provider "
             + "changes a scheduled poll found that no webhook delivery announced; no denominator.",
             MetricDirection.LowerIsBetter);
+
+    /// <summary>
+    /// The <paramref name="percentile"/> (50 or 90) of the seconds an issue of <paramref name="queue"/> stayed ready for
+    /// dispatch while an applicable pause held it, or, when <paramref name="paused"/> is false, while none did.
+    /// </summary>
+    public static PacketEntryDefinition ReadyWait(bool paused, int percentile, ReadyQueue queue)
+    {
+        string rank = percentile switch
+        {
+            50 => "Median",
+            90 => "90th percentile",
+            _ => throw new ArgumentOutOfRangeException(nameof(percentile), percentile, "Ready wait reports p50 and p90 only."),
+        };
+        string held = paused
+            ? "while an operator, usage-limit, own-host or (for repositories declaring Package Sources) package-proxy "
+                + "pause held dispatch"
+            : "with no applicable pause holding it";
+        string contains = paused
+            ? ""
+            : " Includes waits for a free Worker Slot, dispatcher tick latency and every other wait besides an "
+                + "applicable pause.";
+
+        return PacketEntryDefinition.Keyed(
+            $"{ReadyWaitPrefix}.{(paused ? "paused" : "unpaused")}.p{percentile}",
+            ReadyQueueToken(queue),
+            $"(17) {rank} seconds a {Key} issue stayed ready for dispatch {held}, nearest rank over stays that started "
+            + $"and were claimed in the window; denominator: those stays.{contains} Unknown: stays that started before "
+            + "pause intervals were recorded or whose repository is not known.",
+            MetricDirection.LowerIsBetter);
+    }
 
     public static PacketEntryDefinition SettingsAtDefault { get; } = new(
         "settings.never_used.at_default",
@@ -75,6 +108,7 @@ internal static class ImprovementMetricIds
         new("issues.time_in_step", 11, HasTotal: false),
         new("issues.demand.escalations", 5, HasTotal: true),
         new("issues.interventions.operator", 12, HasTotal: true),
+        new(ReadyWaitPrefix, 17, HasTotal: true),
     ];
 
     /// <summary>
@@ -97,6 +131,14 @@ internal static class ImprovementMetricIds
     /// repository's entry id ends in the repository id.
     /// </summary>
     public static string ForRepository(string sourceId, MonitoredRepositoryId repositoryId) => $"{sourceId}.{repositoryId.Value}";
+
+    private static string ReadyQueueToken(ReadyQueue queue) => queue switch
+    {
+        ReadyQueue.Triage => "triage",
+        ReadyQueue.Implement => "implement",
+        ReadyQueue.Review => "review",
+        _ => throw new ArgumentOutOfRangeException(nameof(queue), queue, "Unknown ready queue."),
+    };
 
     private static string ToToken(MissedChangeCategory category) => category switch
     {

@@ -27,4 +27,14 @@ public interface IIssueMetricsQueries
     /// <see langword="null"/>.
     /// </summary>
     Task<int> CountFinishedIssuesAsync(DateTimeOffset? since, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The ready stays that started and were claimed in the window (<c>from</c> &lt;= started, claimed &lt; <c>to</c>),
+    /// oldest first. A ready run that ends in anything other than a claim, or is still open, is left out.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="to"/> is not after <paramref name="from"/>.</exception>
+    Task<IReadOnlyList<ReadyStay>> GetReadyStaysAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken);
 }

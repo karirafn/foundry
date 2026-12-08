@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 using Foundry.Modules.Monitoring.Contracts;
 
 namespace Foundry.Testing;
@@ -51,4 +53,13 @@ public sealed class StubRepositoryDispatchQueries(RepositoryDispatchInfo? info) 
         _requestedRunSourceTokens.Add(runSourceToken);
         return Task.FromResult(WorkerNuGetConfig);
     }
+
+    /// <summary>The repositories <see cref="GetDispatchFactsAsync"/> knows; none by default.</summary>
+    public Collection<RepositoryWaitFacts> WaitFacts { get; } = [];
+
+    public Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+        IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<RepositoryWaitFacts>>(
+            [.. WaitFacts.Where(facts => repositoryIds.Contains(facts.MonitoredRepositoryId))]);
 }

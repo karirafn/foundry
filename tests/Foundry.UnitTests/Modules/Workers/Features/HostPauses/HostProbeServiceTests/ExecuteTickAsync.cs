@@ -131,6 +131,11 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
                 ? new RepositoryPublishReadiness(info.Host, PublishHold.None)
                 : null;
 
+        public Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(
+            IReadOnlyCollection<MonitoredRepositoryId> repositoryIds,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Dispatch wait facts are not asked here.");
+
         public Task<RepositoryDispatchInfo?> GetDispatchInfoAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken)
         {
             lock (_repositories)

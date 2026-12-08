@@ -233,6 +233,7 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             new StubWorkerRunQueries(),
             new EmptyIssueMetrics(),
             new EmptyWebhookMetrics(),
+            new StubRepositoryDispatchQueries(info: null),
             settings,
             dbContext);
         SuggestionMeasurement sut = new(dbContext, new RecordingSuggestionBroadcaster().UpdatesFor(dbContext), builder, _runs, _ancestry, settings);
@@ -257,6 +258,12 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             List<WorkerMetric> metrics = _figures.TryGetValue((from, to), out WorkerMetric? figure) ? [figure] : [];
             return Task.FromResult(new WorkerRunMetrics(from, to, metrics, []));
         }
+
+        public Task<DispatchPauseHistory> GetDispatchPauseIntervalsAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new DispatchPauseHistory(from, []));
     }
 
     private sealed class StubRunCommits : IRunCommitQueries
@@ -283,6 +290,9 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
 
         public Task<int> CountFinishedIssuesAsync(DateTimeOffset? since, CancellationToken cancellationToken) =>
             throw new NotSupportedException("Measurement counts no finished issues.");
+
+        public Task<IReadOnlyList<ReadyStay>> GetReadyStaysAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ReadyStay>>([]);
     }
 
     private sealed class EmptyWebhookMetrics : IWebhookMetricsQueries
