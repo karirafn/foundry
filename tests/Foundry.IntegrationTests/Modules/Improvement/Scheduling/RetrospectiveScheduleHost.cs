@@ -98,7 +98,7 @@ public abstract class RetrospectiveScheduleHost : IAsyncDisposable
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
         foreach (Audit audit in await dbContext.Set<Audit>().Where(a => a.EndedAt == null).ToListAsync(Ct))
         {
-            audit.Complete(Guid.NewGuid(), commit: null, new AuditCounts(0, 0, 0, 0, 0), Clock.GetUtcNow());
+            audit.Complete(Guid.NewGuid(), commit: null, "Nothing to change.", [], new AuditCounts(0, 0, 0, 0, 0), Clock.GetUtcNow());
         }
 
         await dbContext.SaveChangesAsync(Ct);

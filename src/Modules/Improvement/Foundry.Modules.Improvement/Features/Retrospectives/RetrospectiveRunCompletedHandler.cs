@@ -14,7 +14,7 @@ namespace Foundry.Modules.Improvement.Features.Retrospectives;
 
 /// <summary>
 /// Takes a retrospective's verdict in against what its audit supplied (the packet's entries and every suggestion in the
-/// input), then completes the audit with the counts, in one transaction so a redelivery finds the audit ended.
+/// input), then completes the audit with the verdict's summary, friction and counts, in one transaction so a redelivery finds the audit ended.
 /// </summary>
 [IntegrationEventHandlerIdentity("Improvement.RetrospectiveRunCompleted")]
 internal sealed partial class RetrospectiveRunCompletedHandler(
@@ -61,6 +61,8 @@ internal sealed partial class RetrospectiveRunCompletedHandler(
         audit.Complete(
             @event.WorkerRunId.Value,
             @event.Commit,
+            @event.Summary,
+            [.. @event.Friction.Select(item => new AuditFriction(item.Category, item.Note))],
             new AuditCounts(
                 New: result.Raised.Count - reverts,
                 Resighted: result.CitationsKept,

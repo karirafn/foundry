@@ -49,6 +49,7 @@ public sealed class HandleAsync : RetrospectiveDatabase
             () => failed.Status.ShouldBe(AuditStatus.Failed),
             () => failed.FailureCategory.ShouldBe("timed_out"),
             () => failed.WorkerRunId.ShouldBe(@event.WorkerRunId.Value),
+            () => failed.FailedDuring.ShouldBe(AuditStatus.Requested),
             () => failed.Counts.ShouldBeNull());
     }
 
@@ -67,7 +68,8 @@ public sealed class HandleAsync : RetrospectiveDatabase
             () => pushed.Status.ShouldBe("failed"),
             () => pushed.Result.ShouldBe("failed"),
             () => pushed.EndedAt.ShouldBe(FailedAt),
-            () => pushed.FailureCategory.ShouldBe("timed_out"));
+            () => pushed.FailureCategory.ShouldBe("timed_out"),
+            () => pushed.FailedDuring.ShouldBe("requested"));
     }
 
     [Fact]

@@ -128,6 +128,51 @@ public sealed class DescribeAsync
             () => snapshot.StartedAt.ShouldBe(OpenedAt),
             () => snapshot.ClaimedAt.ShouldBeNull(),
             () => snapshot.WorkerRunId.ShouldBeNull(),
-            () => snapshot.Counts.ShouldBeNull());
+            () => snapshot.Counts.ShouldBeNull(),
+            () => snapshot.Summary.ShouldBeNull(),
+            () => snapshot.Friction.ShouldBeEmpty(),
+            () => snapshot.FailedDuring.ShouldBeNull());
+    }
+
+    [Fact]
+    public async Task WhenCompleted_CarriesTheVerdictsSummaryAndFriction()
+    {
+        // Arrange
+        Audit audit = Open(sourceRepositoryId: null);
+        audit.Complete(
+            RunId,
+            commit: null,
+            "Runs time out on large repositories.",
+            [new AuditFriction("environment", "Slow clone")],
+            new AuditCounts(0, 0, 0, 0, 0),
+            OpenedAt.AddHours(1));
+
+        // Act
+        AuditSnapshot snapshot = await SnapshotAsync(audit);
+
+        // Assert
+        snapshot.ShouldSatisfyAllConditions(
+            () => snapshot.Summary.ShouldBe("Runs time out on large repositories."),
+            () => snapshot.Friction.ShouldBe([new AuditSnapshotFriction("environment", "Slow clone")]),
+            () => snapshot.FailedDuring.ShouldBeNull());
+    }
+
+    [Fact]
+    public async Task WhenFailed_NamesTheStatusItFailedDuring()
+    {
+        // Arrange
+        Audit audit = Open(sourceRepositoryId: null);
+        audit.Claim(RunId, OpenedAt.AddMinutes(8));
+        audit.Begin(RunId, "abc123", null, OpenedAt.AddMinutes(9));
+        audit.Fail(RunId, "timed_out", OpenedAt.AddHours(1));
+
+        // Act
+        AuditSnapshot snapshot = await SnapshotAsync(audit);
+
+        // Assert
+        snapshot.ShouldSatisfyAllConditions(
+            () => snapshot.FailedDuring.ShouldBe("running"),
+            () => snapshot.Summary.ShouldBeNull(),
+            () => snapshot.Friction.ShouldBeEmpty());
     }
 }

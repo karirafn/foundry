@@ -79,6 +79,40 @@ public sealed class HandleAsync : RetrospectiveDatabase
     }
 
     [Fact]
+    public async Task WhenTheVerdictIsTakenIn_StoresItsSummaryAndFriction()
+    {
+        // Arrange
+        Audit audit = await OpenAuditAsync([E1]);
+        RetrospectiveRunCompleted @event = Completed(audit) with
+        {
+            Summary = "Clones of large repositories time out.",
+            Friction = [new RetrospectiveFriction("environment", "Slow clone"), new RetrospectiveFriction("other", "Packet was large")],
+        };
+
+        // Act
+        await CompleteAsync(@event);
+
+        // Assert
+        Audit completed = await ReadAuditAsync(audit.Id);
+        completed.ShouldSatisfyAllConditions(
+            () => completed.Summary.ShouldBe("Clones of large repositories time out."),
+            () => completed.Friction.ShouldBe([new AuditFriction("environment", "Slow clone"), new AuditFriction("other", "Packet was large")]));
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictReportsNoFriction_StoresAnEmptyList()
+    {
+        // Arrange
+        Audit audit = await OpenAuditAsync([E1]);
+
+        // Act
+        await CompleteAsync(Completed(audit) with { Friction = [] });
+
+        // Assert
+        (await ReadAuditAsync(audit.Id)).Friction.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task WhenSuggestionsAreRaised_TheyKeepTheirTargetFilesAndRevert()
     {
         // Arrange
@@ -178,7 +212,10 @@ public sealed class HandleAsync : RetrospectiveDatabase
             () => pushed.Status.ShouldBe("completed"),
             () => pushed.Result.ShouldBe("completed"),
             () => pushed.EndedAt.ShouldBe(CompletedAt),
-            () => pushed.Counts.ShouldBe(new AuditSnapshotCounts(New: 1, Resighted: 0, Withdrawn: 0, Reverts: 0, Dropped: 0)));
+            () => pushed.Counts.ShouldBe(new AuditSnapshotCounts(New: 1, Resighted: 0, Withdrawn: 0, Reverts: 0, Dropped: 0)),
+            () => pushed.Summary.ShouldBe("Runs time out on large repositories."),
+            () => pushed.Friction.ShouldBe([new AuditSnapshotFriction("environment", "slow clone")]),
+            () => pushed.FailedDuring.ShouldBeNull());
     }
 
     [Fact]
