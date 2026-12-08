@@ -71,6 +71,8 @@ RUN npm install -g @angular/cli@21
 #    refuse to start, which check-chromium.sh below reports.
 #  - The only sans-serif otherwise is DejaVu Sans, about 13% wider than Roboto, so layouts measure wider than
 #    in production. fonts-roboto alone does not change what system-ui resolves to, hence the fontconfig alias.
+# The shared libraries are Playwright's debian12-x64 chromium dependency list (playwright-core nativeDeps); its
+# font packages are left out so Roboto and DejaVu stay the only sans-serif candidates.
 # CHROME_BIN points Angular test runners and Playwright at the browser. check-chromium.sh fails the build
 # when the locale data or the Roboto default regresses.
 ARG ICU_VERSION=78.1
@@ -81,19 +83,27 @@ RUN apt-get update && \
         fontconfig \
         fonts-roboto \
         unzip \
-        libglib2.0-0 \
-        libnss3 \
-        libatk1.0-0 \
+        libasound2 \
         libatk-bridge2.0-0 \
+        libatk1.0-0 \
+        libatspi2.0-0 \
+        libcairo2 \
         libcups2 \
+        libdbus-1-3 \
         libdrm2 \
-        libxkbcommon0 \
+        libgbm1 \
+        libglib2.0-0 \
+        libnspr4 \
+        libnss3 \
+        libpango-1.0-0 \
+        libx11-6 \
+        libxcb1 \
         libxcomposite1 \
         libxdamage1 \
+        libxext6 \
         libxfixes3 \
-        libxrandr2 \
-        libgbm1 \
-        libasound2 && \
+        libxkbcommon0 \
+        libxrandr2 && \
     rm -rf /var/lib/apt/lists/* && \
     node /opt/claude-code/node_modules/playwright-core/cli.js install chromium --no-shell && \
     chrome_dir="$(dirname "$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f -name chrome -path '*/chrome-linux*/chrome' | head -n1)")" && \
