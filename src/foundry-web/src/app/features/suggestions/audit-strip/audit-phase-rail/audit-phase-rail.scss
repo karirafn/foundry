@@ -1,0 +1,143 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.phase-rail {
+  --node: 26px;
+
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  max-width: 28rem;
+  padding: 0;
+}
+
+.phase-rail__step {
+  --tone: var(--fd-graphic-muted);
+
+  display: grid;
+  grid-template-rows: var(--node) auto;
+  justify-items: center;
+  min-width: 0;
+  position: relative;
+  row-gap: 4px;
+
+  &[data-status='done'],
+  &[data-status='current'] {
+    --tone: var(--fd-accent-working);
+  }
+  &[data-status='failed'] {
+    --tone: var(--fd-text-error);
+  }
+
+  // The connector into a node runs from the previous column's centre to this one's, behind both nodes.
+  &[data-lead]::before,
+  &[data-lead]::after {
+    content: '';
+    height: 2px;
+    left: -50%;
+    position: absolute;
+    top: calc(var(--node) / 2 - 1px);
+    width: 100%;
+    z-index: 0;
+  }
+  &[data-lead]::before {
+    background: var(--fd-progress-track);
+  }
+  &[data-lead]::after {
+    background: var(--tone);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  &[data-lead='full']::after {
+    animation: fd-rail-grow var(--fd-motion-glide) var(--fd-ease-glide);
+    transform: none;
+  }
+}
+
+.phase-rail__node {
+  align-items: center;
+  background: var(--fd-bg-card);
+  border: 1.5px solid var(--fd-border-default);
+  border-radius: 50%;
+  color: var(--fd-graphic-muted);
+  display: inline-flex;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  height: var(--node);
+  justify-content: center;
+  position: relative;
+  width: var(--node);
+  z-index: 1;
+
+  [data-status='done'] > & {
+    animation: fd-rail-pop var(--fd-motion-enter) var(--fd-ease-enter);
+    border-color: var(--tone);
+    color: var(--tone);
+  }
+  [data-status='failed'] > & {
+    animation: fd-rail-settle var(--fd-motion-enter) var(--fd-ease-enter);
+    border-color: var(--tone);
+    color: var(--tone);
+  }
+  [data-status='current'] > & {
+    animation: fd-rail-settle var(--fd-motion-enter) var(--fd-ease-enter);
+    border-color: transparent;
+    color: var(--tone);
+  }
+  // The arc spins by transform, as the lifecycle rail's does.
+  [data-status='current'] > &::after {
+    animation: fd-rail-spin var(--fd-motion-arc) linear infinite;
+    border: 2px solid;
+    border-color: var(--tone) transparent transparent;
+    border-radius: 50%;
+    content: '';
+    inset: -2px;
+    position: absolute;
+  }
+}
+
+.phase-rail__dot {
+  background: currentColor;
+  border-radius: 50%;
+  height: 6px;
+  width: 6px;
+}
+
+.phase-rail__label {
+  color: var(--fd-text-secondary);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.75rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+  text-align: center;
+
+  [data-status='current'] > &,
+  [data-status='failed'] > & {
+    color: var(--fd-text-primary);
+    font-weight: 600;
+  }
+  [data-status='failed'] > & {
+    color: var(--fd-text-error);
+  }
+}
+
+.phase-rail__duration {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phase-rail__step::after,
+  .phase-rail__node,
+  .phase-rail__node::after {
+    animation: none !important;
+  }
+  .phase-rail__step[data-lead='full']::after,
+  .phase-rail__node {
+    animation: fd-fade-in var(--fd-motion-fade) ease both !important;
+  }
+}

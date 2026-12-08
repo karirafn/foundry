@@ -1,0 +1,31 @@
+<ol class="phase-rail" aria-label="Audit phases">
+  @for (node of nodes(); track node.phase; let i = $index) {
+    <li
+      class="phase-rail__step"
+      [attr.data-status]="node.status"
+      [attr.data-lead]="i === 0 ? null : node.status === 'upcoming' ? 'none' : 'full'"
+      [attr.aria-current]="node.status === 'current' ? 'step' : null"
+    >
+      <span class="phase-rail__node" aria-hidden="true">
+        @switch (node.status) {
+          @case ('done') {
+            ✓
+          }
+          @case ('failed') {
+            ✕
+          }
+          @default {
+            <span class="phase-rail__dot"></span>
+          }
+        }
+      </span>
+      <span class="phase-rail__label">
+        {{ node.label }}
+        <span class="sr-only">, {{ statusWords[node.status] }}</span>
+        @if (node.duration; as duration) {
+          <span class="phase-rail__duration">{{ duration }}</span>
+        }
+      </span>
+    </li>
+  }
+</ol>

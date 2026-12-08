@@ -1,61 +1,122 @@
 <section class="audit-strip" aria-labelledby="audit-strip-heading">
-  <h2 id="audit-strip-heading" class="audit-strip__heading">Audit status</h2>
+  <div class="audit-strip__header">
+    <h2 id="audit-strip-heading" class="audit-strip__heading">Audit status</h2>
+    <div class="audit-strip__actions">
+      @if (switchOff()) {
+        <span id="audit-strip-switch-off" class="audit-strip__hint">Self-improvement is off</span>
+      }
+      <button
+        type="button"
+        class="audit-strip__run"
+        [disabled]="runDisabled()"
+        [attr.aria-describedby]="switchOff() ? 'audit-strip-switch-off' : null"
+        (click)="runNow()"
+      >
+        {{ starting() ? 'Starting…' : 'Run audit now' }}
+      </button>
+    </div>
+  </div>
 
-  <!-- Always mounted; its text changes only when an audit starts or finishes. -->
+  <!-- Always mounted; its text changes only when the audit's phase changes or it ends. -->
   <p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
 
-  @if (running()) {
-    @if (liveAudit(); as audit) {
-      <fd-pane-activity [workerRunId]="audit.workerRunId" />
-    } @else {
-      <p class="audit-strip__line">Audit starting…</p>
+  @if (lastAudit(); as last) {
+    @if (showRail()) {
+      <fd-audit-phase-rail [audit]="last" [now]="now()" />
     }
-  } @else {
-    <div class="audit-strip__lines">
-      @if (lastAudit(); as last) {
-        <p class="audit-strip__line audit-strip__last">
-          Last audit
-          <time [attr.datetime]="last.startedAt">{{ last.startedAt | date: 'medium' }}</time>:
-          <span class="audit-strip__result">{{ lastResult() }}</span>
-          @if (transcriptRunId(); as runId) {
-            <span aria-hidden="true">·</span>
-            <fd-transcript-link [workerRunId]="runId" runRole="retrospective" />
-          }
-        </p>
-      } @else if (schedule() !== null) {
-        <p class="audit-strip__line audit-strip__last">No audit yet</p>
+    @switch (phase()) {
+      @case ('queued') {
+        <div class="audit-strip__detail">
+          <p class="audit-strip__line">{{ waitReason() }}</p>
+          <p class="audit-strip__line audit-strip__meta">
+            Requested <time [attr.datetime]="last.startedAt">{{ shortTime(last.startedAt) }}</time>
+            @if (last.sourceHost; as host) {
+              {{ ' · ' }}{{ host }}
+            }
+          </p>
+        </div>
       }
-      @if (schedule(); as s) {
-        <p class="audit-strip__line audit-strip__due">
-          @if (s.nextDueAt; as due) {
-            Next audit due <time [attr.datetime]="due">{{ due | date: 'medium' }}</time>
-          } @else {
-            First audit due once 20 issues finish
+      @case ('preparing') {
+        <div class="audit-strip__detail">
+          <p class="audit-strip__line">Preparing source</p>
+        </div>
+      }
+      @case ('running') {
+        <div class="audit-strip__detail">
+          @if (last.workerRunId; as runId) {
+            <fd-pane-activity [workerRunId]="runId" />
           }
-        </p>
-        @if (s.waitingForQuietQueue) {
-          <p class="audit-strip__line audit-strip__waiting">Waiting for a quiet queue</p>
+        </div>
+      }
+    }
+  }
+
+  @if (ended(); as last) {
+    <div class="audit-strip__outcome">
+      <p class="audit-strip__line audit-strip__last">
+        Last audit
+        <time [attr.datetime]="last.startedAt" [attr.title]="relativeTime(last.startedAt)">{{ shortTime(last.startedAt) }}</time>
+        @if (split(); as s) {
+          {{ ' · ' }}<span class="audit-strip__split">{{ s }}</span>
         }
+        @if (transcriptRunId(); as runId) {
+          {{ ' · ' }}<fd-transcript-link [workerRunId]="runId" runRole="retrospective" />
+        }
+      </p>
+      @if (failureText(); as failure) {
+        <p class="audit-strip__line audit-strip__result audit-strip__result--failed">{{ failure }}</p>
+      } @else if (last.counts !== null) {
+        <p class="audit-strip__line audit-strip__result">
+          @for (part of countParts(); track part.text; let first = $first) {
+            @if (!first) {
+              {{ ' · ' }}
+            }
+            @if (part.change !== null && linkRunId(); as runId) {
+              <a [routerLink]="['/suggestions']" [queryParams]="{ run: runId, change: part.change }">{{ part.text }}</a>
+            } @else {
+              <span>{{ part.text }}</span>
+            }
+          } @empty {
+            No changes
+          }
+        </p>
+      } @else {
+        <p class="audit-strip__line audit-strip__result">Completed</p>
       }
-      @if (loadFailed()) {
-        <p class="audit-strip__line audit-strip__error" role="alert">Failed to load the audit schedule</p>
+      @if (packetOnlyText(); as packetOnly) {
+        <p class="audit-strip__line audit-strip__packet-only">{{ packetOnly }}</p>
+      }
+      @if (last.summary; as summary) {
+        <p class="audit-strip__line audit-strip__summary">{{ summary }}</p>
+      }
+      @if (last.friction.length > 0) {
+        <details class="audit-strip__friction">
+          <summary>Friction ({{ last.friction.length }})</summary>
+          <ul>
+            @for (item of last.friction; track $index) {
+              <li>{{ frictionCategory(item.category) }}: {{ item.note }}</li>
+            }
+          </ul>
+        </details>
+      }
+    </div>
+  } @else if (lastAudit() === null && schedule() !== null) {
+    <p class="audit-strip__line audit-strip__last">No audit yet</p>
+  }
+
+  @if (schedule(); as s) {
+    <div class="audit-strip__lines">
+      <p class="audit-strip__line audit-strip__due">
+        @if (s.nextDueAt; as due) {
+          Next audit due <time [attr.datetime]="due">{{ shortTime(due) }}</time>
+        } @else {
+          First audit due once 20 issues finish
+        }
+      </p>
+      @if (s.waitingForQuietQueue) {
+        <p class="audit-strip__line audit-strip__waiting">Waiting for a quiet queue</p>
       }
     </div>
   }
-
-  <div class="audit-strip__actions">
-    <button
-      type="button"
-      class="audit-strip__run"
-      [disabled]="runDisabled()"
-      [attr.aria-describedby]="switchOff() ? 'audit-strip-switch-off' : null"
-      (click)="runNow()"
-    >
-      {{ starting() ? 'Starting…' : 'Run audit now' }}
-    </button>
-    @if (switchOff()) {
-      <span id="audit-strip-switch-off" class="audit-strip__hint">Self-improvement is off</span>
-    }
-  </div>
   <p class="audit-strip__error" role="alert">{{ runError() ?? '' }}</p>
 </section>

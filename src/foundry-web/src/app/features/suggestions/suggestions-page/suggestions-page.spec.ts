@@ -10,6 +10,7 @@ import { ActivatedRoute, Router, convertToParamMap, ParamMap } from '@angular/ro
 import { BehaviorSubject, NEVER } from 'rxjs';
 import { SettingsService } from '../../../core/services/settings.service';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
+import { AuditStatusService } from '../../../core/services/audit-status.service';
 import { AuditScheduleService } from '../audit-strip/audit-schedule.service';
 import { SuggestionCountService } from '../suggestion-count.service';
 import { SuggestionsPageComponent } from './suggestions-page';
@@ -48,7 +49,8 @@ function setup(
       { provide: Router, useValue: { navigate } },
       { provide: SuggestionCountService, useValue: { pendingCount } },
       // The audit strip's sources; its behaviour is covered by its own spec.
-      { provide: AuditScheduleService, useValue: { schedule: () => NEVER, runNow: () => NEVER } },
+      { provide: AuditScheduleService, useValue: { runNow: () => NEVER } },
+      { provide: AuditStatusService, useValue: { schedule: signal(null), lastAudit: signal(null) } },
       {
         provide: SettingsService,
         useValue: { settings: signal({ selfImprovementEnabled: true }) },

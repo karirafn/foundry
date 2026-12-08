@@ -23,6 +23,9 @@ const REQUESTED: LastAudit = {
   sourceUnavailableReason: null,
   failureCategory: null,
   counts: null,
+  summary: null,
+  friction: [],
+  failedDuring: null,
 };
 
 const CLAIMED: LastAudit = {

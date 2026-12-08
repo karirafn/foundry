@@ -11,31 +11,6 @@ function setup() {
 }
 
 describe('AuditScheduleService', () => {
-  it('reads the schedule', async () => {
-    // Arrange
-    const { svc, http } = setup();
-    const result = firstValueFrom(svc.schedule());
-
-    // Act
-    http.expectOne('/api/retrospective/schedule').flush({ running: true, lastAudit: null });
-
-    // Assert
-    expect((await result)?.running).toBe(true);
-  });
-
-  it('returns null when the schedule cannot be loaded', async () => {
-    // Arrange
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { svc, http } = setup();
-    const result = firstValueFrom(svc.schedule());
-
-    // Act
-    http.expectOne('/api/retrospective/schedule').flush(null, { status: 500, statusText: 'Server Error' });
-
-    // Assert
-    expect(await result).toBeNull();
-  });
-
   it('reports a started audit', async () => {
     // Arrange
     const { svc, http } = setup();

@@ -36,6 +36,9 @@ const AUDIT: LastAudit = {
   sourceUnavailableReason: null,
   failureCategory: null,
   counts: null,
+  summary: null,
+  friction: [],
+  failedDuring: null,
 };
 
 function setup() {
