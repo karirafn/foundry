@@ -14,11 +14,19 @@ public sealed class Create
     public void WithABlankCategory_Throws(string category) =>
         Should.Throw<ArgumentException>(() => new AuditFriction(category, "Slow clone"));
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("  ")]
-    public void WithABlankNote_Throws(string note) =>
-        Should.Throw<ArgumentException>(() => new AuditFriction("environment", note));
+    [Fact]
+    public void WithAnEmptyNote_Throws() =>
+        Should.Throw<ArgumentException>(() => new AuditFriction("environment", ""));
+
+    [Fact]
+    public void WithAWhitespaceNote_KeepsIt()
+    {
+        // Act
+        AuditFriction friction = new("environment", "  ");
+
+        // Assert
+        friction.Note.ShouldBe("  ");
+    }
 
     [Fact]
     public void WithACategoryAndANote_KeepsBoth()

@@ -100,6 +100,22 @@ public sealed class HandleAsync : RetrospectiveDatabase
     }
 
     [Fact]
+    public async Task WhenAFrictionNoteIsWhitespace_CompletesTheAuditWithTheNote()
+    {
+        // Arrange
+        Audit audit = await OpenAuditAsync([E1]);
+
+        // Act
+        await CompleteAsync(Completed(audit) with { Friction = [new RetrospectiveFriction("other", " ")] });
+
+        // Assert
+        Audit completed = await ReadAuditAsync(audit.Id);
+        completed.ShouldSatisfyAllConditions(
+            () => completed.Status.ShouldBe(AuditStatus.Completed),
+            () => completed.Friction.ShouldBe([new AuditFriction("other", " ")]));
+    }
+
+    [Fact]
     public async Task WhenTheVerdictReportsNoFriction_StoresAnEmptyList()
     {
         // Arrange
