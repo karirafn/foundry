@@ -19,6 +19,13 @@ export interface SuggestionQuery {
   /** 'foundry', a repository id, or null for every target. */
   readonly target: string | null;
   readonly cursor: string | null;
+  /** A worker run id: only the suggestions that run changed. */
+  readonly run?: string | null;
+  /**
+   * Which of the run's changes (a SuggestionChange token). Passed through unchecked; the server
+   * rejects it without a run or when it is not a known token.
+   */
+  readonly change?: string | null;
   readonly limit?: number;
 }
 
@@ -41,6 +48,12 @@ export class SuggestionService {
     }
     if (query.target !== null) {
       params = params.set('target', query.target);
+    }
+    if (query.run) {
+      params = params.set('run', query.run);
+      if (query.change) {
+        params = params.set('change', query.change);
+      }
     }
     if (query.cursor !== null) {
       params = params.set('cursor', query.cursor);

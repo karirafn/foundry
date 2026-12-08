@@ -6,7 +6,8 @@ import {
   TestRequest,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { NEVER } from 'rxjs';
+import { ActivatedRoute, Router, convertToParamMap, ParamMap } from '@angular/router';
+import { BehaviorSubject, NEVER } from 'rxjs';
 import { SettingsService } from '../../../core/services/settings.service';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { AuditScheduleService } from '../audit-strip/audit-schedule.service';
@@ -30,14 +31,21 @@ const SECOND = buildItem({
   targetName: 'acme/api',
 });
 
-function setup(pendingCount: WritableSignal<number | null> = signal(2)) {
+function setup(
+  pendingCount: WritableSignal<number | null> = signal(2),
+  initialQuery: Record<string, string> = {},
+) {
   const hub = new FakeSuggestionSignalR();
+  const queryParams = new BehaviorSubject<ParamMap>(convertToParamMap(initialQuery));
+  const navigate = vi.fn(() => Promise.resolve(true));
   TestBed.configureTestingModule({
     imports: [SuggestionsPageComponent],
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
       provideFakeSuggestionSignalR(hub),
+      { provide: ActivatedRoute, useValue: { queryParamMap: queryParams } },
+      { provide: Router, useValue: { navigate } },
       { provide: SuggestionCountService, useValue: { pendingCount } },
       // The audit strip's sources; its behaviour is covered by its own spec.
       { provide: AuditScheduleService, useValue: { schedule: () => NEVER, runNow: () => NEVER } },
@@ -65,7 +73,7 @@ function setup(pendingCount: WritableSignal<number | null> = signal(2)) {
   const fixture = TestBed.createComponent(SuggestionsPageComponent);
   document.body.appendChild(fixture.nativeElement);
   const http = TestBed.inject(HttpTestingController);
-  return { fixture, http, hub, pendingCount, el: fixture.nativeElement as HTMLElement };
+  return { fixture, http, hub, pendingCount, queryParams, navigate, el: fixture.nativeElement as HTMLElement };
 }
 
 function expectList(http: HttpTestingController): TestRequest {
@@ -81,6 +89,12 @@ async function loaded(
   expectList(ctx.http).flush({ items, nextCursor, total: items.length } satisfies SuggestionPage);
   await ctx.fixture.whenStable();
   return ctx;
+}
+
+async function foldDone(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }) {
+  await new Promise((resolve) => setTimeout(resolve, 260));
+  fixture.detectChanges();
+  await fixture.whenStable();
 }
 
 function titles(el: HTMLElement): string[] {
@@ -362,6 +376,7 @@ describe('SuggestionsPageComponent', () => {
 
     // Act
     hub.updated.next({ ...FIRST, state: 'dismissed' });
+    await foldDone(fixture);
     http
       .expectOne((r) => r.url === '/api/suggestions' && !r.params.has('state'))
       .flush({ items: [], nextCursor: null, total: 1 });
@@ -548,6 +563,8 @@ describe('SuggestionsPageComponent', () => {
     await fixture.whenStable();
 
     // Assert
+    expect(el.querySelector('[data-suggestion-id="a"]')?.classList).toContain('fd-board-collapse');
+    await foldDone(fixture);
     expect(titles(el)).toEqual(['Second by rank']);
     expect(announcer(el)).toBe('Suggestion "First by rank" is now dismissed');
   });
@@ -567,6 +584,30 @@ describe('SuggestionsPageComponent', () => {
     expect(req.request.params.get('limit')).toBe('50');
     expect(req.request.params.has('cursor')).toBe(false);
     expect(titles(el)).toEqual(['Newly raised', 'First by rank', 'Second by rank']);
+  });
+
+  it('drops the arrival mark once the row has entered, so the row can later fold away', async () => {
+    // Arrange
+    const { fixture, http, hub, el } = await loaded();
+    const third = buildItem({ id: 'c', title: 'Newly raised' });
+    hub.updated.next(third);
+    expectList(http).flush({ items: [third, FIRST, SECOND], nextCursor: null, total: 3 });
+    await fixture.whenStable();
+    const row = () => el.querySelector('[data-suggestion-id="c"]');
+    expect(row()?.classList).toContain('suggestion-list__item--arrived');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(row()?.classList).not.toContain('suggestion-list__item--arrived');
+
+    // Act
+    hub.updated.next({ ...third, state: 'dismissed' });
+    await fixture.whenStable();
+
+    // Assert
+    expect(row()?.classList).toContain('fd-board-collapse');
+    await foldDone(fixture);
+    expect(titles(el)).toEqual(['First by rank', 'Second by rank']);
   });
 
   it('ignores a new suggestion that does not match the filters', async () => {
@@ -662,5 +703,296 @@ describe('SuggestionsPageComponent', () => {
     // Assert
     expect(el.querySelector('[data-suggestion-id="a"]')?.textContent).toContain('Dismissed');
     expect(announcer(el)).toBe('Suggestion "First by rank" is now dismissed');
+  });
+
+  describe('run filter', () => {
+    const RUN = '0b9c2f3e-5d64-4f1c-9a53-3c2f8f1f7a10';
+
+    async function withRun(query: Record<string, string> = { run: RUN, change: 'withdrawn' }) {
+      const ctx = setup(signal(2), query);
+      ctx.fixture.detectChanges();
+      const req = expectList(ctx.http);
+      req.flush({ items: [FIRST], nextCursor: null, total: 1 });
+      await ctx.fixture.whenStable();
+      return { ...ctx, req };
+    }
+
+    function chip(el: HTMLElement): string | undefined {
+      return el.querySelector('.suggestions-page__run-chip-label')?.textContent?.trim();
+    }
+
+    it('sends run and change on the first request, forces All and shows the chip', async () => {
+      // Act
+      const { req, el } = await withRun();
+
+      // Assert
+      expect(req.request.params.get('run')).toBe(RUN);
+      expect(req.request.params.get('change')).toBe('withdrawn');
+      expect(req.request.params.has('state')).toBe(false);
+      expect(viewButton(el, 'All').getAttribute('aria-pressed')).toBe('true');
+      expect(chip(el)).toBe('Withdrawn by one audit');
+    });
+
+    it.each([
+      ['raised', 'Raised by one audit'],
+      ['resighted', 'Re-sighted by one audit'],
+      ['withdrawn', 'Withdrawn by one audit'],
+    ])('words the chip for change %s', async (change, expected) => {
+      // Act
+      const { el } = await withRun({ run: RUN, change });
+
+      // Assert
+      expect(chip(el)).toBe(expected);
+    });
+
+    it('words the chip "Changed by one audit" without a change', async () => {
+      // Act
+      const { el, req } = await withRun({ run: RUN });
+
+      // Assert
+      expect(chip(el)).toBe('Changed by one audit');
+      expect(req.request.params.has('change')).toBe(false);
+    });
+
+    it.each(['bogus', 'constructor'])(
+      'passes an unknown change %s through to the server and words the chip generically',
+      async (change) => {
+        // Act
+        const { el, req } = await withRun({ run: RUN, change });
+
+        // Assert
+        expect(req.request.params.get('change')).toBe(change);
+        expect(chip(el)).toBe('Changed by one audit');
+      },
+    );
+
+    it('ignores a change without a run', async () => {
+      // Arrange
+      const ctx = setup(signal(2), { change: 'raised' });
+      ctx.fixture.detectChanges();
+
+      // Act
+      const req = expectList(ctx.http);
+
+      // Assert
+      expect(req.request.params.has('run')).toBe(false);
+      expect(req.request.params.has('change')).toBe(false);
+      expect(req.request.params.get('state')).toBe('open');
+      req.flush({ items: [FIRST], nextCursor: null, total: 1 });
+      expect(ctx.el.querySelector('.suggestions-page__run-chip')).toBeNull();
+    });
+
+    it('refetches the loaded range on every live update under a run filter', async () => {
+      // Arrange
+      const { http, hub, fixture } = await withRun();
+
+      // Act
+      hub.updated.next({ ...FIRST, title: 'Retitled' });
+      const req = expectList(http);
+
+      // Assert
+      expect(req.request.params.get('run')).toBe(RUN);
+      expect(req.request.params.get('limit')).toBe('50');
+      req.flush({ items: [FIRST], nextCursor: null, total: 1 });
+      await fixture.whenStable();
+    });
+
+    it('announces a state change of a shown row under a run filter', async () => {
+      // Arrange
+      const { http, hub, el, fixture } = await withRun();
+      const dismissed = { ...FIRST, state: 'dismissed' as const };
+
+      // Act
+      hub.updated.next(dismissed);
+      expectList(http).flush({ items: [dismissed], nextCursor: null, total: 1 });
+      await fixture.whenStable();
+
+      // Assert
+      expect(announcer(el)).toBe('Suggestion "First by rank" is now dismissed');
+    });
+
+    it('reads the empty message with the chip still shown', async () => {
+      // Arrange
+      const ctx = setup(signal(2), { run: RUN });
+      ctx.fixture.detectChanges();
+
+      // Act
+      expectList(ctx.http).flush({ items: [], nextCursor: null, total: 0 });
+      await ctx.fixture.whenStable();
+
+      // Assert
+      expect(ctx.el.querySelector('.suggestions-page__empty-title')?.textContent).toBe(
+        "No suggestions match this audit's changes.",
+      );
+      expect(chip(ctx.el)).toBe('Changed by one audit');
+    });
+
+    it('clears the run from the URL and reloads when the chip is removed', async () => {
+      // Arrange
+      const { http, el, navigate, fixture } = await withRun();
+
+      // Act
+      el.querySelector<HTMLButtonElement>('.suggestions-page__run-chip-remove')!.click();
+      const req = expectList(http);
+
+      // Assert
+      expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({
+        queryParams: { run: null, change: null },
+      }));
+      expect(req.request.params.has('run')).toBe(false);
+      req.flush({ items: [FIRST], nextCursor: null, total: 1 });
+      await fixture.whenStable();
+      expect(el.querySelector('.suggestions-page__run-chip')).toBeNull();
+    });
+
+    it('drops the filter and loads Pending when Pending is chosen', async () => {
+      // Arrange
+      const { http, el, navigate, fixture } = await withRun();
+
+      // Act
+      viewButton(el, 'Pending').click();
+      const req = expectList(http);
+
+      // Assert
+      expect(navigate).toHaveBeenCalled();
+      expect(req.request.params.has('run')).toBe(false);
+      expect(req.request.params.get('state')).toBe('open');
+      req.flush({ items: [FIRST], nextCursor: null, total: 1 });
+      await fixture.whenStable();
+      expect(el.querySelector('.suggestions-page__run-chip')).toBeNull();
+    });
+  });
+
+  describe('reorder glide', () => {
+    type Doc = { startViewTransition?: unknown };
+    afterEach(() => {
+      delete (document as Doc).startViewTransition;
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    });
+
+    function stubTransition() {
+      const start = vi.fn((update: () => void) => {
+        update();
+        const done = Promise.resolve();
+        return { ready: done, updateCallbackDone: done, finished: done };
+      });
+      (document as Doc).startViewTransition = start;
+      return start;
+    }
+
+    async function reorder(ctx: Awaited<ReturnType<typeof loaded>>) {
+      const third = buildItem({ id: 'c', title: 'Newly raised' });
+      ctx.hub.updated.next(third);
+      expectList(ctx.http).flush({ items: [third, FIRST, SECOND], nextCursor: null, total: 3 });
+      await ctx.fixture.whenStable();
+    }
+
+    it('applies a refetch that changes the order inside a view transition', async () => {
+      // Arrange
+      const start = stubTransition();
+      const ctx = await loaded();
+
+      // Act
+      await reorder(ctx);
+
+      // Assert
+      expect(start).toHaveBeenCalledOnce();
+      expect(titles(ctx.el)).toEqual(['Newly raised', 'First by rank', 'Second by rank']);
+    });
+
+    it('sets the rows directly under reduced motion, and the new row enters', async () => {
+      // Arrange
+      const start = stubTransition();
+      window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+      const ctx = await loaded();
+
+      // Act
+      await reorder(ctx);
+
+      // Assert
+      expect(start).not.toHaveBeenCalled();
+      expect(titles(ctx.el)).toEqual(['Newly raised', 'First by rank', 'Second by rank']);
+      expect(
+        ctx.el.querySelector('[data-suggestion-id="c"]')?.classList.contains('suggestion-list__item--arrived'),
+      ).toBe(true);
+    });
+
+    function reducedMotion(): void {
+      window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+    }
+
+    function movedRows(el: HTMLElement): string[] {
+      return Array.from(el.querySelectorAll<HTMLElement>('.fd-board-moved')).map(
+        (r) => r.dataset['suggestionId'] ?? '',
+      );
+    }
+
+    async function swap(ctx: Awaited<ReturnType<typeof loaded>>) {
+      ctx.hub.updated.next(buildItem({ id: 'c', title: 'Newly raised' }));
+      expectList(ctx.http).flush({ items: [SECOND, FIRST], nextCursor: null, total: 2 });
+      await ctx.fixture.whenStable();
+    }
+
+    it('fades in the rows that changed place when the reorder cannot glide', async () => {
+      // Arrange
+      stubTransition();
+      reducedMotion();
+      const ctx = await loaded();
+
+      // Act
+      await swap(ctx);
+
+      // Assert
+      expect(titles(ctx.el)).toEqual(['Second by rank', 'First by rank']);
+      expect(movedRows(ctx.el).sort()).toEqual(['a', 'b']);
+    });
+
+    it('does not fade rows that only shifted below a new row', async () => {
+      // Arrange
+      stubTransition();
+      reducedMotion();
+      const ctx = await loaded();
+
+      // Act
+      await reorder(ctx);
+
+      // Assert
+      expect(movedRows(ctx.el)).toEqual([]);
+    });
+
+    it('drops the fade mark once the fade is done', async () => {
+      // Arrange
+      stubTransition();
+      reducedMotion();
+      const ctx = await loaded();
+      await swap(ctx);
+
+      // Act
+      await foldDone(ctx.fixture);
+
+      // Assert
+      expect(movedRows(ctx.el)).toEqual([]);
+    });
+
+    it('marks no row as moved when the reorder glides', async () => {
+      // Arrange
+      stubTransition();
+      const ctx = await loaded();
+
+      // Act
+      await swap(ctx);
+
+      // Assert
+      expect(movedRows(ctx.el)).toEqual([]);
+    });
+
+    it('names each row for the transition', async () => {
+      // Act
+      const { el } = await loaded();
+
+      // Assert
+      const row = el.querySelector<HTMLElement>('[data-suggestion-id="a"]')!;
+      expect(row.style.viewTransitionName).toBe('fd-card-a');
+    });
   });
 });

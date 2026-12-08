@@ -8,6 +8,8 @@ import { LastAudit } from '../../features/suggestions/audit-strip/audit-schedule
 const ITEM: SuggestionListItem = {
   id: 's-1',
   title: 'Cache the provider rate budget',
+  summary: 'Reads hit the provider on every poll.',
+  origin: { role: 'retrospective', at: '2026-11-01T00:00:00Z', workerRunId: null, issueNumber: null },
   state: 'open',
   stateReason: 'Raised by the retrospective',
   stateChangedAt: '2026-11-01T00:00:00Z',

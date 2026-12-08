@@ -25,22 +25,23 @@
 
 .suggestions-page__filters {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--fd-spacing-md) var(--fd-spacing-lg);
   margin-block: var(--fd-spacing-lg);
 }
 
 .suggestions-page__filter {
+  align-items: center;
   display: flex;
-  flex: 0 1 16rem;
-  flex-direction: column;
-  gap: var(--fd-spacing-xs);
+  flex: 0 1 auto;
+  gap: var(--fd-spacing-sm);
   min-width: 0;
 }
 
 .suggestions-page__filter-label {
   color: var(--fd-text-secondary);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -147,7 +148,6 @@
 }
 
 .suggestions-page__view {
-  align-self: flex-end;
   display: flex;
   gap: var(--fd-spacing-xs);
 }
@@ -230,5 +230,38 @@
 
   @media (max-width: 599px) {
     width: 100%;
+  }
+}
+
+.suggestions-page__run-chip {
+  align-items: center;
+  background: var(--fd-bg-card);
+  border: 1px solid var(--fd-text-link);
+  border-radius: 999px;
+  color: var(--fd-text-link);
+  display: inline-flex;
+  font-size: 0.875rem;
+  gap: var(--fd-spacing-xs);
+  margin: 0 0 var(--fd-spacing-md);
+  padding-inline: var(--fd-spacing-md) var(--fd-spacing-xs);
+}
+
+.suggestions-page__run-chip-remove {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1.125rem;
+  height: 44px;
+  line-height: 1;
+  width: 44px;
+
+  &:hover {
+    background: var(--fd-bg-card-hover);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
   }
 }

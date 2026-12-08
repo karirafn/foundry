@@ -41,21 +41,42 @@ describe('suggestion list layout', () => {
   afterEach(async () => page.viewport(original.width, original.height));
 
   it.each(['pending', 'all'] as const)(
-    'puts the meter and chip below the title at 360px under %s without overflow',
+    'caps a row at 72rem and right-aligns the gauge column at 1440px under %s',
     async (view) => {
       // Arrange
-      await page.viewport(360, 800);
+      await page.viewport(1440, 900);
 
       // Act
-      const el = render(360, view);
+      const el = render(1440, view);
+
+      // Assert
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const row = el.querySelector<HTMLElement>('.suggestion-row')!;
+      const box = row.getBoundingClientRect();
+      const gauges = row.querySelector('.suggestion-row__gauges')!.getBoundingClientRect();
+      const title = row.querySelector('.suggestion-row__title')!.getBoundingClientRect();
+      expect(box.width).toBeLessThanOrEqual(72 * rem + 0.5);
+      expect(box.right - gauges.right).toBeLessThanOrEqual(
+        parseFloat(getComputedStyle(row).paddingRight) + 1,
+      );
+      expect(gauges.left).toBeGreaterThan(title.right - 1);
+    },
+  );
+
+  it.each(['pending', 'all'] as const)(
+    'puts the gauges below the meta line at 390px under %s without overflow',
+    async (view) => {
+      // Arrange
+      await page.viewport(390, 800);
+
+      // Act
+      const el = render(390, view);
 
       // Assert
       const row = el.querySelector<HTMLElement>('.suggestion-row')!;
-      const title = row.querySelector('.suggestion-row__title')!.getBoundingClientRect();
-      const meter = row.querySelector('.suggestion-row__meter')!.getBoundingClientRect();
-      const chip = row.querySelector('.suggestion-row__chip')!.getBoundingClientRect();
-      expect(meter.top).toBeGreaterThanOrEqual(title.bottom);
-      expect(chip.top).toBeGreaterThanOrEqual(title.bottom);
+      const meta = row.querySelector('.suggestion-row__meta')!.getBoundingClientRect();
+      const gauges = row.querySelector('.suggestion-row__gauges')!.getBoundingClientRect();
+      expect(gauges.top).toBeGreaterThanOrEqual(meta.bottom);
       expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
     },
   );

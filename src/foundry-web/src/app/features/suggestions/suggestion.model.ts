@@ -16,10 +16,25 @@ export type SuggestionConfidence = 'low' | 'medium' | 'high';
 export type ImprovementRole = 'postmortem' | 'retrospective';
 export type MeasurementOutcome = 'helped' | 'no_improvement' | 'insufficient_data';
 
+/** Where a suggestion came from: its earliest sighting. */
+export interface SuggestionOrigin {
+  role: ImprovementRole;
+  at: string;
+  workerRunId: string | null;
+  /** Set only for a post-mortem whose issue still exists. */
+  issueNumber: number | null;
+}
+
+/** The change an audit made to a suggestion, as the run filter names it. */
+export type SuggestionChange = 'raised' | 'resighted' | 'withdrawn';
+
 /** One row of the ranked list. Every text field is model-written: render it as text only. */
 export interface SuggestionListItem {
   id: string;
   title: string;
+  /** Model-written; the row clamps it to two lines. */
+  summary: string;
+  origin: SuggestionOrigin;
   state: SuggestionState;
   /** The reason of the latest change into the current state. */
   stateReason: string;
@@ -78,7 +93,6 @@ export interface SuggestionMeasurement {
 }
 
 export interface SuggestionDetail extends SuggestionListItem {
-  summary: string;
   change: string;
   acceptanceCriteria: string[];
   files: string[];
@@ -192,6 +206,11 @@ export function matchesFilters(
   return target === FOUNDRY_TARGET
     ? item.targetRepositoryId === null
     : item.targetRepositoryId === target;
+}
+
+/** The repository slug's last segment; a name without a '/' (such as 'Foundry') is returned whole. */
+export function shortTarget(targetName: string): string {
+  return targetName.slice(targetName.lastIndexOf('/') + 1);
 }
 
 /** A snapshot figure: "value / denominator", the value alone, or "—" when none was recorded. */

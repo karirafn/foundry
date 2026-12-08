@@ -1,10 +1,13 @@
+import { formatDate } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   Signal,
   computed,
   InputSignal,
+  LOCALE_ID,
   OutputEmitterRef,
+  inject,
   input,
   output,
 } from '@angular/core';
@@ -12,8 +15,10 @@ import {
   STATE_LABELS,
   SuggestionEffort,
   SuggestionListItem,
+  SuggestionOrigin,
   TYPE_LABELS,
   leadReason,
+  shortTarget,
 } from '../suggestion.model';
 import type { SuggestionView } from '../suggestions-page/suggestions-page';
 
@@ -34,7 +39,15 @@ export interface SuggestionOpenRequest {
   template: `
     <ol class="suggestion-list" aria-label="Suggestions, highest ranked first">
       @for (item of items(); track item.id; let i = $index) {
-        <li class="suggestion-list__item" [attr.data-suggestion-id]="item.id">
+        <li
+          class="suggestion-list__item"
+          [class.fd-board-collapse]="leavingIds().has(item.id)"
+          [class.suggestion-list__item--arrived]="arrivedIds().has(item.id)"
+          [class.fd-board-moved]="movedIds().has(item.id)"
+          [style.view-transition-name]="'fd-card-' + item.id"
+          [style.view-transition-class]="'fd-card'"
+          [attr.data-suggestion-id]="item.id"
+        >
           <button
             type="button"
             class="suggestion-row"
@@ -44,47 +57,33 @@ export interface SuggestionOpenRequest {
             [attr.aria-current]="item.id === selectedId() ? 'true' : null"
             (click)="open.emit({ id: item.id, invoker: $any($event.currentTarget) })"
           >
-            @if (isLead(i)) {
-              <span class="suggestion-row__lead">
-                <span class="suggestion-row__lead-label">Up next</span>
-                @if (leadText(); as reason) {
-                  <span class="suggestion-row__lead-reason">{{ reason }}</span>
-                }
-              </span>
-            }
-            <span class="suggestion-row__title">{{ item.title }}</span>
-            <span class="suggestion-row__gauges">
-              <span class="suggestion-row__gauge">
-                <span
-                  class="suggestion-row__meter"
-                  role="img"
-                  [attr.aria-label]="'Benefit ' + item.benefit + ' of 5'"
-                >
-                  @for (n of segments; track n) {
-                    <span
-                      class="suggestion-row__segment"
-                      [class.suggestion-row__segment--filled]="n <= item.benefit"
-                    ></span>
+            <span class="suggestion-row__main">
+              @if (isLead(i)) {
+                <span class="suggestion-row__lead">
+                  <span class="suggestion-row__lead-label">Up next</span>
+                  @if (leadText(); as reason) {
+                    <span class="suggestion-row__lead-reason">{{ reason }}</span>
                   }
                 </span>
-                @if (isLead(i)) {
-                  <span class="suggestion-row__caption">Benefit {{ item.benefit }}/5</span>
-                }
+              }
+              <span class="suggestion-row__head">
+                <span class="suggestion-row__title">{{ item.title }}</span>
+                <span class="suggestion-row__tags">
+                  @if (view() !== 'pending') {
+                    <span
+                      class="suggestion-row__tag suggestion-row__tag--state"
+                      [attr.data-state]="item.state"
+                      >{{ stateLabels[item.state] }}</span
+                    >
+                  }
+                  @if (item.reRaised) {
+                    <span class="suggestion-row__tag suggestion-row__tag--reraised">Re-raised</span>
+                  }
+                </span>
               </span>
-              <span class="suggestion-row__gauge">
-                <span
-                  class="suggestion-row__chip"
-                  [attr.data-effort]="item.effort"
-                  [attr.aria-label]="effortLabels[item.effort]"
-                  >{{ item.effort }}</span
-                >
-                @if (isLead(i)) {
-                  <span class="suggestion-row__caption">Effort</span>
-                }
-              </span>
-            </span>
-            <span class="suggestion-row__meta">
-              <span class="suggestion-row__type">
+              <span class="suggestion-row__summary">{{ item.summary }}</span>
+              <span class="suggestion-row__meta">
+                <span class="suggestion-row__type">
                 @switch (item.type) {
                   @case ('bug') {
                     <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -107,30 +106,47 @@ export interface SuggestionOpenRequest {
                     </svg>
                   }
                 }
-                {{ typeLabels[item.type] }}
+                  {{ typeLabels[item.type] }}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span class="suggestion-row__target" [attr.title]="item.targetName">{{
+                  shortTarget(item.targetName)
+                }}</span>
+                <span aria-hidden="true">·</span>
+                <span class="suggestion-row__origin">{{ originText(item.origin) }}</span>
+                <span aria-hidden="true">·</span>
+                <span class="suggestion-row__seen">{{ seenText(item.sightings) }}</span>
               </span>
-              <span class="suggestion-row__target">{{ item.targetName }}</span>
-              @if (item.sightings === 1) {
-                <span class="suggestion-row__tag suggestion-row__tag--once">Seen once</span>
-              } @else {
-                <span class="suggestion-row__fact">Seen in {{ item.sightings }} runs</span>
+              @if (showStateReason() && item.stateReason) {
+                <span class="suggestion-row__reason">{{ item.stateReason }}</span>
               }
             </span>
-            <span class="suggestion-row__tags">
-              @if (view() !== 'pending') {
+            <span class="suggestion-row__gauges">
+              <span class="suggestion-row__gauge">
+                <span class="suggestion-row__caption">Benefit</span>
                 <span
-                  class="suggestion-row__tag suggestion-row__tag--state"
-                  [attr.data-state]="item.state"
-                  >{{ stateLabels[item.state] }}</span
+                  class="suggestion-row__meter"
+                  role="img"
+                  [attr.aria-label]="'Benefit ' + item.benefit + ' of 5'"
                 >
-              }
-              @if (item.reRaised) {
-                <span class="suggestion-row__tag suggestion-row__tag--reraised">Re-raised</span>
-              }
+                  @for (n of segments; track n) {
+                    <span
+                      class="suggestion-row__segment"
+                      [class.suggestion-row__segment--filled]="n <= item.benefit"
+                    ></span>
+                  }
+                </span>
+              </span>
+              <span class="suggestion-row__gauge">
+                <span class="suggestion-row__caption">Effort</span>
+                <span
+                  class="suggestion-row__chip"
+                  [attr.data-effort]="item.effort"
+                  [attr.aria-label]="effortLabels[item.effort]"
+                  >{{ item.effort }}</span
+                >
+              </span>
             </span>
-            @if (showStateReason() && item.stateReason) {
-              <span class="suggestion-row__reason">{{ item.stateReason }}</span>
-            }
           </button>
         </li>
       }
@@ -145,9 +161,17 @@ export class SuggestionListComponent {
   readonly showStateReason: InputSignal<boolean> = input<boolean>(false);
   /** Under 'pending' the first row is the lead row, "Up next". */
   readonly view: InputSignal<SuggestionView> = input<SuggestionView>('all');
+  /** Rows that arrived through a live update: they enter once. */
+  readonly arrivedIds: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set());
+  /** Rows that changed place without a glide: they fade in once. */
+  readonly movedIds: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set());
+  /** Rows that left the view and are folding away before the page drops them. */
+  readonly leavingIds: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set());
   readonly selectedId: InputSignal<string | null> = input<string | null>(null);
   readonly open: OutputEmitterRef<SuggestionOpenRequest> = output<SuggestionOpenRequest>();
 
+  private readonly _locale: string = inject(LOCALE_ID);
+  protected readonly shortTarget = shortTarget;
   protected readonly stateLabels = STATE_LABELS;
   protected readonly typeLabels = TYPE_LABELS;
   protected readonly segments: readonly number[] = [1, 2, 3, 4, 5];
@@ -161,6 +185,21 @@ export class SuggestionListComponent {
     const [first, second] = this.items();
     return first ? leadReason(first, second ?? null) : null;
   });
+
+  protected originText(origin: SuggestionOrigin): string {
+    const at = new Date(origin.at);
+    const format = at.getFullYear() === new Date().getFullYear() ? 'MMM d' : 'MMM d, y';
+    const when = formatDate(at, format, this._locale);
+    if (origin.role === 'retrospective') {
+      return `Audit · ${when}`;
+    }
+    const issue = origin.issueNumber === null ? '' : ` #${origin.issueNumber}`;
+    return `Post-mortem${issue} · ${when}`;
+  }
+
+  protected seenText(sightings: number): string {
+    return sightings === 1 ? 'Seen once' : `Seen ${sightings}×`;
+  }
 
   protected isLead(index: number): boolean {
     return index === 0 && this.view() === 'pending';

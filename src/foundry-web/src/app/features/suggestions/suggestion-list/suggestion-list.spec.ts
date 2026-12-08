@@ -62,9 +62,9 @@ describe('SuggestionListComponent', () => {
     // Assert
     const text = el.querySelector('.suggestion-row')!.textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('Cache the provider rate budget');
-    expect(text).toContain('acme/api');
+    expect(text).toContain('Rate budget reads hit the provider on every poll.');
     expect(text).toContain('Refactor');
-    expect(text).toContain('Seen in 3 runs');
+    expect(text).toContain('Seen 3×');
     expect(text).toContain('Issue created');
   });
 
@@ -73,7 +73,8 @@ describe('SuggestionListComponent', () => {
     const { el } = await render([buildItem({ sightings: 1, reRaised: true })]);
 
     // Assert
-    expect(el.querySelector('.suggestion-row__tag--once')?.textContent?.trim()).toBe('Seen once');
+    expect(el.querySelector('.suggestion-row__seen')?.textContent?.trim()).toBe('Seen once');
+    expect(el.querySelector('.suggestion-row__tag--once')).toBeNull();
     expect(el.querySelector('.suggestion-row__tag--reraised')?.textContent?.trim()).toBe(
       'Re-raised',
     );
@@ -157,7 +158,9 @@ describe('SuggestionListComponent', () => {
     expect(lead[0].querySelector('.suggestion-row__lead-reason')?.textContent?.trim()).toBe(
       'Highest benefit (5/5)',
     );
-    expect(lead[0].textContent).toContain('Benefit 5/5');
+    expect(lead[0].querySelector('.suggestion-row__meter')?.getAttribute('aria-label')).toBe(
+      'Benefit 5 of 5',
+    );
     expect(all.el.querySelector('.suggestion-row--lead')).toBeNull();
   });
 
@@ -197,5 +200,61 @@ describe('SuggestionListComponent', () => {
     const chip = el.querySelector('.suggestion-row__chip')!;
     expect(chip.getAttribute('aria-label')).toBe('Effort large');
     expect(chip.textContent?.trim()).toBe('L');
+  });
+
+  it('labels both gauges on every row, with no number beside the meter', async () => {
+    // Act
+    const { el } = await render([buildItem({ id: 'a' }), buildItem({ id: 'b', benefit: 2 })], false, 'pending');
+
+    // Assert
+    for (const row of Array.from(el.querySelectorAll('.suggestion-row'))) {
+      const captions = Array.from(row.querySelectorAll('.suggestion-row__caption')).map((c) =>
+        c.textContent?.trim(),
+      );
+      expect(captions).toEqual(['Benefit', 'Effort']);
+    }
+  });
+
+  it('shows the last segment of the slug with the full slug as title, and Foundry whole', async () => {
+    // Act
+    const { el } = await render([
+      buildItem({ id: 'a', targetName: 'acme/api' }),
+      buildItem({ id: 'b', targetName: 'Foundry' }),
+      buildItem({ id: 'c', targetName: 'unknown repository' }),
+    ]);
+
+    // Assert
+    const targets = Array.from(el.querySelectorAll<HTMLElement>('.suggestion-row__target'));
+    expect(targets.map((t) => t.textContent?.trim())).toEqual(['api', 'Foundry', 'unknown repository']);
+    expect(targets.map((t) => t.title)).toEqual(['acme/api', 'Foundry', 'unknown repository']);
+  });
+
+  describe('origin', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      [{ role: 'retrospective', at: '2026-12-03T12:00:00Z', workerRunId: null, issueNumber: null }, 'Audit · Dec 3'],
+      [{ role: 'postmortem', at: '2026-12-04T12:00:00Z', workerRunId: null, issueNumber: 1519 }, 'Post-mortem #1519 · Dec 4'],
+      [{ role: 'postmortem', at: '2026-12-04T12:00:00Z', workerRunId: null, issueNumber: null }, 'Post-mortem · Dec 4'],
+      [{ role: 'retrospective', at: '2025-03-02T12:00:00Z', workerRunId: null, issueNumber: null }, 'Audit · Mar 2, 2025'],
+    ] as const)('reads %j as "%s"', async (origin, expected) => {
+      // Arrange
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T12:00:00Z') });
+
+      // Act
+      const { el } = await render([buildItem({ origin: { ...origin } })]);
+
+      // Assert
+      expect(el.querySelector('.suggestion-row__origin')?.textContent?.trim()).toBe(expected);
+    });
+  });
+
+  it('clamps the summary to two lines', async () => {
+    // Act
+    const { el } = await render([buildItem({ summary: 'word '.repeat(200) })]);
+
+    // Assert
+    const summary = el.querySelector<HTMLElement>('.suggestion-row__summary')!;
+    expect(getComputedStyle(summary).overflow).toBe('hidden');
   });
 });

@@ -7,6 +7,7 @@
   gap: var(--fd-spacing-sm);
   list-style: none;
   margin: 0;
+  max-width: 72rem;
   padding: 0;
 }
 
@@ -14,22 +15,42 @@
   min-width: 0;
 }
 
-// The whole row is the button. Flex-wrap lets the tags sit beside the title when there is room and
-// drop below it when there is not, whatever the container width.
+// A row that arrives through a live update enters once. A row folding away or fading in after a
+// move plays that animation instead, which this scoped rule would otherwise outrank.
+.suggestion-list__item--arrived:not(.fd-board-collapse, .fd-board-moved) {
+  animation: fd-board-card-in var(--fd-motion-enter) var(--fd-ease-enter) both;
+}
+
+// Under reduced motion the arrival is an opacity fade, outranking the global 0.01ms rule as
+// .fd-board-moved does in styles/_motion.scss.
+@media (prefers-reduced-motion: reduce) {
+  .suggestion-list__item--arrived:not(.fd-board-collapse, .fd-board-moved) {
+    animation: fd-fade-in 200ms ease both;
+    animation-duration: 200ms !important;
+  }
+}
+
+// The collapse animation folds the list item to zero height, so its button must be able to shrink.
+.fd-board-collapse > .suggestion-row {
+  min-height: 0;
+}
+
+// The whole row is the button: a text zone and a fixed-width gauge column. Under 600px the gauges
+// drop below the text zone.
 .suggestion-row {
-  align-items: flex-start;
+  align-items: start;
   background: var(--fd-bg-card);
   border: 1px solid var(--fd-border-default);
   border-radius: var(--fd-radius-md);
   color: var(--fd-text-primary);
-  column-gap: var(--fd-spacing-md);
+  column-gap: var(--fd-spacing-lg);
   cursor: pointer;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   font: inherit;
+  grid-template-columns: minmax(0, 1fr) 11rem;
   min-height: 44px;
   padding: var(--fd-spacing-md) var(--fd-spacing-lg);
-  row-gap: var(--fd-spacing-xs);
+  row-gap: var(--fd-spacing-sm);
   text-align: start;
   width: 100%;
 
@@ -44,6 +65,25 @@
   &--selected {
     border-color: var(--fd-text-link);
   }
+
+  @media (max-width: 599px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.suggestion-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-spacing-xs);
+  min-width: 0;
+}
+
+.suggestion-row__head {
+  align-items: baseline;
+  column-gap: var(--fd-spacing-md);
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--fd-spacing-xs);
 }
 
 .suggestion-row__title {
@@ -55,45 +95,45 @@
   overflow-wrap: anywhere;
 }
 
+.suggestion-row__summary {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--fd-text-secondary);
+  display: -webkit-box;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 .suggestion-row__tags {
   display: flex;
   flex: 0 1 auto;
   flex-wrap: wrap;
   gap: var(--fd-spacing-xs);
   max-width: 100%;
-  order: 1;
 }
 
 .suggestion-row__meta {
+  align-items: center;
   color: var(--fd-text-secondary);
   display: flex;
-  flex-basis: 100%;
   flex-wrap: wrap;
   font-size: 0.8125rem;
-  gap: var(--fd-spacing-xs) var(--fd-spacing-md);
+  gap: var(--fd-spacing-xs) var(--fd-spacing-sm);
   min-width: 0;
-  order: 2;
 }
 
-.suggestion-row__target {
-  font-family: var(--fd-font-mono);
+.suggestion-row__target,
+.suggestion-row__origin {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.suggestion-row__fact {
-  white-space: nowrap;
 }
 
 .suggestion-row__tag {
   @include mono-tag;
   max-width: 100%;
-}
-
-// --fd-text-warning on the card background meets AA for small text.
-.suggestion-row__tag--once {
-  border-color: var(--fd-border-warning);
-  color: var(--fd-text-warning);
 }
 
 .suggestion-row__tag--reraised {
@@ -103,10 +143,8 @@
 
 .suggestion-row__reason {
   color: var(--fd-text-secondary);
-  flex-basis: 100%;
   font-size: 0.8125rem;
   min-width: 0;
-  order: 3;
   overflow-wrap: anywhere;
 }
 
@@ -133,7 +171,6 @@
 
 .suggestion-row__lead {
   display: flex;
-  flex-basis: 100%;
   flex-wrap: wrap;
   font-size: 0.8125rem;
   gap: var(--fd-spacing-xs) var(--fd-spacing-md);
@@ -149,17 +186,22 @@
 }
 
 .suggestion-row__gauges {
-  align-items: center;
   display: flex;
-  flex: 0 1 auto;
-  gap: var(--fd-spacing-md);
-  order: 1;
+  flex-direction: column;
+  gap: var(--fd-spacing-xs);
+  justify-self: end;
+  width: 11rem;
+
+  @media (max-width: 599px) {
+    justify-self: start;
+  }
 }
 
 .suggestion-row__gauge {
   align-items: center;
   display: flex;
-  gap: var(--fd-spacing-xs);
+  gap: var(--fd-spacing-sm);
+  justify-content: space-between;
 }
 
 .suggestion-row__caption {

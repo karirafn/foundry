@@ -4,6 +4,13 @@ export function buildItem(overrides: Partial<SuggestionListItem> = {}): Suggesti
   return {
     id: 's-1',
     title: 'Cache the provider rate budget',
+    summary: 'Rate budget reads hit the provider on every poll.',
+    origin: {
+      role: 'retrospective',
+      at: '2026-11-01T10:00:00Z',
+      workerRunId: 'run-1',
+      issueNumber: null,
+    },
     state: 'open',
     stateReason: 'Raised by the retrospective',
     stateChangedAt: '2026-11-01T10:00:00Z',
@@ -23,7 +30,6 @@ export function buildItem(overrides: Partial<SuggestionListItem> = {}): Suggesti
 export function buildDetail(overrides: Partial<SuggestionDetail> = {}): SuggestionDetail {
   return {
     ...buildItem(),
-    summary: 'Rate budget reads hit the provider on every poll.',
     change: 'Cache the budget for one poll interval.',
     acceptanceCriteria: [
       'A poll reads the budget at most once',

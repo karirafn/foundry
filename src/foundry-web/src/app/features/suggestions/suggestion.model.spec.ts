@@ -3,6 +3,8 @@ import { SuggestionListItem, formatFigure, leadReason, matchesFilters, statePara
 const ITEM: SuggestionListItem = {
   id: 's-1',
   title: 'Cache the provider rate budget',
+  summary: 'Reads hit the provider on every poll.',
+  origin: { role: 'retrospective', at: '2026-11-01T00:00:00Z', workerRunId: null, issueNumber: null },
   state: 'open',
   stateReason: '',
   stateChangedAt: '2026-11-01T00:00:00Z',
