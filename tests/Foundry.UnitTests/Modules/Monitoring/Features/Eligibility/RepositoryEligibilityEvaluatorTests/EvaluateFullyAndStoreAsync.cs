@@ -595,18 +595,18 @@ public sealed class EvaluateFullyAndStoreAsync
     [Fact]
     public async Task WhenGitLabGrantLacksMarkdownUploadCreate_DeniedNamesIt()
     {
-        // Arrange — exactly the project permissions the list required before markdown uploads.
+        // Arrange — the project permissions the list required before markdown uploads, plus read_label.
         MonitoredRepository repo = CreateRepo();
         GitLabTokenGrant grant = GitLabTokenGrant.Create(
         [
             new GitLabTokenGrantEntry(
                 "selected_memberships",
                 [
-                    "read_project", "read_work_item", "create_work_item", "read_merge_request", "create_merge_request",
-                    "update_merge_request", "merge_merge_request", "read_pipeline", "read_job", "run_job", "read_webhook",
-                    "create_webhook", "update_webhook", "delete_webhook", "trigger_webhook", "read_branch", "create_branch",
-                    "delete_branch", "protect_branch", "read_protected_branch", "update_protected_branch", "read_repository",
-                    "read_commit", "download_code", "push_code",
+                    "read_project", "read_work_item", "create_work_item", "read_label", "read_merge_request",
+                    "create_merge_request", "update_merge_request", "merge_merge_request", "read_pipeline", "read_job", "run_job",
+                    "read_webhook", "create_webhook", "update_webhook", "delete_webhook", "trigger_webhook", "read_branch",
+                    "create_branch", "delete_branch", "protect_branch", "read_protected_branch", "update_protected_branch",
+                    "read_repository", "read_commit", "download_code", "push_code",
                 ],
                 FakeGitLabTokenGrantReader.DefaultProjectId,
                 GroupId: null),
@@ -623,6 +623,39 @@ public sealed class EvaluateFullyAndStoreAsync
         // Assert
         repo.WriteProbeVerdict.ShouldBeOfType<WriteProbeVerdict.Denied>()
             .MissingPermissions.ShouldBe(["create_markdown_upload"]);
+    }
+
+    [Fact]
+    public async Task WhenGitLabGrantLacksLabelRead_DeniedNamesIt()
+    {
+        // Arrange — exactly the project permissions the list required before label reads.
+        MonitoredRepository repo = CreateRepo();
+        GitLabTokenGrant grant = GitLabTokenGrant.Create(
+        [
+            new GitLabTokenGrantEntry(
+                "selected_memberships",
+                [
+                    "read_project", "read_work_item", "create_work_item", "read_merge_request", "create_merge_request",
+                    "update_merge_request", "merge_merge_request", "read_pipeline", "read_job", "run_job", "read_webhook",
+                    "create_webhook", "update_webhook", "delete_webhook", "trigger_webhook", "read_branch", "create_branch",
+                    "delete_branch", "protect_branch", "read_protected_branch", "update_protected_branch", "read_repository",
+                    "read_commit", "download_code", "push_code", "create_markdown_upload",
+                ],
+                FakeGitLabTokenGrantReader.DefaultProjectId,
+                GroupId: null),
+            new GitLabTokenGrantEntry("user", TokenPermissions.GitLabGrantRequirements.User, ProjectId: null, GroupId: null),
+        ]);
+        RepositoryEligibilityEvaluator sut = CreateGitLabSut(new FakeGitLabTokenGrantReader
+        {
+            Self = Result<GitLabTokenSelf>.Ok(new GitLabTokenSelf.FineGrained(grant, new TokenExpiry.Never())),
+        });
+
+        // Act
+        await sut.EvaluateFullyAndStoreAsync(repo, Now, CancellationToken.None);
+
+        // Assert
+        repo.WriteProbeVerdict.ShouldBeOfType<WriteProbeVerdict.Denied>()
+            .MissingPermissions.ShouldBe(["read_label"]);
     }
 
     [Fact]

@@ -58,6 +58,7 @@ public sealed class For
                 new TokenPermissionRequirement("All groups and projects I have access to, or only selected projects (select each monitored project individually)", "granted", "Group and project access"),
                 new TokenPermissionRequirement("Project: Read", "granted", "On each selected project, or on all groups and projects"),
                 new TokenPermissionRequirement("Work Item (Project Planning): Read, Create", "granted", "On each selected project, or on all groups and projects"),
+                new TokenPermissionRequirement("Label (Project Planning): Read", "granted", "On each selected project, or on all groups and projects"),
                 new TokenPermissionRequirement("Merge Request (Repository): Read, Create, Update, Merge", "granted", "On each selected project, or on all groups and projects"),
                 new TokenPermissionRequirement("Pipeline (CI/CD): Read", "granted", "On each selected project, or on all groups and projects"),
                 new TokenPermissionRequirement("Job (CI/CD): Read, Run", "granted", "On each selected project, or on all groups and projects"),
