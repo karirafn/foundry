@@ -109,6 +109,9 @@ internal static class ImprovementMetricIds
         new("issues.demand.escalations", 5, HasTotal: true),
         new("issues.interventions.operator", 12, HasTotal: true),
         new(ReadyWaitPrefix, 17, HasTotal: true),
+        new("issues.detection_to_claim", 18, HasTotal: true),
+        new("issues.checks_pass", 19, HasTotal: true),
+        new("issues.outside_commits", 20, HasTotal: true),
     ];
 
     /// <summary>

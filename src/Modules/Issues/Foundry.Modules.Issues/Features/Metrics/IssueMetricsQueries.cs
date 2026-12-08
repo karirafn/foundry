@@ -21,6 +21,13 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
     /// <summary>The longest reply, after trimming, that still counts as a bare reply to a question round.</summary>
     private const int BareReplyMaxLength = 10;
 
+    private const string TriageInProgressState = "triage_in_progress";
+    private const string FreshRunKind = "fresh";
+    private const string ReviewQueuedState = "review_queued";
+    private const string ReviewState = "review";
+    private const string StillFailingCause = "still_failing";
+    private const string BranchDivergedState = "branch_diverged";
+
     /// <summary>The revision trigger kinds that escalate the implement demand (<see cref="Issue.DemandEscalationCause"/>).</summary>
     private static readonly string[] EscalatingTriggers = ["review_findings", "failed_checks"];
 
@@ -90,6 +97,30 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
         ];
         HashSet<long> roundStartSequences = [.. roundStarts];
 
+        List<IssueStepTransition> firstTriageClaims = await RowsInWindow(from, to)
+            .Where(t => t.State == TriageInProgressState)
+            .Where(t => !db.Set<IssueStepTransition>()
+                .Any(earlier => earlier.IssueId == t.IssueId && earlier.State == TriageInProgressState && earlier.Sequence < t.Sequence))
+            .ToListAsync(cancellationToken);
+        List<DateTimeOffset> firstTransition = await db.Set<IssueStepTransition>()
+            .OrderBy(t => t.Sequence)
+            .Select(t => t.EnteredAt)
+            .Take(1)
+            .ToListAsync(cancellationToken);
+
+        HashSet<IssueId> pushedIssueIds =
+        [
+            .. rows.Where(IsAfterRun).Select(row => row.IssueId),
+        ];
+        List<IssueStepTransition> pushedLogRows = pushedIssueIds.Count == 0
+            ? []
+            : await db.Set<IssueStepTransition>()
+                .AsNoTracking()
+                .Where(t => pushedIssueIds.Contains(t.IssueId) && t.EnteredAt < to)
+                .OrderBy(t => t.Sequence)
+                .ToListAsync(cancellationToken);
+        List<Push> pushes = PushesInWindow(pushedLogRows, issuesById, from);
+
         List<IssueMetric> metrics =
         [
             .. Scoped(logs, (scope, repositoryId) => Revisions(scope, roundStartSequences, repositoryId)),
@@ -99,6 +130,9 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
             .. TimeInStep(logs),
             .. Interventions(rows),
             .. Scoped(logs, FlakyChecks),
+            .. DetectionToClaim(firstTriageClaims, issuesById, firstTransition.Count == 0 ? null : firstTransition[0]),
+            .. ChecksPass(pushes),
+            .. OutsideCommits(pushedLogRows, pushedIssueIds, issuesById, from),
         ];
 
         IssueNeverUsedTokens[] neverUsed =
@@ -555,6 +589,270 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
 
         yield return new IssueMetric(IssueMetricIds.FlakyChecks, flaky.Issues, rerun, flaky.NewestFirst, repositoryId);
     }
+
+    private static bool IsAfterRun(IssueStepTransition row) =>
+        row.State == DeclaredTransitionCauses.ChecksPendingState && row.Cause == ChecksPendingReason.AfterRunDiscriminator;
+
+    private static IEnumerable<IssueMetric> DetectionToClaim(
+        IReadOnlyList<IssueStepTransition> firstClaims,
+        Dictionary<IssueId, Issue> issuesById,
+        DateTimeOffset? logStart)
+    {
+        List<(IssueId IssueId, DateTimeOffset At, decimal Seconds)> counted = [];
+        int unknown = 0;
+
+        foreach (IssueStepTransition claim in firstClaims)
+        {
+            if (!issuesById.TryGetValue(claim.IssueId, out Issue? issue) || logStart is null || issue.DetectedAt < logStart)
+            {
+                unknown++;
+                continue;
+            }
+
+            counted.Add((claim.IssueId, claim.EnteredAt, (decimal)(claim.EnteredAt - issue.DetectedAt).TotalSeconds));
+        }
+
+        List<decimal> seconds = [.. counted.Select(entry => entry.Seconds).Order()];
+        Evidence evidence = new();
+        foreach ((IssueId issueId, DateTimeOffset at, _) in counted)
+        {
+            evidence.Add(issueId, at);
+        }
+
+        yield return new IssueMetric(IssueMetricIds.DetectionToClaimP50, NearestRank(seconds, 50), seconds.Count, evidence.NewestFirst, unknownCount: unknown);
+        yield return new IssueMetric(IssueMetricIds.DetectionToClaimP90, NearestRank(seconds, 90), seconds.Count, evidence.NewestFirst, unknownCount: unknown);
+    }
+
+    private static List<Push> PushesInWindow(
+        IReadOnlyList<IssueStepTransition> logRows,
+        Dictionary<IssueId, Issue> issuesById,
+        DateTimeOffset from)
+    {
+        List<Push> pushes = [];
+
+        foreach (IGrouping<IssueId, IssueStepTransition> group in logRows.GroupBy(row => row.IssueId))
+        {
+            List<IssueStepTransition> log = [.. group];
+            MonitoredRepositoryId? repositoryId = issuesById.TryGetValue(group.Key, out Issue? issue) ? issue.MonitoredRepositoryId : null;
+
+            for (int i = 0; i < log.Count; i++)
+            {
+                if (!IsAfterRun(log[i]) || log[i].EnteredAt < from)
+                {
+                    continue;
+                }
+
+                pushes.Add(new Push(group.Key, repositoryId, log[i].Round, log[i].EnteredAt, RunKindBefore(log, i), PushOutcomeAt(log, i)));
+            }
+        }
+
+        return pushes;
+    }
+
+    /// <summary>The run behind a push: the newest earlier claim row, over the issue's whole log; null when none or it records no cause.</summary>
+    private static string? RunKindBefore(List<IssueStepTransition> log, int pushIndex)
+    {
+        for (int i = pushIndex - 1; i >= 0; i--)
+        {
+            if (log[i].State == "in_progress")
+            {
+                return FreshRunKind;
+            }
+
+            if (log[i].State == "revision_in_progress")
+            {
+                return log[i].Cause;
+            }
+        }
+
+        return null;
+    }
+
+    private static PushOutcome PushOutcomeAt(List<IssueStepTransition> log, int pushIndex)
+    {
+        if (pushIndex + 1 >= log.Count)
+        {
+            return PushOutcome.Pending;
+        }
+
+        IssueStepTransition next = log[pushIndex + 1];
+
+        if (next.State == ReviewQueuedState)
+        {
+            return next.Cause switch
+            {
+                DeclaredTransitionCauses.PassedCause => PushOutcome.Pass,
+                "none_detected" => PushOutcome.Excluded,
+                _ => PushOutcome.Unknown,
+            };
+        }
+
+        if (next.State == "revision_queued" && next.Cause == "failed_checks")
+        {
+            return PushOutcome.Fail;
+        }
+
+        if (next.State != ReviewState || next.Cause != StillFailingCause)
+        {
+            return PushOutcome.Unknown;
+        }
+
+        // A red read that passes on rerun with no revision between is a pass; the flaky figure counts it separately.
+        bool rerun = false;
+        for (int i = pushIndex + 2; i < log.Count; i++)
+        {
+            IssueStepTransition row = log[i];
+            if (DeclaredTransitionCauses.RevisionStates.Contains(row.State))
+            {
+                return PushOutcome.Fail;
+            }
+
+            if (row.State == DeclaredTransitionCauses.ChecksPendingState)
+            {
+                if (row.Cause != ChecksPendingReason.ChecksRerunDiscriminator)
+                {
+                    return PushOutcome.Fail;
+                }
+
+                rerun = true;
+            }
+            else if (rerun && row.Cause == DeclaredTransitionCauses.PassedCause)
+            {
+                return PushOutcome.Pass;
+            }
+        }
+
+        return PushOutcome.Fail;
+    }
+
+    private static IEnumerable<IssueMetric> ChecksPass(IReadOnlyList<Push> pushes)
+    {
+        yield return FirstPushFigure(pushes, null);
+        foreach (MonitoredRepositoryId repositoryId in pushes.Where(p => p.RepositoryId is not null).Select(p => p.RepositoryId!.Value).Distinct())
+        {
+            yield return FirstPushFigure([.. pushes.Where(p => p.RepositoryId == repositoryId)], repositoryId);
+        }
+
+        IEnumerable<string> kinds = DeclaredTransitionCauses.RevisionTriggerKinds
+            .Prepend(FreshRunKind)
+            .Concat(pushes.Where(p => p.Kind is not null).Select(p => p.Kind!))
+            .Distinct(StringComparer.Ordinal);
+        int unknownKind = pushes.Count(p => p.Kind is null && p.Outcome is not (PushOutcome.Pending or PushOutcome.Excluded));
+
+        foreach (string kind in kinds)
+        {
+            List<Push> ofKind = [.. pushes.Where(p => p.Kind == kind)];
+            yield return PassFigure(
+                IssueMetricIds.ChecksPassByRunKind(kind),
+                ofKind,
+                null,
+                unknownKind + ofKind.Count(p => p.Outcome == PushOutcome.Unknown));
+        }
+    }
+
+    private static IssueMetric FirstPushFigure(IReadOnlyList<Push> scope, MonitoredRepositoryId? repositoryId)
+    {
+        List<Push> first = [.. scope.Where(p => p.Round == 1 && p.Kind is null or FreshRunKind)];
+        int unknown = first.Count(p => p.Kind is null && p.Outcome is not (PushOutcome.Pending or PushOutcome.Excluded))
+            + first.Count(p => p.Kind is not null && p.Outcome == PushOutcome.Unknown);
+        return PassFigure(IssueMetricIds.ChecksPassFirstPush, [.. first.Where(p => p.Kind is not null)], repositoryId, unknown);
+    }
+
+    private static IssueMetric PassFigure(
+        IssueMetricDefinition definition,
+        IReadOnlyList<Push> pushes,
+        MonitoredRepositoryId? repositoryId,
+        int unknown)
+    {
+        Evidence passes = new();
+        Evidence decided = new();
+        foreach (Push push in pushes.Where(p => p.Outcome is PushOutcome.Pass or PushOutcome.Fail))
+        {
+            decided.Add(push.IssueId, push.At);
+            if (push.Outcome == PushOutcome.Pass)
+            {
+                passes.Add(push.IssueId, push.At);
+            }
+        }
+
+        return new IssueMetric(definition, passes.Occurrences, decided.Occurrences, decided.NewestFirst, repositoryId, unknown);
+    }
+
+    private static IEnumerable<IssueMetric> OutsideCommits(
+        IReadOnlyList<IssueStepTransition> logRows,
+        HashSet<IssueId> pushedIssueIds,
+        Dictionary<IssueId, Issue> issuesById,
+        DateTimeOffset from)
+    {
+        List<(IssueId IssueId, MonitoredRepositoryId? RepositoryId, bool Seen, bool Unknown, DateTimeOffset At)> issues = [];
+
+        foreach (IGrouping<IssueId, IssueStepTransition> group in logRows.GroupBy(row => row.IssueId))
+        {
+            if (!pushedIssueIds.Contains(group.Key))
+            {
+                continue;
+            }
+
+            List<IssueStepTransition> inWindow = [.. group.Where(row => row.EnteredAt >= from)];
+            List<IssueStepTransition> seen =
+            [
+                .. inWindow.Where(row =>
+                    (row.State == DeclaredTransitionCauses.ChecksPendingState && row.Cause == ChecksPendingReason.HeadMovedDiscriminator)
+                    || (row.State == BranchDivergedState && row.Cause is not null && row.Cause != BranchDivergenceReasonTokens.ForcePushProtected)),
+            ];
+            bool unknown = seen.Count == 0 && inWindow.Any(row => row.State == BranchDivergedState && row.Cause is null);
+            MonitoredRepositoryId? repositoryId = issuesById.TryGetValue(group.Key, out Issue? issue) ? issue.MonitoredRepositoryId : null;
+            issues.Add((group.Key, repositoryId, seen.Count > 0, unknown, seen.Count > 0 ? seen.Max(row => row.EnteredAt) : default));
+        }
+
+        yield return OutsideFigure(issues.Select(i => (i.IssueId, i.Seen, i.Unknown, i.At)), null);
+        foreach (MonitoredRepositoryId repositoryId in issues.Where(i => i.RepositoryId is not null).Select(i => i.RepositoryId!.Value).Distinct())
+        {
+            yield return OutsideFigure(
+                issues.Where(i => i.RepositoryId == repositoryId).Select(i => (i.IssueId, i.Seen, i.Unknown, i.At)),
+                repositoryId);
+        }
+    }
+
+    private static IssueMetric OutsideFigure(
+        IEnumerable<(IssueId IssueId, bool Seen, bool Unknown, DateTimeOffset At)> issues,
+        MonitoredRepositoryId? repositoryId)
+    {
+        List<(IssueId IssueId, bool Seen, bool Unknown, DateTimeOffset At)> list = [.. issues];
+        Evidence evidence = new();
+        foreach ((IssueId issueId, bool seen, _, DateTimeOffset at) in list)
+        {
+            if (seen)
+            {
+                evidence.Add(issueId, at);
+            }
+        }
+
+        return new IssueMetric(
+            IssueMetricIds.OutsideCommits,
+            evidence.Issues,
+            list.Count,
+            evidence.NewestFirst,
+            repositoryId,
+            list.Count(i => i.Unknown));
+    }
+
+    private enum PushOutcome
+    {
+        Pass,
+        Fail,
+        Excluded,
+        Unknown,
+        Pending,
+    }
+
+    private sealed record Push(
+        IssueId IssueId,
+        MonitoredRepositoryId? RepositoryId,
+        int Round,
+        DateTimeOffset At,
+        string? Kind,
+        PushOutcome Outcome);
 
     private static bool IsRevision(IssueStepTransition row) =>
         DeclaredTransitionCauses.IsRevisionTrigger(row.Cause) || DeclaredTransitionCauses.RevisionStates.Contains(row.State);

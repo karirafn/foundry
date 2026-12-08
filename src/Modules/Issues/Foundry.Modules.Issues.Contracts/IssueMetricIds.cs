@@ -88,6 +88,44 @@ public static class IssueMetricIds
         + "denominator: issues with a checks_rerun row in the window.",
         MetricDirection.LowerIsBetter);
 
+    public static IssueMetricDefinition DetectionToClaimP50 { get; } = new(
+        "issues.detection_to_claim.p50",
+        "(18) Median seconds from an issue's detection to its first triage claim (first triage_in_progress row), nearest "
+        + "rank over issues first claimed in the window; unknown: issues detected before the transition log began; "
+        + "denominator: the issues counted.",
+        MetricDirection.LowerIsBetter);
+
+    public static IssueMetricDefinition DetectionToClaimP90 { get; } = new(
+        "issues.detection_to_claim.p90",
+        "(18) 90th percentile seconds from an issue's detection to its first triage claim (first triage_in_progress row), "
+        + "nearest rank over issues first claimed in the window; unknown: issues detected before the transition log "
+        + "began; denominator: the issues counted.",
+        MetricDirection.LowerIsBetter);
+
+    public static IssueMetricDefinition ChecksPassFirstPush { get; } = new(
+        "issues.checks_pass.first_push",
+        "(19) First pushes (after_run row at round 1 behind a fresh run) in the window whose checks passed, including "
+        + "checks that read red and passed on rerun with no revision between; pushes with no checks detected are left "
+        + "out; unknown: pushes with an unlinkable run or an unclassifiable next row; denominator: first pushes that "
+        + "passed or failed.",
+        MetricDirection.HigherIsBetter);
+
+    public static IssueMetricDefinition ChecksPassByRunKind(string kind) => IssueMetricDefinition.Keyed(
+        "issues.checks_pass.by_run_kind",
+        kind,
+        $"(19) Pushes of a {Key} run in the window (fresh, or the revision trigger) whose checks passed, across "
+        + "repositories; pushes with no checks detected are left out; unknown: pushes with an unlinkable run or an "
+        + "unclassifiable next row; denominator: pushes of that kind that passed or failed.",
+        MetricDirection.HigherIsBetter);
+
+    public static IssueMetricDefinition OutsideCommits { get; } = new(
+        "issues.outside_commits",
+        "(20) Issues with a push in the window that had outside commits seen: new commits reached the pull request "
+        + "after its checks verdict (head_moved) or the branch diverged, excluding force-push-protected; outside commits "
+        + "include bots and formatters, not only people, and a commit merged cleanly during a run is not seen; unknown: "
+        + "issues with a branch_diverged row recording no reason; denominator: issues with a push in the window.",
+        MetricDirection.LowerIsBetter);
+
     public static IssueMetricDefinition NeverUsedStatesWindowBeyondEver { get; } = new(
         "issues.never_used.states.window_beyond_ever",
         "(14) Declared lifecycle states an issue entered before the window began and no issue entered in the window; "
