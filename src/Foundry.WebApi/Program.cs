@@ -81,6 +81,7 @@ builder.Services.AddScoped<IIntegrationEventProcessor, IntegrationEventProcessor
 // Outbox relay tuning is fixed code constants (ADR 0080), not operator-configurable:
 // registered as a bare singleton so no IOptions<OutboxOptions> / appsettings binding exists.
 builder.Services.AddSingleton(new OutboxOptions());
+builder.Services.AddScoped<IOutboxDeadLetterQueries, OutboxDeadLetterQueries>();
 
 if (!isDocGeneration)
 {

@@ -10,6 +10,7 @@ using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Shared;
+using Foundry.Shared.Infrastructure.Outbox;
 using Foundry.Testing;
 using Foundry.UnitTests.Modules.Improvement.Features.Retrospectives;
 using Foundry.UnitTests.Modules.Improvement.Features.Suggestions;
@@ -235,6 +236,7 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             new EmptyWebhookMetrics(),
             new StubRepositoryDispatchQueries(info: null),
             settings,
+            new NoOutboxDeadLetters(),
             dbContext);
         SuggestionMeasurement sut = new(dbContext, new RecordingSuggestionBroadcaster().UpdatesFor(dbContext), builder, _runs, _ancestry, settings);
         await sut.MeasureAsync(now, Ct);
@@ -302,5 +304,11 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             DateTimeOffset to,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MissedWebhookChangeCount>>([]);
+    }
+
+    private sealed class NoOutboxDeadLetters : IOutboxDeadLetterQueries
+    {
+        public Task<IReadOnlyList<OutboxDeadLetterCount>> GetDeadLetterCountsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<OutboxDeadLetterCount>>([]);
     }
 }

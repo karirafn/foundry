@@ -1,6 +1,7 @@
 using Foundry.Modules.Improvement.Domain.Packet;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Shared.Infrastructure.Outbox;
 
 using Shouldly;
 
@@ -84,6 +85,27 @@ public sealed class Truncation : MetricsPacketBuilderFixture
         {
             packet.Entries.ShouldContain(e => e.Id.Value == id, id);
         }
+    }
+
+    [Fact]
+    public async Task WhenAListIsCut_KeepsEveryOutboxDeadLetterEntryEvenWhenTheirListIsTheLongest()
+    {
+        // Arrange
+        AddLongFailureList();
+        const int deadLetterTypes = 1000;
+        for (int type = 1; type <= deadLetterTypes; type++)
+        {
+            DeadLetters.Counts.Add(new OutboxDeadLetterCount($"Foundry.Events.Event{type}", 1));
+        }
+
+        // Act
+        MetricsPacket packet = await BuildAsync();
+
+        // Assert
+        packet.TruncatedLists.ShouldNotContain(t => t.Prefix.StartsWith("improvement.outbox_dead_letters", StringComparison.Ordinal));
+        packet.Entries.Count(e => e.Id.Value.StartsWith("improvement.outbox_dead_letters.by_type.", StringComparison.Ordinal))
+            .ShouldBe(deadLetterTypes);
+        packet.Entries.ShouldContain(e => e.Id.Value == "improvement.outbox_dead_letters");
     }
 
     [Fact]
