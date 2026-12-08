@@ -37,4 +37,12 @@ public interface IIssueMetricsQueries
         DateTimeOffset from,
         DateTimeOffset to,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The person review history of each of <paramref name="issueIds"/> that has a transition log, over the whole log
+    /// regardless of any window.
+    /// </summary>
+    Task<IReadOnlyList<PersonReviewHistory>> GetPersonReviewHistoryAsync(
+        IReadOnlyCollection<IssueId> issueIds,
+        CancellationToken cancellationToken);
 }

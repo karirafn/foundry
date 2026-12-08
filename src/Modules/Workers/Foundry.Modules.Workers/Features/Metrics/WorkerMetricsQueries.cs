@@ -137,6 +137,61 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             ]);
     }
 
+    public async Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        if (to <= from)
+        {
+            throw new ArgumentException($"The window must end after it starts; it runs from {from:O} to {to:O}.", nameof(to));
+        }
+
+        // The SQLite provider cannot translate a DateTimeOffset comparison, so the review times are read first and only
+        // the verdicts of the issues with a review in the window are read in full.
+        List<ReviewTime> times = await db.Set<CompletedRun>()
+            .AsNoTracking()
+            .Where(run => run.IssueId != null && run.ReviewVerdict != null)
+            .Select(run => new ReviewTime(run.Id, run.IssueId!.Value, run.CompletedAt))
+            .ToListAsync(cancellationToken);
+
+        List<IssueId?> issueIds =
+            [.. times.Where(run => InWindow(run.CompletedAt, from, to)).Select(run => (IssueId?)run.IssueId).Distinct()];
+        if (issueIds.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<WorkerRunId, RecordedReviewVerdict> verdicts = (await db.Set<CompletedRun>()
+                .AsNoTracking()
+                .Where(run => issueIds.Contains(run.IssueId) && run.ReviewVerdict != null)
+                .Select(run => new { run.Id, run.ReviewVerdict })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(run => run.Id, run => run.ReviewVerdict!);
+
+        List<ReviewApproval> approvals = [];
+        foreach (IGrouping<IssueId, ReviewTime> issue in times
+            .Where(run => verdicts.TryGetValue(run.Id, out RecordedReviewVerdict? verdict) && verdict.CarriedFrom is null)
+            .GroupBy(run => run.IssueId))
+        {
+            List<ReviewTime> reviews = [.. issue.OrderBy(run => run.CompletedAt)];
+            for (int i = 0; i < reviews.Count; i++)
+            {
+                ReviewTime review = reviews[i];
+                if (!InWindow(review.CompletedAt, from, to)
+                    || verdicts[review.Id].Outcome is not (ReviewVerdictOutcome.Approved or ReviewVerdictOutcome.ApprovedForPerson))
+                {
+                    continue;
+                }
+
+                DateTimeOffset? next = reviews.Skip(i + 1).Select(later => (DateTimeOffset?)later.CompletedAt).FirstOrDefault();
+                approvals.Add(new ReviewApproval(issue.Key.Value, review.Id, review.CompletedAt, verdicts[review.Id].Outcome, next));
+            }
+        }
+
+        return [.. approvals.OrderBy(approval => approval.CompletedAt)];
+    }
+
     private static PauseIntervalReason ToContract(DispatchPauseReason reason) => reason switch
     {
         DispatchPauseReason.Operator => PauseIntervalReason.Operator,
@@ -605,6 +660,8 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
     private sealed record RaisedReason(DateTimeOffset FailedAt, FailureReason Reason);
 
     private sealed record RunTime(WorkerRunId Id, DateTimeOffset EndedAt);
+
+    private sealed record ReviewTime(WorkerRunId Id, IssueId IssueId, DateTimeOffset CompletedAt);
 
     private sealed record RunRow(
         WorkerRunId Id,

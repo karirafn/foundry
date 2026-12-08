@@ -25,6 +25,8 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
     private const string FreshRunKind = "fresh";
     private const string ReviewQueuedState = "review_queued";
     private const string ReviewState = "review";
+    private const string RevisionQueuedState = "revision_queued";
+    private const string ReviewFeedbackCause = "review_feedback";
     private const string StillFailingCause = "still_failing";
     private const string BranchDivergedState = "branch_diverged";
 
@@ -262,6 +264,60 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
         }
 
         return [.. stays.OrderBy(stay => stay.StartedAt)];
+    }
+
+    public async Task<IReadOnlyList<PersonReviewHistory>> GetPersonReviewHistoryAsync(
+        IReadOnlyCollection<IssueId> issueIds,
+        CancellationToken cancellationToken)
+    {
+        if (issueIds.Count == 0)
+        {
+            return [];
+        }
+
+        List<IssueId> ids = [.. issueIds.Distinct()];
+        List<IssueStepTransition> rows = await db.Set<IssueStepTransition>()
+            .AsNoTracking()
+            .Where(t => ids.Contains(t.IssueId))
+            .OrderBy(t => t.Sequence)
+            .ToListAsync(cancellationToken);
+
+        List<PersonReviewHistory> histories = [];
+        foreach (IGrouping<IssueId, IssueStepTransition> log in rows.GroupBy(row => row.IssueId))
+        {
+            List<PersonReviewStay> stays = [];
+            List<DateTimeOffset> feedback = [];
+            DateTimeOffset? enteredReview = null;
+
+            foreach (IssueStepTransition row in log)
+            {
+                if (row.State == ReviewState)
+                {
+                    enteredReview ??= row.EnteredAt;
+                    continue;
+                }
+
+                if (enteredReview is { } entered)
+                {
+                    stays.Add(new PersonReviewStay(entered, row.EnteredAt));
+                    enteredReview = null;
+                }
+
+                if (row.State == RevisionQueuedState && row.Cause == ReviewFeedbackCause)
+                {
+                    feedback.Add(row.EnteredAt);
+                }
+            }
+
+            if (enteredReview is { } stillInReview)
+            {
+                stays.Add(new PersonReviewStay(stillInReview, null));
+            }
+
+            histories.Add(new PersonReviewHistory(log.Key, stays, feedback));
+        }
+
+        return histories;
     }
 
     private static void EnsureWindow(DateTimeOffset from, DateTimeOffset to)

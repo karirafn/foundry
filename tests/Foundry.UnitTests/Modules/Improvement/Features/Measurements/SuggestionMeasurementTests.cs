@@ -266,6 +266,12 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             DateTimeOffset to,
             CancellationToken cancellationToken) =>
             Task.FromResult(new DispatchPauseHistory(from, []));
+
+        public Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ReviewApproval>>([]);
     }
 
     private sealed class StubRunCommits : IRunCommitQueries
@@ -295,6 +301,11 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
 
         public Task<IReadOnlyList<ReadyStay>> GetReadyStaysAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReadyStay>>([]);
+
+        public Task<IReadOnlyList<PersonReviewHistory>> GetPersonReviewHistoryAsync(
+            IReadOnlyCollection<IssueId> issueIds,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<PersonReviewHistory>>([]);
     }
 
     private sealed class EmptyWebhookMetrics : IWebhookMetricsQueries

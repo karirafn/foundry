@@ -18,4 +18,14 @@ public interface IWorkerMetricsQueries
         DateTimeOffset from,
         DateTimeOffset to,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The review approvals whose run completed in the window, oldest first, each with when its issue's next review
+    /// run completed.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="to"/> is not after <paramref name="from"/>.</exception>
+    Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken);
 }

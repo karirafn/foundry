@@ -96,6 +96,25 @@ internal static class ImprovementMetricIds
         $"(21) {OutboxDeadLettersDefinition}, of event type {Key}. {OutboxDeadLettersScope}",
         MetricDirection.LowerIsBetter);
 
+    private const string FeedbackAfterApprovalPrefix = "improvement.feedback_after_approval";
+
+    /// <summary>
+    /// The share of review approvals of <paramref name="outcome"/> (<c>approved</c>, <c>approved_for_person</c> or
+    /// <c>all</c>, both together) whose person review ended in a person's review feedback.
+    /// </summary>
+    public static PacketEntryDefinition FeedbackAfterApproval(string outcome) => PacketEntryDefinition.Keyed(
+        FeedbackAfterApprovalPrefix,
+        outcome,
+        $"(22) Review approvals with outcome {Key} (all: approved and approved_for_person together) completed in the "
+        + "window that a person's review feedback followed: the issue's next revision_queued row with cause "
+        + "review_feedback came before the issue's next review run completed and before the window's end. Denominator: "
+        + "approvals that reached person review, whose issue entered review after the approval and before the next review "
+        + "run, and left it before the window's end; an approval that auto-merged never reached person review. Counts "
+        + "only feedback a person gave, so it is not the reviewer's miss rate: a zero can mean the reviewer was right, "
+        + "the person merged without comment, or the feedback went elsewhere. Unknown: approvals whose person review was "
+        + "still open at the window's end.",
+        MetricDirection.LowerIsBetter);
+
     public static PacketEntryDefinition SettingsAtDefault { get; } = new(
         "settings.never_used.at_default",
         "(14) Operator settings whose current value equals their default, named in items; this reflects current values "
@@ -135,6 +154,7 @@ internal static class ImprovementMetricIds
         new("issues.detection_to_claim", 18, HasTotal: true),
         new("issues.checks_pass", 19, HasTotal: true),
         new("issues.outside_commits", 20, HasTotal: true),
+        new(FeedbackAfterApprovalPrefix, 22, HasTotal: true),
     ];
 
     /// <summary>
