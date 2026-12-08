@@ -52,7 +52,10 @@ export class AuditPhaseRailComponent {
       const status: NodeStatus =
         i < markedIndex ? 'done' : i > markedIndex ? 'upcoming' : current !== null ? 'current' : 'failed';
       const start = starts[i];
-      const end = status === 'current' ? new Date(this.now()).toISOString() : (starts[i + 1] ?? audit.endedAt);
+      const end =
+        status === 'current' ? new Date(this.now()).toISOString()
+        : status === 'failed' ? audit.endedAt
+        : (starts[i + 1] ?? null);
       const showDuration = status !== 'upcoming' && start !== null && end !== null;
       return {
         phase,

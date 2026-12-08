@@ -112,7 +112,7 @@ function setup(options: Options = {}) {
     lastAudit.set(audit);
     fixture.detectChanges();
   };
-  return { fixture, el, runButton, runNow, set };
+  return { fixture, el, runButton, runNow, set, loadSettings };
 }
 
 function text(node: Element | null | undefined): string {
@@ -290,6 +290,16 @@ describe('AuditStripComponent', () => {
       expect(text(el.querySelector('.audit-strip__result'))).toContain('4 withdrawn');
     });
 
+    it('enters the outcome once an audit ends in view, not on load', () => {
+      const loaded = setup();
+      expect(loaded.el.querySelector('.audit-strip__outcome--enter')).toBeNull();
+
+      const { el, set } = setup({ last: RUNNING });
+      set(LAST);
+
+      expect(el.querySelector('.audit-strip__outcome--enter')).not.toBeNull();
+    });
+
     it('links a finished audit to its transcript', () => {
       const { el } = setup();
 
@@ -334,8 +344,9 @@ describe('AuditStripComponent', () => {
     });
 
     it('loads the settings when none are held, keeping it disabled until they arrive', () => {
-      const { runButton } = setup({ switchOn: null });
+      const { runButton, loadSettings } = setup({ switchOn: null });
 
+      expect(loadSettings).toHaveBeenCalledTimes(1);
       expect(runButton().disabled).toBe(true);
     });
 

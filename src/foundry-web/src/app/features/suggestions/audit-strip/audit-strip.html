@@ -52,7 +52,7 @@
   }
 
   @if (ended(); as last) {
-    <div class="audit-strip__outcome">
+    <div class="audit-strip__outcome" [class.audit-strip__outcome--enter]="outcomeEnters()">
       <p class="audit-strip__line audit-strip__last">
         Last audit
         <time [attr.datetime]="last.startedAt" [attr.title]="relativeTime(last.startedAt)">{{ shortTime(last.startedAt) }}</time>

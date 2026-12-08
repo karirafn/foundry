@@ -58,4 +58,12 @@ describe('AuditPhaseRailComponent', () => {
 
     expect(rail[2]).toEqual({ status: 'failed', duration: '47s' });
   });
+
+  it('shows no duration for a completed phase whose next phase never recorded its start', () => {
+    const rail = render(
+      { ...BASE, status: 'failed', result: 'failed', failedDuring: 'running', runStartedAt: null, endedAt: '2026-12-07T12:09:47Z' },
+      '2026-12-07T13:00:00Z');
+
+    expect(rail[1]).toEqual({ status: 'done', duration: null });
+  });
 });

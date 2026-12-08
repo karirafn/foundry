@@ -42,11 +42,14 @@
 }
 
 .audit-strip__outcome {
-  animation: fd-board-card-in var(--fd-motion-enter) var(--fd-ease-enter) both;
   display: flex;
   flex-direction: column;
   gap: var(--fd-spacing-xs);
   min-width: 0;
+}
+
+.audit-strip__outcome--enter {
+  animation: fd-board-card-in var(--fd-motion-enter) var(--fd-ease-enter) both;
 }
 
 .audit-strip__result--failed {
@@ -147,7 +150,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .audit-strip__outcome {
+  .audit-strip__outcome--enter {
     animation: fd-fade-in var(--fd-motion-fade) ease both;
   }
 }

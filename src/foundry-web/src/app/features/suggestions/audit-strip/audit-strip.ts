@@ -69,7 +69,7 @@ export class AuditStripComponent implements OnInit {
   protected readonly schedule: Signal<RetrospectiveSchedule | null> = this._status.schedule;
   protected readonly lastAudit: Signal<LastAudit | null> = this._status.lastAudit;
 
-  /** Epoch milliseconds, ticking each second while an audit is unended. */
+  /** Epoch milliseconds: ticks each second while an audit is unended, for the live elapsed times, and each minute otherwise, for the relative time. */
   protected readonly now: WritableSignal<number> = signal(Date.now());
   private readonly _currentYear = new Date().getFullYear();
 
@@ -83,6 +83,10 @@ export class AuditStripComponent implements OnInit {
   /** The rail shows while the audit is unended, and stays for a failed audit. */
   protected readonly showRail: Signal<boolean> = computed(
     () => this.running() || this.lastAudit()?.status === 'failed');
+
+  /** True once an audit ended while the strip showed it, so the outcome enters then and not on every load. */
+  protected readonly outcomeEnters: WritableSignal<boolean> = signal(false);
+  private _sawUnended = false;
 
   protected readonly ended: Signal<LastAudit | null> = computed(() => {
     const last = this.lastAudit();
@@ -176,12 +180,19 @@ export class AuditStripComponent implements OnInit {
   private _runRequest: Subscription | null = null;
 
   constructor() {
-    effect((onCleanup) => {
-      if (!this.running()) {
-        return;
+    effect(() => {
+      if (this.running()) {
+        this._sawUnended = true;
+        this.outcomeEnters.set(false);
+      } else if (this._sawUnended) {
+        this.outcomeEnters.set(true);
       }
+    });
+
+    effect((onCleanup) => {
+      const period = this.running() ? 1000 : 60_000;
       this.now.set(Date.now());
-      const timer = setInterval(() => this.now.set(Date.now()), 1000);
+      const timer = setInterval(() => this.now.set(Date.now()), period);
       onCleanup(() => clearInterval(timer));
     });
 
