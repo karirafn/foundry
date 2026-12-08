@@ -1,4 +1,6 @@
+import { DOCUMENT } from '@angular/common';
 import {
+  ApplicationRef,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -11,6 +13,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { SuggestionSignalRService } from '../../../core/services/suggestion-signalr.service';
 import { SideSheetComponent } from '../../../shared/components/side-sheet/side-sheet';
@@ -28,6 +31,7 @@ import {
   FOUNDRY_TARGET,
   STATE_FILTERS,
   STATE_LABELS,
+  SuggestionChange,
   SuggestionListItem,
   SuggestionStateFilter,
   SuggestionTargetFilter,
@@ -47,7 +51,21 @@ const LOAD_MORE_ERROR = 'Failed to load more suggestions';
 const EMPTY_MESSAGE =
   'No suggestions yet. The improvement roles raise them as they review finished work.';
 const EMPTY_FILTERED_MESSAGE = 'No suggestions match these filters.';
+const EMPTY_RUN_MESSAGE = "No suggestions match this audit's changes.";
 const EMPTY_PENDING_MESSAGE = 'Nothing waiting on you.';
+
+// Longer than --fd-motion-exit (180ms), so a leaving row has finished folding when it is dropped.
+const LEAVE_MS = 200;
+const CHANGE_CHIPS: Readonly<Record<SuggestionChange, string>> = {
+  raised: 'Raised by one audit',
+  resighted: 'Re-sighted by one audit',
+  withdrawn: 'Withdrawn by one audit',
+};
+const CHANGED_CHIP = 'Changed by one audit';
+
+function parseChange(value: string | null): SuggestionChange | null {
+  return value !== null && value in CHANGE_CHIPS ? (value as SuggestionChange) : null;
+}
 
 export type SuggestionView = 'pending' | 'all';
 
@@ -83,6 +101,10 @@ export class SuggestionsPageComponent implements OnInit {
   private readonly _accounts = inject(AccountService);
   private readonly _repositories = inject(RepositoryService);
   private readonly _counts = inject(SuggestionCountService);
+  private readonly _route = inject(ActivatedRoute);
+  private readonly _router = inject(Router);
+  private readonly _document = inject(DOCUMENT);
+  private readonly _appRef = inject(ApplicationRef);
   private readonly _host: HTMLElement = inject(ElementRef<HTMLElement>).nativeElement;
 
   // Pending is the open view; the State select only narrows the All view, so it never offers 'open'.
@@ -94,6 +116,21 @@ export class SuggestionsPageComponent implements OnInit {
   protected readonly view: WritableSignal<SuggestionView> = signal('pending');
   protected readonly stateFilter: WritableSignal<SuggestionStateFilter> = signal('all');
   protected readonly targetFilter: WritableSignal<SuggestionTargetFilter> = signal(ALL_TARGETS);
+
+  /** The worker run whose changes the list is filtered to; forces the All view. */
+  protected readonly run: WritableSignal<string | null> = signal(null);
+  private readonly _change: WritableSignal<SuggestionChange | null> = signal(null);
+  protected readonly runChip: Signal<string | null> = computed(() => {
+    if (this.run() === null) {
+      return null;
+    }
+    const change = this._change();
+    return change === null ? CHANGED_CHIP : CHANGE_CHIPS[change];
+  });
+  /** Rows that arrived through a live update; they enter once. */
+  protected readonly arrivedIds: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  /** Rows that left the Pending view and are folding away. */
+  protected readonly leavingIds: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
   protected readonly targetOptions: Signal<readonly TargetOption[]> = computed(() => [
     { value: ALL_TARGETS, label: 'All' },
@@ -128,6 +165,9 @@ export class SuggestionsPageComponent implements OnInit {
       : (this.targetOptions().find((o) => o.value === target)?.label ?? null);
   });
   protected readonly emptyMessage: Signal<string> = computed(() => {
+    if (this.run() !== null) {
+      return EMPTY_RUN_MESSAGE;
+    }
     if (this.view() === 'pending') {
       return EMPTY_PENDING_MESSAGE;
     }
@@ -190,6 +230,8 @@ export class SuggestionsPageComponent implements OnInit {
   });
   private _invoker: HTMLElement | null = null;
 
+  private _started = false;
+  private readonly _timers = new Set<ReturnType<typeof setTimeout>>();
   private _listSub: Subscription | null = null;
   private _allTotalSub: Subscription | null = null;
 
@@ -199,14 +241,30 @@ export class SuggestionsPageComponent implements OnInit {
       this._refetchLoaded();
       this._refreshAllTotalWhenEmpty();
     });
+    this._route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const run = params.get('run');
+      // A change without a run is ignored: the server rejects it.
+      const change = run === null ? null : parseChange(params.get('change'));
+      const first = !this._started;
+      if (!first && run === this.run() && change === this._change()) {
+        return;
+      }
+      this._started = true;
+      this.run.set(run);
+      this._change.set(change);
+      if (run !== null) {
+        this.view.set('all');
+      }
+      this._load();
+    });
     inject(DestroyRef).onDestroy(() => {
+      this._clearTimers();
       this._listSub?.unsubscribe();
       this._allTotalSub?.unsubscribe();
     });
   }
 
   ngOnInit(): void {
-    this._load();
     void this._loadRepositories();
   }
 
@@ -216,6 +274,16 @@ export class SuggestionsPageComponent implements OnInit {
     }
     this.view.set(view);
     this.stateFilter.set('all');
+    if (view === 'pending' && this.run() !== null) {
+      this._clearRunLocally();
+      void this._setRunParams(null, null);
+    }
+    this._load();
+  }
+
+  protected clearRun(): void {
+    this._clearRunLocally();
+    void this._setRunParams(null, null);
     this._load();
   }
 
@@ -227,6 +295,19 @@ export class SuggestionsPageComponent implements OnInit {
   protected setTargetFilter(value: string): void {
     this.targetFilter.set(value);
     this._load();
+  }
+
+  private _clearRunLocally(): void {
+    this.run.set(null);
+    this._change.set(null);
+  }
+
+  private _setRunParams(run: string | null, change: string | null): Promise<boolean> {
+    return this._router.navigate([], {
+      relativeTo: this._route,
+      queryParams: { run, change },
+      queryParamsHandling: 'merge',
+    });
   }
 
   protected retryLoad(): void {
@@ -281,6 +362,14 @@ export class SuggestionsPageComponent implements OnInit {
 
   /** Applies a changed suggestion: a live update, or the result of an action in the sheet. */
   applyUpdate(item: SuggestionListItem): void {
+    // matchesFilters cannot tell whether a pushed row belongs to the run, so the server decides.
+    if (this.run() !== null) {
+      if (item.id === this._paneId()) {
+        this._lastSummary.set(item);
+      }
+      this._refetchLoaded(true);
+      return;
+    }
     const items = this._items();
     const index = items.findIndex((i) => i.id === item.id);
     const matches = matchesFilters(item, this._effectiveState(), this.targetFilter());
@@ -290,13 +379,19 @@ export class SuggestionsPageComponent implements OnInit {
 
     if (index >= 0) {
       const previous = items[index];
+      const leaves = !matches;
+      // Under Pending a row that leaves folds away first; it is dropped once the fold is done.
+      const folds = leaves && this.view() === 'pending';
       this._items.set(
-        matches
+        matches || folds
           ? items.map((i) => (i.id === item.id ? item : i))
           : items.filter((i) => i.id !== item.id),
       );
-      if (!matches) {
+      if (leaves) {
         this._total.update((t) => Math.max(0, t - 1));
+      }
+      if (folds) {
+        this._fold(item.id);
       }
       if (previous.state !== item.state) {
         this._announceState(item);
@@ -307,7 +402,7 @@ export class SuggestionsPageComponent implements OnInit {
 
     // Ranking is the server's, so a suggestion new to this view is placed by refetching.
     if (matches && !this.loading()) {
-      this._refetchLoaded();
+      this._refetchLoaded(true);
       this._announceState(item);
     }
     this._refreshAllTotalWhenEmpty();
@@ -319,9 +414,35 @@ export class SuggestionsPageComponent implements OnInit {
     );
   }
 
+  private _fold(id: string): void {
+    this.leavingIds.update((ids) => new Set(ids).add(id));
+    this._later(() => {
+      this._items.update((items) => items.filter((i) => i.id !== id));
+      this.leavingIds.update((ids) => new Set([...ids].filter((x) => x !== id)));
+      this._refreshAllTotalWhenEmpty();
+    }, LEAVE_MS);
+  }
+
+  private _later(action: () => void, ms: number): void {
+    const handle = setTimeout(() => {
+      this._timers.delete(handle);
+      action();
+    }, ms);
+    this._timers.add(handle);
+  }
+
+  private _clearTimers(): void {
+    for (const handle of this._timers) {
+      clearTimeout(handle);
+    }
+    this._timers.clear();
+  }
+
   private _query(): SuggestionQuery {
     const target = this.targetFilter();
     return {
+      run: this.run(),
+      change: this._change(),
       states: stateParams(this._effectiveState()),
       target: target === ALL_TARGETS ? null : target,
       cursor: null,
@@ -329,6 +450,9 @@ export class SuggestionsPageComponent implements OnInit {
   }
 
   private _load(): void {
+    this._clearTimers();
+    this.leavingIds.set(new Set());
+    this.arrivedIds.set(new Set());
     this._listSub?.unsubscribe();
     this._allTotalSub?.unsubscribe();
     this._allTotal.set(null);
@@ -361,7 +485,7 @@ export class SuggestionsPageComponent implements OnInit {
   }
 
   /** Refetches the range already shown, in one request, so the server's order holds without a skeleton. */
-  private _refetchLoaded(): void {
+  private _refetchLoaded(live = false): void {
     if (this.loading() || this.loadError() !== null) {
       return;
     }
@@ -373,13 +497,52 @@ export class SuggestionsPageComponent implements OnInit {
     this.loadingMore.set(false);
     this._listSub = this._service.list({ ...this._query(), limit }).subscribe({
       next: (page) => {
-        this._items.set(page.items);
         this._nextCursor.set(page.nextCursor);
         this._total.set(page.total);
+        this._showRefetched(page.items, live);
       },
       // The rows on screen stay; the next update or reconnect refetches again.
       error: () => undefined,
     });
+  }
+
+  /**
+   * Shows a refetched range. Rows that changed place glide in a View Transition when the browser and
+   * the page allow it; otherwise the rows are set directly. A row new to a live refetch enters once.
+   */
+  private _showRefetched(next: SuggestionListItem[], live: boolean): void {
+    const previous = this._items();
+    const known = new Set(previous.map((i) => i.id));
+    const arrived = live ? next.filter((i) => !known.has(i.id)).map((i) => i.id) : [];
+    const reordered =
+      previous.length > 0 && previous.map((i) => i.id).join() !== next.map((i) => i.id).join();
+    if (reordered && this._canGlide()) {
+      const transition = this._document.startViewTransition!(() => {
+        this._items.set(next);
+        this._appRef.tick();
+      });
+      transition.ready.catch(() => undefined);
+      transition.updateCallbackDone.catch(() => undefined);
+      transition.finished.catch(() => undefined);
+      return;
+    }
+    if (arrived.length > 0) {
+      this.arrivedIds.update((ids) => new Set([...ids, ...arrived]));
+    }
+    this._items.set(next);
+  }
+
+  private _canGlide(): boolean {
+    const view = this._document.defaultView;
+    return (
+      typeof this._document.startViewTransition === 'function' &&
+      this._document.visibilityState === 'visible' &&
+      !(
+        typeof view?.matchMedia === 'function' &&
+        view.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) &&
+      !this.isOpen()
+    );
   }
 
   /**

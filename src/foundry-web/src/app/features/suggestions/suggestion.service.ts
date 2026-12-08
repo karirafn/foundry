@@ -5,6 +5,7 @@ import {
   IssueDraft,
   IssueFiling,
   SuggestionDetail,
+  SuggestionChange,
   SuggestionListItem,
   SuggestionPage,
   SuggestionState,
@@ -19,6 +20,10 @@ export interface SuggestionQuery {
   /** 'foundry', a repository id, or null for every target. */
   readonly target: string | null;
   readonly cursor: string | null;
+  /** A worker run id: only the suggestions that run changed. */
+  readonly run?: string | null;
+  /** Which of the run's changes; the server rejects it without a run. */
+  readonly change?: SuggestionChange | null;
   readonly limit?: number;
 }
 
@@ -41,6 +46,12 @@ export class SuggestionService {
     }
     if (query.target !== null) {
       params = params.set('target', query.target);
+    }
+    if (query.run) {
+      params = params.set('run', query.run);
+      if (query.change) {
+        params = params.set('change', query.change);
+      }
     }
     if (query.cursor !== null) {
       params = params.set('cursor', query.cursor);

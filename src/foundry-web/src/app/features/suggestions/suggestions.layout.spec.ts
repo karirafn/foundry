@@ -117,7 +117,7 @@ describe('suggestion list layout', () => {
     // Assert
     for (const row of Array.from(host.querySelectorAll<HTMLElement>('.suggestion-row'))) {
       expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-      expect(row.getBoundingClientRect().width).toBeCloseTo(width, 0);
+      expect(row.getBoundingClientRect().width).toBeCloseTo(Math.min(width, 72 * 16), 0);
     }
   });
 

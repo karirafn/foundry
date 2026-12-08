@@ -44,6 +44,34 @@ describe('SuggestionService', () => {
     req.flush({ items: [], nextCursor: null });
   });
 
+  it('sends run and change when a run is set', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.list({ states: [], target: null, cursor: null, run: 'run-1', change: 'raised' }).subscribe();
+    const req = http.expectOne((r) => r.url === '/api/suggestions');
+
+    // Assert
+    expect(req.request.params.get('run')).toBe('run-1');
+    expect(req.request.params.get('change')).toBe('raised');
+    req.flush({ items: [], nextCursor: null });
+  });
+
+  it('does not send a change without a run', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.list({ states: [], target: null, cursor: null, run: null, change: 'raised' }).subscribe();
+    const req = http.expectOne((r) => r.url === '/api/suggestions');
+
+    // Assert
+    expect(req.request.params.has('run')).toBe(false);
+    expect(req.request.params.has('change')).toBe(false);
+    req.flush({ items: [], nextCursor: null });
+  });
+
   it('posts the dismissal reason', () => {
     // Arrange
     const { svc, http } = setup();

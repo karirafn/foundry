@@ -2,8 +2,8 @@
   <header class="suggestions-page__header">
     <h1 id="suggestions-heading" class="suggestions-page__heading" tabindex="-1">Suggestions</h1>
     <p class="suggestions-page__lead">
-      Improvements the postmortem and retrospective roles raised for Foundry and the monitored
-      repositories, highest ranked first.
+      Improvements the audit and post-mortems raised for Foundry and the monitored repositories,
+      highest ranked first.
     </p>
   </header>
 
@@ -65,6 +65,20 @@
     </div>
   </div>
 
+  @if (runChip(); as chip) {
+    <div class="suggestions-page__run-chip">
+      <span class="suggestions-page__run-chip-label">{{ chip }}</span>
+      <button
+        type="button"
+        class="suggestions-page__run-chip-remove"
+        aria-label="Remove audit filter"
+        (click)="clearRun()"
+      >
+        ×
+      </button>
+    </div>
+  }
+
   @if (stale()) {
     <p class="suggestions-page__stale" role="status">
       Connection lost — the list may be out of date
@@ -109,6 +123,8 @@
       [view]="view()"
       [showStateReason]="showStateReason()"
       [selectedId]="selectedId()"
+      [arrivedIds]="arrivedIds()"
+      [leavingIds]="leavingIds()"
       (open)="open($event)"
     />
   }
