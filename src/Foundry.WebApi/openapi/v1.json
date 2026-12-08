@@ -281,7 +281,7 @@
         "tags": [
           "Suggestions"
         ],
-        "summary": "Lists suggestions in ranking order (benefit, then sightings, then effort, then age), filtered by state and target",
+        "summary": "Lists suggestions in ranking order (benefit, then sightings, then effort, then age), filtered by state, target and the role run that changed them",
         "operationId": "ListSuggestions",
         "parameters": [
           {
@@ -296,6 +296,20 @@
           },
           {
             "name": "target",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "change",
             "in": "query",
             "schema": {
               "type": "string"
@@ -7958,6 +7972,40 @@
           }
         }
       },
+      "SuggestionOrigin": {
+        "required": [
+          "role",
+          "at",
+          "workerRunId",
+          "issueNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workerRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "issueNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "SuggestionSummary": {
         "required": [
           "id",
@@ -7973,7 +8021,9 @@
           "confidence",
           "sightings",
           "reRaised",
-          "createdAt"
+          "createdAt",
+          "summary",
+          "origin"
         ],
         "type": "object",
         "properties": {
@@ -8035,6 +8085,12 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/SuggestionOrigin"
           }
         }
       },

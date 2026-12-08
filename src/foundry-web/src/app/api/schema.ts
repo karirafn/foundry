@@ -97,7 +97,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lists suggestions in ranking order (benefit, then sightings, then effort, then age), filtered by state and target */
+        /** Lists suggestions in ranking order (benefit, then sightings, then effort, then age), filtered by state, target and the role run that changed them */
         get: operations["ListSuggestions"];
         put?: never;
         post?: never;
@@ -2221,6 +2221,15 @@ export interface components {
         SubmitLoginCodeRequest: {
             code: string;
         };
+        SuggestionOrigin: {
+            role: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            workerRunId: null | string;
+            /** Format: int32 */
+            issueNumber: null | number | string;
+        };
         SuggestionSummary: {
             /** Format: uuid */
             id: string;
@@ -2242,6 +2251,8 @@ export interface components {
             reRaised: boolean;
             /** Format: date-time */
             createdAt: string;
+            summary: string;
+            origin: components["schemas"]["SuggestionOrigin"];
         };
         SystemStatus: {
             dockerAvailable: boolean;
@@ -2873,6 +2884,8 @@ export interface operations {
             query?: {
                 state?: string[];
                 target?: string;
+                run?: string;
+                change?: string;
                 cursor?: string;
                 limit?: number | string;
             };

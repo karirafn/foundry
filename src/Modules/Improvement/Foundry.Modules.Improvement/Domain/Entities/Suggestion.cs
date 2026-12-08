@@ -167,7 +167,8 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
             from: null,
             SuggestionState.Open,
             raisedAt,
-            $"raised by {ImprovementRoleTokens.Table.ToToken(role)}"));
+            $"raised by {ImprovementRoleTokens.Table.ToToken(role)}",
+            workerRunId));
         return suggestion;
     }
 
@@ -213,7 +214,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
 
         string reason = reRaiseReason.Trim();
         _sightings.Add(Sighting.Record(role, workerRunId, evidence, counted: true, reason, citedAt));
-        MoveTo(SuggestionState.Open, citedAt, $"re-raised: {reason}");
+        MoveTo(SuggestionState.Open, citedAt, $"re-raised: {reason}", workerRunId);
         ReRaised = true;
         UncitedRetrospectiveVerdicts = 0;
         return CitationOutcome.Reopened;
@@ -223,7 +224,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     /// Withdraws an open suggestion; returns <see langword="false"/> and changes nothing in any other state or while a
     /// filing request is pending, since the issue it files would then have no suggestion tracking it.
     /// </summary>
-    public bool Withdraw(Withdrawal withdrawal, DateTimeOffset withdrawnAt)
+    public bool Withdraw(Withdrawal withdrawal, DateTimeOffset withdrawnAt, Guid workerRunId)
     {
         ArgumentNullException.ThrowIfNull(withdrawal);
 
@@ -232,7 +233,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
             return false;
         }
 
-        return TryMove(SuggestionState.Open, SuggestionState.Withdrawn, withdrawnAt, withdrawal.Reason);
+        return TryMove(SuggestionState.Open, SuggestionState.Withdrawn, withdrawnAt, withdrawal.Reason, workerRunId);
     }
 
     /// <summary>
@@ -240,7 +241,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     /// <see cref="ImprovementThresholds.RetrospectivesUntilStale"/> such verdicts came in a row. Returns whether it went stale.
     /// Counts nothing while a filing request is pending.
     /// </summary>
-    public bool CountUncitedRetrospective(DateTimeOffset verdictAt)
+    public bool CountUncitedRetrospective(DateTimeOffset verdictAt, Guid workerRunId)
     {
         if (State != SuggestionState.Open || IsFilingPending(verdictAt))
         {
@@ -257,7 +258,8 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         MoveTo(
             SuggestionState.Stale,
             verdictAt,
-            $"not cited by {ImprovementThresholds.RetrospectivesUntilStale} retrospective verdicts in a row");
+            $"not cited by {ImprovementThresholds.RetrospectivesUntilStale} retrospective verdicts in a row",
+            workerRunId);
         return true;
     }
 
@@ -430,20 +432,20 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         return [.. evidence.SelectMany(e => e.RunIds).Distinct().Where(runId => !earlier.Contains(runId))];
     }
 
-    private bool TryMove(SuggestionState from, SuggestionState to, DateTimeOffset at, string reason)
+    private bool TryMove(SuggestionState from, SuggestionState to, DateTimeOffset at, string reason, Guid? workerRunId = null)
     {
         if (State != from)
         {
             return false;
         }
 
-        MoveTo(to, at, reason);
+        MoveTo(to, at, reason, workerRunId);
         return true;
     }
 
-    private void MoveTo(SuggestionState to, DateTimeOffset at, string reason)
+    private void MoveTo(SuggestionState to, DateTimeOffset at, string reason, Guid? workerRunId)
     {
-        _stateHistory.Add(SuggestionStateChange.Record(State, to, at, reason));
+        _stateHistory.Add(SuggestionStateChange.Record(State, to, at, reason, workerRunId));
         State = to;
         StateChangedAt = at;
     }

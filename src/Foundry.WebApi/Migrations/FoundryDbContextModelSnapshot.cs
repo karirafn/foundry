@@ -5251,6 +5251,8 @@ namespace Foundry.WebApi.Migrations
 
                             b1.HasKey("Id");
 
+                            b1.HasIndex("WorkerRunId");
+
                             b1.HasIndex("suggestion_id");
 
                             b1.ToTable("suggestion_sightings", (string)null);
@@ -5284,11 +5286,17 @@ namespace Foundry.WebApi.Migrations
                                 .HasColumnType("TEXT")
                                 .HasColumnName("to_state");
 
+                            b1.Property<Guid?>("WorkerRunId")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("worker_run_id");
+
                             b1.Property<Guid>("suggestion_id")
                                 .HasColumnType("TEXT")
                                 .HasColumnName("suggestion_id");
 
                             b1.HasKey("Id");
+
+                            b1.HasIndex("WorkerRunId");
 
                             b1.HasIndex("suggestion_id");
 

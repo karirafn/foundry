@@ -48,7 +48,7 @@ internal static class SuggestionIntake
         {
             foreach (Suggestion suggestion in context.StoredSuggestions.Where(s => !cited.Contains(s.Id)))
             {
-                suggestion.CountUncitedRetrospective(context.At);
+                suggestion.CountUncitedRetrospective(context.At, context.WorkerRunId);
             }
         }
 
@@ -137,7 +137,7 @@ internal static class SuggestionIntake
                     continue;
                 }
 
-                if (!suggestion.Withdraw(withdrawal, context.At))
+                if (!suggestion.Withdraw(withdrawal, context.At, context.WorkerRunId))
                 {
                     Drop(IntakeDropReason.WithdrawalRejected, subject, WithdrawalRejectedDetail(suggestion));
                     continue;
