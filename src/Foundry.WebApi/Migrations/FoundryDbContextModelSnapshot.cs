@@ -1408,6 +1408,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("host_pauses");
 
+                    b.Property<DateTimeOffset>("IntervalsRecordedSince")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("intervals_recorded_since");
+
                     b.Property<bool>("IsDispatchPaused")
                         .HasColumnType("INTEGER")
                         .HasColumnName("is_dispatch_paused");
@@ -1427,6 +1431,47 @@ namespace Foundry.WebApi.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("dispatch_pause", (string)null);
+                });
+
+            modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.DispatchPauseInterval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("DispatchPauseId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("dispatch_pause_id");
+
+                    b.Property<string>("EndedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("Host")
+                        .HasMaxLength(253)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("host");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("StartedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("started_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DispatchPauseId");
+
+                    b.HasIndex("EndedAt")
+                        .HasDatabaseName("ix_dispatch_pause_intervals_ended_at");
+
+                    b.ToTable("dispatch_pause_intervals", (string)null);
                 });
 
             modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.DispatchReservation", b =>
@@ -5362,6 +5407,15 @@ namespace Foundry.WebApi.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.DispatchPauseInterval", b =>
+                {
+                    b.HasOne("Foundry.Modules.Workers.Domain.Entities.DispatchPause", null)
+                        .WithMany("Intervals")
+                        .HasForeignKey("DispatchPauseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.WorkerRunTranscript", b =>
                 {
                     b.HasOne("Foundry.Modules.Workers.Domain.Entities.WorkerRun", null)
@@ -5525,6 +5579,11 @@ namespace Foundry.WebApi.Migrations
             modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.PackageSource", b =>
                 {
                     b.Navigation("Probes");
+                });
+
+            modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.DispatchPause", b =>
+                {
+                    b.Navigation("Intervals");
                 });
 #pragma warning restore 612, 618
         }

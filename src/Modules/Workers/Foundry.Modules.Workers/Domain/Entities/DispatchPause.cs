@@ -12,6 +12,8 @@ public sealed class DispatchPause : AggregateRoot<DispatchPauseId>
 {
     internal const int MaxUsageLimitResetDays = 7;
 
+    private readonly List<DispatchPauseInterval> _intervals = [];
+
     private DispatchPause() : base(DispatchPauseId.Default)
     {
     }
@@ -19,6 +21,7 @@ public sealed class DispatchPause : AggregateRoot<DispatchPauseId>
     private DispatchPause(DispatchPauseId id, DateTimeOffset createdAt) : base(id)
     {
         UpdatedAt = createdAt;
+        IntervalsRecordedSince = createdAt;
     }
 
     public DateTimeOffset? UsageLimitResetsAt { get; private set; }
@@ -39,12 +42,31 @@ public sealed class DispatchPause : AggregateRoot<DispatchPauseId>
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>
+    /// When interval recording began: a pause that started before it has no interval, so a reader treats time before
+    /// it as unknown.
+    /// </summary>
+    public DateTimeOffset IntervalsRecordedSince { get; private set; }
+
+    /// <summary>
+    /// The intervals open when this row was loaded, plus every interval opened or closed on it since. Each opens with
+    /// its pause and closes when the pause clears, so it commits in whichever save commits the pause.
+    /// </summary>
+    public IReadOnlyCollection<DispatchPauseInterval> Intervals => _intervals;
+
     public static DispatchPause Create() => new(DispatchPauseId.Default, DateTimeOffset.UtcNow);
 
     public void PauseDispatch()
     {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        if (!IsDispatchPaused)
+        {
+            _intervals.Add(DispatchPauseInterval.OpenOperator(now));
+        }
+
         IsDispatchPaused = true;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        UpdatedAt = now;
     }
 
     /// <summary>
@@ -53,11 +75,18 @@ public sealed class DispatchPause : AggregateRoot<DispatchPauseId>
     /// </summary>
     public void ResumeAllDispatch()
     {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
         IsDispatchPaused = false;
         UsageLimitResetsAt = null;
         HostPauses = [];
         PackageProxyPause = null;
-        UpdatedAt = DateTimeOffset.UtcNow;
+
+        foreach (DispatchPauseInterval interval in _intervals.Where(i => i.IsOpen))
+        {
+            interval.Close(now);
+        }
+
+        UpdatedAt = now;
     }
 
     /// <summary>
@@ -73,6 +102,7 @@ public sealed class DispatchPause : AggregateRoot<DispatchPauseId>
         }
 
         HostPauses = [.. HostPauses, HostPause.Start(host, now)];
+        _intervals.Add(DispatchPauseInterval.OpenHost(host, now));
         UpdatedAt = DateTimeOffset.UtcNow;
         return true;
     }
@@ -103,7 +133,9 @@ public sealed class DispatchPause : AggregateRoot<DispatchPauseId>
         }
 
         HostPauses = [.. HostPauses.Where(p => !ReferenceEquals(p, pause))];
-        UpdatedAt = DateTimeOffset.UtcNow;
+        DateTimeOffset clearedAt = DateTimeOffset.UtcNow;
+        CloseInterval(i => i.IsForHost(host), clearedAt);
+        UpdatedAt = clearedAt;
         return true;
     }
 
@@ -119,6 +151,7 @@ public sealed class DispatchPause : AggregateRoot<DispatchPauseId>
         }
 
         PackageProxyPause = PackageProxyPause.Start(now);
+        _intervals.Add(DispatchPauseInterval.OpenPackageProxy(now));
         UpdatedAt = DateTimeOffset.UtcNow;
         return true;
     }
@@ -148,7 +181,9 @@ public sealed class DispatchPause : AggregateRoot<DispatchPauseId>
         }
 
         PackageProxyPause = null;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        DateTimeOffset clearedAt = DateTimeOffset.UtcNow;
+        CloseInterval(i => i.Reason == DispatchPauseReason.PackageProxy, clearedAt);
+        UpdatedAt = clearedAt;
         return true;
     }
 
@@ -160,27 +195,46 @@ public sealed class DispatchPause : AggregateRoot<DispatchPauseId>
     /// </summary>
     public bool ClearUsageLimitPause()
     {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
         UsageLimitResetsAt = null;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        CloseInterval(i => i.Reason == DispatchPauseReason.UsageLimit, now);
+        UpdatedAt = now;
         return !IsDispatchPaused;
     }
 
     public void SetUsageLimitResetsAt(DateTimeOffset resetsAt)
     {
-        if (resetsAt <= DateTimeOffset.UtcNow)
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        if (resetsAt <= now)
         {
             return;
         }
 
-        DateTimeOffset maxResetTime = DateTimeOffset.UtcNow.AddDays(MaxUsageLimitResetDays);
+        DateTimeOffset maxResetTime = now.AddDays(MaxUsageLimitResetDays);
         DateTimeOffset clampedResetsAt = resetsAt > maxResetTime ? maxResetTime : resetsAt;
+        bool wasPaused = UsageLimitResetsAt.HasValue;
 
         UsageLimitResetsAt = UsageLimitResetsAt.HasValue && UsageLimitResetsAt.Value > clampedResetsAt
             ? UsageLimitResetsAt
             : clampedResetsAt;
 
-        UpdatedAt = DateTimeOffset.UtcNow;
+        if (!wasPaused)
+        {
+            _intervals.Add(DispatchPauseInterval.OpenUsageLimit(now));
+        }
+
+        UpdatedAt = now;
     }
 
     private HostPause? FindHostPause(string host) => HostPauses.FirstOrDefault(p => p.IsFor(host));
+
+    // A pause active before interval recording began has no open interval, so its clear closes nothing.
+    private void CloseInterval(Func<DispatchPauseInterval, bool> matches, DateTimeOffset at)
+    {
+        foreach (DispatchPauseInterval interval in _intervals.Where(i => i.IsOpen && matches(i)))
+        {
+            interval.Close(at);
+        }
+    }
 }

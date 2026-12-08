@@ -56,6 +56,18 @@ public sealed class DispatchPauseConfiguration : IEntityTypeConfiguration<Dispat
 
         builder.Property(p => p.UpdatedAt)
             .HasColumnName("updated_at");
+
+        builder.Property(p => p.IntervalsRecordedSince)
+            .HasColumnName("intervals_recorded_since");
+
+        builder.HasMany(p => p.Intervals)
+            .WithOne()
+            .HasForeignKey(DispatchPauseIntervalConfiguration.DispatchPauseIdProperty)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(p => p.Intervals)
+            .HasField("_intervals")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 
     private static string SerializeHostPauses(IReadOnlyList<HostPause> pauses)

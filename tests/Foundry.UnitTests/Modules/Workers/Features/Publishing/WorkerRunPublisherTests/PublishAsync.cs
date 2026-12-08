@@ -622,6 +622,28 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
     }
 
     [Fact]
+    public async Task AnUnreachableProvider_StoresAnOpenHostIntervalWithTheFailedPublish()
+    {
+        // Arrange
+        SeedDispatchPause();
+        SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
+        FakePublisher publisher = new FakePublisher().WithPublishResults(
+            new PublishResult.Failed("could not reach the repository: Could not resolve host", PublishFailureKind.Unreachable));
+
+        // Act
+        await RunPublisherAsync(publisher, new StubPostExitProviderQueries());
+
+        // Assert
+        await using FoundryDbContext db = CreateDbContext();
+        (await db.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken)).ShouldBeOfType<PublishFailedRun>();
+        DispatchPauseInterval interval = await db.Set<DispatchPauseInterval>().SingleAsync(TestContext.Current.CancellationToken);
+        interval.ShouldSatisfyAllConditions(
+            () => interval.Reason.ShouldBe(DispatchPauseReason.Host),
+            () => interval.Host.ShouldBe("github.com"),
+            () => interval.EndedAt.ShouldBeNull());
+    }
+
+    [Fact]
     public async Task AnUnreachableProvider_OnAnAlreadyPausedHost_LeavesThePauseAsItWas()
     {
         // Arrange

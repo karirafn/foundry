@@ -43,6 +43,29 @@ public sealed partial class ApplyAsync
     }
 
     [Fact]
+    public async Task WhenARunFailsPackageSourceUnreachable_StoresAnOpenPackageProxyIntervalWithTheFailedRun()
+    {
+        // Arrange
+        SeedActiveRun(ContainerId, Branch);
+        await SeedSettingsAsync(_ => { });
+        await using FoundryDbContext db = CreateDbContext();
+        ActiveRun activeRun = await db.Set<ActiveRun>().SingleAsync(TestContext.Current.CancellationToken);
+        WorkerOutcomeApplier sut = BuildApplier(db, new RecordingOrchestrator(), timeProvider: new FakeTimeProvider(ProxyFailedAt));
+
+        // Act
+        await sut.ApplyAsync(PackageSourceUnreachableFailure(), activeRun, TestContext.Current.CancellationToken);
+
+        // Assert
+        await using FoundryDbContext assertDb = CreateDbContext();
+        (await assertDb.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken)).ShouldBeOfType<FailedRun>();
+        DispatchPauseInterval interval = await assertDb.Set<DispatchPauseInterval>().SingleAsync(TestContext.Current.CancellationToken);
+        interval.ShouldSatisfyAllConditions(
+            () => interval.Reason.ShouldBe(DispatchPauseReason.PackageProxy),
+            () => interval.StartedAt.ShouldBe(ProxyFailedAt),
+            () => interval.EndedAt.ShouldBeNull());
+    }
+
+    [Fact]
     public async Task WhenThePackageProxyIsAlreadyPaused_LeavesItsBackoffAndDoesNotBroadcast()
     {
         // Arrange
