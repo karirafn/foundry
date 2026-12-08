@@ -3996,7 +3996,10 @@
           "sourceHost",
           "sourceUnavailableReason",
           "failureCategory",
-          "counts"
+          "counts",
+          "summary",
+          "friction",
+          "failedDuring"
         ],
         "type": "object",
         "properties": {
@@ -4065,6 +4068,24 @@
                 "$ref": "#/components/schemas/AuditSnapshotCounts"
               }
             ]
+          },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "friction": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditSnapshotFriction"
+            }
+          },
+          "failedDuring": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4117,6 +4138,21 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "AuditSnapshotFriction": {
+        "required": [
+          "category",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
           }
         }
       },

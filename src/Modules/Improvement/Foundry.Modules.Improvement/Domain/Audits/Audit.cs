@@ -12,6 +12,9 @@ namespace Foundry.Modules.Improvement.Domain.Audits;
 /// </summary>
 internal sealed class Audit : AggregateRoot<AuditId>
 {
+    /// <summary>The longest summary a retrospective verdict may return.</summary>
+    public const int SummaryMaxLength = 500;
+
     // Private parameterless constructor for EF Core materialization.
     private Audit() : base(default)
     {
@@ -55,6 +58,15 @@ internal sealed class Audit : AggregateRoot<AuditId>
     /// <summary><see langword="null"/> until the audit completes.</summary>
     public AuditCounts? Counts { get; private set; }
 
+    /// <summary>The verdict's account of the audit; <see langword="null"/> until it completes, and on an audit completed before summaries were kept.</summary>
+    public string? Summary { get; private set; }
+
+    /// <summary>What slowed the audit, as its verdict reported it; empty until it completes.</summary>
+    public IReadOnlyList<AuditFriction> Friction { get; private set; } = [];
+
+    /// <summary>The status the audit was in when it failed; <see langword="null"/> unless it failed.</summary>
+    public AuditStatus? FailedDuring { get; private set; }
+
     public bool IsRunning => EndedAt is null;
 
     private bool HasEnded => Status is AuditStatus.Completed or AuditStatus.Failed;
@@ -95,10 +107,23 @@ internal sealed class Audit : AggregateRoot<AuditId>
         return true;
     }
 
-    /// <summary>Ends the audit with its verdict's counts.</summary>
-    public bool Complete(Guid workerRunId, string? commit, AuditCounts counts, DateTimeOffset completedAt)
+    /// <summary>Ends the audit with its verdict's summary, friction and counts.</summary>
+    public bool Complete(
+        Guid workerRunId,
+        string? commit,
+        string summary,
+        IReadOnlyList<AuditFriction> friction,
+        AuditCounts counts,
+        DateTimeOffset completedAt)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(summary);
+        ArgumentNullException.ThrowIfNull(friction);
         ArgumentNullException.ThrowIfNull(counts);
+
+        if (summary.Length > SummaryMaxLength)
+        {
+            throw new ArgumentException($"An audit summary holds at most {SummaryMaxLength} characters.", nameof(summary));
+        }
 
         if (HasEnded)
         {
@@ -107,6 +132,8 @@ internal sealed class Audit : AggregateRoot<AuditId>
 
         WorkerRunId ??= workerRunId;
         Commit = commit ?? Commit;
+        Summary = summary;
+        Friction = [.. friction];
         Counts = counts;
         Status = AuditStatus.Completed;
         EndedAt = completedAt;
@@ -125,6 +152,7 @@ internal sealed class Audit : AggregateRoot<AuditId>
 
         WorkerRunId ??= workerRunId;
         FailureCategory = category;
+        FailedDuring = Status;
         Status = AuditStatus.Failed;
         EndedAt = failedAt;
         return true;

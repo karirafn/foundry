@@ -1334,6 +1334,9 @@ export interface components {
             sourceUnavailableReason: null | string;
             failureCategory: null | string;
             counts: null | components["schemas"]["AuditSnapshotCounts"];
+            summary: null | string;
+            friction: components["schemas"]["AuditSnapshotFriction"][];
+            failedDuring: null | string;
         };
         AuditSnapshotCounts: {
             /** Format: int32 */
@@ -1346,6 +1349,10 @@ export interface components {
             reverts: number | string;
             /** Format: int32 */
             dropped: number | string;
+        };
+        AuditSnapshotFriction: {
+            category: string;
+            note: string;
         };
         AvailableRepositoriesResponse: {
             hasClaims: boolean;

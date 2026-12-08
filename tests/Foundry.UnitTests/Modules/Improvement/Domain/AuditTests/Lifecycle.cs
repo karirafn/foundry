@@ -16,6 +16,8 @@ public sealed class Lifecycle
     private static readonly DateTimeOffset EndedAt = OpenedAt.AddHours(1);
     private static readonly AuditCounts Counts = new(New: 2, Resighted: 1, Withdrawn: 1, Reverts: 1, Dropped: 3);
     private static readonly Guid RunId = Guid.NewGuid();
+    private const string Summary = "Runs time out on large repositories.";
+    private static readonly IReadOnlyList<AuditFriction> Friction = [new AuditFriction("environment", "Slow clone")];
 
     internal static Audit Open() =>
         Audit.Open(
@@ -41,7 +43,7 @@ public sealed class Lifecycle
     private static Audit Completed()
     {
         Audit audit = Running();
-        audit.Complete(RunId, "abc123", Counts, EndedAt);
+        audit.Complete(RunId, "abc123", Summary, Friction, Counts, EndedAt);
         return audit;
     }
 
@@ -67,7 +69,10 @@ public sealed class Lifecycle
             () => audit.ClaimedAt.ShouldBeNull(),
             () => audit.RunStartedAt.ShouldBeNull(),
             () => audit.EndedAt.ShouldBeNull(),
-            () => audit.Counts.ShouldBeNull());
+            () => audit.Counts.ShouldBeNull(),
+            () => audit.Summary.ShouldBeNull(),
+            () => audit.Friction.ShouldBeEmpty(),
+            () => audit.FailedDuring.ShouldBeNull());
     }
 
     [Fact]
@@ -195,7 +200,7 @@ public sealed class Lifecycle
         Audit audit = Running();
 
         // Act
-        bool completed = audit.Complete(RunId, "abc123", Counts, EndedAt);
+        bool completed = audit.Complete(RunId, "abc123", Summary, Friction, Counts, EndedAt);
 
         // Assert
         audit.ShouldSatisfyAllConditions(
@@ -205,7 +210,107 @@ public sealed class Lifecycle
             () => audit.EndedAt.ShouldBe(EndedAt),
             () => audit.Counts.ShouldBe(Counts),
             () => audit.Commit.ShouldBe("abc123"),
-            () => audit.FailureCategory.ShouldBeNull());
+            () => audit.FailureCategory.ShouldBeNull(),
+            () => audit.FailedDuring.ShouldBeNull());
+    }
+
+    [Fact]
+    public void WhenCompleted_StoresTheVerdictsSummaryAndFriction()
+    {
+        // Arrange
+        Audit audit = Running();
+
+        // Act
+        audit.Complete(RunId, "abc123", Summary, Friction, Counts, EndedAt);
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => audit.Summary.ShouldBe(Summary),
+            () => audit.Friction.ShouldBe([new AuditFriction("environment", "Slow clone")]));
+    }
+
+    [Fact]
+    public void WhenCompletedWithNoFriction_StoresAnEmptyList()
+    {
+        // Arrange
+        Audit audit = Running();
+
+        // Act
+        audit.Complete(RunId, "abc123", Summary, [], Counts, EndedAt);
+
+        // Assert
+        audit.Friction.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void WhenCompletedWithABlankSummary_Throws(string summary)
+    {
+        // Arrange
+        Audit audit = Running();
+
+        // Act & Assert
+        Should.Throw<ArgumentException>(() => audit.Complete(RunId, "abc123", summary, Friction, Counts, EndedAt));
+        audit.Status.ShouldBe(AuditStatus.Running);
+    }
+
+    [Fact]
+    public void WhenCompletedWithASummaryLongerThanTheLimit_Throws()
+    {
+        // Arrange
+        Audit audit = Running();
+        string summary = new('a', Audit.SummaryMaxLength + 1);
+
+        // Act & Assert
+        Should.Throw<ArgumentException>(() => audit.Complete(RunId, "abc123", summary, Friction, Counts, EndedAt));
+        audit.Status.ShouldBe(AuditStatus.Running);
+    }
+
+    [Fact]
+    public void WhenCompletedWithASummaryAtTheLimit_StoresIt()
+    {
+        // Arrange
+        Audit audit = Running();
+        string summary = new('a', Audit.SummaryMaxLength);
+
+        // Act
+        audit.Complete(RunId, "abc123", summary, Friction, Counts, EndedAt);
+
+        // Assert
+        audit.Summary.ShouldBe(summary);
+    }
+
+    [Fact]
+    public void WhenCompletedWithNoFrictionList_Throws()
+    {
+        // Arrange
+        Audit audit = Running();
+
+        // Act & Assert
+        Should.Throw<ArgumentNullException>(() => audit.Complete(RunId, "abc123", Summary, null!, Counts, EndedAt));
+    }
+
+    [Theory]
+    [InlineData("requested")]
+    [InlineData("claimed")]
+    [InlineData("running")]
+    public void WhenFailed_RecordsTheStatusItFailedDuring(string token)
+    {
+        // Arrange
+        AuditStatus status = AuditStatusTokens.Table.FromToken(token)!.Value;
+        Audit audit = status switch
+        {
+            AuditStatus.Requested => Open(),
+            AuditStatus.Claimed => Claimed(),
+            _ => Running(),
+        };
+
+        // Act
+        audit.Fail(RunId, "timed_out", EndedAt);
+
+        // Assert
+        audit.FailedDuring.ShouldBe(status);
     }
 
     [Fact]
@@ -215,7 +320,7 @@ public sealed class Lifecycle
         Audit audit = Open();
 
         // Act
-        bool completed = audit.Complete(RunId, null, Counts, EndedAt);
+        bool completed = audit.Complete(RunId, null, Summary, Friction, Counts, EndedAt);
 
         // Assert
         audit.ShouldSatisfyAllConditions(
@@ -284,7 +389,7 @@ public sealed class Lifecycle
         // Act
         bool claimed = audit.Claim(Guid.NewGuid(), EndedAt.AddHours(1));
         bool begun = audit.Begin(Guid.NewGuid(), "def456", null, EndedAt.AddHours(1));
-        bool completed = audit.Complete(Guid.NewGuid(), "def456", Counts, EndedAt.AddHours(1));
+        bool completed = audit.Complete(Guid.NewGuid(), "def456", "Another summary.", [], Counts, EndedAt.AddHours(1));
         bool failed = audit.Fail(Guid.NewGuid(), "non_zero_exit", EndedAt.AddHours(1));
 
         // Assert
@@ -294,6 +399,7 @@ public sealed class Lifecycle
             () => completed.ShouldBeFalse(),
             () => failed.ShouldBeFalse(),
             () => audit.Status.ShouldBe(AuditStatus.Failed),
+            () => audit.FailedDuring.ShouldBe(AuditStatus.Running),
             () => audit.FailureCategory.ShouldBe("timed_out"),
             () => audit.EndedAt.ShouldBe(EndedAt),
             () => audit.Commit.ShouldBe("abc123"),
@@ -310,7 +416,7 @@ public sealed class Lifecycle
         // Act
         bool claimed = audit.Claim(Guid.NewGuid(), EndedAt.AddHours(1));
         bool begun = audit.Begin(Guid.NewGuid(), "def456", null, EndedAt.AddHours(1));
-        bool completed = audit.Complete(Guid.NewGuid(), "def456", Counts with { New = 9 }, EndedAt.AddHours(1));
+        bool completed = audit.Complete(Guid.NewGuid(), "def456", "Another summary.", [], Counts with { New = 9 }, EndedAt.AddHours(1));
         bool failed = audit.Fail(Guid.NewGuid(), "non_zero_exit", EndedAt.AddHours(1));
 
         // Assert
@@ -321,7 +427,10 @@ public sealed class Lifecycle
             () => failed.ShouldBeFalse(),
             () => audit.Status.ShouldBe(AuditStatus.Completed),
             () => audit.Counts.ShouldBe(Counts),
+            () => audit.Summary.ShouldBe(Summary),
+            () => audit.Friction.ShouldBe(Friction),
             () => audit.FailureCategory.ShouldBeNull(),
+            () => audit.FailedDuring.ShouldBeNull(),
             () => audit.EndedAt.ShouldBe(EndedAt));
     }
 }

@@ -86,9 +86,20 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("ended_at");
 
+                    b.Property<string>("FailedDuring")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("failed_during");
+
                     b.Property<string>("FailureCategory")
                         .HasColumnType("TEXT")
                         .HasColumnName("failure_category");
+
+                    b.Property<string>("Friction")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("friction")
+                        .HasDefaultValueSql("'[]'");
 
                     b.Property<string>("Input")
                         .IsRequired()
@@ -116,6 +127,11 @@ namespace Foundry.WebApi.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("status");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("summary");
 
                     b.Property<Guid?>("WorkerRunId")
                         .HasColumnType("TEXT")

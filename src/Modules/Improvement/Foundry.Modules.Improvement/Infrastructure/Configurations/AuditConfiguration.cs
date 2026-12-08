@@ -29,6 +29,17 @@ internal sealed class AuditConfiguration : IEntityTypeConfiguration<Audit>
         input => JsonSerializer.Serialize(input, JsonOptions).GetHashCode(StringComparison.Ordinal),
         input => input);
 
+    private static readonly ValueConverter<IReadOnlyList<AuditFriction>, string> FrictionConverter = new(
+        friction => JsonSerializer.Serialize(friction, JsonOptions),
+        json => string.IsNullOrEmpty(json)
+            ? new List<AuditFriction>()
+            : JsonSerializer.Deserialize<List<AuditFriction>>(json, JsonOptions) ?? new List<AuditFriction>());
+
+    private static readonly ValueComparer<IReadOnlyList<AuditFriction>> FrictionComparer = new(
+        (left, right) => left!.SequenceEqual(right!),
+        friction => friction.Aggregate(0, (hash, item) => HashCode.Combine(hash, item)),
+        friction => friction.ToList());
+
     public void Configure(EntityTypeBuilder<Audit> builder)
     {
         builder.ToTable("audits");
@@ -83,6 +94,20 @@ internal sealed class AuditConfiguration : IEntityTypeConfiguration<Audit>
 
         builder.Property(a => a.FailureCategory)
             .HasColumnName("failure_category");
+
+        builder.Property(a => a.Summary)
+            .HasMaxLength(Audit.SummaryMaxLength)
+            .HasColumnName("summary");
+
+        builder.Property(a => a.Friction)
+            .HasConversion(FrictionConverter, FrictionComparer)
+            .HasColumnType("TEXT")
+            .HasDefaultValueSql("'[]'")
+            .HasColumnName("friction");
+
+        builder.Property(a => a.FailedDuring)
+            .HasConversion(ImprovementValueConverters.Tokens(AuditStatusTokens.Table))
+            .HasColumnName("failed_during");
 
         builder.ComplexProperty(a => a.Counts, counts =>
         {

@@ -90,7 +90,10 @@ public sealed class GetRetrospectiveScheduleEndpoint : RetrospectiveScheduleHost
             () => lastAudit.GetProperty("sourceHost").ValueKind.ShouldBe(JsonValueKind.Null),
             () => lastAudit.GetProperty("sourceUnavailableReason").GetString().ShouldBe(SourceUnavailableReasons.RepositoryUnset),
             () => lastAudit.GetProperty("failureCategory").ValueKind.ShouldBe(JsonValueKind.Null),
-            () => lastAudit.GetProperty("counts").ValueKind.ShouldBe(JsonValueKind.Null));
+            () => lastAudit.GetProperty("counts").ValueKind.ShouldBe(JsonValueKind.Null),
+            () => lastAudit.GetProperty("summary").ValueKind.ShouldBe(JsonValueKind.Null),
+            () => lastAudit.GetProperty("friction").GetArrayLength().ShouldBe(0),
+            () => lastAudit.GetProperty("failedDuring").ValueKind.ShouldBe(JsonValueKind.Null));
     }
 
     [Fact]
@@ -151,7 +154,13 @@ public sealed class GetRetrospectiveScheduleEndpoint : RetrospectiveScheduleHost
         await FinishIssuesAsync(20, Start.AddDays(-1));
         await TickAsync();
         await ChangeRunningAuditsAsync(audit =>
-            audit.Complete(runId, commit: null, new AuditCounts(4, 2, 1, 1, 3), Start.AddMinutes(30)));
+            audit.Complete(
+                runId,
+                commit: null,
+                "Runs time out on large repositories.",
+                [new AuditFriction("environment", "Slow clone"), new AuditFriction("missing_context", "No CI logs")],
+                new AuditCounts(4, 2, 1, 1, 3),
+                Start.AddMinutes(30)));
 
         // Act
         JsonElement body = await GetAsync();
@@ -159,7 +168,15 @@ public sealed class GetRetrospectiveScheduleEndpoint : RetrospectiveScheduleHost
         // Assert
         JsonElement lastAudit = body.GetProperty("lastAudit");
         JsonElement counts = lastAudit.GetProperty("counts");
+        JsonElement[] friction = [.. lastAudit.GetProperty("friction").EnumerateArray()];
         lastAudit.ShouldSatisfyAllConditions(
+            () => lastAudit.GetProperty("summary").GetString().ShouldBe("Runs time out on large repositories."),
+            () => friction.Length.ShouldBe(2),
+            () => friction[0].GetProperty("category").GetString().ShouldBe("environment"),
+            () => friction[0].GetProperty("note").GetString().ShouldBe("Slow clone"),
+            () => friction[1].GetProperty("category").GetString().ShouldBe("missing_context"),
+            () => friction[1].GetProperty("note").GetString().ShouldBe("No CI logs"),
+            () => lastAudit.GetProperty("failedDuring").ValueKind.ShouldBe(JsonValueKind.Null),
             () => lastAudit.GetProperty("workerRunId").GetGuid().ShouldBe(runId),
             () => lastAudit.GetProperty("endedAt").GetDateTimeOffset().ShouldBe(Start.AddMinutes(30)),
             () => lastAudit.GetProperty("status").GetString().ShouldBe("completed"),
@@ -173,12 +190,17 @@ public sealed class GetRetrospectiveScheduleEndpoint : RetrospectiveScheduleHost
     }
 
     [Fact]
-    public async Task AfterAFailedAudit_ShowsItsFailureCategory()
+    public async Task AfterAFailedAudit_ShowsItsFailureCategoryAndTheStatusItFailedDuring()
     {
         // Arrange
+        Guid runId = Guid.NewGuid();
         await FinishIssuesAsync(20, Start.AddDays(-1));
         await TickAsync();
-        await ChangeRunningAuditsAsync(audit => audit.Fail(Guid.NewGuid(), "timeout", Start.AddMinutes(30)));
+        await ChangeRunningAuditsAsync(audit =>
+        {
+            audit.Claim(runId, Start.AddMinutes(8));
+            audit.Fail(runId, "timeout", Start.AddMinutes(30));
+        });
 
         // Act
         JsonElement body = await GetAsync();
@@ -189,6 +211,9 @@ public sealed class GetRetrospectiveScheduleEndpoint : RetrospectiveScheduleHost
             () => lastAudit.GetProperty("status").GetString().ShouldBe("failed"),
             () => lastAudit.GetProperty("result").GetString().ShouldBe("failed"),
             () => lastAudit.GetProperty("failureCategory").GetString().ShouldBe("timeout"),
+            () => lastAudit.GetProperty("failedDuring").GetString().ShouldBe("claimed"),
+            () => lastAudit.GetProperty("summary").ValueKind.ShouldBe(JsonValueKind.Null),
+            () => lastAudit.GetProperty("friction").GetArrayLength().ShouldBe(0),
             () => lastAudit.GetProperty("counts").ValueKind.ShouldBe(JsonValueKind.Null));
     }
 
