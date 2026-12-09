@@ -13,7 +13,8 @@ LABEL dev.foundry.image=worker
 # csharp-ls (the C# language server registered by the baked csharp-lsp plugin) is pinned in
 # .config/dotnet-tools.json, the single source of its version, which Dependabot tracks. The Aspire CLI
 # (aspire.cli in the same manifest) is installed the same way, from nuget.org with no repository
-# nuget.config in scope, so it needs no feed credentials.
+# nuget.config in scope, so it needs no feed credentials. Its package ships a native binary with mode
+# 744, which root owns here, so it is opened to node explicitly.
 COPY .config/dotnet-tools.json /tmp/dotnet-tools.json
 COPY install-dotnet-sdks.sh /tmp/install-dotnet-sdks.sh
 ADD https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json /tmp/releases-index.json
@@ -30,6 +31,7 @@ RUN apt-get update && \
     dotnet tool install --tool-path /usr/local/bin csharp-ls --version "$csharp_ls_version" && \
     aspire_version=$(jq -er '.tools["aspire.cli"].version' /tmp/dotnet-tools.json) && \
     dotnet tool install --tool-path /usr/local/bin Aspire.Cli --version "$aspire_version" && \
+    chmod a+rx "$(readlink -f /usr/local/bin/aspire)" && \
     rm -rf /var/lib/apt/lists/* && \
     rm -f /tmp/dotnet-tools.json /tmp/install-dotnet-sdks.sh /tmp/releases-index.json
 
