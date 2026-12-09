@@ -45,6 +45,8 @@ stub_every_tool() {
     package "$CLAUDE_CODE_DIR/node_modules/@anthropic-ai/claude-code" "2.1.319"
     stub dotnet "10.0.404 [/usr/share/dotnet/sdk]"
     stub csharp-ls "csharp-ls, 0.28.0 (Release)+0123abcd"
+    stub aspire "17.0.1+abcdef0123"
+    stub ruby "ruby 3.1.2p20 (2022-04-12 revision 4491bb740a) [x86_64-linux-gnu]"
     stub npm "$NPM_ROOT"
     package "$NPM_ROOT/@angular/cli" "21.2.30"
     stub chromium "Chromium 156.0.8078.79"
@@ -71,7 +73,7 @@ json_of() {
     run_script --separate-stderr
 
     [ "$status" -eq 0 ]
-    expected='[{"name":"node","version":"22.22.3"},{"name":"claude-code","version":"2.1.319"},{"name":"dotnet-sdk","version":"10.0.404"},{"name":"csharp-ls","version":"0.28.0"},{"name":"angular-cli","version":"21.2.30"},{"name":"chromium","version":"156.0.8078.79"},{"name":"docker","version":"29.9.3"},{"name":"playwright-core","version":"1.65.1"},{"name":"corepack","version":"0.36.0"},{"name":"bats","version":"1.13.0"},{"name":"markdownlint-cli2","version":"0.24.2"},{"name":"gh","version":"2.63.0"},{"name":"glab","version":"1.46.1"},{"name":"git","version":"2.39.5"}]'
+    expected='[{"name":"node","version":"22.22.3"},{"name":"claude-code","version":"2.1.319"},{"name":"dotnet-sdk","version":"10.0.404"},{"name":"csharp-ls","version":"0.28.0"},{"name":"aspire-cli","version":"17.0.1"},{"name":"ruby","version":"3.1.2"},{"name":"angular-cli","version":"21.2.30"},{"name":"chromium","version":"156.0.8078.79"},{"name":"docker","version":"29.9.3"},{"name":"playwright-core","version":"1.65.1"},{"name":"corepack","version":"0.36.0"},{"name":"bats","version":"1.13.0"},{"name":"markdownlint-cli2","version":"0.24.2"},{"name":"gh","version":"2.63.0"},{"name":"glab","version":"1.46.1"},{"name":"git","version":"2.39.5"}]'
     [ "$output" = "FOUNDRY_TOOLCHAIN $expected" ]
 }
 
@@ -84,7 +86,7 @@ json_of() {
 
     [ "$status" -eq 0 ]
     names="$(json_of "$output" | jq -r '[.[].name] | join(",")')"
-    [ "$names" = "node,claude-code,dotnet-sdk,csharp-ls,angular-cli,chromium,corepack,bats,markdownlint-cli2,gh,glab,git" ]
+    [ "$names" = "node,claude-code,dotnet-sdk,csharp-ls,aspire-cli,ruby,angular-cli,chromium,corepack,bats,markdownlint-cli2,gh,glab,git" ]
 }
 
 @test "an absent corepack package omits only corepack" {
@@ -158,7 +160,7 @@ json_of() {
     [ "$status" -eq 0 ]
     [ "${#lines[@]}" -eq 1 ]
     [[ "${lines[0]}" == "FOUNDRY_TOOLCHAIN "* ]]
-    json_of "${lines[0]}" | jq -e 'type == "array" and length == 14'
+    json_of "${lines[0]}" | jq -e 'type == "array" and length == 16'
 }
 
 @test "an unset CHROME_BIN omits chromium" {

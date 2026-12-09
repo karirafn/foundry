@@ -70,6 +70,8 @@ report node node --version
 report_package claude-code "$CLAUDE_CODE_DIR/node_modules/@anthropic-ai/claude-code/package.json"
 report_dotnet_sdks
 report csharp-ls csharp-ls --version
+report aspire-cli aspire --version
+report ruby ruby --version
 if command -v npm >/dev/null 2>&1 && npm_root="$(run_version npm root -g)"; then
     report_package angular-cli "$npm_root/@angular/cli/package.json"
 fi

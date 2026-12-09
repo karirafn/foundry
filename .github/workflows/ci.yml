@@ -266,7 +266,7 @@ jobs:
             || { echo "FAIL: expected exactly one line, got: $output"; exit 1; }
           json=${output#FOUNDRY_TOOLCHAIN }
           [ "$json" != "$output" ] || { echo "FAIL: no FOUNDRY_TOOLCHAIN prefix: $output"; exit 1; }
-          for tool in node claude-code dotnet-sdk csharp-ls chromium playwright-core bats docker git; do
+          for tool in node claude-code dotnet-sdk csharp-ls aspire-cli ruby chromium playwright-core bats docker git; do
             jq -e --arg tool "$tool" 'any(.[]; .name == $tool and (.version | length > 0))' <<<"$json" >/dev/null \
               || { echo "FAIL: $tool missing from $json"; exit 1; }
           done
@@ -341,6 +341,13 @@ jobs:
           [ "$actual" = "$expected" ] \
             || { echo "FAIL: csharp-ls --version is '$actual', workers/.config/dotnet-tools.json pins '$expected'"; exit 1; }
           echo "PASS: csharp-ls $actual matches workers/.config/dotnet-tools.json"
+
+          expected=$(jq -er '.tools["aspire.cli"].version' workers/.config/dotnet-tools.json)
+          # aspire --version prints "<version>" or "<version>+<commit>"
+          actual=$(docker run --rm foundry-worker:ci aspire --version | awk 'NR==1 {sub(/\+.*/, ""); print $1}')
+          [ "$actual" = "$expected" ] \
+            || { echo "FAIL: aspire --version is '$actual', workers/.config/dotnet-tools.json pins '$expected'"; exit 1; }
+          echo "PASS: aspire $actual matches workers/.config/dotnet-tools.json"
 
           docker run --rm foundry-worker:ci \
             jq -e '.name == "csharp-lsp" and .lspServers["csharp-ls"].command == "csharp-ls" and .lspServers["csharp-ls"].extensionToLanguage[".cs"] == "csharp"' \

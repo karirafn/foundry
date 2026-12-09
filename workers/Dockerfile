@@ -11,7 +11,9 @@ LABEL dev.foundry.image=worker
 # only when its content changes, so the SDK layer rebuilds exactly when a release changes the index.
 # Packages come from Microsoft's apt feed, verified against its GPG signing key.
 # csharp-ls (the C# language server registered by the baked csharp-lsp plugin) is pinned in
-# .config/dotnet-tools.json, the single source of its version, which Dependabot tracks.
+# .config/dotnet-tools.json, the single source of its version, which Dependabot tracks. The Aspire CLI
+# (aspire.cli in the same manifest) is installed the same way, from nuget.org with no repository
+# nuget.config in scope, so it needs no feed credentials.
 COPY .config/dotnet-tools.json /tmp/dotnet-tools.json
 COPY install-dotnet-sdks.sh /tmp/install-dotnet-sdks.sh
 ADD https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json /tmp/releases-index.json
@@ -26,6 +28,8 @@ RUN apt-get update && \
     dotnet tool install --tool-path /usr/local/bin dotnet-ef && \
     csharp_ls_version=$(jq -er '.tools["csharp-ls"].version' /tmp/dotnet-tools.json) && \
     dotnet tool install --tool-path /usr/local/bin csharp-ls --version "$csharp_ls_version" && \
+    aspire_version=$(jq -er '.tools["aspire.cli"].version' /tmp/dotnet-tools.json) && \
+    dotnet tool install --tool-path /usr/local/bin Aspire.Cli --version "$aspire_version" && \
     rm -rf /var/lib/apt/lists/* && \
     rm -f /tmp/dotnet-tools.json /tmp/install-dotnet-sdks.sh /tmp/releases-index.json
 
@@ -62,6 +66,11 @@ RUN chmod 555 /opt/foundry/scan.sh
 
 # Angular CLI
 RUN npm install -g @angular/cli@21
+
+# Ruby, for repositories' own CI scripts.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ruby && \
+    rm -rf /var/lib/apt/lists/*
 
 # Chromium and fonts. Screenshots a run takes must look like the app a user sees, so the browser must
 # ship full ICU locale data and Roboto must be the sans-serif default:
