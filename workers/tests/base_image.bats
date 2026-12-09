@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# Image test: the worker base image carries python3 for multi-line edits and conflict resolution.
+# Image test: the worker base image carries python3 for multi-line edits and conflict resolution, and
+# ruby and the Aspire CLI for repositories' own checks, all runnable by node.
 #
 # Run against a built image: WORKER_IMAGE=foundry-worker:ci bats workers/tests/base_image.bats
 
@@ -29,4 +30,15 @@ in_worker_shape() {
         python3 /tmp/edit.py &&
         [ "$(cat /tmp/in.txt)" = "alpha two" ]'
     [ "$status" -eq 0 ]
+}
+
+@test "ruby runs as node in a read-only worker root" {
+    run in_worker_shape 'ruby --version'
+    [ "$status" -eq 0 ]
+}
+
+@test "aspire runs as node in a read-only worker root" {
+    run docker run --rm --user node --read-only -v /tmp -v /home/node --entrypoint aspire "$WORKER_IMAGE" --version
+    [ "$status" -eq 0 ]
+    [[ "$output" == "$(jq -er '.tools["aspire.cli"].version' "$BATS_TEST_DIRNAME/../.config/dotnet-tools.json")"* ]]
 }

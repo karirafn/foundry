@@ -8,6 +8,13 @@
         "csharp-ls"
       ],
       "rollForward": false
+    },
+    "aspire.cli": {
+      "version": "17.0.1",
+      "commands": [
+        "aspire"
+      ],
+      "rollForward": false
     }
   }
 }
