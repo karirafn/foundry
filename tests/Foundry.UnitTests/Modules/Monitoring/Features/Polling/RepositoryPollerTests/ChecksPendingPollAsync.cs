@@ -342,6 +342,230 @@ public sealed class ChecksPendingPollAsync : IAsyncDisposable
             .Outcome.ShouldBe("passed");
     }
 
+    // --- Infrastructure checks retry: a red verdict of only infrastructure failures retries its CI jobs once per head ---
+
+    private static readonly FailingCheck GitHubRunnerFault = new(
+        "build", "CANCELLED", "https://github.com/owner/repo/actions/runs/1/job/11", IsInfrastructureFailure: true);
+
+    private static readonly FailingCheck GitLabRunnerFault = new(
+        "test", "unknown_failure", "https://gitlab.com/owner/repo/-/jobs/12", IsInfrastructureFailure: true);
+
+    public static TheoryData<string> RunnerFaults => ["github", "gitlab"];
+
+    private static FailingCheck RunnerFault(string provider) =>
+        provider == "github" ? GitHubRunnerFault : GitLabRunnerFault;
+
+    [Theory]
+    [MemberData(nameof(RunnerFaults))]
+    public async Task WhenEveryFailingCheckIsAnInfrastructureFailure_RetriesItsJobInsteadOfAVerdict(string providerName)
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue();
+        FailingCheck runnerFault = RunnerFault(providerName);
+        StubIssueProvider provider = RetryProvider(issue, new Checks.Red([runnerFault]));
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]));
+
+        // Act
+        await sut.RunChecksPassAsync(repository, provider, issueNumber: null, Now, CancellationToken.None);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
+
+        // Assert
+        ChecksInfrastructureRetried retried = _dispatcher.DispatchedEvents
+            .OfType<ChecksInfrastructureRetried>()
+            .ShouldHaveSingleItem();
+        retried.ShouldSatisfyAllConditions(
+            () => provider.RetriedJobIds.ShouldBe([runnerFault == GitHubRunnerFault ? 11L : 12L]),
+            () => retried.RepositoryId.ShouldBe(repository.Id),
+            () => retried.IssueNumber.ShouldBe(42),
+            () => retried.HeadSha.ShouldBe(RedHead),
+            () => retried.RetriedAt.ShouldBe(Now),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksRetried>().ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenEveryFailingCheckIsAnInfrastructureFailure_RetriesEveryFailingJob()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue();
+        StubIssueProvider provider = RetryProvider(issue, new Checks.Red([GitHubRunnerFault, GitLabRunnerFault]));
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]));
+
+        // Act
+        await sut.RunChecksPassAsync(repository, provider, issueNumber: null, Now, CancellationToken.None);
+
+        // Assert
+        provider.RetriedJobIds.ShouldBe([11L, 12L]);
+    }
+
+    [Fact]
+    public async Task WhenTheInfrastructureRetryIsSpentOnTheHead_ResolvesInfrastructureFailedWithoutRetrying()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue() with { InfrastructureChecksRetryHeadSha = RedHead };
+        StubIssueProvider provider = RetryProvider(issue, new Checks.Red([GitLabRunnerFault]));
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]));
+
+        // Act
+        await sut.RunChecksPassAsync(repository, provider, issueNumber: null, Now, CancellationToken.None);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
+
+        // Assert
+        provider.ShouldSatisfyAllConditions(
+            () => provider.RetriedJobIds.ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksInfrastructureRetried>().ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+                .Outcome.ShouldBe("infrastructure_failed"));
+    }
+
+    [Fact]
+    public async Task WhenTheInfrastructureRetryWasSpentOnAnEarlierHead_RetriesTheNewHeadOnce()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue() with { InfrastructureChecksRetryHeadSha = RedHead };
+        StubIssueProvider provider = RetryProvider(issue, new Checks.Red([GitLabRunnerFault]), headSha: MovedHead);
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]));
+
+        // Act
+        await sut.RunChecksPassAsync(repository, provider, issueNumber: null, Now, CancellationToken.None);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
+
+        // Assert
+        _dispatcher.DispatchedEvents.OfType<ChecksInfrastructureRetried>().ShouldHaveSingleItem()
+            .HeadSha.ShouldBe(MovedHead);
+    }
+
+    [Fact]
+    public async Task WhenAnInfrastructureFailedCheckIsNotACiJob_RetriesNothingAndResolvesInfrastructureFailed()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue();
+        StubIssueProvider provider = RetryProvider(
+            issue,
+            new Checks.Red([GitHubRunnerFault, GitLabRunnerFault]),
+            jobIds: new Dictionary<string, long> { ["build"] = 11 });
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]));
+
+        // Act
+        await sut.RunChecksPassAsync(repository, provider, issueNumber: null, Now, CancellationToken.None);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
+
+        // Assert
+        provider.ShouldSatisfyAllConditions(
+            () => provider.RetriedJobIds.ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksInfrastructureRetried>().ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+                .Outcome.ShouldBe("infrastructure_failed"));
+    }
+
+    [Fact]
+    public async Task WhenTheProviderRefusesAnInfrastructureRetry_ResolvesInfrastructureFailed()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue();
+        StubIssueProvider provider = RetryProvider(
+            issue,
+            new Checks.Red([GitLabRunnerFault]),
+            retryResults: new Dictionary<long, Result> { [12] = Result.Fail(CiJobRetryErrors.Refused(12, 403)) });
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]));
+
+        // Act
+        await sut.RunChecksPassAsync(repository, provider, issueNumber: null, Now, CancellationToken.None);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
+
+        // Assert
+        provider.ShouldSatisfyAllConditions(
+            () => _dispatcher.DispatchedEvents.OfType<ChecksInfrastructureRetried>().ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+                .Outcome.ShouldBe("infrastructure_failed"));
+    }
+
+    [Fact]
+    public async Task WhenARedVerdictMixesInfrastructureAndFixableFailures_RetriesNothingAndResolvesStillFailing()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue();
+        StubIssueProvider provider = RetryProvider(issue, new Checks.Red([GitHubRunnerFault, TestCheck]));
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]));
+
+        // Act
+        await sut.RunChecksPassAsync(repository, provider, issueNumber: null, Now, CancellationToken.None);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
+
+        // Assert
+        provider.ShouldSatisfyAllConditions(
+            () => provider.RetriedJobIds.ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksInfrastructureRetried>().ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+                .Outcome.ShouldBe("still_failing"));
+    }
+
+    [Fact]
+    public async Task WhenInfrastructureRetriedChecksReadRedBeforeReadingPending_StaysInTheGate()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue() with
+        {
+            InfrastructureChecksRetryHeadSha = RedHead,
+            ChecksRetriedAt = EnteredAt,
+        };
+        StubIssueProvider provider = RetryProvider(issue, new Checks.Red([GitLabRunnerFault]));
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]));
+
+        // Act
+        await sut.RunChecksPassAsync(repository, provider, issueNumber: null, Now, CancellationToken.None);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
+
+        // Assert
+        provider.ShouldSatisfyAllConditions(
+            () => provider.RetriedJobIds.ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenInfrastructureRetriedChecksReadRedWithAFixableFailure_ResolvesStillFailing()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue() with { InfrastructureChecksRetryHeadSha = RedHead };
+        StubIssueProvider provider = RetryProvider(issue, new Checks.Red([TestCheck]));
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]));
+
+        // Act
+        await sut.RunChecksPassAsync(repository, provider, issueNumber: null, Now, CancellationToken.None);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
+
+        // Assert
+        _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+            .Outcome.ShouldBe("still_failing");
+    }
+
+    [Fact]
+    public async Task WhenInfrastructureRetriedChecksReadGreen_ResolvesPassed()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue() with { InfrastructureChecksRetryHeadSha = RedHead };
+        StubIssueProvider provider = RetryProvider(issue, new Checks.Green());
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]));
+
+        // Act
+        await sut.RunChecksPassAsync(repository, provider, issueNumber: null, Now, CancellationToken.None);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
+
+        // Assert
+        _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+            .Outcome.ShouldBe("passed");
+    }
+
     // --- Rebase-pending guard (ADR 0087) ---
 
     [Fact]

@@ -800,7 +800,12 @@ internal sealed class RepositoryPoller(
             if (checksSuccess.Value is Checks.Red { IsInfrastructureFailure: false } owedRed
                 && string.Equals(checksPendingIssue.OwedChecksRetryHeadSha, headSha, StringComparison.Ordinal))
             {
-                if (await RetryFailingJobsAsync(provider, repository.Slug, owedRed.FailingChecks, cancellationToken))
+                if (await RetryFailingJobsAsync(
+                    provider,
+                    repository.Slug,
+                    owedRed.FailingChecks,
+                    allowInfrastructureFailures: false,
+                    cancellationToken))
                 {
                     repository.RecordIntegrationEvent(
                         new ChecksRetried(repository.Id, checksPendingIssue.IssueNumber, headSha, now));
@@ -810,6 +815,30 @@ internal sealed class RepositoryPoller(
 
                 logger.LogInformation(
                     "The failing CI jobs of repository {RepositoryId} issue {IssueNumber} could not all be retried; its red verdict goes to review.",
+                    repository.Id,
+                    checksPendingIssue.IssueNumber);
+            }
+
+            // A runner fault (a cancelled or never-started job) says nothing about the code, so it earns one retry per head
+            // before a person is asked to rerun it.
+            if (checksSuccess.Value is Checks.Red { IsInfrastructureFailure: true } infrastructureRed
+                && !string.Equals(checksPendingIssue.InfrastructureChecksRetryHeadSha, headSha, StringComparison.Ordinal))
+            {
+                if (await RetryFailingJobsAsync(
+                    provider,
+                    repository.Slug,
+                    infrastructureRed.FailingChecks,
+                    allowInfrastructureFailures: true,
+                    cancellationToken))
+                {
+                    repository.RecordIntegrationEvent(
+                        new ChecksInfrastructureRetried(repository.Id, checksPendingIssue.IssueNumber, headSha, now));
+                    changed = true;
+                    continue;
+                }
+
+                logger.LogInformation(
+                    "The infrastructure-failed CI jobs of repository {RepositoryId} issue {IssueNumber} could not all be retried; its red verdict goes to review.",
                     repository.Id,
                     checksPendingIssue.IssueNumber);
             }
@@ -888,15 +917,19 @@ internal sealed class RepositoryPoller(
     /// <summary>
     /// Retries every failing check's CI job, and answers whether all of them were retried. A check left red (a script
     /// that never ran, a check that is no CI job, a refused retry) keeps the retried verdict red, so a retry is only
-    /// worth its CI time when every check can be retried; each check is resolved before any job is retried.
+    /// worth its CI time when every check can be retried; each check is resolved before any job is retried. An
+    /// infrastructure failure is refused unless <paramref name="allowInfrastructureFailures"/> is set: the owed retry
+    /// answers a fix run that found nothing to push, which a runner fault does not explain.
     /// </summary>
     private async Task<bool> RetryFailingJobsAsync(
         IIssueProvider provider,
         RepositorySlug slug,
         IReadOnlyList<FailingCheck> failingChecks,
+        bool allowInfrastructureFailures,
         CancellationToken cancellationToken)
     {
-        if (failingChecks.Count == 0 || failingChecks.Any(check => check.IsInfrastructureFailure))
+        if (failingChecks.Count == 0
+            || (!allowInfrastructureFailures && failingChecks.Any(check => check.IsInfrastructureFailure)))
         {
             return false;
         }

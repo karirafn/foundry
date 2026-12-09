@@ -83,6 +83,7 @@ public static class IssuesModule
         services.AddIntegrationEventHandler<ProviderPullRequestChecksPassed, ProviderPullRequestChecksPassedHandler>();
         services.AddIntegrationEventHandler<ChecksVerdictResolved, ChecksVerdictResolvedHandler>();
         services.AddIntegrationEventHandler<ChecksRetried, ChecksRetriedHandler>();
+        services.AddIntegrationEventHandler<ChecksInfrastructureRetried, ChecksInfrastructureRetriedHandler>();
         services.AddIntegrationEventHandler<ChecksRetryRestarted, ChecksRetryRestartedHandler>();
         services.AddIntegrationEventHandler<RebaseResolved, RebaseResolvedHandler>();
         services.AddIntegrationEventHandler<MergeResolved, MergeResolvedHandler>();

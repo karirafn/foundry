@@ -113,6 +113,18 @@ public sealed class AddIssuesModule : IAsyncDisposable
     }
 
     [Fact]
+    public void WhenServicesRegistered_ChecksInfrastructureRetriedHandlerResolvable()
+    {
+        // Arrange & Act
+        using IServiceScope scope = _serviceProvider.CreateScope();
+
+        // Assert
+        IIntegrationEventHandler<ChecksInfrastructureRetried> handler =
+            scope.ServiceProvider.GetRequiredService<IIntegrationEventHandler<ChecksInfrastructureRetried>>();
+        handler.ShouldBeOfType<ChecksInfrastructureRetriedHandler>();
+    }
+
+    [Fact]
     public void WhenServicesRegistered_IssueDetailsChangedHandlerResolvable()
     {
         // Arrange & Act
