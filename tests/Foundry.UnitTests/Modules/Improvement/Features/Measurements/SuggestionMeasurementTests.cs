@@ -272,6 +272,11 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             DateTimeOffset to,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReviewApproval>>([]);
+
+        public Task<IReadOnlyList<ReviewedChange>> GetLatestReviewedChangesAsync(
+            IReadOnlyCollection<Guid> issueIds,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ReviewedChange>>([]);
     }
 
     private sealed class StubRunCommits : IRunCommitQueries
@@ -306,6 +311,9 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             IReadOnlyCollection<IssueId> issueIds,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<PersonReviewHistory>>([]);
+
+        public Task<IReadOnlyList<MergedIssue>> GetMergedIssuesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MergedIssue>>([]);
     }
 
     private sealed class EmptyWebhookMetrics : IWebhookMetricsQueries

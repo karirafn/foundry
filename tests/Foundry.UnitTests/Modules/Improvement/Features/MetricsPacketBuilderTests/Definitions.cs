@@ -8,6 +8,7 @@ using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Shared;
 
 using Shouldly;
@@ -76,6 +77,23 @@ public sealed class Definitions : MetricsPacketBuilderFixture
     }
 
     [Fact]
+    public async Task WhenEverySourceFamilyIsPopulated_TheEntriesOfAFamilyShareOneTemplate()
+    {
+        // Arrange
+        PopulateEverySourceFamily();
+
+        // Act
+        MetricsPacket packet = await BuildAsync();
+
+        // Assert
+        List<string> conflicting = [.. packet.Entries
+            .GroupBy(e => e.Family.Name, StringComparer.Ordinal)
+            .Where(family => family.Select(e => e.Family.Template).Distinct(StringComparer.Ordinal).Count() > 1)
+            .Select(family => family.Key)];
+        conflicting.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task WhenEverySourceFamilyIsPopulated_EachKeyedEntryBelongsToAGroupedFamily()
     {
         // Arrange
@@ -127,7 +145,10 @@ public sealed class Definitions : MetricsPacketBuilderFixture
         entry.Family.ShouldBe(new EntryFamily("workers.friction.tooling", string.Empty, "(8) Old text."));
     }
 
-    /// <summary>Adds one figure of every definition the Workers and Issues Contracts declare, and a missed change.</summary>
+    /// <summary>
+    /// Adds one figure of every definition the Workers and Issues Contracts declare, a missed change and a merged issue
+    /// with its reviewed change.
+    /// </summary>
     private void PopulateEverySourceFamily()
     {
         foreach (WorkerMetricDefinition definition in DefinitionsOf<WorkerMetricDefinition>(typeof(WorkerMetricIds)))
@@ -143,6 +164,15 @@ public sealed class Definitions : MetricsPacketBuilderFixture
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
         Issues.Metrics.Add(new IssueMetric(IssueMetricIds.FlakyChecks, 1m, 2, [IssueId.New()], repositoryId));
         Webhooks.Counts.Add(new MissedWebhookChangeCount(repositoryId, MissedChangeCategory.Review, 3));
+
+        IssueId mergedIssueId = IssueId.New();
+        Issues.Merged.Add(new MergedIssue(mergedIssueId, repositoryId, Now.AddHours(-1)));
+        Workers.ReviewedChanges.Add(new ReviewedChange(
+            mergedIssueId.Value,
+            WorkerRunId.New(),
+            Now.AddHours(-2),
+            [],
+            [new ReviewedLineRange("src/a.cs", 1, 3, ReviewedPathClass.Production)]));
     }
 
     private static IEnumerable<T> DefinitionsOf<T>(Type ids)
