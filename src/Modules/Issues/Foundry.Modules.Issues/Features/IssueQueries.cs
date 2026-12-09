@@ -196,7 +196,8 @@ internal sealed class IssueQueries(
                 i.EnteredChecksPendingAt,
                 i.FeedbackCutoffAt,
                 i.OwedChecksRetryHeadSha,
-                i.ChecksRetriedAt))
+                i.ChecksRetriedAt,
+                i.InfrastructureChecksRetryHeadSha))
             .ToListAsync(cancellationToken);
     }
 
