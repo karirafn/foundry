@@ -1,11 +1,14 @@
 import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { page } from 'vitest/browser';
+import { AuditStatusService } from '../../../core/services/audit-status.service';
+import { DispatchService } from '../../../core/services/dispatch.service';
 import { SettingsService } from '../../../core/services/settings.service';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { WorkerRunService } from '../../workers/worker-run.service';
-import { RetrospectiveSchedule } from './audit-schedule.model';
+import { LastAudit, RetrospectiveSchedule } from './audit-schedule.model';
 import { AuditScheduleService } from './audit-schedule.service';
 import { AuditStripComponent } from './audit-strip';
 
@@ -29,7 +32,22 @@ const SCHEDULE: RetrospectiveSchedule = {
     result: 'failed',
     failureCategory: LONG_CATEGORY,
     counts: null,
+    summary: null,
+    friction: [],
+    failedDuring: 'running',
   },
+};
+
+const COMPLETED: LastAudit = {
+  ...SCHEDULE.lastAudit!,
+  status: 'completed',
+  result: 'completed',
+  failureCategory: null,
+  claimedAt: '2026-11-30T08:08:00Z',
+  runStartedAt: '2026-11-30T08:09:00Z',
+  counts: { new: 1, resighted: 1, withdrawn: 4, reverts: 1, dropped: 1 },
+  summary: `Read the packet ${'and wrote a very long summary '.repeat(20)}${'x'.repeat(80)}`,
+  friction: [{ category: 'missing_tool', note: 'y'.repeat(200) }],
 };
 
 @Component({
@@ -41,11 +59,20 @@ class HostComponent {
   readonly width = input.required<number>();
 }
 
-function render(width: number): HTMLElement {
+function render(width: number, audit: LastAudit = SCHEDULE.lastAudit!): HTMLElement {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: AuditScheduleService, useValue: { schedule: () => of(SCHEDULE), runNow: () => new Subject() } },
+      provideRouter([]),
+      { provide: AuditScheduleService, useValue: { runNow: () => new Subject() } },
+      {
+        provide: AuditStatusService,
+        useValue: { schedule: signal({ ...SCHEDULE, lastAudit: audit }), lastAudit: signal(audit) },
+      },
+      {
+        provide: DispatchService,
+        useValue: { isDispatchPaused: signal(false), usageLimitResetsAt: signal(null), pausedHosts: signal([]) },
+      },
       { provide: SettingsService, useValue: { settings: signal({ selfImprovementEnabled: false }) } },
       { provide: WorkerRunService, useValue: { getLog: () => of('line') } },
       { provide: WorkerSignalRService, useValue: { roleRuns: signal([]) } },
@@ -89,17 +116,30 @@ describe('audit strip layout', () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
   });
 
-  it.each([360, 1280])('gives Run audit now a target of at least 44px at %ipx', async (width) => {
+  it.each([390, 1440])('does not overflow horizontally with a full outcome at %ipx', async (width) => {
     // Arrange
-    await page.viewport(width, 800);
+    await page.viewport(width, 900);
 
     // Act
-    const el = render(width);
+    const el = render(width, COMPLETED);
 
     // Assert
+    const strip = el.querySelector<HTMLElement>('.audit-strip')!;
+    expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  });
+
+  it('holds the heading and Run audit now on one line at 1440px', async () => {
+    // Arrange
+    await page.viewport(1440, 900);
+
+    // Act
+    const el = render(1440, COMPLETED);
+
+    // Assert
+    const heading = el.querySelector<HTMLElement>('.audit-strip__heading')!.getBoundingClientRect();
     const button = el.querySelector<HTMLElement>('.audit-strip__run')!.getBoundingClientRect();
-    expect(button.height).toBeGreaterThanOrEqual(44);
-    expect(button.width).toBeGreaterThanOrEqual(44);
+    expect(Math.abs((heading.top + heading.bottom) / 2 - (button.top + button.bottom) / 2)).toBeLessThan(4);
   });
 
   it('keeps every line of text at AA contrast on the strip', async () => {

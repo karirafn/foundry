@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { WritableSignal, signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { Observable, Subject, of } from 'rxjs';
 import { AgentActivity } from '../../../core/models/agent-activity.model';
+import { AuditStatusService } from '../../../core/services/audit-status.service';
+import { DispatchService } from '../../../core/services/dispatch.service';
 import { ConnectionStatus } from '../../../core/services/hub-connection';
 import { SettingsService } from '../../../core/services/settings.service';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
@@ -14,31 +17,34 @@ const LAST: LastAudit = {
   status: 'completed',
   workerRunId: 'run-audit-1',
   startedAt: '2026-11-30T08:00:00Z',
-  claimedAt: null,
-  runStartedAt: null,
+  claimedAt: '2026-11-30T08:08:00Z',
+  runStartedAt: '2026-11-30T08:09:00Z',
   sourceHost: null,
   sourceUnavailableReason: null,
-  endedAt: '2026-11-30T08:40:00Z',
+  endedAt: '2026-11-30T08:10:00Z',
   result: 'completed',
   failureCategory: null,
-  counts: { new: 4, resighted: 2, withdrawn: 0, reverts: 1, dropped: 0 },
+  counts: { new: 1, resighted: 1, withdrawn: 4, reverts: 1, dropped: 1 },
+  summary: 'Read <b>the</b> packet.',
+  friction: [{ category: 'missing_tool', note: 'No <i>grep</i>' }],
+  failedDuring: null,
 };
 
-function schedule(overrides: Partial<RetrospectiveSchedule> = {}): RetrospectiveSchedule {
+function schedule(lastAudit: LastAudit | null, overrides: Partial<RetrospectiveSchedule> = {}): RetrospectiveSchedule {
   return {
-    lastAuditAt: LAST.startedAt,
+    lastAuditAt: lastAudit?.startedAt ?? null,
     running: false,
     nextDueAt: '2026-12-07T08:00:00Z',
     issuesFinishedSince: 12,
     waitingForQuietQueue: false,
-    lastAudit: LAST,
+    lastAudit,
     ...overrides,
   };
 }
 
-function audit(): AgentActivity {
+function activity(): AgentActivity {
   return {
-    workerRunId: 'run-audit-2',
+    workerRunId: 'run-audit-1',
     issueId: null,
     role: 'retrospective',
     createdAt: '2026-01-01T00:00:00Z',
@@ -54,17 +60,18 @@ function audit(): AgentActivity {
 }
 
 interface Options {
-  readonly schedules?: (RetrospectiveSchedule | null)[];
-  readonly runs?: AgentActivity[];
+  readonly last?: LastAudit | null;
+  readonly schedule?: RetrospectiveSchedule | null;
   readonly switchOn?: boolean | null;
   readonly runNow?: Observable<RunAuditOutcome>;
 }
 
 function setup(options: Options = {}) {
-  const schedules = [...(options.schedules ?? [schedule()])];
-  const scheduleFn = vi.fn(() => of(schedules.length > 1 ? schedules.shift()! : schedules[0]));
+  const last = options.last === undefined ? LAST : options.last;
+  const scheduleSignal: WritableSignal<RetrospectiveSchedule | null> = signal(
+    options.schedule === undefined ? schedule(last) : options.schedule);
+  const lastAudit: WritableSignal<LastAudit | null> = signal(last);
   const runNow = vi.fn(() => options.runNow ?? of<RunAuditOutcome>({ kind: 'started' }));
-  const roleRuns: WritableSignal<readonly AgentActivity[]> = signal(options.runs ?? []);
   const switchOn = options.switchOn === undefined ? true : options.switchOn;
   const settings = signal(switchOn === null ? null : { selfImprovementEnabled: switchOn });
   const loadSettings = vi.fn(() => Promise.resolve('loaded'));
@@ -72,14 +79,24 @@ function setup(options: Options = {}) {
   TestBed.configureTestingModule({
     imports: [AuditStripComponent],
     providers: [
-      { provide: AuditScheduleService, useValue: { schedule: scheduleFn, runNow } },
+      provideRouter([]),
+      { provide: AuditScheduleService, useValue: { runNow } },
+      { provide: AuditStatusService, useValue: { schedule: scheduleSignal, lastAudit } },
       { provide: SettingsService, useValue: { settings, loadSettings } },
+      {
+        provide: DispatchService,
+        useValue: {
+          isDispatchPaused: signal(false),
+          usageLimitResetsAt: signal(null),
+          pausedHosts: signal([]),
+        },
+      },
       { provide: WorkerRunService, useValue: { getLog: () => of('line') } },
       {
         provide: WorkerSignalRService,
         useValue: {
-          roleRuns,
-          agentActivityForRun: (id: string) => roleRuns().find((r) => r.workerRunId === id) ?? null,
+          roleRuns: signal([activity()]),
+          agentActivityForRun: () => null,
           agentActivityForIssue: () => null,
           connectionStatus: signal<ConnectionStatus>('connected'),
           streamLog: () => new Subject<string>(),
@@ -91,155 +108,267 @@ function setup(options: Options = {}) {
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
   const runButton = () => el.querySelector<HTMLButtonElement>('.audit-strip__run')!;
-  return { fixture, el, roleRuns, scheduleFn, runNow, loadSettings, runButton };
+  const set = (audit: LastAudit) => {
+    lastAudit.set(audit);
+    fixture.detectChanges();
+  };
+  return { fixture, el, runButton, runNow, set, loadSettings };
 }
 
 function text(node: Element | null | undefined): string {
   return (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
-describe('AuditStripComponent', () => {
-  it('is a region labelled Audit status', () => {
-    // Act
-    const { el } = setup();
+function ofStatus(overrides: Partial<LastAudit>): LastAudit {
+  return {
+    ...LAST,
+    endedAt: null,
+    result: 'running',
+    counts: null,
+    summary: null,
+    friction: [],
+    ...overrides,
+  };
+}
 
-    // Assert
+const REQUESTED = ofStatus({ status: 'requested', claimedAt: null, runStartedAt: null, workerRunId: null });
+const CLAIMED = ofStatus({ status: 'claimed', runStartedAt: null });
+const RUNNING = ofStatus({ status: 'running' });
+
+function nodeStatuses(el: HTMLElement): (string | null)[] {
+  return [...el.querySelectorAll('.phase-rail__step')].map((n) => n.getAttribute('data-status'));
+}
+
+describe('AuditStripComponent', () => {
+  it('is a region labelled Audit status, with Run audit now in the header row', () => {
+    const { el, runButton } = setup();
+
     const section = el.querySelector('section')!;
     expect(text(el.querySelector(`#${section.getAttribute('aria-labelledby')}`))).toBe('Audit status');
+    expect(runButton().closest('.audit-strip__header')).not.toBeNull();
   });
 
-  it('shows the last audit\'s time and result, and when the next is due', () => {
-    // Act
-    const { el } = setup();
+  describe('phases', () => {
+    it('shows the Queued node current with the wait reason, start time and host while requested', () => {
+      const { el } = setup({ last: { ...REQUESTED, sourceHost: 'github.com' } });
 
-    // Assert
-    expect(text(el.querySelector('.audit-strip__last'))).toContain('Last audit');
-    expect(text(el.querySelector('.audit-strip__result'))).toBe('4 new, 2 re-sighted, 1 revert proposed');
-    expect(el.querySelector('.audit-strip__last time')?.getAttribute('datetime')).toBe(LAST.startedAt);
-    expect(text(el.querySelector('.audit-strip__due'))).toContain('Next audit due');
-    expect(el.querySelector('.audit-strip__due time')?.getAttribute('datetime')).toBe('2026-12-07T08:00:00Z');
-  });
-
-  it('links a finished audit to its transcript', () => {
-    // Act
-    const { el } = setup();
-
-    // Assert
-    expect(text(el.querySelector('fd-transcript-link button'))).toBe('Audit transcript');
-  });
-
-  it('shows no transcript link while the last audit\'s run has not started', () => {
-    // Act
-    const { el } = setup({ schedules: [schedule({ lastAudit: { ...LAST, workerRunId: null } })] });
-
-    // Assert
-    expect(el.querySelector('fd-transcript-link')).toBeNull();
-  });
-
-  it('says the first audit waits for 20 finished issues before any audit', () => {
-    // Act
-    const { el } = setup({ schedules: [schedule({ lastAudit: null, lastAuditAt: null, nextDueAt: null })] });
-
-    // Assert
-    expect(text(el.querySelector('.audit-strip__last'))).toBe('No audit yet');
-    expect(text(el.querySelector('.audit-strip__due'))).toBe('First audit due once 20 issues finish');
-  });
-
-  it('says a due audit waits for a quiet queue', () => {
-    // Act
-    const { el } = setup({ schedules: [schedule({ waitingForQuietQueue: true })] });
-
-    // Assert
-    expect(text(el.querySelector('.audit-strip__waiting'))).toBe('Waiting for a quiet queue');
-  });
-
-  it('shows the live activity while an audit runs, and disables Run audit now', () => {
-    // Act
-    const { el, runButton } = setup({ runs: [audit()] });
-
-    // Assert
-    expect(el.querySelector('fd-pane-activity')).not.toBeNull();
-    expect(el.querySelector('.audit-strip__last')).toBeNull();
-    expect(runButton().disabled).toBe(true);
-    expect(text(el.querySelector('[aria-live="polite"]'))).toBe('Audit running');
-  });
-
-  it('shows an audit published from its claim as live, waiting for its first event', () => {
-    // Act
-    const { el } = setup({ runs: [{ ...audit(), lastEventAt: null }] });
-
-    // Assert
-    expect(text(el.querySelector('.pane-activity__waiting'))).toBe('Waiting for the first agent event.');
-    expect(el.querySelector('.pane-activity__elapsed')).toBeNull();
-    expect(el.querySelector('.audit-strip__line')).toBeNull();
-  });
-
-  it('disables Run audit now while the schedule says an audit runs before its activity arrives', () => {
-    // Act
-    const { el, runButton } = setup({ schedules: [schedule({ running: true })] });
-
-    // Assert
-    expect(text(el.querySelector('.audit-strip__line'))).toBe('Audit starting…');
-    expect(runButton().disabled).toBe(true);
-  });
-
-  it('disables Run audit now while Self-improvement is off and says why', () => {
-    // Act
-    const { el, runButton } = setup({ switchOn: false });
-
-    // Assert
-    expect(runButton().disabled).toBe(true);
-    expect(text(el.querySelector(`#${runButton().getAttribute('aria-describedby')}`))).toBe('Self-improvement is off');
-  });
-
-  it('loads the settings when none are held, keeping Run audit now disabled until they arrive', () => {
-    // Act
-    const { runButton, loadSettings } = setup({ switchOn: null });
-
-    // Assert
-    expect(loadSettings).toHaveBeenCalled();
-    expect(runButton().disabled).toBe(true);
-  });
-
-  it('starts an audit and reads the schedule again', () => {
-    // Arrange
-    const { fixture, runButton, runNow, scheduleFn } = setup();
-
-    // Act
-    runButton().click();
-    fixture.detectChanges();
-
-    // Assert
-    expect(runNow).toHaveBeenCalledTimes(1);
-    expect(scheduleFn).toHaveBeenCalledTimes(2);
-  });
-
-  it('shows the server\'s reason when it refuses to start an audit', () => {
-    // Arrange
-    const { fixture, el, runButton } = setup({
-      runNow: of<RunAuditOutcome>({ kind: 'refused', detail: 'An audit is already running; a new one can start once it ends.' }),
+      expect(nodeStatuses(el)).toEqual(['current', 'upcoming', 'upcoming']);
+      expect(text(el.querySelector('.audit-strip__detail'))).toContain('Waiting for a free slot');
+      expect(text(el.querySelector('.audit-strip__meta'))).toContain('github.com');
+      expect(el.querySelector('.audit-strip__meta time')?.getAttribute('datetime')).toBe(REQUESTED.startedAt);
     });
 
-    // Act
-    runButton().click();
-    fixture.detectChanges();
+    it('shows Preparing source with Queued done and its duration while claimed', () => {
+      const { el } = setup({ last: CLAIMED });
 
-    // Assert
-    expect(text(el.querySelector('.audit-strip__error[role="alert"]'))).toBe(
-      'An audit is already running; a new one can start once it ends.');
+      expect(nodeStatuses(el)).toEqual(['done', 'current', 'upcoming']);
+      expect(text(el.querySelector('.audit-strip__detail'))).toBe('Preparing source');
+      expect(text(el.querySelector('.phase-rail__step'))).toContain('8m');
+    });
+
+    it('shows the live activity for the run while running', () => {
+      const { el, runButton } = setup({ last: RUNNING });
+
+      expect(nodeStatuses(el)).toEqual(['done', 'done', 'current']);
+      expect(el.querySelector('fd-pane-activity')).not.toBeNull();
+      expect(el.querySelector('.audit-strip__outcome')).toBeNull();
+      expect(runButton().disabled).toBe(true);
+    });
+
+    it('marks the failedDuring node as failed and keeps the rail after a failure', () => {
+      const { el } = setup({
+        last: { ...CLAIMED, status: 'failed', result: 'failed', failedDuring: 'claimed', endedAt: '2026-11-30T08:09:30Z', failureCategory: 'timed_out' },
+      });
+
+      expect(nodeStatuses(el)).toEqual(['done', 'failed', 'upcoming']);
+      expect(el.querySelector('.audit-strip__detail')).toBeNull();
+    });
+
+    it('marks Queued failed for a failure while requested', () => {
+      const { el } = setup({
+        last: { ...REQUESTED, status: 'failed', result: 'failed', failedDuring: 'requested', endedAt: '2026-11-30T08:01:00Z', failureCategory: 'timed_out' },
+      });
+
+      expect(nodeStatuses(el)).toEqual(['failed', 'upcoming', 'upcoming']);
+    });
+
+    it('shows no rail for a completed audit', () => {
+      const { el } = setup();
+
+      expect(el.querySelector('fd-audit-phase-rail')).toBeNull();
+    });
   });
 
-  it('reads the schedule again when an audit starts and when it ends', () => {
-    // Arrange
-    const { fixture, roleRuns, scheduleFn } = setup();
+  describe('announcement', () => {
+    it.each([
+      [REQUESTED, 'Audit queued'],
+      [CLAIMED, 'Audit preparing'],
+      [RUNNING, 'Audit running'],
+      [LAST, 'Audit finished'],
+      [{ ...LAST, status: 'failed' as const, result: 'failed' as const }, 'Audit finished'],
+    ])('announces %#', (audit, expected) => {
+      const { el } = setup({ last: audit });
 
-    // Act
-    roleRuns.set([audit()]);
-    fixture.detectChanges();
-    roleRuns.set([]);
-    fixture.detectChanges();
+      expect(text(el.querySelector('[aria-live="polite"]'))).toBe(expected);
+    });
 
-    // Assert
-    expect(scheduleFn).toHaveBeenCalledTimes(3);
+    it('is empty before any audit', () => {
+      const { el } = setup({ last: null });
+
+      expect(text(el.querySelector('[aria-live="polite"]'))).toBe('');
+    });
+
+    it('changes with the status pushed', () => {
+      const { el, set } = setup({ last: REQUESTED });
+
+      set(CLAIMED);
+
+      expect(text(el.querySelector('[aria-live="polite"]'))).toBe('Audit preparing');
+    });
+  });
+
+  describe('outcome', () => {
+    it('shows every non-zero count with separators, and the time, split, summary and friction', () => {
+      const { el } = setup();
+
+      expect(text(el.querySelector('.audit-strip__result'))).toBe(
+        '1 new · 1 re-sighted · 4 withdrawn · 1 revert proposed · 1 dropped by path check');
+      expect(text(el.querySelector('.audit-strip__last'))).toContain('Nov 30, 08:00');
+      expect(text(el.querySelector('.audit-strip__split'))).toBe('queued 8m · ran 1m');
+      expect(el.querySelector('.audit-strip__last time')?.getAttribute('datetime')).toBe(LAST.startedAt);
+      expect(el.querySelector('.audit-strip__last time')?.getAttribute('title')).toMatch(/ago|day/);
+      expect(text(el.querySelector('.audit-strip__summary'))).toBe('Read <b>the</b> packet.');
+      expect(el.querySelector('.audit-strip__summary b')).toBeNull();
+      expect(text(el.querySelector('.audit-strip__friction summary'))).toBe('Friction (1)');
+      expect(text(el.querySelector('.audit-strip__friction li'))).toBe('missing tool: No <i>grep</i>');
+      expect(el.querySelector<HTMLDetailsElement>('.audit-strip__friction')!.open).toBe(false);
+    });
+
+    it('links the new, re-sighted and withdrawn counts to the run filter, and leaves the rest as text', () => {
+      const { el } = setup();
+
+      const links = [...el.querySelectorAll('.audit-strip__result a')].map((a) => a.getAttribute('href'));
+      expect(links).toEqual([
+        '/suggestions?run=run-audit-1&change=raised',
+        '/suggestions?run=run-audit-1&change=resighted',
+        '/suggestions?run=run-audit-1&change=withdrawn',
+      ]);
+    });
+
+    it('reads No changes when every count is zero, with no friction or summary', () => {
+      const { el } = setup({
+        last: { ...LAST, counts: { new: 0, resighted: 0, withdrawn: 0, reverts: 0, dropped: 0 }, summary: null, friction: [] },
+      });
+
+      expect(text(el.querySelector('.audit-strip__result'))).toBe('No changes');
+      expect(el.querySelector('.audit-strip__summary')).toBeNull();
+      expect(el.querySelector('.audit-strip__friction')).toBeNull();
+    });
+
+    it('says a packet-only audit read the packet only, with the reason in words', () => {
+      const { el } = setup({ last: { ...LAST, sourceUnavailableReason: 'commit_not_on_remote' } });
+
+      expect(text(el.querySelector('.audit-strip__packet-only'))).toBe(
+        'Read the packet only (commit not on the remote)');
+    });
+
+    it('names the phase and category of a failed audit', () => {
+      const { el } = setup({
+        last: { ...LAST, status: 'failed', result: 'failed', failedDuring: 'claimed', counts: null, failureCategory: 'timed_out' },
+      });
+
+      expect(text(el.querySelector('.audit-strip__result'))).toMatch(/^Failed while preparing source \(TIMED OUT\)$/i);
+    });
+
+    it('shows no split and no count links for an audit with a null claimedAt', () => {
+      const { el } = setup({
+        last: { ...LAST, claimedAt: null, runStartedAt: null, summary: null, friction: [] },
+      });
+
+      expect(el.querySelector('.audit-strip__split')).toBeNull();
+      expect(el.querySelector('.audit-strip__result a')).toBeNull();
+      expect(text(el.querySelector('.audit-strip__result'))).toContain('4 withdrawn');
+    });
+
+    it('enters the outcome once an audit ends in view, not on load', () => {
+      const loaded = setup();
+      expect(loaded.el.querySelector('.audit-strip__outcome--enter')).toBeNull();
+
+      const { el, set } = setup({ last: RUNNING });
+      set(LAST);
+
+      expect(el.querySelector('.audit-strip__outcome--enter')).not.toBeNull();
+    });
+
+    it('links a finished audit to its transcript', () => {
+      const { el } = setup();
+
+      expect(text(el.querySelector('fd-transcript-link button'))).toBe('Audit transcript');
+    });
+
+    it('shows no transcript link while the audit has no run', () => {
+      const { el } = setup({ last: { ...LAST, workerRunId: null } });
+
+      expect(el.querySelector('fd-transcript-link')).toBeNull();
+    });
+  });
+
+  describe('schedule', () => {
+    it('shows when the next audit is due in the short format', () => {
+      const { el } = setup();
+
+      expect(text(el.querySelector('.audit-strip__due'))).toBe('Next audit due Dec 7, 08:00');
+      expect(el.querySelector('.audit-strip__due time')?.getAttribute('datetime')).toBe('2026-12-07T08:00:00Z');
+    });
+
+    it('says the first audit waits for 20 finished issues before any audit', () => {
+      const { el } = setup({ last: null, schedule: schedule(null, { nextDueAt: null }) });
+
+      expect(text(el.querySelector('.audit-strip__last'))).toBe('No audit yet');
+      expect(text(el.querySelector('.audit-strip__due'))).toBe('First audit due once 20 issues finish');
+    });
+
+    it('says a due audit waits for a quiet queue', () => {
+      const { el } = setup({ schedule: schedule(LAST, { waitingForQuietQueue: true }) });
+
+      expect(text(el.querySelector('.audit-strip__waiting'))).toBe('Waiting for a quiet queue');
+    });
+  });
+
+  describe('Run audit now', () => {
+    it('disables it while Self-improvement is off and says why', () => {
+      const { el, runButton } = setup({ switchOn: false });
+
+      expect(runButton().disabled).toBe(true);
+      expect(text(el.querySelector(`#${runButton().getAttribute('aria-describedby')}`))).toBe('Self-improvement is off');
+    });
+
+    it('loads the settings when none are held, keeping it disabled until they arrive', () => {
+      const { runButton, loadSettings } = setup({ switchOn: null });
+
+      expect(loadSettings).toHaveBeenCalledTimes(1);
+      expect(runButton().disabled).toBe(true);
+    });
+
+    it('starts an audit without reloading the schedule', () => {
+      const { fixture, runButton, runNow } = setup();
+
+      runButton().click();
+      fixture.detectChanges();
+
+      expect(runNow).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the server\'s reason when it refuses to start an audit', () => {
+      const { fixture, el, runButton } = setup({
+        runNow: of<RunAuditOutcome>({ kind: 'refused', detail: 'An audit is already running; a new one can start once it ends.' }),
+      });
+
+      runButton().click();
+      fixture.detectChanges();
+
+      expect(text(el.querySelector('.audit-strip__error[role="alert"]'))).toBe(
+        'An audit is already running; a new one can start once it ends.');
+    });
   });
 });

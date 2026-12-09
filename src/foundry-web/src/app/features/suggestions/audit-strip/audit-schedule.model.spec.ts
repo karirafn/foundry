@@ -1,42 +1,96 @@
-import { AuditCounts, LastAudit, auditResultText } from './audit-schedule.model';
+import {
+  AuditCounts,
+  LastAudit,
+  countParts,
+  currentPhase,
+  failedPhase,
+  sourceUnavailableText,
+} from './audit-schedule.model';
 
-function completed(counts: Partial<AuditCounts>): LastAudit {
+const ZERO: AuditCounts = { new: 0, resighted: 0, withdrawn: 0, reverts: 0, dropped: 0 };
+
+function audit(overrides: Partial<LastAudit> = {}): LastAudit {
   return {
     status: 'completed',
     workerRunId: 'run-1',
     startedAt: '2026-12-01T08:00:00Z',
-    claimedAt: null,
-    runStartedAt: null,
+    claimedAt: '2026-12-01T08:08:00Z',
+    runStartedAt: '2026-12-01T08:09:00Z',
     sourceHost: null,
     sourceUnavailableReason: null,
     endedAt: '2026-12-01T08:30:00Z',
     result: 'completed',
     failureCategory: null,
-    counts: { new: 0, resighted: 0, withdrawn: 0, reverts: 0, dropped: 0, ...counts },
+    counts: ZERO,
+    summary: null,
+    friction: [],
+    failedDuring: null,
+    ...overrides,
   };
 }
 
-describe('auditResultText', () => {
-  it('lists new, re-sighted and proposed reverts', () => {
-    expect(auditResultText(completed({ new: 4, resighted: 2, reverts: 1 }))).toBe(
-      '4 new, 2 re-sighted, 1 revert proposed');
+describe('countParts', () => {
+  it('lists every non-zero count in order, with links on new, re-sighted and withdrawn only', () => {
+    const parts = countParts({ new: 1, resighted: 1, withdrawn: 4, reverts: 1, dropped: 1 });
+
+    expect(parts).toEqual([
+      { text: '1 new', change: 'raised' },
+      { text: '1 re-sighted', change: 'resighted' },
+      { text: '4 withdrawn', change: 'withdrawn' },
+      { text: '1 revert proposed', change: null },
+      { text: '1 dropped by path check', change: null },
+    ]);
   });
 
-  it('leaves out the parts that are zero and pluralises reverts', () => {
-    expect(auditResultText(completed({ new: 0, resighted: 3, reverts: 2 }))).toBe('3 re-sighted, 2 reverts proposed');
+  it('leaves out zero counts and pluralises reverts', () => {
+    expect(countParts({ ...ZERO, reverts: 2 }).map((p) => p.text)).toEqual(['2 reverts proposed']);
   });
 
-  it('says No changes when nothing was raised, re-sighted or reverted', () => {
-    expect(auditResultText(completed({ withdrawn: 5, dropped: 2 }))).toBe('No changes');
+  it('is empty when every count is zero', () => {
+    expect(countParts(ZERO)).toEqual([]);
+  });
+});
+
+describe('currentPhase', () => {
+  it.each([
+    ['requested', 'queued'],
+    ['claimed', 'preparing'],
+    ['running', 'running'],
+    ['completed', null],
+    ['failed', null],
+  ] as const)('maps %s to %s', (status, phase) => {
+    expect(currentPhase(audit({ status }))).toBe(phase);
+  });
+});
+
+describe('failedPhase', () => {
+  it('is null for an audit that did not fail', () => {
+    expect(failedPhase(audit())).toBeNull();
   });
 
-  it('names the failure category of a failed audit', () => {
-    const failed: LastAudit = { ...completed({}), result: 'failed', failureCategory: 'timeout', counts: null };
-    expect(auditResultText(failed)).toBe('Failed (timeout)');
+  it.each([
+    ['requested', 'queued'],
+    ['claimed', 'preparing'],
+    ['running', 'running'],
+  ] as const)('maps failedDuring %s to %s', (failedDuring, phase) => {
+    expect(failedPhase(audit({ status: 'failed', failedDuring }))).toBe(phase);
   });
 
-  it('says Running while the audit runs', () => {
-    const running: LastAudit = { ...completed({}), result: 'running', endedAt: null, counts: null };
-    expect(auditResultText(running)).toBe('Running');
+  it('falls back to the last phase with a timestamp when failedDuring is null', () => {
+    expect(failedPhase(audit({ status: 'failed' }))).toBe('running');
+    expect(failedPhase(audit({ status: 'failed', runStartedAt: null }))).toBe('preparing');
+    expect(failedPhase(audit({ status: 'failed', runStartedAt: null, claimedAt: null }))).toBe('queued');
+  });
+});
+
+describe('sourceUnavailableText', () => {
+  it.each([
+    ['repository_unset', 'no source repository set'],
+    ['repository_removed', 'source repository removed'],
+    ['no_running_commit', 'no running commit'],
+    ['commit_not_on_remote', 'commit not on the remote'],
+    ['some_new_reason', 'some new reason'],
+  ])('words %s', (token, words) => {
+    expect(sourceUnavailableText(token)).toBe(words);
   });
 });

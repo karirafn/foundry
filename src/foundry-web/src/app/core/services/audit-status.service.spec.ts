@@ -23,6 +23,9 @@ const REQUESTED: LastAudit = {
   sourceUnavailableReason: null,
   failureCategory: null,
   counts: null,
+  summary: null,
+  friction: [],
+  failedDuring: null,
 };
 
 const CLAIMED: LastAudit = {
@@ -91,6 +94,41 @@ describe('AuditStatusService', () => {
     // Assert
     expect(service.lastAudit()?.status).toBe('claimed');
     expect(service.schedule()?.lastAudit?.claimedAt).toBe(CLAIMED.claimedAt);
+  });
+
+  it('reloads the schedule when a pushed audit changes status, so when the next audit is due follows it', () => {
+    // Arrange
+    const { service, http, hub } = setup();
+    http.expectOne(SCHEDULE_URL).flush(schedule(REQUESTED));
+    const completed: LastAudit = { ...CLAIMED, status: 'completed', result: 'completed', endedAt: '2026-12-07T12:21:30Z' };
+
+    // Act
+    hub.emit('AuditUpdated', completed);
+    http.expectOne(SCHEDULE_URL).flush({
+      ...schedule(completed),
+      running: false,
+      nextDueAt: '2026-12-14T12:12:30Z',
+      waitingForQuietQueue: true,
+    });
+
+    // Assert
+    expect(service.schedule()?.nextDueAt).toBe('2026-12-14T12:12:30Z');
+    expect(service.schedule()?.waitingForQuietQueue).toBe(true);
+    expect(service.schedule()?.running).toBe(false);
+    http.verify();
+  });
+
+  it('does not reload the schedule for a push that keeps the status', () => {
+    // Arrange
+    const { service, http, hub } = setup();
+    http.expectOne(SCHEDULE_URL).flush(schedule(CLAIMED));
+
+    // Act
+    hub.emit('AuditUpdated', { ...CLAIMED, sourceHost: 'gitlab.com' });
+
+    // Assert
+    expect(service.lastAudit()?.sourceHost).toBe('gitlab.com');
+    http.expectNone(SCHEDULE_URL);
   });
 
   it('holds a pushed audit even when the schedule never loaded', () => {

@@ -10,7 +10,8 @@ import { SuggestionSignalRService } from './suggestion-signalr.service';
 /**
  * The audit schedule and the latest audit's snapshot, kept live: loaded once, replaced by each
  * `AuditUpdated` push, and reloaded after the suggestions hub reconnects, since pushes may have been
- * missed while it was down.
+ * missed while it was down. A push carries only the audit, so a status change also reloads the schedule:
+ * when the next audit is due and whether it waits for a quiet queue follow the audit's start and end.
  */
 @Injectable({ providedIn: 'root' })
 export class AuditStatusService {
@@ -47,7 +48,11 @@ export class AuditStatusService {
   }
 
   private _applyPush(audit: LastAudit): void {
+    const statusChanged = this._lastAudit()?.status !== audit.status;
     this._lastAudit.set(audit);
     this._schedule.update((schedule) => (schedule === null ? null : { ...schedule, lastAudit: audit }));
+    if (statusChanged) {
+      this._load();
+    }
   }
 }
