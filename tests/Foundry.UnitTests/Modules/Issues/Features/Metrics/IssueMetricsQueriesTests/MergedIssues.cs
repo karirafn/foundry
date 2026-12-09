@@ -1,5 +1,6 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Contracts;
 
 using Shouldly;
@@ -21,7 +22,49 @@ public sealed class MergedIssues : IssueMetricsQueriesFixture
         IReadOnlyList<MergedIssue> issues = await MergedAsync();
 
         // Assert
-        issues.ShouldBe([new MergedIssue(merged.Id, repositoryId, T0)]);
+        issues.ShouldBe([new MergedIssue(merged.Id, repositoryId, T0, Kind: null)]);
+    }
+
+    [Fact]
+    public async Task AMergedIssueCarriesItsLabelledKind()
+    {
+        // Arrange
+        await AddAsync(NewIssue().WithKindClassification(new KindClassification.Labelled(IssueKind.Bug)).WithCompletedAt(T0).Merged());
+
+        // Act
+        IReadOnlyList<MergedIssue> issues = await MergedAsync();
+
+        // Assert
+        issues.ShouldHaveSingleItem().Kind.ShouldBe("bug");
+    }
+
+    [Fact]
+    public async Task AMergedIssueCarriesTheKindTriageJudgedWhenNoLabelDecidedIt()
+    {
+        // Arrange
+        await AddAsync(NewIssue().WithCompletedAt(T0).MergedFromTriage(IssueKind.Bug));
+
+        // Act
+        IReadOnlyList<MergedIssue> issues = await MergedAsync();
+
+        // Assert
+        issues.ShouldHaveSingleItem().Kind.ShouldBe("bug");
+    }
+
+    [Fact]
+    public async Task AMergedIssueCarriesItsLabelledKindOverTheKindTriageJudged()
+    {
+        // Arrange
+        await AddAsync(NewIssue()
+            .WithKindClassification(new KindClassification.Labelled(IssueKind.Feature))
+            .WithCompletedAt(T0)
+            .MergedFromTriage(IssueKind.Bug));
+
+        // Act
+        IReadOnlyList<MergedIssue> issues = await MergedAsync();
+
+        // Assert
+        issues.ShouldHaveSingleItem().Kind.ShouldBe("feature");
     }
 
     [Fact]

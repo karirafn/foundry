@@ -166,7 +166,7 @@ public sealed class Definitions : MetricsPacketBuilderFixture
         Webhooks.Counts.Add(new MissedWebhookChangeCount(repositoryId, MissedChangeCategory.Review, 3));
 
         IssueId mergedIssueId = IssueId.New();
-        Issues.Merged.Add(new MergedIssue(mergedIssueId, repositoryId, Now.AddHours(-1)));
+        Issues.Merged.Add(new MergedIssue(mergedIssueId, repositoryId, Now.AddHours(-1), Kind: null));
         Workers.ReviewedChanges.Add(new ReviewedChange(
             mergedIssueId.Value,
             WorkerRunId.New(),

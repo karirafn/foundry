@@ -18,6 +18,12 @@ internal static class ImprovementMetricIds
     /// <summary>The packet's window: the 30 days before the audit.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromDays(30);
 
+    /// <summary>
+    /// How long after a merge a bug fix on the same production paths counts as its follow-up; a merge counts only once
+    /// this period has ended.
+    /// </summary>
+    public static readonly TimeSpan FollowUpPeriod = TimeSpan.FromDays(14);
+
     private const string ReadyWaitPrefix = "improvement.ready_wait";
 
     public static PacketEntryDefinition CostPerCompletedIssue { get; } = new(
@@ -171,6 +177,30 @@ internal static class ImprovementMetricIds
         _ => throw new ArgumentOutOfRangeException(nameof(percentile), percentile, "Pull request size reports p50 and p90 only."),
     };
 
+    private const string BugFixFollowUpPrefix = "improvement.bug_fix_follow_up";
+
+    /// <summary>The key of <see cref="BugFixFollowUp"/> over every repository.</summary>
+    private const string BugFixFollowUpTotalKey = "all";
+
+    /// <summary>
+    /// The share of matured merges that a bug fix touching the same production paths followed, in one repository, or
+    /// in every repository under <see cref="BugFixFollowUpTotalKey"/>.
+    /// </summary>
+    public static PacketEntryDefinition BugFixFollowUp(MonitoredRepositoryId? repositoryId) => PacketEntryDefinition.Keyed(
+        BugFixFollowUpPrefix,
+        repositoryId?.Value.ToString() ?? BugFixFollowUpTotalKey,
+        $"(24) Merged pull requests of repository {Key} (all: every repository) followed by a bug fix touching recent "
+        + "work: another merged issue of kind bug in the same repository, completed after the merge and at most "
+        + $"{FollowUpPeriod.Days} days after it, that changed at least one production path the merge changed. Counts only "
+        + $"merges whose {FollowUpPeriod.Days}-day period ended in the window; merges younger than {FollowUpPeriod.Days} "
+        + "days at the window's end are left out. Denominator: those matured merges. This counts a bug fix touching "
+        + "recent work, not a regression: overlap is not cause, and paths such as migration snapshots or lockfiles can "
+        + "overlap by chance. Only issues Foundry implemented are read, so fixes made outside Foundry are not seen. Each "
+        + "pull request's paths are read as of its last review: the issue's latest completed review run with review "
+        + "facts; commits pushed after that review are not included. Unknown: matured merges with no completed review run "
+        + "that has review facts, or that no fix shares a production path with while a candidate fix has no such run.",
+        MetricDirection.LowerIsBetter);
+
     public static PacketEntryDefinition SettingsAtDefault { get; } = new(
         "settings.never_used.at_default",
         "(14) Operator settings whose current value equals their default, named in items; this reflects current values "
@@ -213,6 +243,7 @@ internal static class ImprovementMetricIds
         new(FeedbackAfterApprovalPrefix, 22, HasTotal: true),
         new(NoTestLinesPrefix, 23, HasTotal: false),
         new(PullRequestSizePrefix, 23, HasTotal: true),
+        new(BugFixFollowUpPrefix, 24, HasTotal: true),
     ];
 
     /// <summary>

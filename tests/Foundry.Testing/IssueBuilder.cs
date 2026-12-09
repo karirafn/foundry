@@ -353,6 +353,15 @@ public sealed class IssueBuilder
     /// <summary>A completed issue whose pull request merged.</summary>
     public CompletedIssue Merged() => Review().ReactToProviderIssueClosed(pullRequestMerged: true, _completedAt)!;
 
+    /// <summary>A completed issue whose pull request merged, after triage judged it ready as <paramref name="kind"/>.</summary>
+    public CompletedIssue MergedFromTriage(IssueKind kind) =>
+        FreshQueuedFromTriage(kind)
+            .Claim(_workerRunId, _transitionedAt)
+            .MarkRebasePending(_branchName, _pullRequestUrl, _feedbackCutoffAt, _transitionedAt)
+            .MarkChecksPending(_rebaseOutcome, _transitionedAt)
+            .ToReview(_checksOutcome, _verifiedHeadSha, _transitionedAt)
+            .ReactToProviderIssueClosed(pullRequestMerged: true, _completedAt)!;
+
     /// <summary>The default questions an awaiting-input terminal asks.</summary>
     public static IReadOnlyList<InputQuestion> DefaultQuestions { get; } =
         [StructuredQuestionBuilder.Build()];

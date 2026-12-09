@@ -102,8 +102,8 @@ public sealed class Compose
         // Arrange
         MonitoredRepositoryId other = MonitoredRepositoryId.New();
         Merge(Ten, Range("src/a.cs", 1, 3, ReviewedPathClass.Production));
-        _merged.Add(new MergedIssue(IssueId.New(), _repositoryId, Ten.AddHours(1)));
-        _merged.Add(new MergedIssue(IssueId.New(), other, Ten.AddHours(2)));
+        _merged.Add(new MergedIssue(IssueId.New(), _repositoryId, Ten.AddHours(1), Kind: null));
+        _merged.Add(new MergedIssue(IssueId.New(), other, Ten.AddHours(2), Kind: null));
 
         // Act
         IReadOnlyList<MetricEntry> entries = Run();
@@ -123,7 +123,7 @@ public sealed class Compose
         // Arrange
         MergedIssue older = Merge(Ten, Range("src/a.cs", 1, 1, ReviewedPathClass.Production));
         MergedIssue newer = Merge(Ten.AddHours(1), Range("src/a.cs", 1, 1, ReviewedPathClass.Production));
-        _merged.Add(new MergedIssue(IssueId.New(), _repositoryId, Ten.AddHours(2)));
+        _merged.Add(new MergedIssue(IssueId.New(), _repositoryId, Ten.AddHours(2), Kind: null));
 
         // Act
         IReadOnlyList<MetricEntry> entries = Run();
@@ -191,7 +191,7 @@ public sealed class Compose
 
     private MergedIssue Merge(DateTimeOffset completedAt, MonitoredRepositoryId repositoryId, params ReviewedLineRange[] addedLines)
     {
-        MergedIssue issue = new(IssueId.New(), repositoryId, completedAt);
+        MergedIssue issue = new(IssueId.New(), repositoryId, completedAt, Kind: null);
         _merged.Add(issue);
         _changes.Add(new ReviewedChange(issue.IssueId.Value, WorkerRunId.New(), completedAt.AddMinutes(-5), [], addedLines));
         return issue;
