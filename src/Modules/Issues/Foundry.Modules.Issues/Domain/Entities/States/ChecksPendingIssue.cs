@@ -82,6 +82,13 @@ public sealed class ChecksPendingIssue : Issue
     /// </summary>
     public DateTimeOffset? ChecksRetriedAt { get; private set; }
 
+    /// <summary>
+    /// The head commit Foundry already retried an infrastructure-failed red verdict's CI jobs on: a runner fault is
+    /// retried once per head, so a second infrastructure red on this commit goes to review. <see langword="null"/>
+    /// when no infrastructure retry was spent in this stay at the gate; leaving the checks gate drops it.
+    /// </summary>
+    public string? InfrastructureChecksRetryHeadSha { get; private set; }
+
     internal static ChecksPendingIssue FromRebasePending(
         RebasePendingIssue source,
         RebaseOutcome rebaseOutcome,
@@ -147,6 +154,7 @@ public sealed class ChecksPendingIssue : Issue
         checksPending.RebaseOutcome = RebaseOutcome;
         checksPending.Reason = Reason;
         checksPending.ChecksRetriedAt = retriedAt;
+        checksPending.InfrastructureChecksRetryHeadSha = InfrastructureChecksRetryHeadSha;
         AddDomainEvent(new Events.IssueChecksPending(
             Id,
             MonitoredRepositoryId,
@@ -154,6 +162,44 @@ public sealed class ChecksPendingIssue : Issue
             checksPending.EnteredChecksPendingAt));
         return checksPending;
     }
+
+    /// <summary>
+    /// Foundry retried the failing CI jobs of a red verdict on <paramref name="headSha"/> whose failing checks were
+    /// all infrastructure failures: the issue waits on the checks again, its gate clock restarted at
+    /// <paramref name="retriedAt"/>. The infrastructure retry for that head is spent; an owed retry is kept.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The infrastructure retry was already spent on <paramref name="headSha"/>.</exception>
+    public ChecksPendingIssue RecordInfrastructureChecksRetried(string headSha, DateTimeOffset retriedAt)
+    {
+        if (!CanRetryInfrastructureFor(headSha))
+        {
+            throw new InvalidOperationException($"The infrastructure checks retry was already spent on head '{headSha}'.");
+        }
+
+        ChecksPendingIssue checksPending = new(Id, retriedAt);
+        checksPending.CopySharedPropertiesFrom(this);
+        checksPending.WorkerRunId = WorkerRunId;
+        checksPending.BranchName = BranchName;
+        checksPending.PullRequestUrl = PullRequestUrl;
+        checksPending.EnteredChecksPendingAt = retriedAt;
+        checksPending.FeedbackCutoffAt = FeedbackCutoffAt;
+        checksPending.RebaseConflictAttempts = RebaseConflictAttempts;
+        checksPending.RebaseOutcome = RebaseOutcome;
+        checksPending.Reason = Reason;
+        checksPending.OwedChecksRetryHeadSha = OwedChecksRetryHeadSha;
+        checksPending.ChecksRetriedAt = retriedAt;
+        checksPending.InfrastructureChecksRetryHeadSha = headSha;
+        AddDomainEvent(new Events.IssueChecksPending(
+            Id,
+            MonitoredRepositoryId,
+            checksPending.IssueNumber,
+            checksPending.EnteredChecksPendingAt));
+        return checksPending;
+    }
+
+    /// <summary>Whether an infrastructure retry is still available for the head commit <paramref name="headSha"/>.</summary>
+    public bool CanRetryInfrastructureFor(string? headSha) =>
+        !string.Equals(InfrastructureChecksRetryHeadSha, headSha, StringComparison.Ordinal);
 
     /// <summary>Whether a checks retry is owed for the head commit <paramref name="headSha"/>.</summary>
     public bool OwesChecksRetryFor(string? headSha) =>

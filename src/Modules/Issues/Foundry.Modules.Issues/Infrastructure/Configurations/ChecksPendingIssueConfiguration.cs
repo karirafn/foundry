@@ -54,5 +54,10 @@ public sealed class ChecksPendingIssueConfiguration : IEntityTypeConfiguration<C
 
         builder.Property(i => i.ChecksRetriedAt)
             .HasColumnName("checks_retried_at");
+
+        builder.Property(i => i.InfrastructureChecksRetryHeadSha)
+            .HasMaxLength(IssueColumnLimits.HeadShaMaxLength)
+            .IsUnicode(false)
+            .HasColumnName("infrastructure_checks_retry_head_sha");
     }
 }
