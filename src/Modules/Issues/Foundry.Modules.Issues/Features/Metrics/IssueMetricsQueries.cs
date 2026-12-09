@@ -328,14 +328,30 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
         EnsureWindow(from, to);
 
         // The SQLite provider cannot translate a DateTimeOffset comparison, so the window is applied after the read.
-        List<MergedIssue> merged = await db.Set<CompletedIssue>()
+        List<CompletedIssue> merged = await db.Set<CompletedIssue>()
             .AsNoTracking()
             .Where(issue => issue.PullRequestMerged)
-            .Select(issue => new MergedIssue(issue.Id, issue.MonitoredRepositoryId, issue.CompletedAt))
             .ToListAsync(cancellationToken);
 
-        return [.. merged.Where(issue => issue.CompletedAt >= from && issue.CompletedAt < to).OrderByDescending(issue => issue.CompletedAt)];
+        return
+        [
+            .. merged
+                .Where(issue => issue.CompletedAt >= from && issue.CompletedAt < to)
+                .OrderByDescending(issue => issue.CompletedAt)
+                .Select(issue => new MergedIssue(
+                    issue.Id,
+                    issue.MonitoredRepositoryId,
+                    issue.CompletedAt,
+                    KindToken(issue.KindClassification))),
+        ];
     }
+
+    private static string? KindToken(KindClassification classification) => classification switch
+    {
+        KindClassification.Labelled labelled => labelled.Kind.Value,
+        KindClassification.Triaged triaged => triaged.Kind.Value,
+        _ => null,
+    };
 
     private static void EnsureWindow(DateTimeOffset from, DateTimeOffset to)
     {

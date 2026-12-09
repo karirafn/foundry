@@ -18,7 +18,7 @@ public sealed class PullRequestSize : MetricsPacketBuilderFixture
 
     public PullRequestSize()
     {
-        Issues.Merged.Add(new MergedIssue(_issueId, _repositoryId, Now.AddHours(-1)));
+        Issues.Merged.Add(new MergedIssue(_issueId, _repositoryId, Now.AddHours(-1), Kind: null));
         Workers.ReviewedChanges.Add(new ReviewedChange(
             _issueId.Value,
             WorkerRunId.New(),

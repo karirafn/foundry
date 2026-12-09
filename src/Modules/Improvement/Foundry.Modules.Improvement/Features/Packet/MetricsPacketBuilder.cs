@@ -124,7 +124,11 @@ internal sealed class MetricsPacketBuilder(
         IReadOnlyList<PersonReviewHistory> reviewHistories = await issueMetrics.GetPersonReviewHistoryAsync(
             [.. approvals.Select(a => IssueId.From(a.IssueId)).Distinct()],
             cancellationToken);
-        IReadOnlyList<MergedIssue> merged = await issueMetrics.GetMergedIssuesAsync(from, to, cancellationToken);
+        // Reaches back one follow-up period, so every merge whose period ends in the window is read with its fixes.
+        IReadOnlyList<MergedIssue> merged = await issueMetrics.GetMergedIssuesAsync(
+            from - ImprovementMetricIds.FollowUpPeriod,
+            to,
+            cancellationToken);
         IReadOnlyList<ReviewedChange> reviewedChanges = await workerMetrics.GetLatestReviewedChangesAsync(
             [.. merged.Select(m => m.IssueId.Value)],
             cancellationToken);
@@ -144,7 +148,8 @@ internal sealed class MetricsPacketBuilder(
             .. MissedWebhookEntries(missed),
             .. ReadyWaitComposer.Compose(to, stays, pauses, repositories),
             .. FeedbackAfterApprovalComposer.Compose(to, approvals, reviewHistories),
-            .. PullRequestSizeComposer.Compose(merged, reviewedChanges),
+            .. PullRequestSizeComposer.Compose([.. merged.Where(m => m.CompletedAt >= from)], reviewedChanges),
+            .. BugFixFollowUpComposer.Compose(from, to, merged, reviewedChanges),
             .. OutboxDeadLetterEntries(deadLetters),
             Entry(
                 ImprovementMetricIds.SettingsAtDefault.Id,
