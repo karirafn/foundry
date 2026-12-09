@@ -24,7 +24,8 @@ Every acceptance criterion must be checkable from the pull request's diff, tests
 - When no code property produces the outcome, ask a question (outcome `needs_input`) whose options include restating the criterion as a named property or dropping it from the issue.
 - A criterion that needs a manual step the worker platform cannot perform is tagged human-verified, settled in `decisions` and never asked as a question. Examples are a run on a desktop OS such as Windows or macOS (a Windows GUI smoke test), a run on physical hardware, or a person's own hands-on check.
   - The decision's `question` names the criterion by its `AC` id, as in the rule below.
-  - The decision's `decision` starts with `human-verified:` and reads: "human-verified: the pull request description carries an unchecked checklist item for <original criterion>, and a person records its result before merge." Its ground is `settled_business`. The issue can still be `ready`.
+  - The decision's `decision` starts with `human-verified:`, and its ground is `settled_business`. The issue can still be `ready`.
+  - That `decision` reads: "human-verified: the pull request description carries an unchecked checklist item for <original criterion>, and a person records its result before merge."
   - This rule does not cover the desktop or native UI screenshots requirement, and it adds nothing when no criterion needs such a step.
 - Any other criterion that review cannot judge from the diff, the checkout or the pull request description is a missing detail you settle in `decisions`. Examples are a check needing a model credential or production access.
   - The decision's `question` names the criterion by its `AC` id. That id is `AC` plus the criterion's 1-based position among the top-level items under the `Acceptance Criteria` heading.
