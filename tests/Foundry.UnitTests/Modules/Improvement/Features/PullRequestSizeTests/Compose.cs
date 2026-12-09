@@ -162,6 +162,21 @@ public sealed class Compose
     }
 
     [Fact]
+    public void TheEntriesOfAFamilyShareOneTemplate()
+    {
+        // Arrange
+        Merge(Ten, Range("src/a.cs", 1, 1, ReviewedPathClass.Production));
+        Merge(Ten, MonitoredRepositoryId.New(), Range("src/a.cs", 1, 1, ReviewedPathClass.Production));
+
+        // Act
+        IReadOnlyList<MetricEntry> entries = Run();
+
+        // Assert
+        entries.GroupBy(e => e.Family.Name, StringComparer.Ordinal)
+            .ShouldAllBe(family => family.Select(e => e.Family.Template).Distinct().Count() == 1);
+    }
+
+    [Fact]
     public void TheFamiliesAreGroupedFamilies()
     {
         // Act & Assert

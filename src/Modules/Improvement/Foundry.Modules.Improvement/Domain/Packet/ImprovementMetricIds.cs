@@ -145,15 +145,15 @@ internal static class ImprovementMetricIds
     /// </summary>
     public static PacketEntryDefinition PullRequestSize(int percentile) => PacketEntryDefinition.Keyed(
         PullRequestSizePrefix,
-        $"p{percentile}",
-        $"(23) {PullRequestSizeRank(percentile)}, across repositories, of the {PullRequestSizeBody}",
+        PullRequestSizeKey(percentile),
+        $"(23) The {Key} (p50: median, p90: 90th percentile), across repositories, of the {PullRequestSizeBody}",
         MetricDirection.LowerIsBetter);
 
     /// <summary>The 90th percentile of <see cref="PullRequestSize"/> over one repository's merged pull requests.</summary>
     public static PacketEntryDefinition PullRequestSizeP90(MonitoredRepositoryId repositoryId) => PacketEntryDefinition.Keyed(
         $"{PullRequestSizePrefix}.p90",
         repositoryId.Value.ToString(),
-        $"(23) {PullRequestSizeRank(90)}, in repository {Key}, of the {PullRequestSizeBody}",
+        $"(23) The 90th percentile, in repository {Key}, of the {PullRequestSizeBody}",
         MetricDirection.LowerIsBetter);
 
     private const string PullRequestSizeBody =
@@ -164,10 +164,10 @@ internal static class ImprovementMetricIds
         + " "
         + MergedUnknown;
 
-    private static string PullRequestSizeRank(int percentile) => percentile switch
+    private static string PullRequestSizeKey(int percentile) => percentile switch
     {
-        50 => "Median",
-        90 => "90th percentile",
+        50 => "p50",
+        90 => "p90",
         _ => throw new ArgumentOutOfRangeException(nameof(percentile), percentile, "Pull request size reports p50 and p90 only."),
     };
 
