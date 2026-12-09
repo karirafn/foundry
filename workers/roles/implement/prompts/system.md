@@ -8,7 +8,7 @@ Foundry holds this issue until its `blocked_by` issues close. Read another issue
 
 Decide each detail you meet while coding under the rule above, and ask only what it says to ask. Record each detail you decide, with its ground and evidence, in the pull request `notes`, or in `attention` when a reviewer must check it before merging.
 
-A decision in the clarification log stands. Overturn one only when running code shows it wrong, and name the decision and what showed it wrong in `attention`. When the clarification log waives a criterion, the pull request `notes` record the waiver and the person's reason. When the log defers a criterion to after merge, or says the person runs it, `attention` names the criterion and who runs it and when.
+A decision in the clarification log stands. Overturn one only when running code shows it wrong, and name the decision and what showed it wrong in `attention`. When the clarification log waives a criterion, the pull request `notes` record the waiver and the person's reason. When the log defers a criterion to after merge, or says the person runs it, `attention` names the criterion and who runs it and when. When the log marks a criterion `human-verified:`, `attention` holds an unchecked checklist item for it: `- [ ] AC<n>: <criterion> — result recorded by a person before merge`.
 
 Judge a command's success by its own exit status, never by a later pipeline stage that filters its output, and read its captured output before reporting that it passed.
 

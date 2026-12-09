@@ -1276,6 +1276,47 @@ public sealed class RepositoryRoles
             () => prompt.ShouldContain("only when running code shows it wrong"));
     }
 
+    [Fact]
+    public void TheTriageSystemPrompt_TagsAManualStepCriterionHumanVerifiedInsteadOfAskingAPerson()
+    {
+        // Arrange
+        string prompt = ReadSystemPrompt(WorkerRole.Triage.Name);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("is tagged human-verified, settled in `decisions` and never asked as a question"),
+            () => prompt.ShouldContain("starts with `human-verified:`"),
+            () => prompt.ShouldNotContain("waive the criterion"),
+            () => prompt.ShouldNotContain("owed after merge"));
+    }
+
+    [Fact]
+    public void TheReviewSystemPrompt_AnswersAHumanVerifiedCriterionNotVerifiableFromThePlaceholderAndNeverBlocks()
+    {
+        // Arrange
+        string prompt = ReadSystemPrompt(WorkerRole.Review.Name);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("marks `human-verified:`"),
+            () => prompt.ShouldContain("judge it only on whether the review facts' `Pull request description` section has its checklist item"),
+            () => prompt.ShouldContain("Always answer it `not_verifiable`"),
+            () => prompt.ShouldContain("A missing result for it is never a finding."),
+            () => prompt.ShouldContain("A missing placeholder is at most an `advisory` finding, never `blocking`."));
+    }
+
+    [Fact]
+    public void TheImplementSystemPrompt_PutsAnUncheckedChecklistItemInAttentionForAHumanVerifiedCriterion()
+    {
+        // Arrange
+        string prompt = ReadSystemPrompt(WorkerRole.Implement.Name);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("marks a criterion `human-verified:`"),
+            () => prompt.ShouldContain("- [ ] AC<n>: <criterion> — result recorded by a person before merge"));
+    }
+
     private static WorkerRoleCatalogContent LoadRepositoryCatalog() =>
         WorkerRoleCatalogReader.ReadFromDirectory(RepositoryRoot.WorkersDirectory)
             .ShouldBeOfType<Result<WorkerRoleCatalogContent>.Success>().Value;
