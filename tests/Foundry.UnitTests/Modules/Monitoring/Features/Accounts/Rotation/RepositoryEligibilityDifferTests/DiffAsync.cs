@@ -1,5 +1,6 @@
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
+using Foundry.Modules.Monitoring.Domain.Events;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.Accounts.Rotation;
 using Foundry.Modules.Monitoring.Features.Eligibility;
@@ -19,6 +20,7 @@ public sealed class DiffAsync : IAsyncDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
+    private readonly CapturingDomainEventDispatcher _domainEventDispatcher = new();
 
     public DiffAsync()
     {
@@ -43,7 +45,8 @@ public sealed class DiffAsync : IAsyncDisposable
     {
         return new RepositoryEligibilityDiffer(
             _dbContext,
-            evaluator ?? new NoOpEligibilityEvaluator());
+            evaluator ?? new NoOpEligibilityEvaluator(),
+            _domainEventDispatcher);
     }
 
     private async Task<MonitoredRepository> SeedRepoAsync(string slug, RepositoryEligibility? eligibility = null)
@@ -62,6 +65,7 @@ public sealed class DiffAsync : IAsyncDisposable
 
         _dbContext.Set<MonitoredRepository>().Add(repo);
         await _dbContext.SaveChangesAsync(CancellationToken.None);
+        repo.ClearDomainEvents();
         return repo;
     }
 
@@ -180,6 +184,43 @@ public sealed class DiffAsync : IAsyncDisposable
         // Assert
         evaluator.FullEvaluateCallCount.ShouldBe(1);
         evaluator.CheapEvaluateCallCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task WhenEligibilityChanges_DispatchesRepositoryEligibilityChanged()
+    {
+        // Arrange
+        MonitoredRepository repo = await SeedRepoAsync("owner/repo", new RepositoryEligibility.Eligible());
+        AssignedEligibilityEvaluator evaluator = new(new Dictionary<string, RepositoryEligibility>
+        {
+            ["owner/repo"] = new RepositoryEligibility.Ineligible([EligibilityViolation.NoCredential("owner")]),
+        });
+        RepositoryEligibilityDiffer sut = BuildSut(evaluator);
+
+        // Act
+        await sut.DiffAsync([repo], [], new Dictionary<Guid, string>(), CancellationToken.None);
+
+        // Assert
+        _domainEventDispatcher.DispatchedEvents.ShouldBe([new RepositoryEligibilityChanged(repo.Id)]);
+        repo.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenEligibilityUnchanged_DispatchesNoEvent()
+    {
+        // Arrange
+        MonitoredRepository repo = await SeedRepoAsync("owner/repo", new RepositoryEligibility.Eligible());
+        AssignedEligibilityEvaluator evaluator = new(new Dictionary<string, RepositoryEligibility>
+        {
+            ["owner/repo"] = new RepositoryEligibility.Eligible(),
+        });
+        RepositoryEligibilityDiffer sut = BuildSut(evaluator);
+
+        // Act
+        await sut.DiffAsync([repo], [], new Dictionary<Guid, string>(), CancellationToken.None);
+
+        // Assert
+        _domainEventDispatcher.DispatchedEvents.ShouldBeEmpty();
     }
 
     private sealed class NoOpEligibilityEvaluator : IRepositoryEligibilityEvaluator

@@ -98,7 +98,7 @@ async function render(width: number, reordering: boolean): Promise<HTMLElement> 
       provideRouter([]),
       {
         provide: SystemSignalRService,
-        useValue: { reconnected: new Subject<void>(), repositoryWebhookChanged: new Subject(), repositoryWebhooksChanged: new Subject<void>() },
+        useValue: { reconnected: new Subject<void>(), repositoryWebhookChanged: new Subject(), repositoryEligibilityChanged: new Subject(), repositoryWebhooksChanged: new Subject<void>() },
       },
     ],
   });

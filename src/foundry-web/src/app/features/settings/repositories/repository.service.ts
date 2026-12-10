@@ -2,7 +2,7 @@ import { Injectable, Signal, WritableSignal, inject, signal } from '@angular/cor
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { EMPTY, Observable, Subject, forkJoin, merge, of } from 'rxjs';
-import { catchError, debounceTime, filter, groupBy, map, mergeMap, switchMap, tap } from 'rxjs/operators';
+import { buffer, catchError, concatMap, debounceTime, filter, groupBy, map, mergeMap, share, switchMap, tap } from 'rxjs/operators';
 import { extractErrorMessage } from '../../../core/http/extract-error-message';
 import { LoadOutcome } from '../../../core/models/load-outcome';
 import { SystemSignalRService } from '../../../core/services/system-signalr.service';
@@ -94,6 +94,19 @@ export class RepositoryService {
             switchMap(({ repositoryId }) => this._refreshWebhook(repositoryId)),
           ),
         ),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
+    const eligibilityChanges: Observable<string> = this._signalR.repositoryEligibilityChanged.pipe(
+      map(({ repositoryId }) => repositoryId),
+      filter((repositoryId) => this._repositoriesSignal().some(r => r.id === repositoryId)),
+      share(),
+    );
+    eligibilityChanges
+      .pipe(
+        buffer(eligibilityChanges.pipe(debounceTime(LIVE_UPDATE_DEBOUNCE_MS))),
+        concatMap((repositoryIds) => this._refreshRows(new Set(repositoryIds))),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -395,6 +408,36 @@ export class RepositoryService {
         return EMPTY;
       }),
     );
+  }
+
+  /**
+   * Re-reads the given repositories through their accounts' list endpoint (there is no single-repository GET)
+   * and replaces only those rows, so other rows, the loading and error signals and any open form stay as they are.
+   */
+  private _refreshRows(repositoryIds: ReadonlySet<string>): Observable<unknown> {
+    const accountIds = new Set(
+      this._repositoriesSignal().filter(r => repositoryIds.has(r.id)).map(r => r.accountId),
+    );
+    const version = this._listVersion;
+
+    return merge(...[...accountIds].map(accountId =>
+      this._http.get<RepositorySummary[]>(this._repositoriesUrl(accountId)).pipe(
+        tap((fetched) => {
+          if (version !== this._listVersion) {
+            return;
+          }
+
+          const fresh = new Map(fetched.filter(r => repositoryIds.has(r.id)).map(r => [r.id, r]));
+          this._repositoriesSignal.update(repositories =>
+            repositories.map(r => fresh.get(r.id) ?? r)
+          );
+        }),
+        catchError((err: unknown) => {
+          console.error(err);
+          return EMPTY;
+        }),
+      ),
+    ));
   }
 
   /**

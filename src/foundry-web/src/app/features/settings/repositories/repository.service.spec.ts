@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { RepositoryService, RepositoryWebhookUpdate } from './repository.service';
-import { RepositoryWebhookChange, SystemSignalRService } from '../../../core/services/system-signalr.service';
+import { RepositoryEligibilityChange, RepositoryWebhookChange, SystemSignalRService } from '../../../core/services/system-signalr.service';
 import { ApplyBranchRulesResponse, AvailableRepositoriesResponse, AvailableRepository, CreateRepositoryRequest, CreateRepositoryResponse, RepositorySummary, RepositoryWebhookInfo, UnclaimedRepository, UpdateRepositoryRequest } from './repository.model';
 
 const ACCOUNT_ID = '00000000-0000-0000-0000-000000000001';
@@ -78,6 +78,7 @@ function makeSignalRStub() {
   return {
     reconnected: new Subject<void>(),
     repositoryWebhookChanged: new Subject<RepositoryWebhookChange>(),
+    repositoryEligibilityChanged: new Subject<RepositoryEligibilityChange>(),
     repositoryWebhooksChanged: new Subject<void>(),
   };
 }
@@ -1304,5 +1305,146 @@ describe('RepositoryService unclaimed repositories', () => {
     expect(service.unclaimedDeleteFailure()).toBeNull();
     httpMock.expectOne(r => r.url === '/api/repositories/unclaimed/recheck').flush({ reclaimedRepositoryCount: 0 });
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 404, url: `/api/repositories/${REPO_ID}` }));
+  });
+});
+
+describe('RepositoryService live eligibility updates', () => {
+  const OTHER_ACCOUNT_ID = '00000000-0000-0000-0000-000000000002';
+  const REPO_ID_3 = '00000000-0000-0000-0000-000000000012';
+  const LIST_URL = `/api/accounts/${ACCOUNT_ID}/repositories`;
+  const OTHER_LIST_URL = `/api/accounts/${OTHER_ACCOUNT_ID}/repositories`;
+  const OTHER_ACCOUNT_REPOSITORY: RepositorySummary = {
+    ...MOCK_REPOSITORY,
+    id: REPO_ID_3,
+    slug: 'other-org/repo',
+    accountId: OTHER_ACCOUNT_ID,
+    position: 2,
+  };
+  const ELIGIBLE: RepositorySummary['eligibility'] = { status: 'eligible', violations: [], reason: null };
+  const INELIGIBLE: RepositorySummary['eligibility'] = {
+    status: 'ineligible',
+    violations: [{ rule: 'package-source-unreachable:https://feed.example/v3/index.json', description: 'Package source not readable' }],
+    reason: null,
+  };
+
+  let service: RepositoryService;
+  let httpMock: HttpTestingController;
+  let signalR: ReturnType<typeof makeSignalRStub>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    ({ service, httpMock, signalR } = setupService());
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+    vi.useRealTimers();
+  });
+
+  async function loadList(): Promise<void> {
+    const loaded = service.loadAllRepositories([ACCOUNT_ID, OTHER_ACCOUNT_ID]);
+    httpMock.expectOne(LIST_URL).flush([
+      { ...MOCK_REPOSITORY, eligibility: INELIGIBLE },
+      { ...MOCK_REPOSITORY_2, eligibility: INELIGIBLE },
+    ]);
+    httpMock.expectOne(OTHER_LIST_URL).flush([{ ...OTHER_ACCOUNT_REPOSITORY, eligibility: INELIGIBLE }]);
+    await loaded;
+  }
+
+  function statusOf(id: string): string | undefined {
+    return service.repositories().find((r) => r.id === id)?.eligibility?.status;
+  }
+
+  it('ignores a change before any list has been loaded', () => {
+    signalR.repositoryEligibilityChanged.next({ repositoryId: REPO_ID });
+    vi.advanceTimersByTime(300);
+
+    httpMock.expectNone(LIST_URL);
+  });
+
+  it('reloads only the changed repository row', async () => {
+    await loadList();
+
+    signalR.repositoryEligibilityChanged.next({ repositoryId: REPO_ID });
+    vi.advanceTimersByTime(300);
+    httpMock.expectOne(LIST_URL).flush([
+      { ...MOCK_REPOSITORY, eligibility: ELIGIBLE },
+      { ...MOCK_REPOSITORY_2, eligibility: ELIGIBLE },
+    ]);
+
+    expect(statusOf(REPO_ID)).toBe('eligible');
+    expect(statusOf(REPO_ID_2)).toBe('ineligible');
+    expect(statusOf(REPO_ID_3)).toBe('ineligible');
+  });
+
+  it('ignores a change for a repository that is not in the list', async () => {
+    await loadList();
+
+    signalR.repositoryEligibilityChanged.next({ repositoryId: 'unknown' });
+    vi.advanceTimersByTime(300);
+
+    httpMock.expectNone(LIST_URL);
+    httpMock.expectNone(OTHER_LIST_URL);
+  });
+
+  it('sends one request per account for a burst naming several repositories', async () => {
+    await loadList();
+
+    signalR.repositoryEligibilityChanged.next({ repositoryId: REPO_ID });
+    vi.advanceTimersByTime(100);
+    signalR.repositoryEligibilityChanged.next({ repositoryId: REPO_ID_2 });
+    signalR.repositoryEligibilityChanged.next({ repositoryId: REPO_ID_3 });
+    vi.advanceTimersByTime(300);
+    httpMock.expectOne(LIST_URL).flush([
+      { ...MOCK_REPOSITORY, eligibility: ELIGIBLE },
+      { ...MOCK_REPOSITORY_2, eligibility: ELIGIBLE },
+    ]);
+    httpMock.expectOne(OTHER_LIST_URL).flush([{ ...OTHER_ACCOUNT_REPOSITORY, eligibility: ELIGIBLE }]);
+
+    expect([statusOf(REPO_ID), statusOf(REPO_ID_2), statusOf(REPO_ID_3)]).toEqual(['eligible', 'eligible', 'eligible']);
+  });
+
+  it('leaves the loading and error state untouched', async () => {
+    await loadList();
+
+    signalR.repositoryEligibilityChanged.next({ repositoryId: REPO_ID });
+    vi.advanceTimersByTime(300);
+
+    expect(service.loading()).toBe(false);
+    httpMock.expectOne(LIST_URL).flush([{ ...MOCK_REPOSITORY, eligibility: ELIGIBLE }, MOCK_REPOSITORY_2]);
+    expect(service.loading()).toBe(false);
+    expect(service.loadError()).toBeNull();
+  });
+
+  it('keeps the row and keeps listening when a reload fails', async () => {
+    await loadList();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    signalR.repositoryEligibilityChanged.next({ repositoryId: REPO_ID });
+    vi.advanceTimersByTime(300);
+    httpMock.expectOne(LIST_URL).flush('boom', { status: 500, statusText: 'Server Error' });
+    expect(statusOf(REPO_ID)).toBe('ineligible');
+    expect(service.loadError()).toBeNull();
+    signalR.repositoryEligibilityChanged.next({ repositoryId: REPO_ID });
+    vi.advanceTimersByTime(300);
+    httpMock.expectOne(LIST_URL).flush([{ ...MOCK_REPOSITORY, eligibility: ELIGIBLE }, MOCK_REPOSITORY_2]);
+
+    expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: LIST_URL }));
+    expect(statusOf(REPO_ID)).toBe('eligible');
+    consoleError.mockRestore();
+  });
+
+  it('drops a reload sent before the operator reordered the list', async () => {
+    await loadList();
+
+    signalR.repositoryEligibilityChanged.next({ repositoryId: REPO_ID });
+    vi.advanceTimersByTime(300);
+    const reload = httpMock.expectOne(LIST_URL);
+    service.moveRepository(REPO_ID, 1).subscribe();
+    httpMock.expectOne(`/api/repositories/${REPO_ID}/position`).flush(null);
+    reload.flush([{ ...MOCK_REPOSITORY, eligibility: ELIGIBLE }, MOCK_REPOSITORY_2]);
+
+    expect(service.repositories().map((r) => r.id)).toEqual([REPO_ID_2, REPO_ID, REPO_ID_3]);
+    expect(statusOf(REPO_ID)).toBe('ineligible');
   });
 });

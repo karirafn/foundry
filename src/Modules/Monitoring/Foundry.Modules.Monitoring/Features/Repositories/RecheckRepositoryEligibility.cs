@@ -32,6 +32,7 @@ internal static class RecheckRepositoryEligibility
         INamespaceDeriver namespaceDeriver,
         IGlobalSettingsQueries globalSettingsQueries,
         ILogger<Handler> logger,
+        IDomainEventDispatcher domainEventDispatcher,
         WebhookIngress? webhookIngress = null,
         PackageSourceProbing? packageSourceProbing = null) : ICommandHandler<Command, RepositorySummary>
     {
@@ -74,6 +75,7 @@ internal static class RecheckRepositoryEligibility
 
             await eligibilityEvaluator.EvaluateFullyAndStoreAsync(repository, now, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
+            await domainEventDispatcher.DispatchRepositoryEventsAsync([repository], cancellationToken);
 
             string providerType = credential switch
             {

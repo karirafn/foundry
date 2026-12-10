@@ -165,6 +165,7 @@ internal sealed class RepositoryPoller(
     {
         await EvaluateEligibilityAsync(repository, now, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await domainEventDispatcher.DispatchRepositoryEventsAsync([repository], cancellationToken);
     }
 
     /// <summary>

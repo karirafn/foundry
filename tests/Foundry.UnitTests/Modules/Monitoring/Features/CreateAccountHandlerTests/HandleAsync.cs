@@ -68,7 +68,8 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         RepositoryEligibilityDiffer differ = new(
             _dbContext,
-            evaluator ?? new NoOpEligibilityEvaluator());
+            evaluator ?? new NoOpEligibilityEvaluator(),
+            new NullDomainEventDispatcher());
 
         return new CreateAccount.Handler(
             _dbContext,

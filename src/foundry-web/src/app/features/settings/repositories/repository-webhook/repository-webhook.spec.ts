@@ -41,7 +41,7 @@ function setup(info: RepositoryWebhookInfo | 'load-error') {
       provideRouter([]),
       {
         provide: SystemSignalRService,
-        useValue: { reconnected: new Subject<void>(), repositoryWebhookChanged: new Subject(), repositoryWebhooksChanged: new Subject<void>() },
+        useValue: { reconnected: new Subject<void>(), repositoryWebhookChanged: new Subject(), repositoryEligibilityChanged: new Subject(), repositoryWebhooksChanged: new Subject<void>() },
       },
       {
         provide: RepositoryService,

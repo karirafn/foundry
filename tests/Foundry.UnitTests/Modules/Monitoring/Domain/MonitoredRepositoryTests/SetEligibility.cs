@@ -1,4 +1,5 @@
 using Foundry.Modules.Monitoring.Domain.Entities;
+using Foundry.Modules.Monitoring.Domain.Events;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Shared;
 using Foundry.Testing;
@@ -86,5 +87,104 @@ public sealed class SetEligibility
         repository.ShouldSatisfyAllConditions(
             () => repository.Eligibility.ShouldBeOfType<RepositoryEligibility.Unreachable>(),
             () => repository.EligibilityStatus.ShouldBe("unreachable"));
+    }
+
+    [Fact]
+    public void WhenEligibilityChanges_RaisesOneRepositoryEligibilityChanged()
+    {
+        // Arrange
+        MonitoredRepository repository = CreateRepository();
+
+        // Act
+        repository.SetEligibility(new RepositoryEligibility.Eligible());
+
+        // Assert
+        repository.DomainEvents.ShouldBe([new RepositoryEligibilityChanged(repository.Id)]);
+    }
+
+    [Fact]
+    public void WhenEligibleSetAgain_RaisesNothing()
+    {
+        // Arrange
+        MonitoredRepository repository = CreateRepository();
+        repository.SetEligibility(new RepositoryEligibility.Eligible());
+        repository.ClearDomainEvents();
+
+        // Act
+        repository.SetEligibility(new RepositoryEligibility.Eligible());
+
+        // Assert
+        repository.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenIneligibleSetAgainWithEqualViolationsInANewList_RaisesNothing()
+    {
+        // Arrange
+        MonitoredRepository repository = CreateRepository();
+        repository.SetEligibility(new RepositoryEligibility.Ineligible([EligibilityViolation.AllowDirectPushes()]));
+        repository.ClearDomainEvents();
+
+        // Act
+        repository.SetEligibility(new RepositoryEligibility.Ineligible([EligibilityViolation.AllowDirectPushes()]));
+
+        // Assert
+        repository.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenIneligibleViolationsDiffer_RaisesRepositoryEligibilityChanged()
+    {
+        // Arrange
+        MonitoredRepository repository = CreateRepository();
+        repository.SetEligibility(new RepositoryEligibility.Ineligible([EligibilityViolation.AllowDirectPushes()]));
+        repository.ClearDomainEvents();
+
+        // Act
+        repository.SetEligibility(new RepositoryEligibility.Ineligible(
+            [EligibilityViolation.AllowDirectPushes(), EligibilityViolation.AllowForcePushes()]));
+
+        // Assert
+        repository.DomainEvents.ShouldBe([new RepositoryEligibilityChanged(repository.Id)]);
+    }
+
+    [Fact]
+    public void WhenUnreachableSetAgainWithTheSameReason_RaisesNothing()
+    {
+        // Arrange
+        MonitoredRepository repository = CreateRepository();
+
+        // Act
+        repository.SetEligibility(new RepositoryEligibility.Unreachable());
+
+        // Assert
+        repository.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenUnreachableReasonDiffers_RaisesRepositoryEligibilityChanged()
+    {
+        // Arrange
+        MonitoredRepository repository = CreateRepository();
+
+        // Act
+        repository.SetEligibility(new RepositoryEligibility.Unreachable(UnreachableReason.AccessRefused));
+
+        // Assert
+        repository.DomainEvents.ShouldBe([new RepositoryEligibilityChanged(repository.Id)]);
+    }
+
+    [Fact]
+    public void WhenUnchanged_StillStoresTheNewValue()
+    {
+        // Arrange
+        MonitoredRepository repository = CreateRepository();
+        RepositoryEligibility eligibility = new RepositoryEligibility.Unreachable();
+
+        // Act
+        repository.SetEligibility(eligibility);
+
+        // Assert
+        repository.Eligibility.ShouldBeSameAs(eligibility);
     }
 }

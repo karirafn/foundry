@@ -16,7 +16,8 @@ namespace Foundry.Modules.Monitoring.Features.PackageSources;
 /// </summary>
 internal sealed class PackageSourceReadabilityChangedHandler(
     DbContext dbContext,
-    IRepositoryEligibilityEvaluator eligibilityEvaluator) : IDomainEventHandler<PackageSourceReadabilityChanged>
+    IRepositoryEligibilityEvaluator eligibilityEvaluator,
+    IDomainEventDispatcher domainEventDispatcher) : IDomainEventHandler<PackageSourceReadabilityChanged>
 {
     public async Task HandleAsync(PackageSourceReadabilityChanged @event, CancellationToken cancellationToken)
     {
@@ -25,8 +26,9 @@ internal sealed class PackageSourceReadabilityChangedHandler(
             .ToListAsync(cancellationToken);
 
         // Declared sources are stored as JSON, so the match runs in memory.
-        IEnumerable<MonitoredRepository> declaring = active.Where(r =>
-            r.DeclaredPackageSources.Any(s => s.ServiceIndexUrl.AbsoluteUri == @event.ServiceIndexUrl.AbsoluteUri));
+        List<MonitoredRepository> declaring = active.Where(r =>
+            r.DeclaredPackageSources.Any(s => s.ServiceIndexUrl.AbsoluteUri == @event.ServiceIndexUrl.AbsoluteUri))
+            .ToList();
 
         foreach (MonitoredRepository repository in declaring)
         {
@@ -34,5 +36,6 @@ internal sealed class PackageSourceReadabilityChangedHandler(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await domainEventDispatcher.DispatchRepositoryEventsAsync(declaring, cancellationToken);
     }
 }

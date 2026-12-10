@@ -171,6 +171,7 @@ builder.Services.AddScoped<ISuggestionBroadcaster, SignalRSuggestionBroadcaster>
 builder.Services.AddScoped<IAuditBroadcaster, SignalRAuditBroadcaster>();
 builder.Services.AddSingleton<ISystemNotificationBroadcaster, SignalRSystemNotificationBroadcaster>();
 builder.Services.AddSingleton<IRepositoryWebhookBroadcaster, SignalRRepositoryWebhookBroadcaster>();
+builder.Services.AddSingleton<IRepositoryEligibilityBroadcaster, SignalRRepositoryEligibilityBroadcaster>();
 builder.Services.AddSingleton<ILoginSessionBroadcaster, SignalRLoginSessionBroadcaster>();
 builder.Services.AddScoped<IWorkerActivityBroadcaster, SignalRWorkerActivityBroadcaster>();
 builder.Services.AddSingleton<IAgentActivityBroadcaster, SignalRAgentActivityBroadcaster>();

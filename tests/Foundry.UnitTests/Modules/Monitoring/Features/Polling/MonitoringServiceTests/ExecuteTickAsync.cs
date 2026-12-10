@@ -1,6 +1,7 @@
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
+using Foundry.Modules.Monitoring.Domain.Events;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Eligibility;
@@ -75,7 +76,8 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
     private ServiceProvider BuildServiceProvider(
         IIssueProviderFactory providerFactory,
         IGlobalSettingsQueries? settingsQueries = null,
-        ICredentialResolver? credentialResolver = null)
+        ICredentialResolver? credentialResolver = null,
+        IDomainEventDispatcher? domainEventDispatcher = null)
     {
         SqliteConnection connection = _connection;
 
@@ -94,7 +96,14 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
 
         services.AddLogging();
         services.AddScoped<IIssueQueries, StubIssueQueries>();
-        services.AddScoped<IDomainEventDispatcher, NullDomainEventDispatcher>();
+        if (domainEventDispatcher is not null)
+        {
+            services.AddScoped(_ => domainEventDispatcher);
+        }
+        else
+        {
+            services.AddScoped<IDomainEventDispatcher, NullDomainEventDispatcher>();
+        }
         services.AddScoped<IIntegrationEventDispatcher, NullIntegrationEventDispatcher>();
         services.AddScoped<IRepositoryEligibilityEvaluator, NullRepositoryEligibilityEvaluator>();
         services.AddScoped<IIssueProviderFactory>(_ => providerFactory);
@@ -216,6 +225,23 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         RepositoryEligibility.Ineligible ineligible = repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>();
         ineligible.Violations.Select(v => v.Rule).ShouldBe(["no-credential:orphan-org"]);
         repo.LastPolledAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenNoAccountCoversRepo_DispatchesTheEligibilityChange()
+    {
+        // Arrange
+        MonitoredRepositoryId repoId = await SeedUnclaimedEligibleRepoAsync("orphan-org/repo");
+        CapturingDomainEventDispatcher domainEvents = new();
+
+        using ServiceProvider sp = BuildServiceProvider(new EmptyIssueProviderFactory(), domainEventDispatcher: domainEvents);
+        MonitoringService sut = BuildService(sp);
+
+        // Act
+        await sut.ExecuteTickAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        domainEvents.DispatchedEvents.ShouldBe([new RepositoryEligibilityChanged(repoId)]);
     }
 
     [Fact]

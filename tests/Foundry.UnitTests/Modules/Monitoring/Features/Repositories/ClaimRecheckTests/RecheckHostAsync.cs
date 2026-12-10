@@ -58,7 +58,7 @@ public sealed class RecheckHostAsync : IAsyncDisposable
             _deriver,
             new CredentialRotationService(
                 _dbContext,
-                new RepositoryEligibilityDiffer(_dbContext, new NullEligibilityEvaluator())),
+                new RepositoryEligibilityDiffer(_dbContext, new NullEligibilityEvaluator(), new NullDomainEventDispatcher())),
             _logger);
 
     private async Task SeedRepositoryAsync(string host, string slug)

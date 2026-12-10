@@ -5,6 +5,7 @@ using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Eligibility;
 using Foundry.Modules.Monitoring.Features.NamespaceDerivation;
 using Foundry.Modules.Monitoring.Features.Repositories;
+using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
@@ -41,6 +42,7 @@ public sealed class ReclaimAsync : IAsyncDisposable
         services.AddScoped<UnclaimedRepositories>();
         services.AddSingleton<INamespaceDeriver>(_deriver);
         services.AddScoped<IRepositoryEligibilityEvaluator, NullEligibilityEvaluator>();
+        services.AddScoped<IDomainEventDispatcher, NullDomainEventDispatcher>();
         services.AddScoped<RepositoryEligibilityDiffer>();
         services.AddScoped<CredentialRotationService>();
         services.AddScoped<ClaimRecheck>();

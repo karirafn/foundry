@@ -11,6 +11,18 @@ public abstract record RepositoryEligibility
 {
     private RepositoryEligibility() { }
 
+    /// <summary>
+    /// Whether <paramref name="other"/> states the same eligibility. Record equality cannot answer this:
+    /// it compares <see cref="Ineligible.Violations"/> by list reference, and every evaluation builds a new list.
+    /// </summary>
+    public bool SameAs(RepositoryEligibility? other) => (this, other) switch
+    {
+        (Eligible, Eligible) => true,
+        (Ineligible mine, Ineligible theirs) => mine.Violations.SequenceEqual(theirs.Violations),
+        (Unreachable mine, Unreachable theirs) => mine.Reason == theirs.Reason,
+        _ => false,
+    };
+
     public sealed record Eligible : RepositoryEligibility;
 
     public sealed record Ineligible : RepositoryEligibility

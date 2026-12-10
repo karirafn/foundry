@@ -43,7 +43,8 @@ public sealed class RotateAsync : IAsyncDisposable
     {
         RepositoryEligibilityDiffer differ = new(
             _dbContext,
-            evaluator ?? new RecordingEligibilityEvaluator());
+            evaluator ?? new RecordingEligibilityEvaluator(),
+            new NullDomainEventDispatcher());
 
         return new CredentialRotationService(
             _dbContext,

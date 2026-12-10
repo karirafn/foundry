@@ -602,6 +602,7 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
 
     public void SetEligibility(RepositoryEligibility eligibility)
     {
+        bool changed = !eligibility.SameAs(Eligibility);
         Eligibility = eligibility;
         EligibilityStatus = eligibility switch
         {
@@ -610,6 +611,11 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
             RepositoryEligibility.Unreachable => UnreachableStatus,
             _ => throw new UnreachableException($"Unhandled eligibility variant: {eligibility.GetType().Name}"),
         };
+
+        if (changed)
+        {
+            AddDomainEvent(new RepositoryEligibilityChanged(Id));
+        }
     }
 
     internal void SetWriteProbeVerdict(WriteProbeVerdict verdict)

@@ -1,5 +1,6 @@
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
+using Foundry.Modules.Monitoring.Domain.Events;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.WorkerReactions;
 using Foundry.Modules.Workers.Contracts;
@@ -25,6 +26,7 @@ public sealed class HandleAsync : IAsyncDisposable
 
     private readonly SqliteConnection _connection;
     private readonly SaveCounter _saves = new();
+    private readonly CapturingDomainEventDispatcher _domainEvents = new();
     private readonly FoundryDbContext _dbContext;
 
     public HandleAsync()
@@ -48,7 +50,7 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     private WorkerRunAccessRefusedHandler BuildSut() =>
-        new(_dbContext, NullLogger<WorkerRunAccessRefusedHandler>.Instance);
+        new(_dbContext, _domainEvents, NullLogger<WorkerRunAccessRefusedHandler>.Instance);
 
     private async Task<MonitoredRepository> SeedRepoAsync(WriteProbeVerdict verdict, RepositoryEligibility eligibility)
     {
@@ -95,6 +97,21 @@ public sealed class HandleAsync : IAsyncDisposable
                 }),
             () => stored.Eligibility.ShouldBe(new RepositoryEligibility.Unreachable(UnreachableReason.AccessRefused)),
             () => _saves.Count.ShouldBe(1));
+    }
+
+    [Fact]
+    public async Task WhenVerdictIsGranted_DispatchesTheEligibilityChangeAfterTheSave()
+    {
+        // Arrange
+        MonitoredRepository seeded = await SeedRepoAsync(
+            new WriteProbeVerdict.Granted { PermissionListVersion = Version },
+            new RepositoryEligibility.Eligible());
+
+        // Act
+        await BuildSut().HandleAsync(EventFor(seeded.Id), CancellationToken.None);
+
+        // Assert
+        _domainEvents.DispatchedEvents.ShouldBe([new RepositoryEligibilityChanged(seeded.Id)]);
     }
 
     [Fact]

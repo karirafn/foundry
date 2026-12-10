@@ -2,6 +2,7 @@ using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Monitoring.Domain.Entities;
+using Foundry.Modules.Monitoring.Domain.Events;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.Accounts;
 using Foundry.Modules.Monitoring.Features.Accounts.Tokens;
@@ -79,6 +80,22 @@ public sealed class PollAsync : IAsyncDisposable
         _dbContext.Set<MonitoredRepository>().Add(repository);
         _dbContext.SaveChanges();
         return repository;
+    }
+
+    [Fact]
+    public async Task RunBranchRulesStep_WhenEligibilityChanges_DispatchesTheChangeAfterTheSave()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        CapturingDomainEventDispatcher domainEvents = new();
+        RepositoryPoller sut = new(new StubIssueQueries(), _dbContext, domainEvents, _dispatcher, _eligibilityEvaluator, _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+
+        // Act
+        await sut.RunBranchRulesStepAsync(repository, Now, CancellationToken.None);
+
+        // Assert
+        domainEvents.DispatchedEvents.ShouldBe([new RepositoryEligibilityChanged(repository.Id)]);
+        repository.DomainEvents.ShouldBeEmpty();
     }
 
     [Fact]

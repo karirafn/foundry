@@ -95,6 +95,7 @@ public static class MonitoringModule
         services.AddScoped<PackageSourceVerdictPublisher>();
         services.AddScoped<PackageSourceProbing>();
         services.AddDomainEventHandler<PackageSourceReadabilityChanged, PackageSourceReadabilityChangedHandler>();
+        services.AddDomainEventHandler<RepositoryEligibilityChanged, RepositoryEligibilityBroadcastHandler>();
         services.TryAddSingleton<PackageSourceProbeGate>();
         services.TryAddSingleton<PackageSourceProbeRequests>();
         services.AddHostedService<PackageSourceProbeService>();
