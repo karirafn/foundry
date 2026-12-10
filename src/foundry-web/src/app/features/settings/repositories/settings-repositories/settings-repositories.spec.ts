@@ -53,7 +53,7 @@ const REPO_1: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: '2026-06-15T10:00:00Z',
-  eligibility: { status: 'eligible', violations: [], reason: null },
+  eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
 };
 
 const CREATED_1: CreateRepositoryResponse = {
@@ -77,7 +77,7 @@ const REPO_2: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: null,
-  eligibility: { status: 'ineligible', violations: [{ rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' }], reason: null },
+  eligibility: { status: 'ineligible', violations: [{ rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' }], warnings: [], reason: null },
 };
 
 const UNCLAIMED_URL = '/api/repositories/unclaimed';

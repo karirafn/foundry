@@ -16,11 +16,13 @@ internal abstract record PackageSourceVerdict
         private protected Probed() { }
     }
 
-    /// <summary>The service index and its search resource both answered 2xx.</summary>
+    /// <summary>The service index answered with a NuGet v3 index and its registration lookup with 2xx or 404.</summary>
     internal sealed record Readable : Probed;
 
     /// <summary>
-    /// The probe failed. <see cref="HttpStatus"/> is the status that failed it, or null for a transport failure;
+    /// Foundry cannot read the source: the feed refused the credential, is not a NuGet v3 feed, or stayed Unreachable
+    /// past <see cref="PackageSourceUnreachable.GracePeriod"/>. <see cref="HttpStatus"/> is the status that failed it,
+    /// or null when there was none;
     /// <see cref="Reason"/> is one line, for example "service index returned 401".
     /// </summary>
     internal sealed record Unreadable : Probed

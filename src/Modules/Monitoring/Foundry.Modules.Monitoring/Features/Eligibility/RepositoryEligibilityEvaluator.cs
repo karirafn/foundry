@@ -231,13 +231,13 @@ internal sealed class RepositoryEligibilityEvaluator(
                 source.ServiceIndexUrl,
                 repo.Host,
                 account);
-            PackageSourceVerdict verdict = await packageSourceVerdicts.VerdictForAsync(
+            PackageSourceReading reading = await packageSourceVerdicts.ReadAsync(
                 source.ServiceIndexUrl,
                 fallback,
                 cancellationToken);
 
-            EligibilityViolation violation = EligibilityViolation.PackageSourceUnreachable(source.ServiceIndexUrl);
-            if (verdict is not PackageSourceVerdict.Readable && !violations.Contains(violation))
+            EligibilityViolation violation = EligibilityViolation.PackageSourceUnreadable(source.ServiceIndexUrl);
+            if (reading.Verdict is not PackageSourceVerdict.Readable && !violations.Contains(violation))
             {
                 violations.Add(violation);
             }

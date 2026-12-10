@@ -1198,6 +1198,15 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("reason");
 
+                    b.Property<string>("_unreachableReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unreachable_reason");
+
+                    b.Property<DateTimeOffset?>("_unreachableSince")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unreachable_since");
+
                     b.HasKey("PackageSourceId", "CredentialKey");
 
                     b.ToTable("package_source_probes", (string)null);

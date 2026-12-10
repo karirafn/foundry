@@ -41,7 +41,7 @@ const REPO_1: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: '2026-06-15T10:00:00Z',
-  eligibility: { status: 'eligible', violations: [], reason: null },
+  eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
 };
 
 const REPO_1_INELIGIBLE: RepositorySummary = {
@@ -51,6 +51,7 @@ const REPO_1_INELIGIBLE: RepositorySummary = {
   eligibility: {
     status: 'ineligible',
     violations: [{ rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' }],
+    warnings: [],
     reason: null,
   },
 };
@@ -174,6 +175,32 @@ describe('RepositoryPageComponent', () => {
       const el = fixture.nativeElement as HTMLElement;
       const details = el.querySelector('fd-repository-eligibility-details');
       expect(details).toBeFalsy();
+    });
+
+    it('should render the eligibility warnings of an eligible repository', () => {
+      // Arrange
+      const description = 'The package source https://x/index.json is unreachable since 2026-12-10 15:35 UTC (probe timed out); blocks dispatch at 2026-12-10 16:35 UTC if it continues.';
+      const warned: RepositorySummary = {
+        ...REPO_1,
+        eligibility: {
+          status: 'eligible',
+          violations: [],
+          warnings: [{ rule: 'package-source-unreachable-grace:https://x/index.json', description }],
+          reason: null,
+        },
+      };
+      const { fixture, repositoryService, component, httpMock } = setup(warned.id);
+      fixture.detectChanges();
+      flushAccounts(httpMock);
+      seedRepositories(repositoryService, [warned], component);
+
+      // Act
+      fixture.detectChanges();
+
+      // Assert
+      const el = fixture.nativeElement as HTMLElement;
+      const warning = el.querySelector('fd-repository-eligibility-details .repository-eligibility-details__warning');
+      expect(warning?.textContent).toContain(description);
     });
 
     it('should display the repository slug in the page heading', () => {

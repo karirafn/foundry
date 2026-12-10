@@ -32,12 +32,12 @@ public sealed record EligibilityViolationInfo(string Rule, string Description)
     public static string CannotPushRule(string slug) =>
         $"{CannotPushRulePrefix}:{slug}";
 
-    public const string PackageSourceUnreachableRulePrefix = "package-source-unreachable";
+    public const string PackageSourceUnreadableRulePrefix = "package-source-unreadable";
 
-    public static string PackageSourceUnreachableRule(string url) =>
-        $"{PackageSourceUnreachableRulePrefix}:{url}";
+    public static string PackageSourceUnreadableRule(string url) =>
+        $"{PackageSourceUnreadableRulePrefix}:{url}";
 
-    public static string PackageSourceUnreachableDescription(string url) =>
+    public static string PackageSourceUnreadableDescription(string url) =>
         $"Foundry can't read the package source {url}.";
 
     public const string NuGetConfigInvalidRule = "nuget-config-invalid";
@@ -46,12 +46,12 @@ public sealed record EligibilityViolationInfo(string Rule, string Description)
         "The repository's root nuget.config could not be parsed.";
 
     /// <summary>
-    /// Whether <paramref name="rule"/> is about the repository's package sources (<c>package-source-unreachable:*</c>
+    /// Whether <paramref name="rule"/> is about the repository's package sources (<c>package-source-unreadable:*</c>
     /// or <c>nuget-config-invalid</c>) rather than its branch rules or provider access.
     /// </summary>
     public static bool IsPackageSourceRule(string rule) =>
         rule == NuGetConfigInvalidRule
-        || rule.StartsWith(PackageSourceUnreachableRulePrefix + ":", StringComparison.Ordinal);
+        || rule.StartsWith(PackageSourceUnreadableRulePrefix + ":", StringComparison.Ordinal);
 
     /// <summary>
     /// Returns the provider-aware sentence-case description for a cannot-push violation.

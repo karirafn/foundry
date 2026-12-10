@@ -112,6 +112,14 @@ internal sealed class PackageSourceProbeConfiguration : IEntityTypeConfiguration
             .HasMaxLength(ReasonMaxLength)
             .HasColumnName("reason");
 
+        builder.Property<DateTimeOffset?>("_unreachableSince")
+            .HasColumnName("unreachable_since");
+
+        builder.Property<string?>("_unreachableReason")
+            .HasMaxLength(ReasonMaxLength)
+            .HasColumnName("unreachable_reason");
+
         builder.Ignore(p => p.Verdict);
+        builder.Ignore(p => p.Unreachable);
     }
 }

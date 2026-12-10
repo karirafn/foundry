@@ -10,7 +10,7 @@ namespace Foundry.Modules.Monitoring.Features.PackageSources;
 
 /// <summary>
 /// Re-evaluates and stores the eligibility of every active repository that declares a source whose readability
-/// changed, so none keeps a stale <c>package-source-unreachable</c> verdict until its own next poll. Every declaring
+/// changed, so none keeps a stale <c>package-source-unreadable</c> verdict until its own next poll. Every declaring
 /// repository is re-evaluated, whichever credential flipped: the evaluator reads the verdict for each repository's
 /// own credential. It reads only stored verdicts, so it never re-enters <see cref="PackageSourceProbing"/>.
 /// </summary>

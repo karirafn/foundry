@@ -18,6 +18,7 @@ internal static class RepositoryMappings
         string accountName,
         string providerType,
         int defaultPollIntervalSeconds,
+        IReadOnlyList<EligibilityWarningInfo> eligibilityWarnings,
         bool webhookIngressConfigured = false) =>
         new(
             repo.Id.Value,
@@ -32,7 +33,7 @@ internal static class RepositoryMappings
             repo.PollInterval is { } ownInterval ? (int)ownInterval.TotalSeconds : defaultPollIntervalSeconds,
             repo.PollInterval is null,
             repo.LastPolledAt,
-            ToEligibilityInfo(repo.Eligibility, repo.WriteProbeVerdict, providerType),
+            ToEligibilityInfo(repo.Eligibility, repo.WriteProbeVerdict, providerType, eligibilityWarnings),
             repo.UntrackSuppressedSince,
             ToWebhookStatusToken(repo.EffectiveWebhookStatus(webhookIngressConfigured)),
             repo.RebaseAfterRun,
@@ -53,21 +54,24 @@ internal static class RepositoryMappings
     internal static RepositoryEligibilityInfo? ToEligibilityInfo(
         RepositoryEligibility? eligibility,
         WriteProbeVerdict writeProbeVerdict,
-        string providerType) =>
+        string providerType,
+        IReadOnlyList<EligibilityWarningInfo> warnings) =>
         eligibility switch
         {
             null => null,
-            RepositoryEligibility.Eligible => new RepositoryEligibilityInfo("eligible", [], null),
+            RepositoryEligibility.Eligible => new RepositoryEligibilityInfo("eligible", [], null, warnings),
             RepositoryEligibility.Ineligible ineligible => new RepositoryEligibilityInfo(
                 "ineligible",
                 ineligible.Violations
                     .Select(v => new EligibilityViolationInfo(v.Rule, DeriveDescription(v.Rule, providerType, MissingPermissionLabels(writeProbeVerdict, providerType))))
                     .ToList(),
-                null),
+                null,
+                warnings),
             RepositoryEligibility.Unreachable unreachable => new RepositoryEligibilityInfo(
                 "unreachable",
                 [],
-                ToReasonToken(unreachable.Reason)),
+                ToReasonToken(unreachable.Reason),
+                warnings),
             _ => throw new UnreachableException(),
         };
 
@@ -90,10 +94,10 @@ internal static class RepositoryMappings
             return EligibilityViolationInfo.NoCredentialDescription(namespaceName);
         }
 
-        if (rule.StartsWith(EligibilityViolationInfo.PackageSourceUnreachableRulePrefix + ":", StringComparison.Ordinal))
+        if (rule.StartsWith(EligibilityViolationInfo.PackageSourceUnreadableRulePrefix + ":", StringComparison.Ordinal))
         {
-            string url = rule[(EligibilityViolationInfo.PackageSourceUnreachableRulePrefix.Length + 1)..];
-            return EligibilityViolationInfo.PackageSourceUnreachableDescription(url);
+            string url = rule[(EligibilityViolationInfo.PackageSourceUnreadableRulePrefix.Length + 1)..];
+            return EligibilityViolationInfo.PackageSourceUnreadableDescription(url);
         }
 
         return rule switch

@@ -18,9 +18,17 @@ export interface EligibilityViolation {
   description: string;
 }
 
+/** A condition that does not change the status yet, e.g. a package source in its one-hour unreachable grace. */
+export interface EligibilityWarning {
+  rule: string;
+  description: string;
+}
+
 export interface RepositoryEligibility {
   status: EligibilityStatus;
   violations: EligibilityViolation[];
+  /** Never changes the status: an Eligible repository can carry warnings. */
+  warnings: EligibilityWarning[];
   reason: EligibilityReason | null;
 }
 

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { RepositoryEligibilityDetailsComponent } from './repository-eligibility-details';
 import { provideRouter } from '@angular/router';
-import { EligibilityReason, EligibilityViolation } from '../repository.model';
+import { EligibilityReason, EligibilityViolation, EligibilityWarning } from '../repository.model';
 
 const VIOLATIONS: EligibilityViolation[] = [
   { rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' },
@@ -11,6 +11,7 @@ const VIOLATIONS: EligibilityViolation[] = [
 function setup(overrides: {
   status?: 'eligible' | 'ineligible' | 'unreachable';
   violations?: EligibilityViolation[];
+  warnings?: EligibilityWarning[];
   reason?: EligibilityReason | null;
   recheckPending?: boolean;
   recheckError?: string | null;
@@ -21,6 +22,7 @@ function setup(overrides: {
   const fixture = TestBed.createComponent(RepositoryEligibilityDetailsComponent);
   fixture.componentRef.setInput('status', overrides.status ?? 'ineligible');
   fixture.componentRef.setInput('violations', overrides.violations ?? []);
+  fixture.componentRef.setInput('warnings', overrides.warnings ?? []);
   fixture.componentRef.setInput('reason', overrides.reason ?? null);
   fixture.componentRef.setInput('recheckPending', overrides.recheckPending ?? false);
   fixture.componentRef.setInput('recheckError', overrides.recheckError ?? null);
@@ -395,11 +397,11 @@ describe('RepositoryEligibilityDetailsComponent', () => {
   describe('package source link', () => {
     const SOURCE = 'https://gitlab.example.com/api/v4/groups/42/-/packages/nuget/index.json';
 
-    it('links an unreachable package source violation to its card in Package sources settings', () => {
+    it('links an unreadable package source violation to its card in Package sources settings', () => {
       // Arrange
       const violations: EligibilityViolation[] = [
         ...VIOLATIONS,
-        { rule: `package-source-unreachable:${SOURCE}`, description: `Foundry can't read the package source ${SOURCE}.` },
+        { rule: `package-source-unreadable:${SOURCE}`, description: `Foundry can't read the package source ${SOURCE}.` },
       ];
 
       // Act
@@ -422,6 +424,57 @@ describe('RepositoryEligibilityDetailsComponent', () => {
 
       // Assert
       expect(el.querySelector('.repository-eligibility-details__package-source-link')).toBeNull();
+    });
+  });
+
+  describe('warnings', () => {
+    const SOURCE = 'https://gitlab.example.com/api/v4/groups/42/-/packages/nuget/index.json';
+    const WARNING: EligibilityWarning = {
+      rule: `package-source-unreachable-grace:${SOURCE}`,
+      description: `The package source ${SOURCE} is unreachable since 2026-12-10 15:35 UTC (probe timed out); blocks dispatch at 2026-12-10 16:35 UTC if it continues.`,
+    };
+
+    it('shows a warning on an eligible repository, with no violations', () => {
+      // Arrange / Act
+      const { el } = setup({ status: 'eligible', warnings: [WARNING] });
+
+      // Assert
+      const items = el.querySelectorAll('.repository-eligibility-details__warnings li.repository-eligibility-details__warning');
+      expect(items.length).toBe(1);
+      expect(items[0].textContent).toContain(WARNING.description);
+      expect(el.querySelector('.repository-eligibility-details__warnings')?.getAttribute('aria-label')).toBe('Eligibility warnings');
+      expect(el.querySelector('.repository-eligibility-details__violations')).toBeNull();
+      expect(el.querySelector('.repository-eligibility-details__heading')?.textContent?.trim()).toBe('Dispatch may soon be blocked');
+    });
+
+    it('links the warned package source to its card in Package sources settings', () => {
+      // Arrange / Act
+      const { el } = setup({ status: 'eligible', warnings: [WARNING] });
+
+      // Assert
+      const link = el.querySelector<HTMLAnchorElement>('.repository-eligibility-details__warning .repository-eligibility-details__package-source-link');
+      expect(link?.getAttribute('aria-label')).toBe(`View package source ${SOURCE} in Package sources settings`);
+      const href = new URL(link?.getAttribute('href') ?? '', 'http://localhost');
+      expect(href.pathname).toBe('/settings/package-sources');
+      expect(href.searchParams.get('source')).toBe(SOURCE);
+    });
+
+    it('shows warnings apart from the violations of an ineligible repository', () => {
+      // Arrange / Act
+      const { el } = setup({ status: 'ineligible', violations: VIOLATIONS, warnings: [WARNING] });
+
+      // Assert
+      expect(el.querySelectorAll('.repository-eligibility-details__violation').length).toBe(2);
+      expect(el.querySelectorAll('.repository-eligibility-details__warning').length).toBe(1);
+      expect(el.querySelector('.repository-eligibility-details__violations')?.textContent).not.toContain(WARNING.description);
+    });
+
+    it('shows no warning list when there are none', () => {
+      // Arrange / Act
+      const { el } = setup({ status: 'ineligible', violations: VIOLATIONS });
+
+      // Assert
+      expect(el.querySelector('.repository-eligibility-details__warnings')).toBeNull();
     });
   });
 });

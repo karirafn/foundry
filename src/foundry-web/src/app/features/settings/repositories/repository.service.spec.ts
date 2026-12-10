@@ -27,7 +27,7 @@ const MOCK_REPOSITORY: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: '2026-06-15T10:00:00Z',
-  eligibility: { status: 'eligible', violations: [], reason: null },
+  eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
 };
 
 const MOCK_REPOSITORY_2: RepositorySummary = {
@@ -46,7 +46,7 @@ const MOCK_REPOSITORY_2: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: null,
-  eligibility: { status: 'ineligible', violations: [{ rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' }], reason: null },
+  eligibility: { status: 'ineligible', violations: [{ rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' }], warnings: [], reason: null },
 };
 
 const MOCK_CREATE_RESPONSE: CreateRepositoryResponse = {
@@ -908,7 +908,7 @@ describe('RepositoryService', () => {
     service.loadRepositories(ACCOUNT_ID);
     httpMock.expectOne(`/api/accounts/${ACCOUNT_ID}/repositories`).flush([MOCK_REPOSITORY_2]);
 
-    const recheckedRepo: RepositorySummary = { ...MOCK_REPOSITORY_2, eligibility: { status: 'eligible', violations: [], reason: null } };
+    const recheckedRepo: RepositorySummary = { ...MOCK_REPOSITORY_2, eligibility: { status: 'eligible', violations: [], warnings: [], reason: null } };
 
     // Act
     service.recheckEligibility(ACCOUNT_ID, REPO_ID_2).subscribe();
@@ -925,7 +925,7 @@ describe('RepositoryService', () => {
     service.loadRepositories(ACCOUNT_ID);
     httpMock.expectOne(`/api/accounts/${ACCOUNT_ID}/repositories`).flush([MOCK_REPOSITORY_2]);
     const response: ApplyBranchRulesResponse = {
-      repository: { ...MOCK_REPOSITORY_2, eligibility: { status: 'eligible', violations: [], reason: null } },
+      repository: { ...MOCK_REPOSITORY_2, eligibility: { status: 'eligible', violations: [], warnings: [], reason: null } },
       branchRules: { kind: 'applied' },
     };
     let received: ApplyBranchRulesResponse | undefined;
@@ -1320,10 +1320,11 @@ describe('RepositoryService live eligibility updates', () => {
     accountId: OTHER_ACCOUNT_ID,
     position: 2,
   };
-  const ELIGIBLE: RepositorySummary['eligibility'] = { status: 'eligible', violations: [], reason: null };
+  const ELIGIBLE: RepositorySummary['eligibility'] = { status: 'eligible', violations: [], warnings: [], reason: null };
   const INELIGIBLE: RepositorySummary['eligibility'] = {
     status: 'ineligible',
-    violations: [{ rule: 'package-source-unreachable:https://feed.example/v3/index.json', description: 'Package source not readable' }],
+    violations: [{ rule: 'package-source-unreadable:https://feed.example/v3/index.json', description: 'Package source not readable' }],
+    warnings: [],
     reason: null,
   };
 

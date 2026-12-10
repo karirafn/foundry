@@ -57,6 +57,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         return new RecheckRepositoryEligibility.Handler(
             _dbContext,
+            new RepositoryEligibilityWarnings(new PackageSourceVerdicts(_dbContext)),
             eligibilityEvaluator ?? new NullEligibilityEvaluator(),
             namespaceDeriver ?? new StubNamespaceDeriver(new NamespaceDerivationOutcome.Unavailable()),
             new StubGlobalSettingsQueries([]),
@@ -181,6 +182,7 @@ public sealed class HandleAsync : IAsyncDisposable
         ProbeCountingEvaluator evaluator = new(prober);
         RecheckRepositoryEligibility.Handler handler = new(
             _dbContext,
+            new RepositoryEligibilityWarnings(new PackageSourceVerdicts(_dbContext)),
             evaluator,
             new StubNamespaceDeriver(new NamespaceDerivationOutcome.Unavailable()),
             new StubGlobalSettingsQueries([]),
@@ -218,7 +220,7 @@ public sealed class HandleAsync : IAsyncDisposable
                 new RootNuGetConfig.Declared("sha", "<configuration />", [DeclaredPackageSource.Create("feed", sourceUrl).ValueOrThrow()]),
                 listingETag: null);
             repository.SetEligibility(new RepositoryEligibility.Ineligible(
-                [EligibilityViolation.PackageSourceUnreachable(new Uri(sourceUrl))]));
+                [EligibilityViolation.PackageSourceUnreadable(new Uri(sourceUrl))]));
         }
 
         PackageSource source = PackageSource.Create(new Uri(sourceUrl));
@@ -256,6 +258,7 @@ public sealed class HandleAsync : IAsyncDisposable
             NullLogger<PackageSourceProbing>.Instance);
         RecheckRepositoryEligibility.Handler handler = new(
             _dbContext,
+            new RepositoryEligibilityWarnings(new PackageSourceVerdicts(_dbContext)),
             evaluator,
             new StubNamespaceDeriver(new NamespaceDerivationOutcome.Unavailable()),
             new StubGlobalSettingsQueries([]),
@@ -291,13 +294,13 @@ public sealed class HandleAsync : IAsyncDisposable
             List<EligibilityViolation> violations = [];
             foreach (DeclaredPackageSource declared in repo.DeclaredPackageSources)
             {
-                PackageSourceVerdict verdict = await verdicts.VerdictForAsync(
+                PackageSourceVerdict verdict = (await verdicts.ReadAsync(
                     declared.ServiceIndexUrl,
                     new ProbeCredential.Account(accountId),
-                    cancellationToken);
+                    cancellationToken)).Verdict;
                 if (verdict is not PackageSourceVerdict.Readable)
                 {
-                    violations.Add(EligibilityViolation.PackageSourceUnreachable(declared.ServiceIndexUrl));
+                    violations.Add(EligibilityViolation.PackageSourceUnreadable(declared.ServiceIndexUrl));
                 }
             }
 

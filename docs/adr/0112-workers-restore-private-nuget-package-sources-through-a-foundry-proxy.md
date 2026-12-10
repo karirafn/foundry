@@ -21,7 +21,7 @@ Foundry holds every package source credential and serves private Package Sources
 - **Run Source Token** — Foundry mints a random token at dispatch and stores only its hash on the run. The worker presents it as Basic credentials; the proxy accepts it only while the run is live and only for Package Sources the run's repository declares. It is not a provider credential.
 - **Redirect without editing the repository** — Foundry generates a `nuget.config` from the repository's root config (Package Sources re-pointed at the proxy; keys, source mapping and other sections kept), and the entrypoint exports `RestoreConfigFile` pointing at it. MSBuild reads environment variables as properties, so restore, build, test and `dotnet add package` use it while the tracked `nuget.config` stays untouched.
 - **Credential resolution** — a **Package Source Credential** registered in Settings for the source's service-index URL, else the account credential that covers the repository's namespace, sent only to a source on that account's host.
-- **Eligibility gate** — every Package Source is probed through the proxy's upstream path; one Foundry cannot read makes the repository Ineligible (`package-source-unreachable:<url>`), and the next successful probe clears it.
+- **Eligibility gate** — every Package Source is checked through the proxy's upstream path. One Foundry is refused (401/403, or not a NuGet v3 feed) makes the repository Ineligible (`package-source-unreadable:<url>`) at once. One that does not answer (timeout, 5xx, 429, network error) keeps its last result for up to an hour of continuous failure, re-checked every 5 minutes, and then makes the repository Ineligible. The next Readable check clears either. A transient outage of one feed endpoint must not take every repository declaring that feed offline, while a failure the operator can fix must show at once; rejected alternatives: never block on unreachable, block on any failure, a 30-minute or 24-hour grace.
 
 ## Considered Options
 
@@ -39,3 +39,4 @@ Foundry holds every package source credential and serves private Package Sources
 ## Revisions
 - 2026-11-18 — The `host.docker.internal:host-gateway` entry was false from the start on Docker Desktop with Foundry in WSL2; the entry is now chosen per dispatch (#1122).
 - 2026-11-19 — Added the missing consequence that a GitLab group feed serves downloads from project-level paths, which the proxy re-points and forwards only for URLs the feed's registration index lists.
+- 2026-12-10 — transient check failures get a one-hour grace before they block; refusals still block at once (#1608)

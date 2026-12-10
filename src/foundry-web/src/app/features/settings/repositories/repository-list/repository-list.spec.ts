@@ -23,7 +23,7 @@ const MOCK_REPO: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: '2026-06-14T12:00:00Z',
-  eligibility: { status: 'eligible', violations: [], reason: null },
+  eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
 };
 
 const MOCK_REPO_2: RepositorySummary = {
@@ -42,7 +42,7 @@ const MOCK_REPO_2: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: null,
-  eligibility: { status: 'ineligible', violations: [{ rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' }], reason: null },
+  eligibility: { status: 'ineligible', violations: [{ rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' }], warnings: [], reason: null },
 };
 
 const MOCK_REPO_INELIGIBLE: RepositorySummary = {
@@ -66,6 +66,7 @@ const MOCK_REPO_INELIGIBLE: RepositorySummary = {
     violations: [
       { rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' },
     ],
+    warnings: [],
     reason: null,
   },
 };
@@ -92,6 +93,7 @@ const MOCK_REPO_MULTI_VIOLATIONS: RepositorySummary = {
       { rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' },
       { rule: 'NoReviewRequired', description: 'No pull request reviews are required' },
     ],
+    warnings: [],
     reason: null,
   },
 };
@@ -131,7 +133,7 @@ const MOCK_REPO_UNREACHABLE: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: '2026-06-14T12:00:00Z',
-  eligibility: { status: 'unreachable', violations: [], reason: null },
+  eligibility: { status: 'unreachable', violations: [], warnings: [], reason: null },
 };
 
 const MOCK_REPO_RATE_LIMITED: RepositorySummary = {
@@ -150,7 +152,7 @@ const MOCK_REPO_RATE_LIMITED: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: '2026-06-14T12:00:00Z',
-  eligibility: { status: 'unreachable', violations: [], reason: 'rate-limited' },
+  eligibility: { status: 'unreachable', violations: [], warnings: [], reason: 'rate-limited' },
 };
 
 const MOCK_REPO_PAUSED: RepositorySummary = {
@@ -169,7 +171,7 @@ const MOCK_REPO_PAUSED: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: '2026-06-14T12:00:00Z',
-  eligibility: { status: 'eligible', violations: [], reason: null },
+  eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
 };
 
 function setup(overrides: {
@@ -455,7 +457,7 @@ describe('RepositoryListComponent', () => {
 
   it('should render never-probed reason sentence in the warning line', () => {
     // Arrange
-    const neverProbed: RepositorySummary = { ...MOCK_REPO_UNREACHABLE, eligibility: { status: 'unreachable', violations: [], reason: 'never-probed' } };
+    const neverProbed: RepositorySummary = { ...MOCK_REPO_UNREACHABLE, eligibility: { status: 'unreachable', violations: [], warnings: [], reason: 'never-probed' } };
 
     // Act
     const { el } = setup({ repositories: [neverProbed] });
@@ -575,7 +577,7 @@ describe('RepositoryListComponent', () => {
     // Arrange
     const eligibleRepo: RepositorySummary = {
       ...MOCK_REPO_INELIGIBLE,
-      eligibility: { status: 'eligible', violations: [], reason: null },
+      eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
     };
     const { el, fixture, httpMock } = setup({ repositories: [MOCK_REPO_INELIGIBLE] });
     const recheckBtn = el.querySelector('.repository-list__recheck-btn') as HTMLButtonElement;
@@ -631,7 +633,7 @@ describe('RepositoryListComponent', () => {
     // Arrange
     const eligibleRepo: RepositorySummary = {
       ...MOCK_REPO_INELIGIBLE,
-      eligibility: { status: 'eligible', violations: [], reason: null },
+      eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
     };
     const { el, fixture, httpMock } = setup({ repositories: [MOCK_REPO_INELIGIBLE] });
     const recheckBtn = el.querySelector('.repository-list__recheck-btn') as HTMLButtonElement;
@@ -860,12 +862,13 @@ describe('RepositoryListComponent', () => {
           { rule: 'branch-protection:direct-pushes', description: 'Direct pushes are allowed' },
           { rule: 'branch-protection:force-pushes', description: 'Force pushes are allowed' },
         ],
+        warnings: [],
         reason: null,
       },
     };
     const APPLY_URL = `/api/accounts/${BRANCH_RULES_REPO.accountId}/repositories/${BRANCH_RULES_REPO.id}/apply-branch-rules`;
     const APPLIED: ApplyBranchRulesResponse = {
-      repository: { ...BRANCH_RULES_REPO, eligibility: { status: 'eligible', violations: [], reason: null } },
+      repository: { ...BRANCH_RULES_REPO, eligibility: { status: 'eligible', violations: [], warnings: [], reason: null } },
       branchRules: { kind: 'applied' },
     };
 
@@ -889,6 +892,7 @@ describe('RepositoryListComponent', () => {
             ...BRANCH_RULES_REPO.eligibility!.violations,
             { rule: 'cannot-push:my-org/unprotected', description: 'Token cannot push' },
           ],
+          warnings: [],
           reason: null,
         },
       };
@@ -904,7 +908,7 @@ describe('RepositoryListComponent', () => {
       // Arrange
       const unreachable: RepositorySummary = {
         ...BRANCH_RULES_REPO,
-        eligibility: { status: 'unreachable', violations: [], reason: 'never-probed' },
+        eligibility: { status: 'unreachable', violations: [], warnings: [], reason: 'never-probed' },
       };
 
       // Act
@@ -1007,6 +1011,7 @@ describe('RepositoryListComponent', () => {
         violations: [
           { rule: 'cannot-push:my-org/my-repo', description: 'Token is missing Administration (read and write) for my-org/my-repo.' },
         ],
+        warnings: [],
         reason: null,
       },
     };
@@ -1040,13 +1045,14 @@ describe('RepositoryListComponent', () => {
         status: 'ineligible',
         violations: [
           { rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' },
-          { rule: `package-source-unreachable:${SOURCE}`, description: `Foundry can't read the package source ${SOURCE}.` },
+          { rule: `package-source-unreadable:${SOURCE}`, description: `Foundry can't read the package source ${SOURCE}.` },
         ],
+        warnings: [],
         reason: null,
       },
     };
 
-    it('links an unreachable package source violation to its card in Package sources settings', () => {
+    it('links an unreadable package source violation to its card in Package sources settings', () => {
       // Arrange / Act
       const { el } = setup({ repositories: [WITH_SOURCE_VIOLATION] });
 
@@ -1070,6 +1076,66 @@ describe('RepositoryListComponent', () => {
       expect(el.querySelector('.repository-list__problem-link')).toBeNull();
     });
   });
+  describe('eligibility warnings', () => {
+    const SOURCE = 'https://gitlab.example.com/api/v4/groups/42/-/packages/nuget/index.json';
+    const DESCRIPTION = `The package source ${SOURCE} is unreachable since 2026-12-10 15:35 UTC (probe timed out); blocks dispatch at 2026-12-10 16:35 UTC if it continues.`;
+    const WARNING = { rule: `package-source-unreachable-grace:${SOURCE}`, description: DESCRIPTION };
+    const ELIGIBLE_WARNED: RepositorySummary = {
+      ...MOCK_REPO,
+      eligibility: { status: 'eligible', violations: [], warnings: [WARNING], reason: null },
+    };
+
+    it('shows a warning block on an eligible repository, without a status tag or re-check', () => {
+      // Arrange / Act
+      const { el } = setup({ repositories: [ELIGIBLE_WARNED] });
+
+      // Assert
+      const problem = el.querySelector('.repository-list__problem');
+      expect(problem?.classList).toContain('repository-list__problem--warning');
+      const warning = problem?.querySelector('.repository-list__warning-list li.repository-list__warning');
+      expect(warning?.textContent).toContain(DESCRIPTION);
+      expect(el.querySelector('.repository-list__status')).toBeNull();
+      expect(el.querySelector('.repository-list__recheck-btn')).toBeNull();
+    });
+
+    it('links the warned package source to its card in Package sources settings', () => {
+      // Arrange / Act
+      const { el } = setup({ repositories: [ELIGIBLE_WARNED] });
+
+      // Assert
+      const link = el.querySelector<HTMLAnchorElement>('.repository-list__warning .repository-list__problem-link');
+      expect(link?.textContent?.trim()).toBe('View package source');
+      const href = new URL(link?.getAttribute('href') ?? '', 'http://localhost');
+      expect(href.pathname).toBe('/settings/package-sources');
+      expect(href.searchParams.get('source')).toBe(SOURCE);
+    });
+
+    it('lists warnings apart from the violations of an ineligible repository', () => {
+      // Arrange
+      const repo: RepositorySummary = {
+        ...MOCK_REPO_INELIGIBLE,
+        eligibility: { ...MOCK_REPO_INELIGIBLE.eligibility!, warnings: [WARNING] },
+      };
+
+      // Act
+      const { el } = setup({ repositories: [repo] });
+
+      // Assert
+      const problem = el.querySelector('.repository-list__problem');
+      expect(problem?.classList).toContain('repository-list__problem--ineligible');
+      expect(problem?.querySelectorAll('.repository-list__warning').length).toBe(1);
+      expect(problem?.querySelector('.repository-list__recheck-btn')).not.toBeNull();
+    });
+
+    it('shows no problem block on an eligible repository without warnings', () => {
+      // Arrange / Act
+      const { el } = setup({ repositories: [MOCK_REPO] });
+
+      // Assert
+      expect(el.querySelector('.repository-list__problem')).toBeNull();
+    });
+  });
+
   describe('redesigned row', () => {
     const NOW = Date.parse('2026-06-14T12:00:00Z');
     const BASE: RepositorySummary = {
@@ -1294,7 +1360,8 @@ describe('RepositoryListComponent', () => {
         ...BASE,
         eligibility: {
           status: 'ineligible',
-          violations: [{ rule: `package-source-unreachable:${url}`, description: 'Foundry cannot read the package source.' }],
+          violations: [{ rule: `package-source-unreadable:${url}`, description: 'Foundry cannot read the package source.' }],
+          warnings: [],
           reason: null,
         },
       };
@@ -1318,6 +1385,7 @@ describe('RepositoryListComponent', () => {
         eligibility: {
           status: 'ineligible',
           violations: [{ rule: 'branch-protection:direct-pushes', description: 'Direct pushes are allowed.' }],
+          warnings: [],
           reason: null,
         },
       };

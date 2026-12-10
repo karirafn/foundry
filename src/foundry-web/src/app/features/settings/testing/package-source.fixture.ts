@@ -12,6 +12,7 @@ export function makeSource(overrides: Partial<PackageSource> = {}): PackageSourc
     status: { kind: 'reachableViaAccount', accountName: 'acme-bot', host: 'gitlab.example.com' },
     lastCheckedAt: '2026-11-16T10:00:00Z',
     credential: null,
+    unreachable: null,
     ...overrides,
   };
 }

@@ -146,7 +146,7 @@ public sealed class HandleAsync : IAsyncDisposable
         {
             MonitoredRepository repository = await StoredRepositoryAsync(slug, isActive: true, SourceUrl);
             repository.SetEligibility(new RepositoryEligibility.Ineligible(
-                [EligibilityViolation.PackageSourceUnreachable(new Uri(SourceUrl))]));
+                [EligibilityViolation.PackageSourceUnreadable(new Uri(SourceUrl))]));
             blocked.Add(repository);
         }
 

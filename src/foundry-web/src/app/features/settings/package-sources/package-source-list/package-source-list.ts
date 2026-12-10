@@ -9,6 +9,7 @@ import {
   PackageSourceProblem,
   PackageSourceRepository,
   PackageSourceStatusTag,
+  PackageSourceUnreachable,
   PendingCheck,
   PendingCheckAction,
   assertNever,
@@ -27,6 +28,8 @@ interface PackageSourceRowView {
   readonly access: PackageSourceAccess;
   /** Null while a check is pending: the pending text replaces the access line and the problem. */
   readonly problem: PackageSourceProblem | null;
+  /** Null while a check is pending, like the problem. */
+  readonly unreachable: PackageSourceUnreachable | null;
   readonly visibleRepositories: readonly PackageSourceRepository[];
   readonly overflowRepositories: readonly PackageSourceRepository[];
   readonly overflowLabel: string;
@@ -62,9 +65,9 @@ interface PackageSourceRowView {
     }
 
     @if (!loading() && !error() && sources().length > 0) {
-      @if (_unreachableCount() > 0) {
+      @if (_unreadableCount() > 0) {
         <div class="package-source-list__summary">
-          <strong>{{ _unreachableSummary() }}</strong>
+          <strong>{{ _unreadableSummary() }}</strong>
           Repositories that declare them are Ineligible and dispatch nothing until a check succeeds.
         </div>
       }
@@ -93,6 +96,13 @@ interface PackageSourceRowView {
                   {{ row.access.text }}@if (row.access.checkedAt; as checkedAt) { · checked <time [attr.datetime]="checkedAt">{{ checkedAt | date: 'medium' }}</time>}
                 }
               </p>
+              @if (row.unreachable; as unreachable) {
+                <p class="package-source-list__meta package-source-list__grace">
+                  Unreachable since <time [attr.datetime]="unreachable.since">{{ unreachable.since | date: 'medium' }}</time>
+                  ({{ unreachable.reason }}); blocks dispatch at
+                  <time [attr.datetime]="unreachable.blocksAt">{{ unreachable.blocksAt | date: 'medium' }}</time> if it continues.
+                </p>
+              }
               <div
                 class="package-source-list__meta package-source-list__declared"
                 role="group"
@@ -213,6 +223,7 @@ export class PackageSourceListComponent {
           status: packageSourceStatusTag(source, pending),
           access: packageSourceAccess(source),
           problem: pending === null ? packageSourceProblem(source) : null,
+          unreachable: pending === null ? source.unreachable : null,
           visibleRepositories: source.repositories.slice(0, MAX_VISIBLE_REPOSITORIES),
           overflowRepositories,
           overflowLabel: `${overflowRepositories.length} more repositories: ${overflowRepositories.map((r) => r.slug).join(', ')}`,
@@ -220,13 +231,13 @@ export class PackageSourceListComponent {
       });
   });
 
-  protected readonly _unreachableCount: Signal<number> = computed(
-    () => this.sources().filter((s) => s.status.kind === 'unreachable').length,
+  protected readonly _unreadableCount: Signal<number> = computed(
+    () => this.sources().filter((s) => s.status.kind === 'unreadable').length,
   );
 
-  protected readonly _unreachableSummary: Signal<string> = computed(() => {
-    const n = this._unreachableCount();
-    return n === 1 ? '1 package source is unreachable.' : `${n} package sources are unreachable.`;
+  protected readonly _unreadableSummary: Signal<string> = computed(() => {
+    const n = this._unreadableCount();
+    return n === 1 ? '1 package source is unreadable.' : `${n} package sources are unreadable.`;
   });
 
   protected _pendingText(action: PendingCheckAction): string {

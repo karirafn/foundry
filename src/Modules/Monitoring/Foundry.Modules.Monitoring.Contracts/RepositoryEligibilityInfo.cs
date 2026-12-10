@@ -3,7 +3,8 @@ namespace Foundry.Modules.Monitoring.Contracts;
 public sealed record RepositoryEligibilityInfo(
     string Status,
     IReadOnlyList<EligibilityViolationInfo> Violations,
-    string? Reason)
+    string? Reason,
+    IReadOnlyList<EligibilityWarningInfo> Warnings)
 {
     /// <summary>The write probe was never successfully attempted (initial state).</summary>
     public const string NeverProbedReason = "never-probed";

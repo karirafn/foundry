@@ -24,7 +24,7 @@ const BASE: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: null,
-  eligibility: { status: 'eligible', violations: [], reason: null },
+  eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
   webhookStatus: 'not-configured',
 };
 
@@ -51,6 +51,7 @@ const REPOSITORIES: RepositorySummary[] = [
           description: 'The default branch allows force pushes, which can rewrite history that Foundry has already merged.',
         },
       ],
+      warnings: [],
       reason: null,
     },
   },
@@ -63,10 +64,11 @@ const REPOSITORIES: RepositorySummary[] = [
       status: 'ineligible',
       violations: [
         {
-          rule: 'package-source-unreachable:https://pkgs.example.com/acme/_packaging/internal-feed/nuget/v3/index.json',
+          rule: 'package-source-unreadable:https://pkgs.example.com/acme/_packaging/internal-feed/nuget/v3/index.json',
           description: "Foundry can't read the package source https://pkgs.example.com/acme/_packaging/internal-feed/nuget/v3/index.json.",
         },
       ],
+      warnings: [],
       reason: null,
     },
   },
@@ -75,7 +77,25 @@ const REPOSITORIES: RepositorySummary[] = [
     id: 'repo-3',
     slug: 'acme/web',
     position: 2,
-    eligibility: { status: 'unreachable', violations: [], reason: 'rate-limited' },
+    eligibility: { status: 'unreachable', violations: [], warnings: [], reason: 'rate-limited' },
+  },
+  {
+    ...BASE,
+    id: 'repo-4',
+    slug: 'acme/feeds',
+    position: 3,
+    eligibility: {
+      status: 'eligible',
+      violations: [],
+      warnings: [
+        {
+          rule: 'package-source-unreachable-grace:https://pkgs.example.com/acme/_packaging/internal-feed/nuget/v3/index.json',
+          description:
+            'The package source https://pkgs.example.com/acme/_packaging/internal-feed/nuget/v3/index.json is unreachable since 2026-12-10 15:35 UTC (probe timed out); blocks dispatch at 2026-12-10 16:35 UTC if it continues.',
+        },
+      ],
+      reason: null,
+    },
   },
 ];
 
@@ -129,6 +149,7 @@ describe('repository list layout', () => {
     const list = host.querySelector('.repository-list__list') as HTMLElement;
 
     // Assert
+    expect(host.querySelectorAll('.repository-list__warning').length).toBe(1);
     expect(overflowing).toEqual([]);
     expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
   });

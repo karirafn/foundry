@@ -20,6 +20,12 @@ internal sealed class PackageSource : AggregateRoot<PackageSourceId>
     /// </summary>
     internal static readonly TimeSpan UnreadableRecheckCooldown = Entities.Credential.TokenRecheckCooldown;
 
+    /// <summary>
+    /// How long a pair whose checks come back Unreachable waits before the next check, before and after its
+    /// <see cref="PackageSourceUnreachable.GracePeriod"/> has run out.
+    /// </summary>
+    internal static readonly TimeSpan UnreachableRecheckInterval = TimeSpan.FromMinutes(5);
+
     private readonly List<PackageSourceProbe> _probes = [];
 
     // Persisted as credential_username / credential_token / credential_updated_at; read through Credential.
@@ -74,6 +80,12 @@ internal sealed class PackageSource : AggregateRoot<PackageSourceId>
     public PackageSourceVerdict VerdictFor(ProbeCredential credential) =>
         Current(credential) is { } probe ? probe.Verdict : new PackageSourceVerdict.Unchecked();
 
+    /// <summary>
+    /// Since when the last checks with <paramref name="credential"/> have come back Unreachable, or null when the last
+    /// one was answered. Counts, like <see cref="VerdictFor"/>, only a probe with the credential registered now.
+    /// </summary>
+    public PackageSourceUnreachable? UnreachableFor(ProbeCredential credential) => Current(credential)?.Unreachable;
+
     /// <summary>When the source was last probed with <paramref name="credential"/>; null when it never was.</summary>
     public DateTimeOffset? LastCheckedAt(ProbeCredential credential) => Find(credential)?.CheckedAt;
 
@@ -115,8 +127,10 @@ internal sealed class PackageSource : AggregateRoot<PackageSourceId>
 
     /// <summary>
     /// Whether the source should be probed with <paramref name="credential"/> at <paramref name="now"/>: it never was,
-    /// the account's token changed since (<paramref name="tokenVersion"/>), or the last verdict's interval elapsed —
-    /// <see cref="ReadableRecheckInterval"/> after Readable, <see cref="UnreadableRecheckCooldown"/> after Unreadable.
+    /// the account's token changed since (<paramref name="tokenVersion"/>), or the last check's interval elapsed —
+    /// <see cref="UnreachableRecheckInterval"/> while its checks come back Unreachable, else
+    /// <see cref="ReadableRecheckInterval"/> after Readable and <see cref="UnreadableRecheckCooldown"/> after
+    /// Unreadable.
     /// </summary>
     public bool IsDueForProbe(ProbeCredential credential, int tokenVersion, DateTimeOffset now)
     {
@@ -130,34 +144,36 @@ internal sealed class PackageSource : AggregateRoot<PackageSourceId>
             return true;
         }
 
-        TimeSpan interval = probe.Verdict is PackageSourceVerdict.Readable
-            ? ReadableRecheckInterval
+        TimeSpan interval = probe.Unreachable is not null ? UnreachableRecheckInterval
+            : probe.Verdict is PackageSourceVerdict.Readable ? ReadableRecheckInterval
             : UnreadableRecheckCooldown;
 
         return now - probe.CheckedAt >= interval;
     }
 
     /// <summary>
-    /// Records the outcome of a probe with <paramref name="credential"/>, replacing the previous one. A probe with a
-    /// registered credential that has since been replaced or removed is dropped: the probe the change started records
-    /// the verdict that stands. Raises <see cref="PackageSourceReadabilityChanged"/> when the verdict moves between
-    /// readable and not readable, compared with <see cref="VerdictFor"/>: Unchecked, or a probe with a replaced
-    /// credential, counts as not readable.
+    /// Records the result of a check with <paramref name="credential"/>. An answer replaces the verdict and ends any
+    /// Unreachable spell; an Unreachable result keeps the verdict until the pair has been Unreachable for
+    /// <see cref="PackageSourceUnreachable.GracePeriod"/> (<see cref="PackageSourceProbe.RecordUnreachable"/>). A
+    /// check with a registered credential that has since been replaced or removed is dropped: the check the change
+    /// started records the verdict that stands. Raises <see cref="PackageSourceReadabilityChanged"/> when the verdict
+    /// moves between readable and not readable, compared with <see cref="VerdictFor"/>: Unchecked, or a probe with a
+    /// replaced credential, counts as not readable.
     /// </summary>
     public void RecordProbe(
         ProbeCredential credential,
         int tokenVersion,
-        PackageSourceVerdict.Probed verdict,
+        PackageSourceCheckResult result,
         DateTimeOffset checkedAt)
     {
-        ArgumentNullException.ThrowIfNull(verdict);
+        ArgumentNullException.ThrowIfNull(result);
 
         if (credential is ProbeCredential.Registered && (!HasCredential || tokenVersion != CredentialVersion))
         {
             return;
         }
 
-        bool wasReadable = VerdictFor(credential) is PackageSourceVerdict.Readable;
+        PackageSourceVerdict before = VerdictFor(credential);
 
         PackageSourceProbe? probe = Find(credential);
         if (probe is null)
@@ -165,10 +181,26 @@ internal sealed class PackageSource : AggregateRoot<PackageSourceId>
             probe = PackageSourceProbe.Create(Id, credential);
             _probes.Add(probe);
         }
+        else if (Current(credential) is null)
+        {
+            // The row belongs to a replaced registered credential; its Unreachable spell is not this credential's.
+            probe.ForgetUnreachable();
+        }
 
-        probe.Record(verdict, tokenVersion, checkedAt);
+        switch (result)
+        {
+            case PackageSourceCheckResult.Answered answered:
+                probe.Record(answered.Verdict, tokenVersion, checkedAt);
+                break;
+            case PackageSourceCheckResult.Unreachable unreachable:
+                probe.RecordUnreachable(before, unreachable, tokenVersion, checkedAt);
+                break;
+            default:
+                throw new System.Diagnostics.UnreachableException(
+                    $"Unhandled package source check result: {result.GetType().Name}");
+        }
 
-        if (wasReadable != verdict is PackageSourceVerdict.Readable)
+        if (before is PackageSourceVerdict.Readable != VerdictFor(credential) is PackageSourceVerdict.Readable)
         {
             AddDomainEvent(new PackageSourceReadabilityChanged(Id, ServiceIndexUrl));
         }

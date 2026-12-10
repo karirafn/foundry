@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Features.Eligibility;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Features.Accounts;
 using Foundry.Modules.Monitoring.Features.Webhooks.Ingress;
@@ -22,6 +23,7 @@ internal static class GetRepositories
 
     internal sealed class Handler(
         DbContext dbContext,
+        RepositoryEligibilityWarnings eligibilityWarnings,
         IGlobalSettingsQueries globalSettingsQueries,
         WebhookIngress? webhookIngress = null)
         : IQueryHandler<Query, IReadOnlyList<RepositorySummary>>
@@ -63,16 +65,18 @@ internal static class GetRepositories
             bool webhookIngressConfigured = webhookIngress is not null
                 && (await webhookIngress.GetStateAsync(cancellationToken)).IsConfigured;
 
-            List<RepositorySummary> repositories = hostRepos
-                .Where(r => credential.ResolveCoveringNamespace(r.Slug) is not null)
-                .Select(r => RepositoryMappings.ToSummary(
-                    r,
+            List<RepositorySummary> repositories = [];
+            foreach (MonitoredRepository repository in hostRepos.Where(r => credential.ResolveCoveringNamespace(r.Slug) is not null))
+            {
+                repositories.Add(RepositoryMappings.ToSummary(
+                    repository,
                     credential.Id.Value,
                     credential.Name.Value,
                     providerType,
                     defaultPollIntervalSeconds,
-                    webhookIngressConfigured))
-                .ToList();
+                    await eligibilityWarnings.ForAsync(repository, credential, cancellationToken),
+                    webhookIngressConfigured));
+            }
 
             return Result<IReadOnlyList<RepositorySummary>>.Ok(repositories);
         }

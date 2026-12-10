@@ -449,7 +449,7 @@ public sealed class EvaluateBranchRulesAndStoreAsync
 
         // Assert
         RepositoryEligibility.Ineligible ineligible = repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>();
-        ineligible.Violations.ShouldHaveSingleItem().Rule.ShouldBe("package-source-unreachable:" + HostSourceUrl);
+        ineligible.Violations.ShouldHaveSingleItem().Rule.ShouldBe("package-source-unreadable:" + HostSourceUrl);
     }
 
     [Fact]
@@ -467,7 +467,7 @@ public sealed class EvaluateBranchRulesAndStoreAsync
 
         // Assert
         RepositoryEligibility.Ineligible ineligible = repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>();
-        ineligible.Violations.ShouldHaveSingleItem().Rule.ShouldBe("package-source-unreachable:" + HostSourceUrl);
+        ineligible.Violations.ShouldHaveSingleItem().Rule.ShouldBe("package-source-unreadable:" + HostSourceUrl);
     }
 
     [Fact]
@@ -527,7 +527,7 @@ public sealed class EvaluateBranchRulesAndStoreAsync
         // Assert
         RepositoryEligibility.Ineligible ineligible = repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>();
         ineligible.Violations.Select(v => v.Rule).ShouldBe(
-            [EligibilityViolation.AllowDirectPushesRule, "package-source-unreachable:" + HostSourceUrl]);
+            [EligibilityViolation.AllowDirectPushesRule, "package-source-unreadable:" + HostSourceUrl]);
     }
 
     [Fact]
@@ -545,7 +545,7 @@ public sealed class EvaluateBranchRulesAndStoreAsync
 
         // Assert
         RepositoryEligibility.Ineligible ineligible = repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>();
-        ineligible.Violations.ShouldHaveSingleItem().Rule.ShouldBe("package-source-unreachable:" + HostSourceUrl);
+        ineligible.Violations.ShouldHaveSingleItem().Rule.ShouldBe("package-source-unreadable:" + HostSourceUrl);
     }
 
     [Fact]

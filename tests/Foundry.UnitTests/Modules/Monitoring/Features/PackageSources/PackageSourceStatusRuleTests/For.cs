@@ -38,7 +38,7 @@ public sealed class For
     }
 
     [Fact]
-    public void WithARegisteredCredentialUnreadable_IsUnreachable()
+    public void WithARegisteredCredentialUnreadable_IsUnreadable()
     {
         // Arrange
         PackageSource source = NewSource();
@@ -53,7 +53,7 @@ public sealed class For
         ListedStatus status = PackageSourceStatusRule.For(source, [Alpha]);
 
         // Assert
-        status.ShouldBe(new ListedStatus(new PackageSourceStatus.Unreachable(403, "search returned 403"), Later));
+        status.ShouldBe(new ListedStatus(new PackageSourceStatus.Unreadable(403, "search returned 403"), Later));
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class For
     }
 
     [Fact]
-    public void WhenAnyAccountCannotReadIt_IsUnreachableWithThatAccountsVerdict()
+    public void WhenAnyAccountCannotReadIt_IsUnreadableWithThatAccountsVerdict()
     {
         // Arrange
         PackageSource source = NewSource();
@@ -99,7 +99,7 @@ public sealed class For
         ListedStatus status = PackageSourceStatusRule.For(source, [Alpha, Beta]);
 
         // Assert
-        status.ShouldBe(new ListedStatus(new PackageSourceStatus.Unreachable(401, "service index returned 401"), Later));
+        status.ShouldBe(new ListedStatus(new PackageSourceStatus.Unreadable(401, "service index returned 401"), Later));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class For
     }
 
     [Fact]
-    public void WhenTheAnonymousReadFails_IsUnreachable()
+    public void WhenTheAnonymousReadFails_IsUnreadable()
     {
         // Arrange
         PackageSource source = NewSource();
@@ -130,7 +130,7 @@ public sealed class For
         ListedStatus status = PackageSourceStatusRule.For(source, [anonymous, Alpha]);
 
         // Assert
-        status.ShouldBe(new ListedStatus(new PackageSourceStatus.Unreachable(null, "probe timed out"), Later));
+        status.ShouldBe(new ListedStatus(new PackageSourceStatus.Unreadable(null, "probe timed out"), Later));
     }
 
     [Fact]
@@ -155,5 +155,66 @@ public sealed class For
 
         // Assert
         status.ShouldBe(new ListedStatus(new PackageSourceStatus.Unchecked(), null));
+    }
+
+    [Fact]
+    public void WhenARegisteredCredentialsReadableSourceComesBackUnreachable_ReportsSinceWhileStillReachable()
+    {
+        // Arrange
+        PackageSource source = NewSource();
+        source.SetCredential("ci-reader", "token", Earlier);
+        source.RecordProbe(new ProbeCredential.Registered(), source.CredentialVersion, new PackageSourceVerdict.Readable(), Earlier);
+        source.RecordProbe(
+            new ProbeCredential.Registered(),
+            source.CredentialVersion,
+            new PackageSourceCheckResult.Unreachable(null, "probe timed out"),
+            Later);
+
+        // Act
+        ListedStatus status = PackageSourceStatusRule.For(source, [Alpha]);
+
+        // Assert
+        status.ShouldBe(new ListedStatus(
+            new PackageSourceStatus.ReachableViaCredential(),
+            Later,
+            new PackageSourceUnreachable(Later, "probe timed out")));
+    }
+
+    [Fact]
+    public void WhenTwoReadingAccountsComeBackUnreachable_ReportsTheEarliestSince()
+    {
+        // Arrange
+        PackageSource source = NewSource();
+        source.RecordProbe(Alpha.Credential, 1, new PackageSourceVerdict.Readable(), Earlier);
+        source.RecordProbe(Beta.Credential, 1, new PackageSourceVerdict.Readable(), Earlier);
+        source.RecordProbe(Beta.Credential, 1, new PackageSourceCheckResult.Unreachable(503, "service index returned 503"), Earlier.AddMinutes(5));
+        source.RecordProbe(Alpha.Credential, 1, new PackageSourceCheckResult.Unreachable(null, "probe timed out"), Later);
+
+        // Act
+        ListedStatus status = PackageSourceStatusRule.For(source, [Alpha, Beta]);
+
+        // Assert
+        status.ShouldBe(new ListedStatus(
+            new PackageSourceStatus.ReachableViaAccount("alpha-bot", "gitlab.com"),
+            Later,
+            new PackageSourceUnreachable(Earlier.AddMinutes(5), "service index returned 503")));
+    }
+
+    [Fact]
+    public void WhenTheHourBlockedTheSource_ReportsUnreadableWithoutSince()
+    {
+        // Arrange
+        PackageSource source = NewSource();
+        source.RecordProbe(Alpha.Credential, 1, new PackageSourceVerdict.Readable(), Earlier);
+        source.RecordProbe(Alpha.Credential, 1, new PackageSourceCheckResult.Unreachable(null, "probe timed out"), Earlier.AddMinutes(5));
+        source.RecordProbe(Alpha.Credential, 1, new PackageSourceCheckResult.Unreachable(null, "probe timed out"), Earlier.AddMinutes(65));
+
+        // Act
+        ListedStatus status = PackageSourceStatusRule.For(source, [Alpha]);
+
+        // Assert
+        status.ShouldBe(new ListedStatus(
+            new PackageSourceStatus.Unreadable(null, "unreachable since 2026-11-16T09:05:00Z: probe timed out"),
+            Earlier.AddMinutes(65)));
     }
 }

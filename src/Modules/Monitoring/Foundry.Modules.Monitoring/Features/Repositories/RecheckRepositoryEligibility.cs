@@ -28,6 +28,7 @@ internal static class RecheckRepositoryEligibility
 
     internal sealed class Handler(
         DbContext dbContext,
+        RepositoryEligibilityWarnings eligibilityWarnings,
         IRepositoryEligibilityEvaluator eligibilityEvaluator,
         INamespaceDeriver namespaceDeriver,
         IGlobalSettingsQueries globalSettingsQueries,
@@ -89,12 +90,16 @@ internal static class RecheckRepositoryEligibility
             bool webhookIngressConfigured = webhookIngress is not null
                 && (await webhookIngress.GetStateAsync(cancellationToken)).IsConfigured;
 
+            IReadOnlyList<EligibilityWarningInfo> eligibilityWarningInfos =
+                await eligibilityWarnings.ForAsync(repository, credential, cancellationToken);
+
             RepositorySummary summary = RepositoryMappings.ToSummary(
                 repository,
                 credential.Id.Value,
                 credential.Name.Value,
                 providerType,
                 defaultPollIntervalSeconds,
+                eligibilityWarningInfos,
                 webhookIngressConfigured);
 
             return Result<RepositorySummary>.Ok(summary);

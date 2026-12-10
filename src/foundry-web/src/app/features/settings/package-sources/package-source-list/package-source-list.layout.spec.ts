@@ -15,9 +15,10 @@ const SOURCES: PackageSource[] = [
     id: 's1',
     url: LONG_URL,
     repositories: REPOSITORIES,
-    status: { kind: 'unreachable', httpStatus: 401, reason: 'service index returned 401 from the upstream feed' },
+    status: { kind: 'unreadable', httpStatus: 401, reason: 'service index returned 401 from the upstream feed' },
     lastCheckedAt: '2026-11-16T10:00:00Z',
     credential: { username: 'ci-reader-with-a-long-username', updatedAt: '2026-11-16T09:00:00Z' },
+    unreachable: null,
   },
   {
     id: 's2',
@@ -26,6 +27,7 @@ const SOURCES: PackageSource[] = [
     status: { kind: 'reachableViaAccount', accountName: 'acme-bot', host: 'gitlab.example.com' },
     lastCheckedAt: '2026-11-16T10:00:00Z',
     credential: null,
+    unreachable: { since: '2026-11-16T09:35:00Z', reason: 'probe timed out', blocksAt: '2026-11-16T10:35:00Z' },
   },
 ];
 
@@ -54,7 +56,7 @@ describe('package source list layout', () => {
   });
 
   // 332px is the list width inside a 390px viewport after the settings and section padding.
-  it.each([390, 332])('has no horizontal overflow at %ipx with a long URL and a problem block', async width => {
+  it.each([390, 332])('has no horizontal overflow at %ipx with a long URL, a problem block and an unreachable line', async width => {
     // Arrange
     const { host } = await render(width);
     const hostRight = host.getBoundingClientRect().right;
@@ -67,6 +69,7 @@ describe('package source list layout', () => {
 
     // Assert
     expect(host.querySelectorAll('.package-source-list__problem').length).toBe(1);
+    expect(host.querySelectorAll('.package-source-list__grace').length).toBe(1);
     expect(overflowing).toEqual([]);
     expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
   });

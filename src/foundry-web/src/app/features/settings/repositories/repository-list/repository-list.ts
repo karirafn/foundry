@@ -4,6 +4,7 @@ import { CdkDragDrop, CdkDropList, CdkDrag, CdkDragHandle } from '@angular/cdk/d
 import {
   ApplyBranchRulesResponse,
   EligibilityStatus,
+  EligibilityWarning,
   RepositoryStatusTag,
   RepositoryStatusTone,
   RepositorySummary,
@@ -21,7 +22,7 @@ import { ProviderIconComponent } from '../../../../shared/components/provider-ic
 import { SpinnerComponent } from '../../../../shared/components/spinner/spinner';
 import { TooltipDirective } from '../../../../shared/directives/tooltip/tooltip.directive';
 import { unreachableExplanation, rateLimitTooltip } from '../repository-eligibility-unreachable.util';
-import { unreachablePackageSourceUrl } from '../../package-sources/package-source.model';
+import { unreachableGracePackageSourceUrl, unreadablePackageSourceUrl } from '../../package-sources/package-source.model';
 
 interface RepositoryRowView {
   readonly repo: RepositorySummary;
@@ -33,6 +34,8 @@ interface RepositoryRowView {
   /** From eligibility, not the status tag: an apply outcome on a now-eligible repository stays neutral. */
   readonly problemTone: RepositoryStatusTone;
   readonly hasEligibilityProblem: boolean;
+  /** Shown even on an Eligible repository: a warning never changes the status. */
+  readonly warnings: readonly EligibilityWarning[];
 }
 
 function problemToneOf(repo: RepositorySummary): RepositoryStatusTone {
@@ -42,7 +45,7 @@ function problemToneOf(repo: RepositorySummary): RepositoryStatusTone {
     case 'unreachable':
       return 'warning';
     default:
-      return 'neutral';
+      return (repo.eligibility?.warnings.length ?? 0) > 0 ? 'warning' : 'neutral';
   }
 }
 
@@ -186,7 +189,7 @@ function problemToneOf(repo: RepositorySummary): RepositoryStatusTone {
               }
             </div>
 
-            @if (row.hasEligibilityProblem || _applyingId() === row.repo.id || _applyResult()?.id === row.repo.id) {
+            @if (row.hasEligibilityProblem || row.warnings.length > 0 || _applyingId() === row.repo.id || _applyResult()?.id === row.repo.id) {
               <div
                 class="repository-list__problem repository-list__problem--{{ row.problemTone }}"
                 role="group"
@@ -211,6 +214,20 @@ function problemToneOf(repo: RepositorySummary): RepositoryStatusTone {
                       <li>{{ _unreachableExplanation(row.repo) }}</li>
                     }
                   </ul>
+                }
+                @if (row.warnings.length > 0) {
+                  <ul class="repository-list__problem-list repository-list__warning-list" aria-label="Eligibility warnings">
+                    @for (warning of row.warnings; track warning.rule) {
+                      <li class="repository-list__warning">{{ warning.description }} @if (_gracePackageSourceUrl(warning.rule); as sourceUrl) {<a
+                          class="repository-list__problem-link"
+                          routerLink="/settings/package-sources"
+                          [queryParams]="{ source: sourceUrl }"
+                          [attr.aria-label]="'View package source ' + sourceUrl + ' in Package sources settings'"
+                        >View package source</a>}</li>
+                    }
+                  </ul>
+                }
+                @if (row.hasEligibilityProblem) {
                   @if (_recheckError()?.id === row.repo.id) {
                     <p class="repository-list__problem-error" role="alert">{{ _recheckError()!.message }}</p>
                   }
@@ -273,7 +290,8 @@ export class RepositoryListComponent {
   readonly delete: OutputEmitterRef<RepositorySummary> = output<RepositorySummary>();
   readonly retry: OutputEmitterRef<void> = output<void>();
 
-  protected readonly _packageSourceUrl = unreachablePackageSourceUrl;
+  protected readonly _packageSourceUrl = unreadablePackageSourceUrl;
+  protected readonly _gracePackageSourceUrl = unreachableGracePackageSourceUrl;
   protected readonly _isCannotPush = isCannotPushViolation;
 
   protected readonly _recheckingId: WritableSignal<string | null> = signal(null);
@@ -301,6 +319,7 @@ export class RepositoryListComponent {
         status: repositoryStatusTag(repo),
         problemTone: problemToneOf(repo),
         hasEligibilityProblem: repo.eligibility !== null && repo.eligibility.status !== 'eligible',
+        warnings: repo.eligibility?.warnings ?? [],
       };
     });
   });
