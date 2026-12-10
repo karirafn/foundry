@@ -5,6 +5,8 @@ using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Merge;
 using Foundry.Modules.Monitoring.Features.Polling;
 using Foundry.Modules.Monitoring.Features.Providers;
+using Foundry.Modules.Monitoring.Features.PackageSources;
+using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 using Foundry.Modules.Monitoring.Features.Webhooks.MissedChanges;
 using Foundry.Modules.Monitoring.Infrastructure.GitHub;
 using Foundry.Modules.Monitoring.Infrastructure.GitLab;
@@ -14,6 +16,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Options;
 
 using Shouldly;
 
@@ -23,6 +27,49 @@ namespace Foundry.UnitTests.Modules.Monitoring;
 
 public sealed class MonitoringModuleTests
 {
+    [Fact]
+    public void PackageSourceProbeClient_HasNoResilienceHandlerWhileTheProxyClientKeepsIt()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        services.ConfigureHttpClientDefaults(builder => builder.AddStandardResilienceHandler());
+        services.AddMonitoringModule();
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        // Act
+        int probeHandlers = AdditionalHandlerCount(provider, PackageSourceProber.HttpClientName);
+        int proxyHandlers = AdditionalHandlerCount(provider, nameof(PackageSourceUpstreamClient));
+
+        // Assert
+        probeHandlers.ShouldBe(0);
+        proxyHandlers.ShouldBeGreaterThan(0);
+    }
+
+    private static int AdditionalHandlerCount(IServiceProvider provider, string clientName)
+    {
+        HttpClientFactoryOptions options = provider.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get(clientName);
+        HttpMessageHandlerBuilder builder = new RecordingHandlerBuilder(provider) { Name = clientName };
+        foreach (Action<HttpMessageHandlerBuilder> action in options.HttpMessageHandlerBuilderActions)
+        {
+            action(builder);
+        }
+
+        return builder.AdditionalHandlers.Count;
+    }
+
+    private sealed class RecordingHandlerBuilder(IServiceProvider services) : HttpMessageHandlerBuilder
+    {
+        public override string? Name { get; set; }
+
+        public override HttpMessageHandler PrimaryHandler { get; set; } = new HttpClientHandler();
+
+        public override IList<DelegatingHandler> AdditionalHandlers { get; } = [];
+
+        public override IServiceProvider Services => services;
+
+        public override HttpMessageHandler Build() => PrimaryHandler;
+    }
+
     [Fact]
     public void AddMonitoringModule_RegistersIIssueProviderFactory()
     {

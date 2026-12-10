@@ -90,7 +90,15 @@ public static class MonitoringModule
         // Package source requests follow redirects themselves so the credential only reaches the source origin.
         services.AddHttpClient<PackageSourceUpstreamClient>()
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
-        services.AddTransient<IPackageSourceProber, PackageSourceProber>();
+        // The check owns its 15 s deadline and sends each request once: the default resilience handler is cleared.
+        // It still sends through PackageSourceUpstreamClient, which follows redirects and scopes the credential.
+        services.AddHttpClient(PackageSourceProber.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(static () => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .ConfigureAdditionalHttpMessageHandlers(static (handlers, _) => handlers.Clear());
+        services.AddTransient<IPackageSourceProber>(static sp => new PackageSourceProber(
+            new PackageSourceUpstreamClient(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(PackageSourceProber.HttpClientName)),
+            sp.GetRequiredService<TimeProvider>()));
         services.AddScoped<IPackageSourceVerdicts, PackageSourceVerdicts>();
         services.AddScoped<PackageSourceVerdictPublisher>();
         services.AddScoped<PackageSourceProbing>();

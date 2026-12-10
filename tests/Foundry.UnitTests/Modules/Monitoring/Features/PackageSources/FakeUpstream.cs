@@ -11,6 +11,8 @@ internal sealed class FakeUpstream : HttpMessageHandler
 {
     private readonly Dictionary<string, Func<HttpResponseMessage>> _routes = new(StringComparer.Ordinal);
 
+    private readonly HashSet<string> _hung = new(StringComparer.Ordinal);
+
     public List<(Uri Url, HttpMethod Method, string? Authorization)> Requests { get; } = [];
 
     public FakeUpstream Json(string url, string body, HttpStatusCode status = HttpStatusCode.OK) =>
@@ -30,16 +32,22 @@ internal sealed class FakeUpstream : HttpMessageHandler
             return response;
         });
 
+    public FakeUpstream Hang(string url)
+    {
+        _hung.Add(new Uri(url).AbsoluteUri);
+        return this;
+    }
+
     public FakeUpstream Throw(string url) =>
         Route(url, () => throw new HttpRequestException("Connection refused (feed.example:443)"));
 
-    public static string ServiceIndex(string searchUrl) =>
+    public static string ServiceIndex(string registrationsUrl) =>
         $$"""
         {
           "version": "3.0.0",
           "resources": [
-            { "@id": "https://feed.example/packages/registration/", "@type": "RegistrationsBaseUrl" },
-            { "@id": "{{searchUrl}}", "@type": "SearchQueryService/3.5.0" }
+            { "@id": "https://feed.example/packages/query", "@type": "SearchQueryService/3.5.0" },
+            { "@id": "{{registrationsUrl}}", "@type": "RegistrationsBaseUrl/3.6.0" }
           ]
         }
         """;
@@ -50,14 +58,19 @@ internal sealed class FakeUpstream : HttpMessageHandler
         return this;
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Requests.Add((request.RequestUri!, request.Method, request.Headers.Authorization?.ToString()));
+
+        if (_hung.Contains(request.RequestUri!.AbsoluteUri))
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
 
         HttpResponseMessage response = _routes.TryGetValue(request.RequestUri!.AbsoluteUri, out Func<HttpResponseMessage>? respond)
             ? respond()
             : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent(string.Empty) };
 
-        return Task.FromResult(response);
+        return response;
     }
 }
