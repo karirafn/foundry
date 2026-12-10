@@ -497,7 +497,33 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         }
 
         return Count(counts => counts.MissingBinaries, WorkerMetricIds.MissingBinaries, WorkerMetricIds.RunsWithMissingBinary)
-            .Concat(Count(counts => counts.FailedToolCalls, WorkerMetricIds.FailedToolCalls, WorkerMetricIds.RunsWithFailedCall));
+            .Concat(Count(counts => counts.FailedToolCalls, WorkerMetricIds.FailedToolCalls, WorkerMetricIds.RunsWithFailedCall))
+            .Concat(StructuredOutputViolations(rows));
+    }
+
+    private static IEnumerable<WorkerMetric> StructuredOutputViolations(IReadOnlyList<RunRow> rows)
+    {
+        foreach (IGrouping<string, RunRow> role in ByRole(rows))
+        {
+            List<RunRow> known = [.. role.Where(row => row.ToolErrors is not null)];
+            int unknown = role.Count() - known.Count;
+
+            IEnumerable<IGrouping<string, RunRow>> byPath = known
+                .SelectMany(row => row.ToolErrors!.StructuredOutputViolations.Keys.Select(path => (Path: path, Row: row)))
+                .GroupBy(entry => entry.Path, entry => entry.Row, StringComparer.Ordinal)
+                .OrderBy(group => group.Key, StringComparer.Ordinal);
+
+            foreach (IGrouping<string, RunRow> path in byPath)
+            {
+                List<RunRow> affected = [.. path];
+                yield return new WorkerMetric(
+                    WorkerMetricIds.StructuredOutputViolations(role.Key, path.Key),
+                    affected.Count,
+                    known.Count,
+                    RunIds(affected),
+                    unknownCount: unknown);
+            }
+        }
     }
 
     private static IEnumerable<WorkerMetric> Friction(IReadOnlyList<RunRow> rows)

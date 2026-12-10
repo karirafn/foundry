@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
+using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Shared.Infrastructure.Docker;
 
@@ -35,6 +36,7 @@ internal sealed partial class AgentTranscriptFormatter
 
     private readonly Dictionary<string, int> _failedToolCalls = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _missingBinaries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _structuredOutputViolations = new(StringComparer.Ordinal);
 
     /// <summary>Formats a whole captured log (e.g. a stored failed-run log) as a transcript.</summary>
     public static string FormatLog(string log) => FormatLogWithToolErrors(log).Text;
@@ -51,7 +53,10 @@ internal sealed partial class AgentTranscriptFormatter
             '\n',
             log.Split('\n').SelectMany(line => formatter.FormatLine(line.TrimEnd('\r'))));
 
-        return new FormattedTranscript(text, ToolErrorCounts.Create(formatter._failedToolCalls, formatter._missingBinaries));
+        return new FormattedTranscript(text, ToolErrorCounts.Create(
+            formatter._failedToolCalls,
+            formatter._missingBinaries,
+            formatter._structuredOutputViolations));
     }
 
     /// <summary>
@@ -213,10 +218,16 @@ internal sealed partial class AgentTranscriptFormatter
     }
 
     // Counts only failed tool results, from the error text the transcript renders, so prose in the model's own text
-    // can never count as a missing binary.
+    // can never count as a missing binary or a schema violation.
     private void CountFailure(string toolName, string error)
     {
         Increment(_failedToolCalls, toolName);
+
+        if (string.Equals(toolName, "StructuredOutput", StringComparison.Ordinal))
+        {
+            Increment(_structuredOutputViolations, FirstViolatedPath(error));
+            return;
+        }
 
         if (!string.Equals(toolName, "Bash", StringComparison.Ordinal))
         {
@@ -233,6 +244,23 @@ internal sealed partial class AgentTranscriptFormatter
                 Increment(_missingBinaries, binary);
             }
         }
+    }
+
+    // Array indexes become '*' so every item of a list counts under one path.
+    private static string FirstViolatedPath(string error)
+    {
+        Match match = SchemaPathPattern().Match(error);
+
+        if (!match.Success)
+        {
+            return WorkerMetricIds.UnparsedPathKey;
+        }
+
+        IEnumerable<string> segments = match.Value
+            .Split('/')
+            .Select(segment => segment.Length > 0 && segment.All(char.IsAsciiDigit) ? "*" : segment);
+
+        return string.Join('/', segments);
     }
 
     private static void Increment(Dictionary<string, int> counts, string name)
@@ -430,6 +458,11 @@ internal sealed partial class AgentTranscriptFormatter
     // as "HTTP 404: Not Found" does not match.
     [GeneratedRegex(@"(?<name>[^\s:]+): (?:command )?not found", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex MissingBinaryPattern();
+
+    // The validator names a violation by its JSON Pointer instance path, as in
+    // "Output does not match required schema: /pullRequest/summary: must NOT have more than 72 characters".
+    [GeneratedRegex(@"(?<!\S)(?:/[A-Za-z0-9_~-]+)+", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex SchemaPathPattern();
 
     [GeneratedRegex(@"\s+", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex WhitespaceRunPattern();

@@ -45,6 +45,9 @@ public static class WorkerMetricIds
     /// <summary>The principle key of a review finding that cites no principle id.</summary>
     public const string NoPrincipleKey = "none";
 
+    /// <summary>The path key of a failed <c>StructuredOutput</c> call whose error text names no schema path.</summary>
+    public const string UnparsedPathKey = "unparsed";
+
     /// <summary>The model key of a run whose managed settings named no model, so the account default applied.</summary>
     public const string DefaultModelKey = "default";
 
@@ -122,6 +125,14 @@ public static class WorkerMetricIds
         tool,
         $"(7) Runs in the window with at least one failed {Key} tool call; unknown: runs with no captured transcript; "
         + "denominator: runs with a captured transcript.",
+        MetricDirection.LowerIsBetter);
+
+    public static WorkerMetricDefinition StructuredOutputViolations(string role, string path) => WorkerMetricDefinition.Keyed(
+        $"workers.tool_errors.structured_output.{role}",
+        path,
+        $"(7) {role} runs in the window with at least one failed StructuredOutput call whose first violated schema path "
+        + $"is {Key} (unparsed: no path in the error); unknown: {role} runs with no captured transcript; "
+        + $"denominator: {role} runs with a captured transcript.",
         MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition Friction(string category) => WorkerMetricDefinition.Keyed(
