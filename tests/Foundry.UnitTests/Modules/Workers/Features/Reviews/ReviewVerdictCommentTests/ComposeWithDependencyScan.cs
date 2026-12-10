@@ -89,6 +89,25 @@ public sealed class ComposeWithDependencyScan
     }
 
     [Fact]
+    public void AFindingOverTheCap_ReadsNotSuppliedToReview()
+    {
+        // Arrange: SF1 is the only low finding, so the cap leaves it out.
+        List<IntroducedFinding> findings =
+        [
+            Finding(1, "Lib", ScanSeverity.Low, "1.0"),
+            .. Enumerable.Range(2, DependencyScanFacts.MaxReviewedFindings).Select(n => Finding(n, "Lib", ScanSeverity.High, "1.0")),
+        ];
+
+        // Act
+        string comment = ReviewVerdictComment.Compose(Verdict(), [], Scan(Scanned, 0, [.. findings]));
+
+        // Assert
+        comment.ShouldSatisfyAllConditions(
+            () => comment.ShouldContain("- SF1 (low, not supplied to review) Lib 1.0"),
+            () => comment.ShouldContain("- SF2 (high, not answered) Lib 1.0"));
+    }
+
+    [Fact]
     public void TheDetailsBlock_FollowsCriteriaEvidenceAndPrecedesTests_WithEachFindingAndThePreExistingCount()
     {
         // Act

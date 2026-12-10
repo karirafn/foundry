@@ -488,7 +488,7 @@ internal sealed partial record ReviewVerdict(
         SuppliedReviewFacts facts,
         List<ReviewVerdictAdjustment> adjustments)
     {
-        string[] suppliedIds = [.. facts.DependencyScan?.Introduced.Select(finding => finding.Id) ?? []];
+        string[] suppliedIds = [.. facts.DependencyScan?.SuppliedToReview.Select(finding => finding.Id) ?? []];
         HashSet<string> supplied = new(suppliedIds, StringComparer.Ordinal);
         HashSet<string> unknown = new(StringComparer.Ordinal);
         HashSet<string> repeated = new(StringComparer.Ordinal);
@@ -533,6 +533,15 @@ internal sealed partial record ReviewVerdict(
         {
             adjustments.Add(Adjustment(
                 $"Review verdict does not answer scan findings {string.Join(", ", missing)}; a person approves"));
+        }
+
+        string[] notSupplied = [.. facts.DependencyScan?.NotSuppliedToReview.Select(finding => finding.Id) ?? []];
+
+        if (notSupplied.Length > 0)
+        {
+            adjustments.Add(Adjustment(
+                $"Dependency scan findings {string.Join(", ", notSupplied)} were not supplied to the review because the cap of "
+                + $"{DependencyScanFacts.MaxReviewedFindings} findings was reached; a person approves"));
         }
 
         return verdict with { ScanFindings = kept };

@@ -317,6 +317,29 @@ public sealed class ReviewFactsRendering
     }
 
     [Fact]
+    public void WhenTheScanExceedsTheCap_ListsTheMostSevereFindingsAndNotesTheRest()
+    {
+        // Arrange: SF1 is the only low finding.
+        ScanFinding[] head =
+        [
+            new ScanFinding(DependencyScanTool.Dotnet, "A", "1.0", ScanSeverity.Low, "https://a/0", "src/App.csproj"),
+            .. Enumerable.Range(1, DependencyScanFacts.MaxReviewedFindings)
+                .Select(n => new ScanFinding(DependencyScanTool.Dotnet, $"B{n:D4}", "1.0", ScanSeverity.High, $"https://a/{n}", "src/App.csproj")),
+        ];
+        DependencyScanFacts scan = DependencyScanFacts.Derive(
+            [ToolScanReport.FromCommits(DependencyScanTool.Dotnet, ScanStatus.Scanned, [], ScanStatus.Scanned, head)]);
+
+        // Act
+        string prompt = BuildPrompt(ScanFacts(scan));
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("SF2: High B0001"),
+            () => prompt.ShouldNotContain("SF1: Low"),
+            () => prompt.ShouldContain("Note: 1 more introduced finding(s) were not supplied to this review; answer only the findings listed above."));
+    }
+
+    [Fact]
     public void WhenNoManifestChanged_RendersTheToolAsUnchangedWithNoFinding()
     {
         // Act

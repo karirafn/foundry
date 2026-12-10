@@ -10,6 +10,9 @@ public sealed record ToolScanStatus(DependencyScanTool Tool, ScanStatus Status);
 /// </summary>
 public sealed record DependencyScanFacts
 {
+    /// <summary>The most introduced findings a review is given and may answer; mirrors <c>scanFindings.maxItems</c> in the review verdict schema.</summary>
+    public const int MaxReviewedFindings = 200;
+
     private static readonly StringComparer PackageOrder = StringComparer.OrdinalIgnoreCase;
 
     public DependencyScanFacts(
@@ -42,6 +45,22 @@ public sealed record DependencyScanFacts
     public IReadOnlyList<ToolScanStatus> Tools { get; }
 
     public IReadOnlyList<IntroducedFinding> Introduced { get; }
+
+    /// <summary>
+    /// The findings the review is given, in ascending SF order: all of them, or when more than
+    /// <see cref="MaxReviewedFindings"/> were introduced, the most severe ones (unknown severity last), lowest SF number first.
+    /// </summary>
+    public IReadOnlyList<IntroducedFinding> SuppliedToReview =>
+        Introduced.Count <= MaxReviewedFindings
+            ? Introduced
+            : [.. Introduced.OrderByDescending(finding => finding.Severity).ThenBy(finding => finding.Number)
+                .Take(MaxReviewedFindings).OrderBy(finding => finding.Number)];
+
+    /// <summary>The introduced findings over the cap that the review is not given, in ascending SF order.</summary>
+    public IReadOnlyList<IntroducedFinding> NotSuppliedToReview =>
+        Introduced.Count <= MaxReviewedFindings
+            ? []
+            : [.. Introduced.Except(SuppliedToReview).OrderBy(finding => finding.Number)];
 
     /// <summary>How many distinct findings at the reviewed commit the merge base already had; counted, never numbered.</summary>
     public int PreExistingCount { get; }
