@@ -74,9 +74,14 @@ internal sealed class DockerContainerRuntime(
 
     private static void EnsureArgvFits(string list, IList<string>? argv)
     {
-        for (int i = 0; i < (argv?.Count ?? 0); i++)
+        if (argv is null)
         {
-            if (Encoding.UTF8.GetByteCount(argv![i]) > IDockerContainerRuntime.MaxArgStringBytes)
+            return;
+        }
+
+        for (int i = 0; i < argv.Count; i++)
+        {
+            if (Encoding.UTF8.GetByteCount(argv[i]) > IDockerContainerRuntime.MaxArgStringBytes)
             {
                 throw OverLimit(string.Create(CultureInfo.InvariantCulture, $"The argument {list}[{i}]"));
             }
