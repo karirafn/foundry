@@ -28,8 +28,12 @@ public sealed class HandleAsync : RetrospectiveDatabase
         await sut.HandleAsync(@event, Ct);
     }
 
-    private static RetrospectiveRunFailed Failed(Audit audit, string category = "timed_out", DateTimeOffset? at = null) =>
-        new(audit.Id.Value, WorkerRunId.New(), category, "The run timed out.", at ?? FailedAt);
+    private static RetrospectiveRunFailed Failed(
+        Audit audit,
+        string category = "timed_out",
+        DateTimeOffset? at = null,
+        string reason = "The run timed out.") =>
+        new(audit.Id.Value, WorkerRunId.New(), category, reason, at ?? FailedAt);
 
     [Fact]
     public async Task WhenTheAuditIsRunning_EndsItAsFailedWithTheCategory()
@@ -48,6 +52,7 @@ public sealed class HandleAsync : RetrospectiveDatabase
             () => failed.EndedAt.ShouldBe(FailedAt),
             () => failed.Status.ShouldBe(AuditStatus.Failed),
             () => failed.FailureCategory.ShouldBe("timed_out"),
+            () => failed.FailureReason.ShouldBe(@event.Reason),
             () => failed.WorkerRunId.ShouldBe(@event.WorkerRunId.Value),
             () => failed.FailedDuring.ShouldBe(AuditStatus.Requested),
             () => failed.Counts.ShouldBeNull());
@@ -69,7 +74,8 @@ public sealed class HandleAsync : RetrospectiveDatabase
             () => pushed.Result.ShouldBe("failed"),
             () => pushed.EndedAt.ShouldBe(FailedAt),
             () => pushed.FailureCategory.ShouldBe("timed_out"),
-            () => pushed.FailedDuring.ShouldBe("requested"));
+            () => pushed.FailedDuring.ShouldBe("requested"),
+            () => pushed.FailureReason.ShouldBe("The run timed out."));
     }
 
     [Fact]
@@ -80,13 +86,14 @@ public sealed class HandleAsync : RetrospectiveDatabase
         await FailAsync(Failed(audit));
 
         // Act
-        await FailAsync(Failed(audit, "non_zero_exit", FailedAt.AddHours(1)));
+        await FailAsync(Failed(audit, "non_zero_exit", FailedAt.AddHours(1), "The container exited with code 1."));
 
         // Assert
         Audit failed = await ReadAuditAsync(audit.Id);
         failed.ShouldSatisfyAllConditions(
             () => failed.EndedAt.ShouldBe(FailedAt),
             () => failed.FailureCategory.ShouldBe("timed_out"),
+            () => failed.FailureReason.ShouldBe("The run timed out."),
             () => _broadcaster.Sent.Count.ShouldBe(1));
     }
 

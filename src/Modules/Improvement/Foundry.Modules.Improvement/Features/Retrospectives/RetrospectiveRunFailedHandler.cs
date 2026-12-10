@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Foundry.Modules.Improvement.Features.Retrospectives;
 
-/// <summary>Ends the audit as failed with the run's failure category, so a new audit may open.</summary>
+/// <summary>Ends the audit as failed with the run's failure category and reason, so a new audit may open.</summary>
 [IntegrationEventHandlerIdentity("Improvement.RetrospectiveRunFailed")]
 internal sealed partial class RetrospectiveRunFailedHandler(
     DbContext dbContext,
@@ -19,7 +19,7 @@ internal sealed partial class RetrospectiveRunFailedHandler(
         AuditId auditId = AuditId.From(@event.AuditId);
         Audit? audit = await dbContext.Set<Audit>().SingleOrDefaultAsync(a => a.Id == auditId, cancellationToken);
 
-        if (audit is null || !audit.Fail(@event.WorkerRunId.Value, @event.Category, @event.FailedAt))
+        if (audit is null || !audit.Fail(@event.WorkerRunId.Value, @event.Category, @event.Reason, @event.FailedAt))
         {
             LogIgnored(@event.AuditId, @event.Category);
             return;

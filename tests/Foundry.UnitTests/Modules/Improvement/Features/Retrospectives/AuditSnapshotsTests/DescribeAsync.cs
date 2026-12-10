@@ -131,7 +131,8 @@ public sealed class DescribeAsync
             () => snapshot.Counts.ShouldBeNull(),
             () => snapshot.Summary.ShouldBeNull(),
             () => snapshot.Friction.ShouldBeEmpty(),
-            () => snapshot.FailedDuring.ShouldBeNull());
+            () => snapshot.FailedDuring.ShouldBeNull(),
+            () => snapshot.FailureReason.ShouldBeNull());
     }
 
     [Fact]
@@ -164,7 +165,7 @@ public sealed class DescribeAsync
         Audit audit = Open(sourceRepositoryId: null);
         audit.Claim(RunId, OpenedAt.AddMinutes(8));
         audit.Begin(RunId, "abc123", null, OpenedAt.AddMinutes(9));
-        audit.Fail(RunId, "timed_out", OpenedAt.AddHours(1));
+        audit.Fail(RunId, "timed_out", null, OpenedAt.AddHours(1));
 
         // Act
         AuditSnapshot snapshot = await SnapshotAsync(audit);
@@ -174,5 +175,19 @@ public sealed class DescribeAsync
             () => snapshot.FailedDuring.ShouldBe("running"),
             () => snapshot.Summary.ShouldBeNull(),
             () => snapshot.Friction.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenFailedWithAReason_CarriesTheReason()
+    {
+        // Arrange
+        Audit audit = Open(sourceRepositoryId: null);
+        audit.Fail(RunId, "container_error", "The Publisher exited with code 255.", OpenedAt.AddHours(1));
+
+        // Act
+        AuditSnapshot snapshot = await SnapshotAsync(audit);
+
+        // Assert
+        snapshot.FailureReason.ShouldBe("The Publisher exited with code 255.");
     }
 }

@@ -55,6 +55,9 @@ internal sealed class Audit : AggregateRoot<AuditId>
 
     public string? FailureCategory { get; private set; }
 
+    /// <summary>The run's failure text; <see langword="null"/> unless the audit failed, and on an audit that failed before reasons were kept.</summary>
+    public string? FailureReason { get; private set; }
+
     /// <summary><see langword="null"/> until the audit completes.</summary>
     public AuditCounts? Counts { get; private set; }
 
@@ -140,8 +143,11 @@ internal sealed class Audit : AggregateRoot<AuditId>
         return true;
     }
 
-    /// <summary>Ends the audit as failed; <paramref name="category"/> is the failure category token.</summary>
-    public bool Fail(Guid workerRunId, string category, DateTimeOffset failedAt)
+    /// <summary>
+    /// Ends the audit as failed; <paramref name="category"/> is the failure category token and <paramref name="reason"/>
+    /// the run's failure text, kept as <see langword="null"/> when blank.
+    /// </summary>
+    public bool Fail(Guid workerRunId, string category, string? reason, DateTimeOffset failedAt)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(category);
 
@@ -152,6 +158,7 @@ internal sealed class Audit : AggregateRoot<AuditId>
 
         WorkerRunId ??= workerRunId;
         FailureCategory = category;
+        FailureReason = string.IsNullOrWhiteSpace(reason) ? null : reason;
         FailedDuring = Status;
         Status = AuditStatus.Failed;
         EndedAt = failedAt;

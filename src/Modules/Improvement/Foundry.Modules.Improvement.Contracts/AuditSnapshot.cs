@@ -12,6 +12,9 @@ namespace Foundry.Modules.Improvement.Contracts;
 /// markup. <paramref name="Friction"/> is what slowed the audit, empty until it completed.
 /// <paramref name="FailedDuring"/> is the status a failed audit was in when it failed (<c>requested</c>, <c>claimed</c> or
 /// <c>running</c>), and <see langword="null"/> for an audit that did not fail.
+/// <paramref name="FailureReason"/> is the run's failure text for a failed audit, and <see langword="null"/> for any other
+/// audit and for one that failed before reasons were kept. It is plain text, so a client renders it as text only, never
+/// as markup.
 /// </summary>
 public sealed record AuditSnapshot(
     string Status,
@@ -27,7 +30,8 @@ public sealed record AuditSnapshot(
     AuditSnapshotCounts? Counts,
     string? Summary,
     IReadOnlyList<AuditSnapshotFriction> Friction,
-    string? FailedDuring);
+    string? FailedDuring,
+    string? FailureReason);
 
 /// <summary>What a completed audit's verdict changed.</summary>
 public sealed record AuditSnapshotCounts(int New, int Resighted, int Withdrawn, int Reverts, int Dropped);

@@ -39,6 +39,7 @@ const AUDIT: LastAudit = {
   summary: null,
   friction: [],
   failedDuring: null,
+  failureReason: null,
 };
 
 function setup() {

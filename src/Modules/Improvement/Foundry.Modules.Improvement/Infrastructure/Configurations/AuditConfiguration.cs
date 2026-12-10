@@ -95,6 +95,9 @@ internal sealed class AuditConfiguration : IEntityTypeConfiguration<Audit>
         builder.Property(a => a.FailureCategory)
             .HasColumnName("failure_category");
 
+        builder.Property(a => a.FailureReason)
+            .HasColumnName("failure_reason");
+
         builder.Property(a => a.Summary)
             .HasMaxLength(Audit.SummaryMaxLength)
             .HasColumnName("summary");

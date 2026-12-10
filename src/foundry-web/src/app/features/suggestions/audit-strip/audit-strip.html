@@ -65,6 +65,9 @@
       </p>
       @if (failureText(); as failure) {
         <p class="audit-strip__line audit-strip__result audit-strip__result--failed">{{ failure }}</p>
+        @if (last.failureReason; as reason) {
+          <p class="audit-strip__line audit-strip__failure-reason">{{ reason }}</p>
+        }
       } @else if (last.counts !== null) {
         <p class="audit-strip__line audit-strip__result">
           @for (part of countParts(); track part.text; let first = $first) {

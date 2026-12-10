@@ -190,7 +190,7 @@ public sealed class GetRetrospectiveScheduleEndpoint : RetrospectiveScheduleHost
     }
 
     [Fact]
-    public async Task AfterAFailedAudit_ShowsItsFailureCategoryAndTheStatusItFailedDuring()
+    public async Task AfterAFailedAudit_ShowsItsFailureCategoryReasonAndTheStatusItFailedDuring()
     {
         // Arrange
         Guid runId = Guid.NewGuid();
@@ -199,7 +199,7 @@ public sealed class GetRetrospectiveScheduleEndpoint : RetrospectiveScheduleHost
         await ChangeRunningAuditsAsync(audit =>
         {
             audit.Claim(runId, Start.AddMinutes(8));
-            audit.Fail(runId, "timeout", Start.AddMinutes(30));
+            audit.Fail(runId, "timeout", "The run timed out after 30 minutes.", Start.AddMinutes(30));
         });
 
         // Act
@@ -212,6 +212,7 @@ public sealed class GetRetrospectiveScheduleEndpoint : RetrospectiveScheduleHost
             () => lastAudit.GetProperty("result").GetString().ShouldBe("failed"),
             () => lastAudit.GetProperty("failureCategory").GetString().ShouldBe("timeout"),
             () => lastAudit.GetProperty("failedDuring").GetString().ShouldBe("claimed"),
+            () => lastAudit.GetProperty("failureReason").GetString().ShouldBe("The run timed out after 30 minutes."),
             () => lastAudit.GetProperty("summary").ValueKind.ShouldBe(JsonValueKind.Null),
             () => lastAudit.GetProperty("friction").GetArrayLength().ShouldBe(0),
             () => lastAudit.GetProperty("counts").ValueKind.ShouldBe(JsonValueKind.Null));
@@ -223,7 +224,7 @@ public sealed class GetRetrospectiveScheduleEndpoint : RetrospectiveScheduleHost
         // Arrange
         await FinishIssuesAsync(20, Start.AddDays(-1));
         await TickAsync();
-        await ChangeRunningAuditsAsync(audit => audit.Fail(Guid.NewGuid(), "timeout", Start.AddMinutes(30)));
+        await ChangeRunningAuditsAsync(audit => audit.Fail(Guid.NewGuid(), "timeout", null, Start.AddMinutes(30)));
         Clock.Advance(TimeSpan.FromDays(8));
         await FinishIssuesAsync(20, Clock.GetUtcNow().AddDays(-1));
         await TickAsync();

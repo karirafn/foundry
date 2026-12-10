@@ -4013,7 +4013,8 @@
           "counts",
           "summary",
           "friction",
-          "failedDuring"
+          "failedDuring",
+          "failureReason"
         ],
         "type": "object",
         "properties": {
@@ -4096,6 +4097,12 @@
             }
           },
           "failedDuring": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failureReason": {
             "type": [
               "null",
               "string"

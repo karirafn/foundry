@@ -17,6 +17,7 @@ const BASE: LastAudit = {
   summary: null,
   friction: [],
   failedDuring: null,
+  failureReason: null,
 };
 
 function render(audit: LastAudit, now: string) {
