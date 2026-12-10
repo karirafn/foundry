@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Features.Runs;
 
 using Shouldly;
@@ -163,6 +164,102 @@ public sealed class FormatLogWithToolErrors
 
         // Assert
         formatted.ToolErrors.MissingBinaries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenStructuredOutputFailsOnATooLongSummary_RecordsThePathOnce()
+    {
+        // Arrange — the error text a worker's StructuredOutput tool returned for a 100-character pull request summary,
+        // captured from a Claude Code session on 2026-12-10
+        string log = FailedCall(
+            "StructuredOutput",
+            "verdict",
+            "Output does not match required schema: /pullRequest/summary: must NOT have more than 72 characters (got 100)");
+
+        // Act
+        FormattedTranscript formatted = AgentTranscriptFormatter.FormatLogWithToolErrors(log);
+
+        // Assert
+        formatted.ShouldSatisfyAllConditions(
+            () => formatted.ToolErrors.FailedToolCalls.ShouldBe(new Dictionary<string, int> { ["StructuredOutput"] = 1 }),
+            () => formatted.ToolErrors.StructuredOutputViolations.ShouldBe(new Dictionary<string, int> { ["/pullRequest/summary"] = 1 }));
+    }
+
+    [Fact]
+    public void WhenStructuredOutputFailsOnAnArrayItem_RecordsThePathWithTheIndexAsStar()
+    {
+        // Arrange
+        string log = FailedCall(
+            "StructuredOutput",
+            "verdict",
+            "Output does not match required schema: /findings/3/summary: must NOT have more than 160 characters (got 200)");
+
+        // Act
+        FormattedTranscript formatted = AgentTranscriptFormatter.FormatLogWithToolErrors(log);
+
+        // Assert
+        formatted.ToolErrors.StructuredOutputViolations.ShouldBe(new Dictionary<string, int> { ["/findings/*/summary"] = 1 });
+    }
+
+    [Fact]
+    public void WhenStructuredOutputErrorNamesSeveralPaths_RecordsOnlyTheFirst()
+    {
+        // Arrange
+        string log = FailedCall(
+            "StructuredOutput",
+            "verdict",
+            "Output does not match required schema: /outcome: must be equal to one of the allowed values, /friction: must be array");
+
+        // Act
+        FormattedTranscript formatted = AgentTranscriptFormatter.FormatLogWithToolErrors(log);
+
+        // Assert
+        formatted.ToolErrors.StructuredOutputViolations.ShouldBe(new Dictionary<string, int> { ["/outcome"] = 1 });
+    }
+
+    [Theory]
+    [InlineData("Output does not match required schema: must have required property 'outcome'")]
+    [InlineData("Output does not match required schema: must match exactly one schema in oneOf/anyOf")]
+    public void WhenStructuredOutputErrorNamesNoPath_RecordsItAsUnparsed(string error)
+    {
+        // Arrange
+        string log = FailedCall("StructuredOutput", "verdict", error);
+
+        // Act
+        FormattedTranscript formatted = AgentTranscriptFormatter.FormatLogWithToolErrors(log);
+
+        // Assert
+        formatted.ToolErrors.StructuredOutputViolations.ShouldBe(new Dictionary<string, int> { [WorkerMetricIds.UnparsedPathKey] = 1 });
+    }
+
+    [Fact]
+    public void WhenStructuredOutputFailsTwiceOnTheSamePath_CountsEachOccurrence()
+    {
+        // Arrange
+        const string error = "Output does not match required schema: /pullRequest/summary: must NOT have more than 72 characters (got 80)";
+        string log = string.Join(
+            '\n',
+            FailedCall("StructuredOutput", "verdict", error, "t1"),
+            FailedCall("StructuredOutput", "verdict", error, "t2"));
+
+        // Act
+        FormattedTranscript formatted = AgentTranscriptFormatter.FormatLogWithToolErrors(log);
+
+        // Assert
+        formatted.ToolErrors.StructuredOutputViolations.ShouldBe(new Dictionary<string, int> { ["/pullRequest/summary"] = 2 });
+    }
+
+    [Fact]
+    public void WhenAnotherToolFailsWithAPath_RecordsNoStructuredOutputViolation()
+    {
+        // Arrange
+        string log = FailedCall("Read", "/workspace/missing.cs", "File does not exist: /workspace/missing.cs");
+
+        // Act
+        FormattedTranscript formatted = AgentTranscriptFormatter.FormatLogWithToolErrors(log);
+
+        // Assert
+        formatted.ToolErrors.StructuredOutputViolations.ShouldBeEmpty();
     }
 
     private static string FailedCall(string tool, string command, string error, string id = "t1") =>

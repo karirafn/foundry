@@ -47,7 +47,8 @@ public sealed class GetWorkerRunDetailAsync_ToolErrors : IAsyncDisposable
         ActiveRun active = PublishingRunFixture.ActiveRun();
         active.RecordToolErrors(ToolErrorCounts.Create(
             new Dictionary<string, int> { ["Bash"] = 3, ["Read"] = 1 },
-            new Dictionary<string, int> { ["python3"] = 2 }));
+            new Dictionary<string, int> { ["python3"] = 2 },
+            new Dictionary<string, int>()));
         FailedRun failed = active.Fail(new FailureReason.NonZeroExit(1), branchNameOrNull: null);
         await SeedAsync(failed);
 

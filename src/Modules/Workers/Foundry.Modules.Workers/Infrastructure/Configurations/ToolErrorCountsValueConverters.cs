@@ -7,11 +7,15 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Foundry.Modules.Workers.Infrastructure.Configurations;
 
-/// <summary>Stores <see cref="ToolErrorCounts"/> as <c>{"failedToolCalls":{..},"missingBinaries":{..}}</c>.</summary>
+/// <summary>
+/// Stores <see cref="ToolErrorCounts"/> as
+/// <c>{"failedToolCalls":{..},"missingBinaries":{..},"structuredOutputViolations":{..}}</c>.
+/// </summary>
 internal static class ToolErrorCountsValueConverters
 {
     private const string FailedToolCallsProperty = "failedToolCalls";
     private const string MissingBinariesProperty = "missingBinaries";
+    private const string StructuredOutputViolationsProperty = "structuredOutputViolations";
 
     // For an optional column: EF stores null without calling the converter, so the lambdas never see null.
     internal static readonly ValueConverter<ToolErrorCounts?, string> OptionalConverter = new(
@@ -31,6 +35,7 @@ internal static class ToolErrorCountsValueConverters
             writer.WriteStartObject();
             WriteCounts(writer, FailedToolCallsProperty, counts.FailedToolCalls);
             WriteCounts(writer, MissingBinariesProperty, counts.MissingBinaries);
+            WriteCounts(writer, StructuredOutputViolationsProperty, counts.StructuredOutputViolations);
             writer.WriteEndObject();
         }
 
@@ -58,18 +63,26 @@ internal static class ToolErrorCountsValueConverters
 
             if (root.ValueKind != JsonValueKind.Object
                 || ReadCounts(root, FailedToolCallsProperty) is not { } failedToolCalls
-                || ReadCounts(root, MissingBinariesProperty) is not { } missingBinaries)
+                || ReadCounts(root, MissingBinariesProperty) is not { } missingBinaries
+                || ReadOptionalCounts(root, StructuredOutputViolationsProperty) is not { } structuredOutputViolations)
             {
                 return null;
             }
 
-            return ToolErrorCounts.Create(failedToolCalls, missingBinaries);
+            return ToolErrorCounts.Create(failedToolCalls, missingBinaries, structuredOutputViolations);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
             return null;
         }
     }
+
+    // Rows counted before violations were recorded lack the property; their transcripts were still captured, so they read
+    // as no violations rather than unknown.
+    private static Dictionary<string, int>? ReadOptionalCounts(JsonElement root, string propertyName) =>
+        root.TryGetProperty(propertyName, out _)
+            ? ReadCounts(root, propertyName)
+            : new Dictionary<string, int>(StringComparer.Ordinal);
 
     private static Dictionary<string, int>? ReadCounts(JsonElement root, string propertyName)
     {

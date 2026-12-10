@@ -72,7 +72,8 @@ public sealed class WhenTheTranscriptIsPruned : IAsyncDisposable
             .Activate(ContainerId.From("container-pruned"), BranchName.From("feat/45-test"), MonitoredRepositoryId.New());
         active.RecordToolErrors(ToolErrorCounts.Create(
             new Dictionary<string, int> { ["Bash"] = 2 },
-            new Dictionary<string, int> { ["python3"] = 2 }));
+            new Dictionary<string, int> { ["python3"] = 2 },
+            new Dictionary<string, int>()));
         FailedRun failed = active.Fail(new FailureReason.NonZeroExit(1), branchNameOrNull: null);
         DateTimeOffset capturedAt = DateTimeOffset.UtcNow - TimeSpan.FromDays(31);
 
