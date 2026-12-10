@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
@@ -15,15 +16,20 @@ internal interface IPackageSourceProber
 }
 
 /// <summary>
-/// Reads a source the way NuGet restore starts to: <c>GET</c> the service index, which must answer 2xx with a NuGet v3
-/// index naming a <c>SearchQueryService</c> resource, then <c>GET &lt;that resource&gt;?q=&amp;take=1</c>, which must
-/// answer 2xx. The search proves the credential reaches the packages, not just the index. Any other outcome is
-/// Unreadable with the failing status and a one-line reason.
+/// Reads a source through the endpoint NuGet restore uses: <c>GET</c> the service index, which must answer 2xx with a
+/// NuGet v3 index naming a <c>RegistrationsBaseUrl</c> resource, then one <c>GET</c> of a package that does not exist
+/// under it. 2xx or 404 means the credential reaches the registrations (Readable); 401 or 403 and every other outcome
+/// is Unreadable with the failing status and a one-line reason. The check owns its single <see cref="ProbeTimeout"/>
+/// deadline and its client carries no retries.
 /// </summary>
-internal sealed class PackageSourceProber(PackageSourceUpstreamClient upstreamClient) : IPackageSourceProber
+internal sealed class PackageSourceProber(PackageSourceUpstreamClient upstreamClient, TimeProvider timeProvider)
+    : IPackageSourceProber
 {
-    /// <summary>How long one probe (both requests) may take before it counts as a transport failure.</summary>
-    internal static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>Name of the HTTP client the check uses; it has no resilience handler.</summary>
+    internal const string HttpClientName = "PackageSourceProbe";
+
+    /// <summary>How long one probe (both requests) may take; the only deadline on a check.</summary>
+    internal static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>The largest service index read; a NuGet v3 index is a few kilobytes.</summary>
     internal const int MaxServiceIndexBytes = 1024 * 1024;
@@ -31,19 +37,21 @@ internal sealed class PackageSourceProber(PackageSourceUpstreamClient upstreamCl
     internal const string NotAServiceIndexReason = "not a NuGet v3 service index";
 
     private const int MaxReasonLength = 300;
-    private const string SearchQueryServiceType = "SearchQueryService";
+    private const string RegistrationsBaseUrlType = "RegistrationsBaseUrl";
+    private const string NonexistentPackagePath = "foundry.probe.nonexistent/index.json";
 
     public async Task<PackageSourceVerdict.Probed> ProbeAsync(
         Uri serviceIndexUrl,
         UpstreamCredential? credential,
         CancellationToken cancellationToken)
     {
-        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ProbeTimeout);
+        using CancellationTokenSource deadline = new(ProbeTimeout, timeProvider);
+        using CancellationTokenSource linked =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
 
         try
         {
-            return await ProbeCoreAsync(serviceIndexUrl, credential, timeout.Token);
+            return await ProbeCoreAsync(serviceIndexUrl, credential, linked.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -68,7 +76,7 @@ internal sealed class PackageSourceProber(PackageSourceUpstreamClient upstreamCl
             return Unreadable(httpStatus: null, $"service index request failed: {indexFailure.Error.Message}");
         }
 
-        Uri searchUrl;
+        Uri lookupUrl;
         using (HttpResponseMessage index = ((Result<HttpResponseMessage>.Success)indexResult).Value)
         {
             int indexStatus = (int)index.StatusCode;
@@ -77,39 +85,39 @@ internal sealed class PackageSourceProber(PackageSourceUpstreamClient upstreamCl
                 return Unreadable(indexStatus, $"service index returned {indexStatus}");
             }
 
-            if (await ReadSearchUrlAsync(index.Content, cancellationToken) is not { } found)
+            if (await ReadRegistrationsBaseUrlAsync(index.Content, cancellationToken) is not { } found)
             {
                 return Unreadable(indexStatus, NotAServiceIndexReason);
             }
 
-            searchUrl = WithSearchQuery(found);
+            lookupUrl = new Uri($"{found.AbsoluteUri.TrimEnd('/')}/{NonexistentPackagePath}");
         }
 
-        Result<HttpResponseMessage> searchResult = await upstreamClient.SendAsync(
+        Result<HttpResponseMessage> lookupResult = await upstreamClient.SendAsync(
             serviceIndexUrl,
             UpstreamMethod.Get,
-            searchUrl,
+            lookupUrl,
             credential,
             cancellationToken);
 
-        if (searchResult is Result<HttpResponseMessage>.Failure searchFailure)
+        if (lookupResult is Result<HttpResponseMessage>.Failure lookupFailure)
         {
-            return Unreadable(httpStatus: null, $"search request failed: {searchFailure.Error.Message}");
+            return Unreadable(httpStatus: null, $"registration lookup failed: {lookupFailure.Error.Message}");
         }
 
-        using HttpResponseMessage search = ((Result<HttpResponseMessage>.Success)searchResult).Value;
-        int searchStatus = (int)search.StatusCode;
+        using HttpResponseMessage lookup = ((Result<HttpResponseMessage>.Success)lookupResult).Value;
+        int lookupStatus = (int)lookup.StatusCode;
 
-        return search.IsSuccessStatusCode
+        return lookup.IsSuccessStatusCode || lookup.StatusCode == HttpStatusCode.NotFound
             ? new PackageSourceVerdict.Readable()
-            : Unreadable(searchStatus, $"search returned {searchStatus}");
+            : Unreadable(lookupStatus, $"registration lookup returned {lookupStatus}");
     }
 
     /// <summary>
-    /// The <c>@id</c> of the first <c>resources</c> entry whose <c>@type</c> starts with <c>SearchQueryService</c>,
+    /// The <c>@id</c> of the first <c>resources</c> entry whose <c>@type</c> starts with <c>RegistrationsBaseUrl</c>,
     /// or null when the body is not such an index.
     /// </summary>
-    private static async Task<Uri?> ReadSearchUrlAsync(HttpContent content, CancellationToken cancellationToken)
+    private static async Task<Uri?> ReadRegistrationsBaseUrlAsync(HttpContent content, CancellationToken cancellationToken)
     {
         byte[]? body = await ReadBoundedAsync(content, cancellationToken);
         if (body is null)
@@ -133,13 +141,13 @@ internal sealed class PackageSourceProber(PackageSourceUpstreamClient upstreamCl
                 if (resource.ValueKind == JsonValueKind.Object
                     && resource.TryGetProperty("@type", out JsonElement type)
                     && type.ValueKind == JsonValueKind.String
-                    && type.GetString()!.StartsWith(SearchQueryServiceType, StringComparison.Ordinal)
+                    && type.GetString()!.StartsWith(RegistrationsBaseUrlType, StringComparison.Ordinal)
                     && resource.TryGetProperty("@id", out JsonElement id)
                     && id.ValueKind == JsonValueKind.String
-                    && Uri.TryCreate(id.GetString(), UriKind.Absolute, out Uri? searchUrl)
-                    && searchUrl.Scheme is ("http" or "https"))
+                    && Uri.TryCreate(id.GetString(), UriKind.Absolute, out Uri? baseUrl)
+                    && baseUrl.Scheme is ("http" or "https"))
                 {
-                    return searchUrl;
+                    return baseUrl;
                 }
             }
 
@@ -169,14 +177,6 @@ internal sealed class PackageSourceProber(PackageSourceUpstreamClient upstreamCl
         }
 
         return buffer.ToArray();
-    }
-
-    private static Uri WithSearchQuery(Uri searchUrl)
-    {
-        UriBuilder builder = new(searchUrl);
-        string existing = builder.Query.TrimStart('?');
-        builder.Query = existing.Length == 0 ? "q=&take=1" : $"{existing}&q=&take=1";
-        return builder.Uri;
     }
 
     private static PackageSourceVerdict.Unreadable Unreadable(int? httpStatus, string reason)

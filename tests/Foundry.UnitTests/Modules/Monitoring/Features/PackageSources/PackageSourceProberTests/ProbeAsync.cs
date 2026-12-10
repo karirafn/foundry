@@ -14,8 +14,8 @@ namespace Foundry.UnitTests.Modules.Monitoring.Features.PackageSources.PackageSo
 public sealed class ProbeAsync
 {
     private const string IndexUrl = "https://feed.example/packages/index.json";
-    private const string SearchUrl = "https://feed.example/packages/query";
-    private const string SearchRequestUrl = SearchUrl + "?q=&take=1";
+    private const string RegistrationsUrl = "https://feed.example/packages/registration";
+    private const string LookupUrl = RegistrationsUrl + "/foundry.probe.nonexistent/index.json";
 
     private static readonly UpstreamCredential Credential = new("deploy-bot", "secret-token");
 
@@ -25,20 +25,26 @@ public sealed class ProbeAsync
     private static async Task<PackageSourceVerdict.Probed> RunProbeAsync(
         FakeUpstream upstream,
         UpstreamCredential? credential = null,
-        string indexUrl = IndexUrl)
+        string indexUrl = IndexUrl,
+        TimeProvider? timeProvider = null)
     {
         using HttpClient httpClient = new(upstream);
-        PackageSourceProber sut = new(new PackageSourceUpstreamClient(httpClient));
+        PackageSourceProber sut = new(new PackageSourceUpstreamClient(httpClient), timeProvider ?? TimeProvider.System);
         return await sut.ProbeAsync(new Uri(indexUrl), credential, TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task WhenIndexAndSearchAnswer2xx_IsReadable()
+    private static FakeUpstream FeedWith(HttpStatusCode lookupStatus) =>
+        new FakeUpstream()
+            .Json(IndexUrl, FakeUpstream.ServiceIndex(RegistrationsUrl))
+            .Status(LookupUrl, lookupStatus);
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task WhenTheLookupAnswers2xxOr404_IsReadable(HttpStatusCode status)
     {
         // Arrange
-        FakeUpstream upstream = new FakeUpstream()
-            .Json(IndexUrl, FakeUpstream.ServiceIndex(SearchUrl))
-            .Json(SearchRequestUrl, """{ "totalHits": 0, "data": [] }""");
+        FakeUpstream upstream = FeedWith(status);
 
         // Act
         PackageSourceVerdict.Probed verdict = await RunProbeAsync(upstream, Credential);
@@ -47,13 +53,74 @@ public sealed class ProbeAsync
         verdict.ShouldBeOfType<PackageSourceVerdict.Readable>();
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task WhenTheLookupAnswersAnotherStatus_IsUnreadableWithThatStatusAndNoRetry(HttpStatusCode status)
+    {
+        // Arrange
+        FakeUpstream upstream = FeedWith(status);
+
+        // Act
+        PackageSourceVerdict.Probed verdict = await RunProbeAsync(upstream, Credential);
+
+        // Assert
+        verdict.ShouldBe(new PackageSourceVerdict.Unreadable((int)status, $"registration lookup returned {(int)status}"));
+        upstream.Requests.Select(r => r.Url.AbsoluteUri).ShouldBe([IndexUrl, LookupUrl]);
+    }
+
+    [Fact]
+    public async Task WhenTheLookupFailsInTransport_IsUnreadableWithoutAStatus()
+    {
+        // Arrange
+        FakeUpstream upstream = new FakeUpstream()
+            .Json(IndexUrl, FakeUpstream.ServiceIndex(RegistrationsUrl))
+            .Throw(LookupUrl);
+
+        // Act
+        PackageSourceVerdict.Probed verdict = await RunProbeAsync(upstream, Credential);
+
+        // Assert
+        PackageSourceVerdict.Unreadable unreadable = verdict.ShouldBeOfType<PackageSourceVerdict.Unreadable>();
+        unreadable.ShouldSatisfyAllConditions(
+            () => unreadable.HttpStatus.ShouldBeNull(),
+            () => unreadable.Reason.ShouldStartWith("registration lookup failed: "));
+    }
+
+    [Fact]
+    public async Task WhenTheLookupNeverAnswers_IsUnreadableAsTimedOutAfterTheProbeTimeout()
+    {
+        // Arrange
+        ManualTimeProvider time = new();
+        FakeUpstream upstream = new FakeUpstream()
+            .Json(IndexUrl, FakeUpstream.ServiceIndex(RegistrationsUrl))
+            .Hang(LookupUrl);
+        Task<PackageSourceVerdict.Probed> probe = RunProbeAsync(upstream, Credential, timeProvider: time);
+
+        // Act
+        while (upstream.Requests.Count < 2)
+        {
+            await Task.Yield();
+        }
+
+        time.Advance(PackageSourceProber.ProbeTimeout);
+        PackageSourceVerdict.Probed verdict = await probe;
+
+        // Assert
+        verdict.ShouldBe(new PackageSourceVerdict.Unreadable(null, "probe timed out"));
+    }
+
+    [Fact]
+    public void TheProbeTimeout_IsFifteenSeconds() =>
+        PackageSourceProber.ProbeTimeout.ShouldBe(TimeSpan.FromSeconds(15));
+
     [Fact]
     public async Task WithACredential_SendsItAsBasicAuthToBothRequests()
     {
         // Arrange
-        FakeUpstream upstream = new FakeUpstream()
-            .Json(IndexUrl, FakeUpstream.ServiceIndex(SearchUrl))
-            .Json(SearchRequestUrl, "{}");
+        FakeUpstream upstream = FeedWith(HttpStatusCode.NotFound);
 
         // Act
         await RunProbeAsync(upstream, Credential);
@@ -62,7 +129,7 @@ public sealed class ProbeAsync
         upstream.Requests.Select(r => (r.Url.AbsoluteUri, r.Method, r.Authorization)).ShouldBe(
         [
             (IndexUrl, HttpMethod.Get, ExpectedAuthorization),
-            (SearchRequestUrl, HttpMethod.Get, ExpectedAuthorization),
+            (LookupUrl, HttpMethod.Get, ExpectedAuthorization),
         ]);
     }
 
@@ -70,9 +137,7 @@ public sealed class ProbeAsync
     public async Task WithoutACredential_SendsNoAuthorization()
     {
         // Arrange
-        FakeUpstream upstream = new FakeUpstream()
-            .Json(IndexUrl, FakeUpstream.ServiceIndex(SearchUrl))
-            .Json(SearchRequestUrl, "{}");
+        FakeUpstream upstream = FeedWith(HttpStatusCode.NotFound);
 
         // Act
         PackageSourceVerdict.Probed verdict = await RunProbeAsync(upstream, credential: null);
@@ -80,6 +145,22 @@ public sealed class ProbeAsync
         // Assert
         verdict.ShouldBeOfType<PackageSourceVerdict.Readable>();
         upstream.Requests.ShouldAllBe(r => r.Authorization == null);
+    }
+
+    [Fact]
+    public async Task WhenTheRegistrationsIdEndsWithASlash_TrimsItBeforeAppendingThePath()
+    {
+        // Arrange
+        FakeUpstream upstream = new FakeUpstream()
+            .Json(IndexUrl, FakeUpstream.ServiceIndex(RegistrationsUrl + "/"))
+            .Status(LookupUrl, HttpStatusCode.NotFound);
+
+        // Act
+        PackageSourceVerdict.Probed verdict = await RunProbeAsync(upstream, Credential);
+
+        // Assert
+        verdict.ShouldBeOfType<PackageSourceVerdict.Readable>();
+        upstream.Requests[1].Url.AbsoluteUri.ShouldBe(LookupUrl);
     }
 
     [Fact]
@@ -96,21 +177,6 @@ public sealed class ProbeAsync
     }
 
     [Fact]
-    public async Task WhenTheSearchAnswers403_IsUnreadableWithThatStatus()
-    {
-        // Arrange
-        FakeUpstream upstream = new FakeUpstream()
-            .Json(IndexUrl, FakeUpstream.ServiceIndex(SearchUrl))
-            .Status(SearchRequestUrl, HttpStatusCode.Forbidden);
-
-        // Act
-        PackageSourceVerdict.Probed verdict = await RunProbeAsync(upstream, Credential);
-
-        // Assert
-        verdict.ShouldBe(new PackageSourceVerdict.Unreadable(403, "search returned 403"));
-    }
-
-    [Fact]
     public async Task WhenTheIndexAnswers429_IsUnreadableWithThatStatus()
     {
         // Arrange
@@ -121,6 +187,7 @@ public sealed class ProbeAsync
 
         // Assert
         verdict.ShouldBe(new PackageSourceVerdict.Unreadable(429, "service index returned 429"));
+        upstream.Requests.Count.ShouldBe(1);
     }
 
     [Fact]
@@ -137,18 +204,19 @@ public sealed class ProbeAsync
     }
 
     [Fact]
-    public async Task WhenTheIndexHasNoSearchResource_IsUnreadableAsNotAServiceIndex()
+    public async Task WhenTheIndexHasNoRegistrationsBaseUrl_IsUnreadableAsNotAServiceIndex()
     {
         // Arrange
         FakeUpstream upstream = new FakeUpstream().Json(
             IndexUrl,
-            """{ "version": "3.0.0", "resources": [ { "@id": "https://feed.example/r/", "@type": "RegistrationsBaseUrl" } ] }""");
+            """{ "version": "3.0.0", "resources": [ { "@id": "https://feed.example/q", "@type": "SearchQueryService" } ] }""");
 
         // Act
         PackageSourceVerdict.Probed verdict = await RunProbeAsync(upstream, Credential);
 
         // Assert
         verdict.ShouldBe(new PackageSourceVerdict.Unreadable(200, "not a NuGet v3 service index"));
+        upstream.Requests.Count.ShouldBe(1);
     }
 
     [Fact]
@@ -174,8 +242,8 @@ public sealed class ProbeAsync
         const string MovedIndexUrl = "https://storage.example/feed/index.json";
         FakeUpstream upstream = new FakeUpstream()
             .Redirect(IndexUrl, MovedIndexUrl)
-            .Json(MovedIndexUrl, FakeUpstream.ServiceIndex(SearchUrl))
-            .Json(SearchRequestUrl, "{}");
+            .Json(MovedIndexUrl, FakeUpstream.ServiceIndex(RegistrationsUrl))
+            .Status(LookupUrl, HttpStatusCode.NotFound);
 
         // Act
         PackageSourceVerdict.Probed verdict = await RunProbeAsync(upstream, Credential);
@@ -186,7 +254,7 @@ public sealed class ProbeAsync
         [
             (IndexUrl, ExpectedAuthorization),
             (MovedIndexUrl, null),
-            (SearchRequestUrl, ExpectedAuthorization),
+            (LookupUrl, ExpectedAuthorization),
         ]);
     }
 
@@ -197,8 +265,8 @@ public sealed class ProbeAsync
         const string MovedIndexUrl = "https://feed.example/v3/index.json";
         FakeUpstream upstream = new FakeUpstream()
             .Redirect(IndexUrl, "/v3/index.json")
-            .Json(MovedIndexUrl, FakeUpstream.ServiceIndex(SearchUrl))
-            .Json(SearchRequestUrl, "{}");
+            .Json(MovedIndexUrl, FakeUpstream.ServiceIndex(RegistrationsUrl))
+            .Status(LookupUrl, HttpStatusCode.NotFound);
 
         // Act
         await RunProbeAsync(upstream, Credential);
@@ -210,18 +278,19 @@ public sealed class ProbeAsync
     }
 
     [Fact]
-    public async Task WhenTheSearchResourceIsOnAnotherHost_DoesNotSendItTheCredential()
+    public async Task WhenTheRegistrationsResourceIsOnAnotherHost_DoesNotSendItTheCredential()
     {
         // Arrange
-        const string ForeignSearchUrl = "https://search.example/query";
+        const string ForeignRegistrationsUrl = "https://registry.example/reg";
         FakeUpstream upstream = new FakeUpstream()
-            .Json(IndexUrl, FakeUpstream.ServiceIndex(ForeignSearchUrl))
-            .Json(ForeignSearchUrl + "?q=&take=1", "{}");
+            .Json(IndexUrl, FakeUpstream.ServiceIndex(ForeignRegistrationsUrl))
+            .Status(ForeignRegistrationsUrl + "/foundry.probe.nonexistent/index.json", HttpStatusCode.Unauthorized);
 
         // Act
-        await RunProbeAsync(upstream, Credential);
+        PackageSourceVerdict.Probed verdict = await RunProbeAsync(upstream, Credential);
 
         // Assert
         upstream.Requests[1].Authorization.ShouldBeNull();
+        verdict.ShouldBe(new PackageSourceVerdict.Unreadable(401, "registration lookup returned 401"));
     }
 }
