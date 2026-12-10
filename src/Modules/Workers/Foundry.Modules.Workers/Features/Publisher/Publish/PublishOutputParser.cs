@@ -31,7 +31,9 @@ internal static partial class PublishOutputParser
             return exitCode == 0
                 ? new PublishResult.Failed(MissingResultMessage, PublishFailureKind.Permanent)
                 : new PublishResult.Failed(
-                    string.Create(CultureInfo.InvariantCulture, $"The Publisher exited with code {exitCode} without a publish result."),
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The Publisher exited with code {exitCode} without a publish result{(PublisherLogTail.LastLine(text) is { } line ? $": {line}" : ".")}"),
                     PublishFailureKind.Transient);
         }
 

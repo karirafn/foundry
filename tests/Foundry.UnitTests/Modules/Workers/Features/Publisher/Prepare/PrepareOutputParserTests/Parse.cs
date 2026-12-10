@@ -291,4 +291,21 @@ public sealed class Parse
         outcome.ShouldBe(new PrepareOutcome.Failed(new FailureReason.ContainerError(
             "The Publisher exited with code 137 before preparing the run's base.")));
     }
+
+    [Fact]
+    public void WhenNonZeroWithAnExecFailureLine_IncludesTheLine()
+    {
+        PrepareOutputParser.Parse(255, "exec /usr/local/bin/publisher.sh: argument list too long\n", expectsRunBranch: false)
+            .ShouldBe(new PrepareOutcome.Failed(new FailureReason.ContainerError(
+                "The Publisher exited with code 255 before preparing the run's base: exec /usr/local/bin/publisher.sh: argument list too long")));
+    }
+
+    [Fact]
+    public void WhenNonZeroAndTheLastLineHoldsAToken_DoesNotLeakTheToken()
+    {
+        string token = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789";
+
+        PrepareOutputParser.Parse(1, $"boom {token}\n", expectsRunBranch: false)
+            .ShouldBeOfType<PrepareOutcome.Failed>().Reason.Summary.ShouldNotContain(token);
+    }
 }

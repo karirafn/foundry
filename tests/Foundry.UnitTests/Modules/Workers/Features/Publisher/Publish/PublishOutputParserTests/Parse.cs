@@ -242,4 +242,20 @@ public sealed class Parse
         // Assert
         result.ShouldBeOfType<PublishResult.Failed>().Reason.ShouldBe(PublishOutputParser.MissingResultMessage);
     }
+
+    [Fact]
+    public void ANonZeroExitWithAnExecFailureLine_IncludesTheLine()
+    {
+        PublishOutputParser.Parse(255, "exec /usr/local/bin/publisher.sh: argument list too long\n").ShouldBe(new PublishResult.Failed(
+            "The Publisher exited with code 255 without a publish result: exec /usr/local/bin/publisher.sh: argument list too long",
+            PublishFailureKind.Transient));
+    }
+
+    [Fact]
+    public void ANonZeroExitWhoseLastLineHoldsAToken_DoesNotLeakTheToken()
+    {
+        string token = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789";
+
+        PublishOutputParser.Parse(1, $"boom {token}\n").ShouldBeOfType<PublishResult.Failed>().Reason.ShouldNotContain(token);
+    }
 }

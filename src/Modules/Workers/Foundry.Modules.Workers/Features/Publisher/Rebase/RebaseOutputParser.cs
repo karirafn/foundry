@@ -20,13 +20,14 @@ internal static partial class RebaseOutputParser
     public static RebaseOutcome Parse(long exitCode, string? log)
     {
         MatchCollection lines = ResultLinePattern().Matches(log ?? string.Empty);
+        string? lastLine = exitCode == 0 ? null : PublisherLogTail.LastLine(log);
 
         if (lines.Count != 1 || Read(lines[0]) is not { } outcome)
         {
             return new RebaseOutcome.Failed(
                 exitCode == 0
                     ? MissingResultMessage
-                    : string.Create(CultureInfo.InvariantCulture, $"The Publisher exited with code {exitCode} without a rebase result."),
+                    : string.Create(CultureInfo.InvariantCulture, $"The Publisher exited with code {exitCode} without a rebase result{(lastLine is null ? "." : $": {lastLine}")}"),
                 PublishFailureKind.Transient);
         }
 
