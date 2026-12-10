@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Shared;
+using Foundry.Shared.Infrastructure.Docker;
 
 namespace Foundry.Modules.Workers.Features.Publisher.Audit;
 
@@ -23,11 +25,13 @@ internal static partial class AuditOutputParser
 
         if (exitCode != 0)
         {
-            return PrepareOutputParser.Parse(exitCode, text, expectsRunBranch: false) is PrepareOutcome.Failed failed
-                ? new AuditPrepareOutcome.Failed(failed.Reason)
+            string suffix = PublisherLogTail.LastLine(text) is { } line ? $": {line}" : ".";
+
+            return ContainerOutputParser.FindBootstrapSentinel(text) is { } sentinel
+                ? new AuditPrepareOutcome.Failed(PrepareOutputParser.BootstrapFailure(SecretRedactor.Redact(sentinel)))
                 : new AuditPrepareOutcome.Failed(new FailureReason.ContainerError(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The Publisher exited with code {exitCode} before preparing the audit input.")));
+                    $"The Publisher exited with code {exitCode} before preparing the audit input{suffix}")));
         }
 
         List<string> lines = [.. LinePattern().Matches(text).Select(match => match.Groups["body"].Value)];

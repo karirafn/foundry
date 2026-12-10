@@ -34,7 +34,7 @@ internal static partial class PrepareOutputParser
                 ? new PrepareOutcome.Failed(BootstrapFailure(SecretRedactor.Redact(sentinel)))
                 : new PrepareOutcome.Failed(new FailureReason.ContainerError(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The Publisher exited with code {exitCode} before preparing the run's base.")));
+                    $"The Publisher exited with code {exitCode} before preparing the run's base{TailSuffix(text)}")));
         }
 
         MatchCollection lines = BaseLinePattern().Matches(text);
@@ -63,7 +63,7 @@ internal static partial class PrepareOutputParser
     /// <c>stage=refused</c> means the provider refused the token and <c>stage=rejected</c> that it rejected the token, so
     /// each of those sentinels is its own reason; every other sentinel is a bootstrap failure.
     /// </summary>
-    private static FailureReason BootstrapFailure(string sentinel)
+    internal static FailureReason BootstrapFailure(string sentinel)
     {
         Match unreachable = UnreachableSentinelPattern().Match(sentinel);
 
@@ -91,6 +91,11 @@ internal static partial class PrepareOutputParser
         return rejected.Success
             ? new FailureReason.TokenRejected(rejected.Groups["detail"].Value)
             : new FailureReason.WorkerBootstrapFailed(sentinel);
+    }
+
+    private static string TailSuffix(string log)
+    {
+        return PublisherLogTail.LastLine(log) is { } line ? $": {line}" : ".";
     }
 
     private static RunBase? ReadBase(string fields, bool expectsRunBranch)
