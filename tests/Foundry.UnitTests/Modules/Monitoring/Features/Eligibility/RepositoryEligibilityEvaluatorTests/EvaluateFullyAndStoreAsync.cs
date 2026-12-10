@@ -1102,7 +1102,7 @@ public sealed class EvaluateFullyAndStoreAsync
 
         // Assert
         RepositoryEligibility.Ineligible ineligible = repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>();
-        ineligible.Violations.Select(v => v.Rule).ShouldBe(["cannot-push:owner/repo", "package-source-unreachable:" + SourceUrl]);
+        ineligible.Violations.Select(v => v.Rule).ShouldBe(["cannot-push:owner/repo", "package-source-unreadable:" + SourceUrl]);
     }
 
     [Fact]
@@ -1120,7 +1120,7 @@ public sealed class EvaluateFullyAndStoreAsync
 
         // Assert
         RepositoryEligibility.Ineligible ineligible = repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>();
-        ineligible.Violations.ShouldHaveSingleItem().Rule.ShouldBe("package-source-unreachable:" + SourceUrl);
+        ineligible.Violations.ShouldHaveSingleItem().Rule.ShouldBe("package-source-unreadable:" + SourceUrl);
         repo.WriteProbeVerdict.ShouldBeOfType<WriteProbeVerdict.Unknown>();
     }
 

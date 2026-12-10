@@ -1,3 +1,4 @@
+using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
@@ -47,6 +48,7 @@ public sealed class HandleAsync : IAsyncDisposable
     private ApplyBranchRules.Handler BuildHandler() =>
         new(
             _dbContext,
+            new RepositoryEligibilityWarnings(new PackageSourceVerdicts(_dbContext)),
             new BranchRuleEnforcer(
                 _evaluator,
                 new RecordingBranchRulesProviderFactory().WithResult(

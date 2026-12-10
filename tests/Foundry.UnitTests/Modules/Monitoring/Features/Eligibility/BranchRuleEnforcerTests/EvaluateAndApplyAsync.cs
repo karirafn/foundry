@@ -270,11 +270,11 @@ public sealed class EvaluateAndApplyAsync
         RepositoryEligibility mixed = new RepositoryEligibility.Ineligible(
         [
             EligibilityViolation.AllowDirectPushes(),
-            EligibilityViolation.PackageSourceUnreachable(new Uri("https://feed.example/v3/index.json")),
+            EligibilityViolation.PackageSourceUnreadable(new Uri("https://feed.example/v3/index.json")),
             EligibilityViolation.NuGetConfigInvalid(),
         ]);
         RepositoryEligibility packageSourceOnly = new RepositoryEligibility.Ineligible(
-            [EligibilityViolation.PackageSourceUnreachable(new Uri("https://feed.example/v3/index.json"))]);
+            [EligibilityViolation.PackageSourceUnreadable(new Uri("https://feed.example/v3/index.json"))]);
         ScriptedEvaluator evaluator = new(mixed, reReadEligibility: packageSourceOnly);
         RecordingProviderFactory factory = new(Result.Ok());
         BranchRuleEnforcer sut = CreateSut(evaluator, factory);
@@ -293,7 +293,7 @@ public sealed class EvaluateAndApplyAsync
     {
         // Arrange
         ScriptedEvaluator evaluator = new(new RepositoryEligibility.Ineligible(
-            [EligibilityViolation.PackageSourceUnreachable(new Uri("https://feed.example/v3/index.json"))]));
+            [EligibilityViolation.PackageSourceUnreadable(new Uri("https://feed.example/v3/index.json"))]));
         RecordingProviderFactory factory = new(Result.Ok());
         BranchRuleEnforcer sut = CreateSut(evaluator, factory);
         MonitoredRepository repository = CreateRepository();

@@ -12,7 +12,14 @@ public sealed record PackageSourceSummary(
     IReadOnlyList<PackageSourceRepository> Repositories,
     PackageSourceStatus Status,
     DateTimeOffset? LastCheckedAt,
-    PackageSourceCredentialSummary? Credential);
+    PackageSourceCredentialSummary? Credential,
+    PackageSourceUnreachableInfo? Unreachable);
+
+/// <summary>
+/// A reachable source whose checks have not answered since <see cref="Since"/>; dispatch for its repositories is
+/// blocked at <see cref="BlocksAt"/> if that continues.
+/// </summary>
+public sealed record PackageSourceUnreachableInfo(DateTimeOffset Since, string Reason, DateTimeOffset BlocksAt);
 
 /// <summary>A monitored repository that declares a Package Source.</summary>
 public sealed record PackageSourceRepository(Guid Id, string Slug);
@@ -25,7 +32,7 @@ public sealed record PackageSourceCredentialSummary(string Username, DateTimeOff
 [JsonDerivedType(typeof(ReachableViaCredential), typeDiscriminator: "reachableViaCredential")]
 [JsonDerivedType(typeof(ReachableViaAccount), typeDiscriminator: "reachableViaAccount")]
 [JsonDerivedType(typeof(ReachableAnonymously), typeDiscriminator: "reachableAnonymously")]
-[JsonDerivedType(typeof(Unreachable), typeDiscriminator: "unreachable")]
+[JsonDerivedType(typeof(Unreadable), typeDiscriminator: "unreadable")]
 [JsonDerivedType(typeof(Unchecked), typeDiscriminator: "unchecked")]
 public abstract record PackageSourceStatus
 {
@@ -40,8 +47,11 @@ public abstract record PackageSourceStatus
     /// <summary>Readable without a credential: the source is on another host than its repositories' provider.</summary>
     public sealed record ReachableAnonymously : PackageSourceStatus;
 
-    /// <summary>A probe failed. <see cref="HttpStatus"/> is null for a transport failure.</summary>
-    public sealed record Unreachable(int? HttpStatus, string Reason) : PackageSourceStatus;
+    /// <summary>
+    /// Foundry cannot read the source: the feed refused the credential, is not a NuGet v3 feed, or did not answer for
+    /// an hour. <see cref="HttpStatus"/> is null when no status failed the check.
+    /// </summary>
+    public sealed record Unreadable(int? HttpStatus, string Reason) : PackageSourceStatus;
 
     /// <summary>Not probed yet with the credential Foundry reads it with.</summary>
     public sealed record Unchecked : PackageSourceStatus;

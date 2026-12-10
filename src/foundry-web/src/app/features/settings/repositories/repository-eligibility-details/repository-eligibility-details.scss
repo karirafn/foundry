@@ -63,6 +63,28 @@
     }
   }
 
+  &__warnings {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  &__violations + &__warnings,
+  &__explanation + &__warnings {
+    margin-block-start: var(--fd-spacing-xs);
+  }
+
+  &__warning {
+    @include warning-callout;
+
+    font-size: 0.75rem;
+    line-height: 1.4;
+
+    & + & {
+      margin-block-start: var(--fd-spacing-xs);
+    }
+  }
+
   &__package-source-link,
   &__account-link {
     color: var(--fd-text-link);

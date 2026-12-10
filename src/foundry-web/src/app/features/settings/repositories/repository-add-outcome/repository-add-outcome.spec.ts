@@ -11,10 +11,11 @@ import {
 
 const SETTINGS_URL = 'https://github.com/my-org/my-repo/settings/rules';
 
-const ELIGIBLE: RepositoryEligibility = { status: 'eligible', violations: [], reason: null };
+const ELIGIBLE: RepositoryEligibility = { status: 'eligible', violations: [], warnings: [], reason: null };
 const INELIGIBLE_RULES: RepositoryEligibility = {
   status: 'ineligible',
   violations: [{ rule: 'branch-protection:allow-direct-pushes', description: 'Allows direct pushes to the protected branch.' }],
+  warnings: [],
   reason: null,
 };
 
@@ -176,7 +177,7 @@ describe('RepositoryAddOutcomeComponent', () => {
       // Arrange / Act
       const { row } = setup(
         { kind: 'skipped', reason: 'access-failure', settingsUrl: SETTINGS_URL },
-        { status: 'ineligible', violations: [{ rule, description }], reason: null },
+        { status: 'ineligible', violations: [{ rule, description }], warnings: [], reason: null },
       );
 
       // Assert
@@ -191,6 +192,7 @@ describe('RepositoryAddOutcomeComponent', () => {
         {
           status: 'ineligible',
           violations: [{ rule: 'cannot-push:my-org/my-repo', description: 'Token is missing Administration (read and write) for my-org/my-repo.' }],
+          warnings: [],
           reason: null,
         },
       );
@@ -206,7 +208,7 @@ describe('RepositoryAddOutcomeComponent', () => {
         // Arrange / Act
         const { row } = setup(
           { kind: 'skipped', reason: 'access-failure', settingsUrl: SETTINGS_URL },
-          { status: 'ineligible', violations: [{ rule, description: 'Some access problem.' }], reason: null },
+          { status: 'ineligible', violations: [{ rule, description: 'Some access problem.' }], warnings: [], reason: null },
         );
 
         // Assert
@@ -227,7 +229,7 @@ describe('RepositoryAddOutcomeComponent', () => {
       // Arrange / Act
       const { row } = setup(
         { kind: 'skipped', reason: 'unverifiable', settingsUrl: SETTINGS_URL },
-        { status: 'unreachable', violations: [], reason: 'rate-limited' },
+        { status: 'unreachable', violations: [], warnings: [], reason: 'rate-limited' },
       );
 
       // Assert
@@ -240,7 +242,7 @@ describe('RepositoryAddOutcomeComponent', () => {
     it.each([
       [ELIGIBLE, 'pass', 'Eligible'],
       [INELIGIBLE_RULES, 'fail', 'Ineligible'],
-      [{ status: 'unreachable', violations: [], reason: 'never-probed' } as RepositoryEligibility, 'neutral', 'Unverified'],
+      [{ status: 'unreachable', violations: [], warnings: [], reason: 'never-probed' } as RepositoryEligibility, 'neutral', 'Unverified'],
     ])('should reflect eligibility status %#', (eligibility, tone, label) => {
       // Arrange / Act
       const { row } = setup({ kind: 'not-requested', settingsUrl: SETTINGS_URL }, eligibility);

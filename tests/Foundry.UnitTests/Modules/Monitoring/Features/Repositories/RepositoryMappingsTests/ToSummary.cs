@@ -31,7 +31,8 @@ public sealed class ToSummary
             AccountId,
             AccountName,
             ProviderType,
-            defaultPollIntervalSeconds);
+            defaultPollIntervalSeconds,
+            eligibilityWarnings: []);
 
         // Assert
         summary.ShouldSatisfyAllConditions(
@@ -54,7 +55,8 @@ public sealed class ToSummary
             AccountId,
             AccountName,
             ProviderType,
-            defaultPollIntervalSeconds);
+            defaultPollIntervalSeconds,
+            eligibilityWarnings: []);
 
         // Assert
         summary.ShouldSatisfyAllConditions(

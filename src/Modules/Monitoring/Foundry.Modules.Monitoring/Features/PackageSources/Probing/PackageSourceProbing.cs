@@ -14,9 +14,9 @@ namespace Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 /// Probes the Package Sources repositories declare and records each verdict on its <see cref="PackageSource"/>.
 /// Runs outside the repository poll: a source declared by many repositories is probed once per credential. One pass
 /// runs at a time (<see cref="PackageSourceProbeGate"/>). Open Settings pages are told to read the list again after a
-/// pass that changed a verdict, and after every probe a credential change started. The domain events of saved
-/// verdicts are dispatched once the pass has left the gate, so the repositories declaring a source whose readability
-/// changed are re-evaluated (<see cref="PackageSourceReadabilityChanged"/>).
+/// pass that changed a verdict or a pair's Unreachable since-time or reason, and after every probe a credential change
+/// started. The domain events of saved verdicts are dispatched once the pass has left the gate, so the repositories
+/// declaring a source whose readability changed are re-evaluated (<see cref="PackageSourceReadabilityChanged"/>).
 /// </summary>
 internal sealed class PackageSourceProbing(
     DbContext dbContext,
@@ -95,7 +95,10 @@ internal sealed class PackageSourceProbing(
         await publisher.PublishAsync(committedEvents, notifySettings: true, cancellationToken);
     }
 
-    /// <summary>Probes the targets; the pass records whether any verdict differs from the one stored before.</summary>
+    /// <summary>
+    /// Probes the targets; the pass records whether any verdict, or any pair's Unreachable since-time or reason,
+    /// differs from the one stored before.
+    /// </summary>
     private async Task<ProbePass> ProbeAsync(
         IReadOnlyCollection<MonitoredRepository> repositories,
         Uri? sourceUrl,
@@ -126,7 +129,8 @@ internal sealed class PackageSourceProbing(
             }
 
             PackageSourceVerdict before = target.Source.VerdictFor(read.Credential);
-            PackageSourceVerdict.Probed verdict = read switch
+            PackageSourceUnreachable? unreachableBefore = target.Source.UnreachableFor(read.Credential);
+            PackageSourceCheckResult result = read switch
             {
                 SourceReadCredential.Send send => await prober.ProbeAsync(
                     target.Source.ServiceIndexUrl,
@@ -138,16 +142,9 @@ internal sealed class PackageSourceProbing(
                 _ => throw new System.Diagnostics.UnreachableException(
                     $"Unhandled source read credential: {read.GetType().Name}"),
             };
-            target.Source.RecordProbe(read.Credential, read.Version, verdict, now);
+            target.Source.RecordProbe(read.Credential, read.Version, result, now);
 
-            if (verdict is PackageSourceVerdict.Unreadable unreadable)
-            {
-                logger.LogWarning(
-                    "Package source {Url} is unreadable with {Credential}: {Reason}",
-                    target.Source.ServiceIndexUrl,
-                    read.Credential.Key,
-                    unreadable.Reason);
-            }
+            LogFailure(target.Source.ServiceIndexUrl, read.Credential, result);
 
             if (!await SaveAsync(target.Source.ServiceIndexUrl, cancellationToken))
             {
@@ -159,13 +156,35 @@ internal sealed class PackageSourceProbing(
             committedEvents.AddRange(target.Source.DomainEvents);
             target.Source.ClearDomainEvents();
 
-            if (before != target.Source.VerdictFor(read.Credential))
+            if (before != target.Source.VerdictFor(read.Credential)
+                || unreachableBefore != target.Source.UnreachableFor(read.Credential))
             {
                 changed = true;
             }
         }
 
         return new ProbePass(changed, committedEvents);
+    }
+
+    private void LogFailure(Uri sourceUrl, ProbeCredential credential, PackageSourceCheckResult result)
+    {
+        switch (result)
+        {
+            case PackageSourceCheckResult.Answered { Verdict: PackageSourceVerdict.Unreadable unreadable }:
+                logger.LogWarning(
+                    "Package source {Url} is unreadable with {Credential}: {Reason}",
+                    sourceUrl,
+                    credential.Key,
+                    unreadable.Reason);
+                break;
+            case PackageSourceCheckResult.Unreachable unreachable:
+                logger.LogWarning(
+                    "Package source {Url} is unreachable with {Credential}: {Reason}",
+                    sourceUrl,
+                    credential.Key,
+                    unreachable.Reason);
+                break;
+        }
     }
 
     /// <summary>

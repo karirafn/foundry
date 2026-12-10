@@ -4920,6 +4920,21 @@
           }
         }
       },
+      "EligibilityWarningInfo": {
+        "required": [
+          "rule",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
       "FailingCheck": {
         "required": [
           "name",
@@ -6721,7 +6736,7 @@
             "$ref": "#/components/schemas/PackageSourceStatusPackageSourceStatusReachableAnonymously"
           },
           {
-            "$ref": "#/components/schemas/PackageSourceStatusPackageSourceStatusUnreachable"
+            "$ref": "#/components/schemas/PackageSourceStatusPackageSourceStatusUnreadable"
           },
           {
             "$ref": "#/components/schemas/PackageSourceStatusPackageSourceStatusUnchecked"
@@ -6733,7 +6748,7 @@
             "reachableViaCredential": "#/components/schemas/PackageSourceStatusPackageSourceStatusReachableViaCredential",
             "reachableViaAccount": "#/components/schemas/PackageSourceStatusPackageSourceStatusReachableViaAccount",
             "reachableAnonymously": "#/components/schemas/PackageSourceStatusPackageSourceStatusReachableAnonymously",
-            "unreachable": "#/components/schemas/PackageSourceStatusPackageSourceStatusUnreachable",
+            "unreadable": "#/components/schemas/PackageSourceStatusPackageSourceStatusUnreadable",
             "unchecked": "#/components/schemas/PackageSourceStatusPackageSourceStatusUnchecked"
           }
         }
@@ -6788,7 +6803,7 @@
           }
         }
       },
-      "PackageSourceStatusPackageSourceStatusUnreachable": {
+      "PackageSourceStatusPackageSourceStatusUnreadable": {
         "required": [
           "httpStatus",
           "reason"
@@ -6796,7 +6811,7 @@
         "properties": {
           "kind": {
             "enum": [
-              "unreachable"
+              "unreadable"
             ],
             "type": "string"
           },
@@ -6821,7 +6836,8 @@
           "repositories",
           "status",
           "lastCheckedAt",
-          "credential"
+          "credential",
+          "unreachable"
         ],
         "type": "object",
         "properties": {
@@ -6857,6 +6873,37 @@
                 "$ref": "#/components/schemas/PackageSourceCredentialSummary"
               }
             ]
+          },
+          "unreachable": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PackageSourceUnreachableInfo"
+              }
+            ]
+          }
+        }
+      },
+      "PackageSourceUnreachableInfo": {
+        "required": [
+          "since",
+          "reason",
+          "blocksAt"
+        ],
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "blocksAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -7219,7 +7266,8 @@
         "required": [
           "status",
           "violations",
-          "reason"
+          "reason",
+          "warnings"
         ],
         "type": "object",
         "properties": {
@@ -7237,6 +7285,12 @@
               "null",
               "string"
             ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EligibilityWarningInfo"
+            }
           }
         }
       },

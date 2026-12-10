@@ -14,7 +14,8 @@ namespace Foundry.Modules.Monitoring.Features.PackageSources;
 
 /// <summary>
 /// Lists every Package Source active monitored repositories declare, sorted by URL, with its declaring repositories,
-/// its status (<see cref="PackageSourceStatusRule"/>) and its registered credential's username. A source no active
+/// its status (<see cref="PackageSourceStatusRule"/>), since when a reachable source's checks have come back
+/// Unreachable, and its registered credential's username. A source no active
 /// repository declares is left out; its stored credential is kept.
 /// </summary>
 internal static class GetPackageSources
@@ -79,6 +80,9 @@ internal static class GetPackageSources
                     status.LastCheckedAt,
                     source.Credential is { } credential
                         ? new PackageSourceCredentialSummary(credential.Username, credential.UpdatedAt)
+                        : null,
+                    status.Unreachable is { } unreachable
+                        ? new PackageSourceUnreachableInfo(unreachable.Since, unreachable.Reason, unreachable.BlocksAt)
                         : null));
             }
 

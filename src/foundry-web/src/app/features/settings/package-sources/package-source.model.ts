@@ -15,10 +15,20 @@ export type PackageSourceStatus =
   | { kind: 'reachableViaCredential' }
   | { kind: 'reachableViaAccount'; accountName: string; host: string }
   | { kind: 'reachableAnonymously' }
-  | { kind: 'unreachable'; httpStatus: number | null; reason: string }
+  | { kind: 'unreadable'; httpStatus: number | null; reason: string }
   | { kind: 'unchecked' };
 
 export type PackageSourceStatusKind = PackageSourceStatus['kind'];
+
+/**
+ * A reachable source whose latest checks timed out or got 5xx/429: it keeps its last result until `blocksAt`
+ * (since + one hour), after which it turns unreadable and blocks dispatch.
+ */
+export interface PackageSourceUnreachable {
+  since: string;
+  reason: string;
+  blocksAt: string;
+}
 
 export interface PackageSource {
   id: string;
@@ -27,6 +37,8 @@ export interface PackageSource {
   status: PackageSourceStatus;
   lastCheckedAt: string | null;
   credential: PackageSourceCredential | null;
+  /** Non-null only while the status is a reachable kind. */
+  unreachable: PackageSourceUnreachable | null;
 }
 
 export interface SaveCredentialRequest {
@@ -48,7 +60,8 @@ export interface PendingCheck {
 export const USERNAME_MAX_LENGTH = 255;
 export const TOKEN_MAX_LENGTH = 2048;
 
-const UNREACHABLE_RULE_PREFIX = 'package-source-unreachable:';
+const UNREADABLE_RULE_PREFIX = 'package-source-unreadable:';
+const UNREACHABLE_GRACE_RULE_PREFIX = 'package-source-unreachable-grace:';
 
 /** The DOM id of a source's card. Every anchor read and write goes through this function. */
 export function packageSourceAnchorId(url: string): string {
@@ -62,8 +75,13 @@ export function packageSourceAnchorId(url: string): string {
 }
 
 /** The source URL an eligibility violation rule names, or null when the rule is about something else. */
-export function unreachablePackageSourceUrl(rule: string): string | null {
-  return rule.startsWith(UNREACHABLE_RULE_PREFIX) ? rule.slice(UNREACHABLE_RULE_PREFIX.length) : null;
+export function unreadablePackageSourceUrl(rule: string): string | null {
+  return rule.startsWith(UNREADABLE_RULE_PREFIX) ? rule.slice(UNREADABLE_RULE_PREFIX.length) : null;
+}
+
+/** The source URL an eligibility warning rule names, or null when the rule is about something else. */
+export function unreachableGracePackageSourceUrl(rule: string): string | null {
+  return rule.startsWith(UNREACHABLE_GRACE_RULE_PREFIX) ? rule.slice(UNREACHABLE_GRACE_RULE_PREFIX.length) : null;
 }
 
 export function isReachable(status: PackageSourceStatus): boolean {
@@ -72,7 +90,7 @@ export function isReachable(status: PackageSourceStatus): boolean {
     case 'reachableViaAccount':
     case 'reachableAnonymously':
       return true;
-    case 'unreachable':
+    case 'unreadable':
     case 'unchecked':
       return false;
     default:
@@ -90,10 +108,10 @@ export function resolvedAnnouncement(source: PackageSource): string {
       return `${source.url} is reachable with account ${status.accountName} · ${status.host}.`;
     case 'reachableAnonymously':
       return `${source.url} is reachable without a credential.`;
-    case 'unreachable':
+    case 'unreadable':
       return status.httpStatus !== null
-        ? `${source.url} is still unreachable: HTTP ${status.httpStatus}.`
-        : `${source.url} is still unreachable: ${status.reason}.`;
+        ? `${source.url} is still unreadable: HTTP ${status.httpStatus}.`
+        : `${source.url} is still unreadable: ${status.reason}.`;
     case 'unchecked':
       return `${source.url} has not been checked yet.`;
     default:
@@ -102,11 +120,11 @@ export function resolvedAnnouncement(source: PackageSource): string {
 }
 
 export type PackageSourceStatusTag =
-  | { readonly kind: 'unreachable'; readonly label: 'Unreachable'; readonly tone: 'error' }
+  | { readonly kind: 'unreadable'; readonly label: 'Unreadable'; readonly tone: 'error' }
   | { readonly kind: 'unchecked'; readonly label: 'Not checked yet'; readonly tone: 'neutral' }
   | { readonly kind: 'checking'; readonly label: 'Checking…'; readonly tone: 'neutral' };
 
-const UNREACHABLE_TAG: PackageSourceStatusTag = { kind: 'unreachable', label: 'Unreachable', tone: 'error' };
+const UNREADABLE_TAG: PackageSourceStatusTag = { kind: 'unreadable', label: 'Unreadable', tone: 'error' };
 const UNCHECKED_TAG: PackageSourceStatusTag = { kind: 'unchecked', label: 'Not checked yet', tone: 'neutral' };
 const CHECKING_TAG: PackageSourceStatusTag = { kind: 'checking', label: 'Checking…', tone: 'neutral' };
 
@@ -117,8 +135,8 @@ export function packageSourceStatusTag(source: PackageSource, pending: PendingCh
   }
   const status = source.status;
   switch (status.kind) {
-    case 'unreachable':
-      return UNREACHABLE_TAG;
+    case 'unreadable':
+      return UNREADABLE_TAG;
     case 'unchecked':
       return UNCHECKED_TAG;
     case 'reachableViaCredential':
@@ -146,7 +164,7 @@ export function packageSourceAccess(source: PackageSource): PackageSourceAccess 
     case 'reachableAnonymously':
       return { text: 'No credential needed', checkedAt };
     case 'reachableViaCredential':
-    case 'unreachable':
+    case 'unreadable':
     case 'unchecked':
       return {
         text: credential !== null ? `Credential ${credential.username}` : 'No credential registered',
@@ -163,11 +181,11 @@ export interface PackageSourceProblem {
   readonly actionLabel: 'Replace credential' | 'Add credential';
 }
 
-const UNREACHABLE_CONSEQUENCE = 'Repositories that declare it dispatch nothing. Foundry retries automatically after 15 minutes.';
+const UNREADABLE_CONSEQUENCE = 'Repositories that declare it dispatch nothing. Foundry retries automatically after 15 minutes.';
 
 export function packageSourceProblem(source: PackageSource): PackageSourceProblem | null {
   const status = source.status;
-  if (status.kind !== 'unreachable') {
+  if (status.kind !== 'unreadable') {
     return null;
   }
   const credential = source.credential;
@@ -176,7 +194,7 @@ export function packageSourceProblem(source: PackageSource): PackageSourceProble
       ? `Can't reach this source: ${status.reason}.`
       : `Can't read this source${credential ? ` with credential ${credential.username}` : ''} (HTTP ${status.httpStatus}): ${status.reason}.`;
   return {
-    message: `${cause} ${UNREACHABLE_CONSEQUENCE}`,
+    message: `${cause} ${UNREADABLE_CONSEQUENCE}`,
     actionLabel: credential ? 'Replace credential' : 'Add credential',
   };
 }

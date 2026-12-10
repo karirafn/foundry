@@ -293,6 +293,79 @@ public sealed class ProbeDueAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenAReadableSourceComesBackUnreachable_SendsTheNotificationButDispatchesNothing()
+    {
+        // Arrange
+        MonitoredRepository repository = Repository("group/app", Account("deploy-bot"), GroupSourceUrl);
+        PackageSourceProbing sut = CreateSut();
+        await sut.ProbeDueAsync([repository], Now, TestContext.Current.CancellationToken);
+        int dispatchedBefore = _dispatcher.DispatchedEvents.Count;
+        _prober.Verdicts[GroupSourceUrl] = new PackageSourceCheckResult.Unreachable(null, "probe timed out");
+
+        // Act
+        await sut.ProbeDueAsync([repository], Now + TimeSpan.FromMinutes(30), TestContext.Current.CancellationToken);
+
+        // Assert
+        _broadcaster.SentNotifications.Count.ShouldBe(2);
+        _dispatcher.DispatchedEvents.Skip(dispatchedBefore).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenAnUnreachableSourceStaysUnreachableForTheSameReason_SendsNoFurtherNotification()
+    {
+        // Arrange
+        MonitoredRepository repository = Repository("group/app", Account("deploy-bot"), GroupSourceUrl);
+        PackageSourceProbing sut = CreateSut();
+        await sut.ProbeDueAsync([repository], Now, TestContext.Current.CancellationToken);
+        _prober.Verdicts[GroupSourceUrl] = new PackageSourceCheckResult.Unreachable(null, "probe timed out");
+        await sut.ProbeDueAsync([repository], Now + TimeSpan.FromMinutes(30), TestContext.Current.CancellationToken);
+
+        // Act
+        await sut.ProbeDueAsync([repository], Now + TimeSpan.FromMinutes(35), TestContext.Current.CancellationToken);
+
+        // Assert
+        _prober.Probes.Count.ShouldBe(3);
+        _broadcaster.SentNotifications.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task WhenAnUnreachableSourceAnswersAgain_SendsTheNotification()
+    {
+        // Arrange
+        MonitoredRepository repository = Repository("group/app", Account("deploy-bot"), GroupSourceUrl);
+        PackageSourceProbing sut = CreateSut();
+        await sut.ProbeDueAsync([repository], Now, TestContext.Current.CancellationToken);
+        _prober.Verdicts[GroupSourceUrl] = new PackageSourceCheckResult.Unreachable(null, "probe timed out");
+        await sut.ProbeDueAsync([repository], Now + TimeSpan.FromMinutes(30), TestContext.Current.CancellationToken);
+        _prober.Verdicts.Remove(GroupSourceUrl);
+
+        // Act
+        await sut.ProbeDueAsync([repository], Now + TimeSpan.FromMinutes(35), TestContext.Current.CancellationToken);
+
+        // Assert
+        _broadcaster.SentNotifications.Count.ShouldBe(3);
+        (await StoredSourceAsync(GroupSourceUrl)).UnreachableFor(new ProbeCredential.Account(_resolver.Accounts["group/app"].Id)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenUnreachableForAnHour_DispatchesTheReadabilityChange()
+    {
+        // Arrange
+        MonitoredRepository repository = Repository("group/app", Account("deploy-bot"), GroupSourceUrl);
+        PackageSourceProbing sut = CreateSut();
+        await sut.ProbeDueAsync([repository], Now, TestContext.Current.CancellationToken);
+        _prober.Verdicts[GroupSourceUrl] = new PackageSourceCheckResult.Unreachable(null, "probe timed out");
+        await sut.ProbeDueAsync([repository], Now + TimeSpan.FromMinutes(30), TestContext.Current.CancellationToken);
+        int dispatchedBefore = _dispatcher.DispatchedEvents.Count;
+
+        // Act
+        await sut.ProbeDueAsync([repository], Now + TimeSpan.FromMinutes(90), TestContext.Current.CancellationToken);
+
+        // Assert
+        _dispatcher.DispatchedEvents.Skip(dispatchedBefore).ShouldHaveSingleItem().ShouldBeOfType<PackageSourceReadabilityChanged>();
+    }
+
+    [Fact]
     public async Task WhenTheAccountTokenIsInvalid_StillStoresTheSourceSoSettingsCanListIt()
     {
         // Arrange
@@ -414,13 +487,13 @@ public sealed class ProbeDueAsync : IAsyncDisposable
 
     internal sealed class RecordingProber : IPackageSourceProber
     {
-        public Dictionary<string, PackageSourceVerdict.Probed> Verdicts { get; } = [];
+        public Dictionary<string, PackageSourceCheckResult> Verdicts { get; } = [];
 
         public List<(Uri Url, UpstreamCredential? Credential)> Probes { get; } = [];
 
         public Func<Task>? OnProbe { get; set; }
 
-        public async Task<PackageSourceVerdict.Probed> ProbeAsync(
+        public async Task<PackageSourceCheckResult> ProbeAsync(
             Uri serviceIndexUrl,
             UpstreamCredential? credential,
             CancellationToken cancellationToken)
@@ -431,7 +504,7 @@ public sealed class ProbeDueAsync : IAsyncDisposable
                 await onProbe();
             }
 
-            return Verdicts.TryGetValue(serviceIndexUrl.AbsoluteUri, out PackageSourceVerdict.Probed? verdict)
+            return Verdicts.TryGetValue(serviceIndexUrl.AbsoluteUri, out PackageSourceCheckResult? verdict)
                 ? verdict
                 : new PackageSourceVerdict.Readable();
         }

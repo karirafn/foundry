@@ -104,13 +104,14 @@ type ViewState = 'loading' | 'load-error' | 'not-found' | 'loaded';
             (accountSelected)="onAccountSelected($event)"
           />
 
-          @if (_repository()!.eligibility && _repository()!.eligibility!.status !== 'eligible') {
+          @if (_repository()!.eligibility && (_repository()!.eligibility!.status !== 'eligible' || _repository()!.eligibility!.warnings.length > 0)) {
             <section class="repository-page__eligibility" aria-labelledby="repository-page-eligibility-heading">
               <h2 id="repository-page-eligibility-heading" class="repository-page__eligibility-heading">Eligibility</h2>
               <fd-repository-eligibility-details
                 [panelId]="'repository-page-eligibility'"
                 [status]="_repository()!.eligibility!.status"
                 [violations]="_repository()!.eligibility!.violations"
+                [warnings]="_repository()!.eligibility!.warnings"
                 [reason]="_repository()!.eligibility!.reason"
                 [providerType]="_repository()!.providerType"
                 [accountName]="_repository()!.accountName"

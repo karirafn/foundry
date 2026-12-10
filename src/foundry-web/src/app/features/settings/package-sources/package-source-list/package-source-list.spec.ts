@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PackageSourceListComponent } from './package-source-list';
@@ -28,7 +29,8 @@ function text(el: Element | null): string {
   return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
-const UNREACHABLE = { kind: 'unreachable', httpStatus: 401, reason: 'service index returned 401' } as const;
+const UNREADABLE = { kind: 'unreadable', httpStatus: 401, reason: 'service index returned 401' } as const;
+const GRACE = { since: '2026-12-10T15:35:00Z', reason: 'probe timed out', blocksAt: '2026-12-10T16:35:00Z' };
 const CREDENTIAL = { username: 'ci-reader', updatedAt: '2026-11-16T09:00:00Z' };
 
 describe('PackageSourceListComponent', () => {
@@ -82,20 +84,20 @@ describe('PackageSourceListComponent', () => {
     expect(el.querySelector('.package-source-list__summary')).toBeNull();
   });
 
-  it('summarises one unreachable source in the singular', () => {
-    const { el } = render({ sources: [makeSource({ status: UNREACHABLE })] });
+  it('summarises one unreadable source in the singular', () => {
+    const { el } = render({ sources: [makeSource({ status: UNREADABLE })] });
 
     const summary = el.querySelector('.package-source-list__summary');
-    expect(text(summary?.querySelector('strong') ?? null)).toBe('1 package source is unreachable.');
+    expect(text(summary?.querySelector('strong') ?? null)).toBe('1 package source is unreadable.');
     expect(text(summary)).toContain('Repositories that declare them are Ineligible and dispatch nothing until a check succeeds.');
     expect(summary?.getAttribute('role')).toBeNull();
   });
 
-  it('summarises several unreachable sources in the plural', () => {
+  it('summarises several unreadable sources in the plural', () => {
     const { el } = render({
-      sources: [makeSource({ status: UNREACHABLE }), makeSource({ id: 'x', url: OTHER_SOURCE_URL, status: UNREACHABLE })],
+      sources: [makeSource({ status: UNREADABLE }), makeSource({ id: 'x', url: OTHER_SOURCE_URL, status: UNREADABLE })],
     });
-    expect(text(el.querySelector('.package-source-list__summary strong'))).toBe('2 package sources are unreachable.');
+    expect(text(el.querySelector('.package-source-list__summary strong'))).toBe('2 package sources are unreadable.');
   });
 
   it('offers Add credential for a source without one, emitting editCredential', () => {
@@ -215,8 +217,37 @@ describe('PackageSourceListComponent', () => {
     expect(el.querySelector('.package-source-list__problem')).toBeNull();
   });
 
-  it('shows an Unreachable tag and a problem block with a Replace credential button', () => {
-    const source = makeSource({ status: UNREACHABLE, credential: CREDENTIAL });
+  it('shows when a reachable source became unreachable and when it blocks dispatch, in local time', () => {
+    const { el } = render({ sources: [makeSource({ unreachable: GRACE })] });
+
+    const grace = el.querySelector('.package-source-list__grace');
+    const medium = (iso: string): string => formatDate(iso, 'medium', 'en-US').replace(/\s+/g, ' ');
+    expect(text(grace)).toBe(
+      `Unreachable since ${medium(GRACE.since)} (probe timed out); blocks dispatch at ${medium(GRACE.blocksAt)} if it continues.`,
+    );
+    expect(Array.from(grace!.querySelectorAll('time')).map((t) => t.getAttribute('datetime'))).toEqual([GRACE.since, GRACE.blocksAt]);
+    expect(text(el.querySelector('.package-source-list__meta'))).toContain('Read via account acme-bot · gitlab.example.com · checked');
+    expect(el.querySelector('.package-source-list__status')).toBeNull();
+    expect(el.querySelector('.package-source-list__summary')).toBeNull();
+    expect(el.querySelector('.package-source-list__problem')).toBeNull();
+  });
+
+  it('shows no unreachable line for a source that is not in its grace hour', () => {
+    const { el } = render({ sources: [makeSource()] });
+    expect(el.querySelector('.package-source-list__grace')).toBeNull();
+  });
+
+  it('hides the unreachable line while a check is pending', () => {
+    const source = makeSource({ unreachable: GRACE });
+    const { el } = render({
+      sources: [source],
+      pendingChecks: new Map([[source.id, { baseline: source.lastCheckedAt, action: 'saved' }]]),
+    });
+    expect(el.querySelector('.package-source-list__grace')).toBeNull();
+  });
+
+  it('shows an Unreadable tag and a problem block with a Replace credential button', () => {
+    const source = makeSource({ status: UNREADABLE, credential: CREDENTIAL });
     const { fixture, el } = render({ sources: [source] });
     const emitted: PackageSource[] = [];
     fixture.componentInstance.editCredential.subscribe((s) => emitted.push(s));
@@ -225,15 +256,15 @@ describe('PackageSourceListComponent', () => {
     const button = problem.querySelector<HTMLButtonElement>('button')!;
     button.click();
 
-    expect(Array.from(el.querySelectorAll('.package-source-list__status')).map((t) => text(t))).toEqual(['Unreachable', 'Unreachable']);
+    expect(Array.from(el.querySelectorAll('.package-source-list__status')).map((t) => text(t))).toEqual(['Unreadable', 'Unreadable']);
     expect(problem.getAttribute('aria-label')).toBe(`Problem with ${SOURCE_URL}`);
     expect(text(problem)).toContain("Can't read this source with credential ci-reader (HTTP 401): service index returned 401.");
     expect(button.getAttribute('aria-label')).toBe(`Replace credential for ${SOURCE_URL}`);
     expect(emitted).toEqual([source]);
   });
 
-  it('offers Add credential in the problem block when the unreachable source has none', () => {
-    const { el } = render({ sources: [makeSource({ status: UNREACHABLE })] });
+  it('offers Add credential in the problem block when the unreadable source has none', () => {
+    const { el } = render({ sources: [makeSource({ status: UNREADABLE })] });
     const button = el.querySelector('.package-source-list__problem button');
     expect(text(button)).toBe('Add credential');
   });
@@ -248,7 +279,7 @@ describe('PackageSourceListComponent', () => {
   });
 
   it('replaces the tag, access line and problem with the pending state while a saved credential is checked', () => {
-    const source = makeSource({ status: UNREACHABLE });
+    const source = makeSource({ status: UNREADABLE });
     const { el } = render({
       sources: [source],
       pendingChecks: new Map([[source.id, { baseline: source.lastCheckedAt, action: 'saved' }]]),

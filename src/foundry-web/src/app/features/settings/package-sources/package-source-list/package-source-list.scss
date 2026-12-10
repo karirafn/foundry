@@ -96,6 +96,10 @@
     margin: 0;
   }
 
+  &__grace {
+    color: var(--fd-text-warning);
+  }
+
   &__repo-link {
     font-family: var(--fd-font-mono);
     text-decoration: none;

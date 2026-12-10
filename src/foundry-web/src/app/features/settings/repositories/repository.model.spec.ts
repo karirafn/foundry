@@ -21,6 +21,7 @@ describe('canApplyBranchRules', () => {
     const eligibility: RepositoryEligibility = {
       status: 'ineligible',
       violations: [branchProtection('direct-pushes'), branchProtection('deletion')],
+      warnings: [],
       reason: null,
     };
 
@@ -33,6 +34,7 @@ describe('canApplyBranchRules', () => {
     const eligibility: RepositoryEligibility = {
       status: 'ineligible',
       violations: [branchProtection('direct-pushes'), { rule: 'cannot-push:o/r', description: 'no push' }],
+      warnings: [],
       reason: null,
     };
 
@@ -42,9 +44,9 @@ describe('canApplyBranchRules', () => {
 
   it('should be false for eligible, unreachable, null, or violation-less eligibility', () => {
     expect(canApplyBranchRules(null)).toBe(false);
-    expect(canApplyBranchRules({ status: 'eligible', violations: [], reason: null })).toBe(false);
-    expect(canApplyBranchRules({ status: 'unreachable', violations: [], reason: 'never-probed' })).toBe(false);
-    expect(canApplyBranchRules({ status: 'ineligible', violations: [], reason: null })).toBe(false);
+    expect(canApplyBranchRules({ status: 'eligible', violations: [], warnings: [], reason: null })).toBe(false);
+    expect(canApplyBranchRules({ status: 'unreachable', violations: [], warnings: [], reason: 'never-probed' })).toBe(false);
+    expect(canApplyBranchRules({ status: 'ineligible', violations: [], warnings: [], reason: null })).toBe(false);
   });
 });
 
@@ -52,7 +54,7 @@ function eligibilityOf(status: EligibilityStatus | null): RepositoryEligibility 
   if (status === null) {
     return null;
   }
-  return { status, violations: [], reason: status === 'unreachable' ? 'never-probed' : null };
+  return { status, violations: [], warnings: [], reason: status === 'unreachable' ? 'never-probed' : null };
 }
 
 describe('repositoryStatusTag', () => {
@@ -130,7 +132,7 @@ function repo(overrides: Partial<RepositorySummary> = {}): RepositorySummary {
     mergeWhenChecksPass: false,
     reviewPullRequests: true,
     lastPolledAt: null,
-    eligibility: { status: 'eligible', violations: [], reason: null },
+    eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
     webhookStatus: 'not-configured',
     ...overrides,
   };

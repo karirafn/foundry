@@ -56,7 +56,7 @@ const MOCK_REPOSITORY: RepositorySummary = {
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
   lastPolledAt: '2026-06-15T10:00:00Z',
-  eligibility: { status: 'eligible', violations: [], reason: null },
+  eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
 };
 
 const MOCK_AVAILABLE: AvailableRepository[] = [
@@ -2162,7 +2162,7 @@ describe('RepositoryFormComponent', () => {
   });
   describe('apply branch rules, in-flight and outcome', () => {
     const OUTCOME: CreateRepositoryResponse = {
-      repository: { ...MOCK_REPOSITORY, eligibility: { status: 'ineligible', violations: [], reason: null } },
+      repository: { ...MOCK_REPOSITORY, eligibility: { status: 'ineligible', violations: [], warnings: [], reason: null } },
       branchRules: {
         kind: 'skipped',
         reason: 'unverifiable',

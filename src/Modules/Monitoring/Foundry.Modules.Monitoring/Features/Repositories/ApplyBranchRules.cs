@@ -29,6 +29,7 @@ internal static class ApplyBranchRules
 
     internal sealed class Handler(
         DbContext dbContext,
+        RepositoryEligibilityWarnings eligibilityWarnings,
         BranchRuleEnforcer branchRuleEnforcer,
         IGlobalSettingsQueries globalSettingsQueries,
         WebhookIngress? webhookIngress = null) : ICommandHandler<Command, ApplyBranchRulesResponse>
@@ -87,12 +88,16 @@ internal static class ApplyBranchRules
             bool webhookIngressConfigured = webhookIngress is not null
                 && (await webhookIngress.GetStateAsync(cancellationToken)).IsConfigured;
 
+            IReadOnlyList<EligibilityWarningInfo> eligibilityWarningInfos =
+                await eligibilityWarnings.ForAsync(repository, credential, cancellationToken);
+
             RepositorySummary summary = RepositoryMappings.ToSummary(
                 repository,
                 credential.Id.Value,
                 credential.Name.Value,
                 providerType,
                 defaultPollIntervalSeconds,
+                eligibilityWarningInfos,
                 webhookIngressConfigured);
 
             return Result<ApplyBranchRulesResponse>.Ok(new ApplyBranchRulesResponse(summary, branchRules));

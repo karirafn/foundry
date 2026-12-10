@@ -100,6 +100,7 @@ public static class MonitoringModule
                 sp.GetRequiredService<IHttpClientFactory>().CreateClient(PackageSourceProber.HttpClientName)),
             sp.GetRequiredService<TimeProvider>()));
         services.AddScoped<IPackageSourceVerdicts, PackageSourceVerdicts>();
+        services.AddScoped<RepositoryEligibilityWarnings>();
         services.AddScoped<PackageSourceVerdictPublisher>();
         services.AddScoped<PackageSourceProbing>();
         services.AddDomainEventHandler<PackageSourceReadabilityChanged, PackageSourceReadabilityChangedHandler>();

@@ -105,4 +105,79 @@ public sealed class IsDueForProbe
         // Assert
         due.ShouldBeTrue();
     }
+
+    [Fact]
+    public void WhenUnreachableWithinFiveMinutes_IsNotDue()
+    {
+        // Arrange
+        PackageSource source = NewSource();
+        source.RecordProbe(Account, 1, new PackageSourceVerdict.Readable(), ProbedAt);
+        source.RecordProbe(Account, 1, new PackageSourceCheckResult.Unreachable(null, "probe timed out"), ProbedAt.AddMinutes(30));
+
+        // Act
+        bool due = source.IsDueForProbe(Account, 1, ProbedAt.AddMinutes(34));
+
+        // Assert
+        due.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void WhenReadableButUnreachableAndFiveMinutesPassed_IsDue()
+    {
+        // Arrange
+        PackageSource source = NewSource();
+        source.RecordProbe(Account, 1, new PackageSourceVerdict.Readable(), ProbedAt);
+        source.RecordProbe(Account, 1, new PackageSourceCheckResult.Unreachable(503, "service index returned 503"), ProbedAt.AddMinutes(30));
+
+        // Act
+        bool due = source.IsDueForProbe(Account, 1, ProbedAt.AddMinutes(30) + PackageSource.UnreachableRecheckInterval);
+
+        // Assert
+        due.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WhenTheHourBlockedAndFiveMinutesPassed_IsDue()
+    {
+        // Arrange: the hour ran out, so the verdict is Unreadable, yet the checks are still Unreachable.
+        PackageSource source = NewSource();
+        source.RecordProbe(Account, 1, new PackageSourceVerdict.Readable(), ProbedAt);
+        source.RecordProbe(Account, 1, new PackageSourceCheckResult.Unreachable(null, "probe timed out"), ProbedAt.AddMinutes(5));
+        source.RecordProbe(Account, 1, new PackageSourceCheckResult.Unreachable(null, "probe timed out"), ProbedAt.AddMinutes(65));
+
+        // Act
+        bool due = source.IsDueForProbe(Account, 1, ProbedAt.AddMinutes(70));
+
+        // Assert
+        due.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WhenNeverAnsweredButUnreachableAndFiveMinutesPassed_IsDue()
+    {
+        // Arrange
+        PackageSource source = NewSource();
+        source.RecordProbe(Account, 1, new PackageSourceCheckResult.Unreachable(null, "probe timed out"), ProbedAt);
+
+        // Act
+        bool due = source.IsDueForProbe(Account, 1, ProbedAt.AddMinutes(5));
+
+        // Assert
+        due.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WhenUnreachableEndedWithAReadableAnswer_WaitsThirtyMinutesAgain()
+    {
+        // Arrange
+        PackageSource source = NewSource();
+        source.RecordProbe(Account, 1, new PackageSourceCheckResult.Unreachable(null, "probe timed out"), ProbedAt);
+        source.RecordProbe(Account, 1, new PackageSourceVerdict.Readable(), ProbedAt.AddMinutes(5));
+
+        // Act
+        bool due = source.IsDueForProbe(Account, 1, ProbedAt.AddMinutes(15));
+
+        // Assert
+        due.ShouldBeFalse();
+    }
 }

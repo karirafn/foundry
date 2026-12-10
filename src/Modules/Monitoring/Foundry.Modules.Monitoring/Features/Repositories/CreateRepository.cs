@@ -50,6 +50,7 @@ internal static class CreateRepository
 
     internal sealed class Handler(
         DbContext dbContext,
+        RepositoryEligibilityWarnings eligibilityWarnings,
         BranchRuleEnforcer branchRuleEnforcer,
         IGlobalSettingsQueries globalSettingsQueries,
         WebhookIngress? webhookIngress = null,
@@ -201,12 +202,16 @@ internal static class CreateRepository
             bool webhookIngressConfigured = webhookIngress is not null
                 && (await webhookIngress.GetStateAsync(cancellationToken)).IsConfigured;
 
+            IReadOnlyList<EligibilityWarningInfo> eligibilityWarningInfos =
+                await eligibilityWarnings.ForAsync(repository, credential, cancellationToken);
+
             RepositorySummary summary = RepositoryMappings.ToSummary(
                 repository,
                 credential.Id.Value,
                 credential.Name.Value,
                 providerType,
                 defaultPollIntervalSeconds,
+                eligibilityWarningInfos,
                 webhookIngressConfigured);
 
             return Result<CreateRepositoryResponse>.Ok(new CreateRepositoryResponse(summary, branchRules, webhook));

@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, InputSignal, OutputEmitterRef, input, output } from '@angular/core';
-import { EligibilityReason, EligibilityStatus, EligibilityViolation } from '../repository.model';
+import { EligibilityReason, EligibilityStatus, EligibilityViolation, EligibilityWarning } from '../repository.model';
 import { RouterLink } from '@angular/router';
 import { providerDisplayName } from '../../../../shared/utils/provider.util';
-import { unreachablePackageSourceUrl } from '../../package-sources/package-source.model';
+import { unreachableGracePackageSourceUrl, unreadablePackageSourceUrl } from '../../package-sources/package-source.model';
 import { isCannotPushViolation } from '../repository-add-outcome/repository-add-outcome';
 import { unreachableExplanation } from '../repository-eligibility-unreachable.util';
 
@@ -56,6 +56,24 @@ import { unreachableExplanation } from '../repository-eligibility-unreachable.ut
         </p>
       }
 
+      @if (warnings().length > 0) {
+        <ul class="repository-eligibility-details__warnings" aria-label="Eligibility warnings">
+          @for (warning of warnings(); track warning.rule) {
+            <li class="repository-eligibility-details__warning">
+              {{ warning.description }}
+              @if (_gracePackageSourceUrl(warning.rule); as sourceUrl) {
+                <a
+                  class="repository-eligibility-details__package-source-link"
+                  routerLink="/settings/package-sources"
+                  [queryParams]="{ source: sourceUrl }"
+                  [attr.aria-label]="'View package source ' + sourceUrl + ' in Package sources settings'"
+                >View package source</a>
+              }
+            </li>
+          }
+        </ul>
+      }
+
       <span
         class="repository-eligibility-details__recheck-error"
         [attr.aria-hidden]="recheckError() === null"
@@ -67,6 +85,7 @@ import { unreachableExplanation } from '../repository-eligibility-unreachable.ut
 export class RepositoryEligibilityDetailsComponent {
   readonly status: InputSignal<EligibilityStatus> = input.required<EligibilityStatus>();
   readonly violations: InputSignal<EligibilityViolation[]> = input<EligibilityViolation[]>([]);
+  readonly warnings: InputSignal<EligibilityWarning[]> = input<EligibilityWarning[]>([]);
   readonly reason: InputSignal<EligibilityReason | null> = input<EligibilityReason | null>(null);
   readonly recheckPending: InputSignal<boolean> = input<boolean>(false);
   readonly recheckError: InputSignal<string | null> = input<string | null>(null);
@@ -76,10 +95,14 @@ export class RepositoryEligibilityDetailsComponent {
 
   readonly recheck: OutputEmitterRef<void> = output<void>();
 
-  protected readonly _packageSourceUrl = unreachablePackageSourceUrl;
+  protected readonly _packageSourceUrl = unreadablePackageSourceUrl;
+  protected readonly _gracePackageSourceUrl = unreachableGracePackageSourceUrl;
   protected readonly _isCannotPush = isCannotPushViolation;
 
   _heading(): string {
+    if (this.status() === 'eligible') {
+      return 'Dispatch may soon be blocked';
+    }
     if (this.status() !== 'unreachable') {
       return "Why this repository can't be dispatched to";
     }

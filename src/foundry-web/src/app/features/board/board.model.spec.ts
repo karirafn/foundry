@@ -65,7 +65,7 @@ function repository(overrides: Partial<RepositorySummary> = {}): RepositorySumma
     mergeWhenChecksPass: false,
     reviewPullRequests: true,
     lastPolledAt: null,
-    eligibility: { status: 'ineligible', violations: [], reason: null },
+    eligibility: { status: 'ineligible', violations: [], warnings: [], reason: null },
     ...overrides,
   };
 }
@@ -471,6 +471,7 @@ describe('buildBoardBands', () => {
               { rule: 'branch-protection:b', description: 'Block force pushes' },
               { rule: 'branch-protection:c', description: 'Require checks' },
             ],
+            warnings: [],
             reason: null,
           },
         }),
@@ -515,6 +516,7 @@ describe('buildBoardBands', () => {
           eligibility: {
             status: 'ineligible',
             violations: [{ rule: 'x', description: 'Wrong one' }],
+            warnings: [],
             reason: null,
           },
         }),
@@ -524,6 +526,7 @@ describe('buildBoardBands', () => {
           eligibility: {
             status: 'ineligible',
             violations: [{ rule: 'y', description: 'Right one' }],
+            warnings: [],
             reason: null,
           },
         }),

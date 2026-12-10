@@ -11,7 +11,8 @@ namespace Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 /// verdict. Otherwise each declaring repository reads the source with its own fallback (an account, or none), taken
 /// in a fixed order: accounts by name (ordinal), then no credential. The source is Unreachable when any of those
 /// verdicts is, reporting the first; Unchecked while any is; and otherwise reachable through the first. The time is
-/// that of the probe whose verdict is reported.
+/// that of the probe whose verdict is reported. A reachable source whose checks have since come back Unreachable
+/// reports that too, from the earliest such pair: it blocks dispatch first.
 /// </summary>
 internal static class PackageSourceStatusRule
 {
@@ -24,9 +25,10 @@ internal static class PackageSourceStatusRule
             {
                 PackageSourceVerdict.Readable => new ListedStatus(
                     new PackageSourceStatus.ReachableViaCredential(),
-                    source.LastCheckedAt(registered)),
+                    source.LastCheckedAt(registered),
+                    source.UnreachableFor(registered)),
                 PackageSourceVerdict.Unreadable unreadable => new ListedStatus(
-                    new PackageSourceStatus.Unreachable(unreadable.HttpStatus, unreadable.Reason),
+                    new PackageSourceStatus.Unreadable(unreadable.HttpStatus, unreadable.Reason),
                     source.LastCheckedAt(registered)),
                 // A probe with an earlier credential keeps its time, so the page waits for the probe of this one.
                 PackageSourceVerdict.Unchecked => new ListedStatus(
@@ -48,7 +50,7 @@ internal static class PackageSourceStatusRule
             if (source.VerdictFor(read.Credential) is PackageSourceVerdict.Unreadable unreadable)
             {
                 return new ListedStatus(
-                    new PackageSourceStatus.Unreachable(unreadable.HttpStatus, unreadable.Reason),
+                    new PackageSourceStatus.Unreadable(unreadable.HttpStatus, unreadable.Reason),
                     source.LastCheckedAt(read.Credential));
             }
         }
@@ -66,12 +68,23 @@ internal static class PackageSourceStatusRule
             _ => throw new UnreachableException($"Unhandled fallback read: {first.GetType().Name}"),
         };
 
-        return new ListedStatus(status, source.LastCheckedAt(first.Credential));
+        PackageSourceUnreachable? unreachable = ordered
+            .Select(read => source.UnreachableFor(read.Credential))
+            .OfType<PackageSourceUnreachable>()
+            .MinBy(u => u.Since);
+
+        return new ListedStatus(status, source.LastCheckedAt(first.Credential), unreachable);
     }
 }
 
-/// <summary>A source's listed status and the time of the probe it reports.</summary>
-internal sealed record ListedStatus(PackageSourceStatus Status, DateTimeOffset? LastCheckedAt);
+/// <summary>
+/// A source's listed status, the time of the probe it reports, and, while it is reachable, since when its checks
+/// have come back Unreachable.
+/// </summary>
+internal sealed record ListedStatus(
+    PackageSourceStatus Status,
+    DateTimeOffset? LastCheckedAt,
+    PackageSourceUnreachable? Unreachable = null);
 
 /// <summary>The credential one declaring repository falls back to without a registered credential.</summary>
 internal abstract record FallbackRead(ProbeCredential Credential)

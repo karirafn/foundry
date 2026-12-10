@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Features.Eligibility;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Features.Accounts;
 using Foundry.Modules.Monitoring.Features.Webhooks.Ingress;
@@ -30,6 +31,7 @@ internal static class UpdateRepository
 
     internal sealed class Handler(
         DbContext dbContext,
+        RepositoryEligibilityWarnings eligibilityWarnings,
         IGlobalSettingsQueries globalSettingsQueries,
         WebhookIngress? webhookIngress = null)
         : ICommandHandler<Command, RepositorySummary>
@@ -98,12 +100,16 @@ internal static class UpdateRepository
             bool webhookIngressConfigured = webhookIngress is not null
                 && (await webhookIngress.GetStateAsync(cancellationToken)).IsConfigured;
 
+            IReadOnlyList<EligibilityWarningInfo> eligibilityWarningInfos =
+                await eligibilityWarnings.ForAsync(repository, credential, cancellationToken);
+
             RepositorySummary summary = RepositoryMappings.ToSummary(
                 repository,
                 credential.Id.Value,
                 credential.Name.Value,
                 providerType,
                 defaultPollIntervalSeconds,
+                eligibilityWarningInfos,
                 webhookIngressConfigured);
 
             return Result<RepositorySummary>.Ok(summary);

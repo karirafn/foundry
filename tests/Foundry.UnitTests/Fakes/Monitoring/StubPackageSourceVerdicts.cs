@@ -7,25 +7,29 @@ namespace Foundry.UnitTests.Fakes.Monitoring;
 /// <summary>Stored verdicts keyed by source URL and probe credential; anything not stored is Unchecked.</summary>
 internal sealed class StubPackageSourceVerdicts : IPackageSourceVerdicts
 {
-    private readonly Dictionary<(string Url, ProbeCredential Credential), PackageSourceVerdict> _verdicts = [];
+    private readonly Dictionary<(string Url, ProbeCredential Credential), PackageSourceReading> _readings = [];
 
     public List<(Uri Url, ProbeCredential Credential)> Reads { get; } = [];
 
-    public StubPackageSourceVerdicts With(string url, ProbeCredential credential, PackageSourceVerdict verdict)
+    public StubPackageSourceVerdicts With(
+        string url,
+        ProbeCredential credential,
+        PackageSourceVerdict verdict,
+        PackageSourceUnreachable? unreachable = null)
     {
-        _verdicts[(new Uri(url).AbsoluteUri, credential)] = verdict;
+        _readings[(new Uri(url).AbsoluteUri, credential)] = new PackageSourceReading(verdict, unreachable);
         return this;
     }
 
-    public Task<PackageSourceVerdict> VerdictForAsync(
+    public Task<PackageSourceReading> ReadAsync(
         Uri sourceUrl,
         ProbeCredential credential,
         CancellationToken cancellationToken)
     {
         Reads.Add((sourceUrl, credential));
-        PackageSourceVerdict verdict = _verdicts.TryGetValue((sourceUrl.AbsoluteUri, credential), out PackageSourceVerdict? stored)
+        PackageSourceReading reading = _readings.TryGetValue((sourceUrl.AbsoluteUri, credential), out PackageSourceReading? stored)
             ? stored
-            : new PackageSourceVerdict.Unchecked();
-        return Task.FromResult(verdict);
+            : new PackageSourceReading(new PackageSourceVerdict.Unchecked(), Unreachable: null);
+        return Task.FromResult(reading);
     }
 }

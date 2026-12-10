@@ -1521,6 +1521,10 @@ export interface components {
             rule: string;
             description: string;
         };
+        EligibilityWarningInfo: {
+            rule: string;
+            description: string;
+        };
         FailingCheck: {
             name: string;
             conclusion: string;
@@ -1917,7 +1921,7 @@ export interface components {
             id: string;
             slug: string;
         };
-        PackageSourceStatus: components["schemas"]["PackageSourceStatusPackageSourceStatusReachableViaCredential"] | components["schemas"]["PackageSourceStatusPackageSourceStatusReachableViaAccount"] | components["schemas"]["PackageSourceStatusPackageSourceStatusReachableAnonymously"] | components["schemas"]["PackageSourceStatusPackageSourceStatusUnreachable"] | components["schemas"]["PackageSourceStatusPackageSourceStatusUnchecked"];
+        PackageSourceStatus: components["schemas"]["PackageSourceStatusPackageSourceStatusReachableViaCredential"] | components["schemas"]["PackageSourceStatusPackageSourceStatusReachableViaAccount"] | components["schemas"]["PackageSourceStatusPackageSourceStatusReachableAnonymously"] | components["schemas"]["PackageSourceStatusPackageSourceStatusUnreadable"] | components["schemas"]["PackageSourceStatusPackageSourceStatusUnchecked"];
         PackageSourceStatusPackageSourceStatusReachableAnonymously: {
             /** @enum {string} */
             kind?: "reachableAnonymously";
@@ -1936,9 +1940,9 @@ export interface components {
             /** @enum {string} */
             kind?: "unchecked";
         };
-        PackageSourceStatusPackageSourceStatusUnreachable: {
+        PackageSourceStatusPackageSourceStatusUnreadable: {
             /** @enum {string} */
-            kind?: "unreachable";
+            kind?: "unreadable";
             /** Format: int32 */
             httpStatus: null | number | string;
             reason: string;
@@ -1952,6 +1956,14 @@ export interface components {
             /** Format: date-time */
             lastCheckedAt: null | string;
             credential: null | components["schemas"]["PackageSourceCredentialSummary"];
+            unreachable: null | components["schemas"]["PackageSourceUnreachableInfo"];
+        };
+        PackageSourceUnreachableInfo: {
+            /** Format: date-time */
+            since: string;
+            reason: string;
+            /** Format: date-time */
+            blocksAt: string;
         };
         PagedIssues: {
             items: components["schemas"]["IssueSummary"][];
@@ -2036,6 +2048,7 @@ export interface components {
             status: string;
             violations: components["schemas"]["EligibilityViolationInfo"][];
             reason: null | string;
+            warnings: components["schemas"]["EligibilityWarningInfo"][];
         };
         RepositorySummary: {
             /** Format: uuid */

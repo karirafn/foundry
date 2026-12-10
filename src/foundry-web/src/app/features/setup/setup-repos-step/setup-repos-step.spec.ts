@@ -37,7 +37,7 @@ function createdResponse(
       mergeWhenChecksPass: false,
       reviewPullRequests: true,
       lastPolledAt: null,
-      eligibility: { status: 'eligible', violations: [], reason: null },
+      eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
     },
     branchRules,
   };

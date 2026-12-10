@@ -1,3 +1,5 @@
+using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
+using Foundry.Modules.Monitoring.Features.Eligibility;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
@@ -40,7 +42,7 @@ public sealed class HandleAsync : IAsyncDisposable
         await _connection.DisposeAsync();
     }
 
-    private UpdateRepository.Handler BuildHandler() => new(_dbContext, new StubGlobalSettingsQueries([]));
+    private UpdateRepository.Handler BuildHandler() => new(_dbContext, new RepositoryEligibilityWarnings(new PackageSourceVerdicts(_dbContext)), new StubGlobalSettingsQueries([]));
 
     private async Task<(Guid AccountId, Guid RepositoryId)> SeedRepositoryAsync()
     {
