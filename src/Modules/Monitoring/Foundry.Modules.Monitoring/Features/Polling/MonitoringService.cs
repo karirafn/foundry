@@ -745,6 +745,8 @@ internal sealed class MonitoringService : PeriodicBackgroundService
             if (RepositoryEligibilityEvaluator.StoreNoCredential(repo))
             {
                 await services.GetRequiredService<DbContext>().SaveChangesAsync(cancellationToken);
+                await services.GetRequiredService<IDomainEventDispatcher>()
+                    .DispatchRepositoryEventsAsync([repo], cancellationToken);
             }
 
             _logger.LogDebug(

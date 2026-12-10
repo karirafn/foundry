@@ -55,7 +55,7 @@ public sealed class ApplyAsync : IAsyncDisposable
         ScriptedEvaluator evaluator,
         RecordingBranchRulesProviderFactory factory)
     {
-        RepositoryEligibilityDiffer differ = new(_dbContext, evaluator);
+        RepositoryEligibilityDiffer differ = new(_dbContext, evaluator, new NullDomainEventDispatcher());
         BranchRuleEnforcer enforcer = new(evaluator, factory, NullLogger<BranchRuleEnforcer>.Instance);
         return new OptedInBranchRuleApplier(
             _dbContext,

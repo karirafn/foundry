@@ -2,6 +2,8 @@ using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Features.Eligibility;
 
+using Foundry.Shared;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Foundry.Modules.Monitoring.Features.Accounts.Rotation;
@@ -16,7 +18,8 @@ namespace Foundry.Modules.Monitoring.Features.Accounts.Rotation;
 /// </remarks>
 internal sealed class RepositoryEligibilityDiffer(
     DbContext dbContext,
-    IRepositoryEligibilityEvaluator eligibilityEvaluator)
+    IRepositoryEligibilityEvaluator eligibilityEvaluator,
+    IDomainEventDispatcher domainEventDispatcher)
 {
     /// <summary>
     /// Re-evaluates all repositories in the before∪after union, persists eligibility changes,
@@ -42,6 +45,7 @@ internal sealed class RepositoryEligibilityDiffer(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await domainEventDispatcher.DispatchRepositoryEventsAsync(allReposById.Values, cancellationToken);
 
         List<AffectedRepository> affected = [];
         foreach (MonitoredRepository repo in allReposById.Values)

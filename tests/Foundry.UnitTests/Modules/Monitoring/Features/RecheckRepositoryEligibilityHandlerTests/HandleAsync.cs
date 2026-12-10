@@ -60,7 +60,8 @@ public sealed class HandleAsync : IAsyncDisposable
             eligibilityEvaluator ?? new NullEligibilityEvaluator(),
             namespaceDeriver ?? new StubNamespaceDeriver(new NamespaceDerivationOutcome.Unavailable()),
             new StubGlobalSettingsQueries([]),
-            NullLogger<RecheckRepositoryEligibility.Handler>.Instance);
+            NullLogger<RecheckRepositoryEligibility.Handler>.Instance,
+            new NullDomainEventDispatcher());
     }
 
     private async Task<(Guid AccountId, Guid RepositoryId)> SeedAsync(string owner = "owner")
@@ -184,6 +185,7 @@ public sealed class HandleAsync : IAsyncDisposable
             new StubNamespaceDeriver(new NamespaceDerivationOutcome.Unavailable()),
             new StubGlobalSettingsQueries([]),
             NullLogger<RecheckRepositoryEligibility.Handler>.Instance,
+            new NullDomainEventDispatcher(),
             webhookIngress: null,
             packageSourceProbing: probing);
 
@@ -230,9 +232,17 @@ public sealed class HandleAsync : IAsyncDisposable
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         StoredVerdictEvaluator evaluator = new(new PackageSourceVerdicts(_dbContext), account.Id);
+        foreach (MonitoredRepository repository in new[] { first, second })
+        {
+            repository.ClearDomainEvents();
+        }
+
+        RecordingRepositoryEligibilityBroadcaster broadcaster = new();
         ServiceCollection services = new();
-        services.AddSingleton<IDomainEventHandler<PackageSourceReadabilityChanged>>(
-            new PackageSourceReadabilityChangedHandler(_dbContext, evaluator));
+        services.AddSingleton<IDomainEventHandler<RepositoryEligibilityChanged>>(
+            new RepositoryEligibilityBroadcastHandler(broadcaster, NullLogger<RepositoryEligibilityBroadcastHandler>.Instance));
+        services.AddSingleton<IDomainEventHandler<PackageSourceReadabilityChanged>>(sp =>
+            new PackageSourceReadabilityChangedHandler(_dbContext, evaluator, new DomainEventDispatcher(sp)));
         await using ServiceProvider provider = services.BuildServiceProvider();
         PackageSourceProbing probing = new(
             _dbContext,
@@ -250,6 +260,7 @@ public sealed class HandleAsync : IAsyncDisposable
             new StubNamespaceDeriver(new NamespaceDerivationOutcome.Unavailable()),
             new StubGlobalSettingsQueries([]),
             NullLogger<RecheckRepositoryEligibility.Handler>.Instance,
+            new DomainEventDispatcher(provider),
             webhookIngress: null,
             packageSourceProbing: probing);
 
@@ -257,6 +268,7 @@ public sealed class HandleAsync : IAsyncDisposable
         await handler.HandleAsync(new RecheckRepositoryEligibility.Command(accountId, repositoryId), TestContext.Current.CancellationToken);
 
         // Assert
+        broadcaster.Changed.ShouldBe([first.Id, second.Id], ignoreOrder: true);
         await using FoundryDbContext reader = new(new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite(_connection).Options);
         MonitoredRepository storedSecond = await reader.Set<MonitoredRepository>()
             .SingleAsync(r => r.Id == second.Id, TestContext.Current.CancellationToken);

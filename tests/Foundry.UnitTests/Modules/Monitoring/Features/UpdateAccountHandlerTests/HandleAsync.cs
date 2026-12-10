@@ -72,7 +72,8 @@ public sealed class HandleAsync : IAsyncDisposable
         IRepositoryEligibilityEvaluator resolvedEvaluator = evaluator ?? new NoOpEligibilityEvaluator();
         RepositoryEligibilityDiffer differ = new(
             _dbContext,
-            resolvedEvaluator);
+            resolvedEvaluator,
+            new NullDomainEventDispatcher());
 
         CredentialRotationService rotationService = new(
             _dbContext,

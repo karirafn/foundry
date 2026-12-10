@@ -1,5 +1,6 @@
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
+using Foundry.Modules.Monitoring.Features.Eligibility;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 
@@ -15,6 +16,7 @@ namespace Foundry.Modules.Monitoring.Features.WorkerReactions;
 [IntegrationEventHandlerIdentity("Monitoring.WorkerRunAccessRefused")]
 internal sealed class WorkerRunAccessRefusedHandler(
     DbContext dbContext,
+    IDomainEventDispatcher domainEventDispatcher,
     ILogger<WorkerRunAccessRefusedHandler> logger)
     : IIntegrationEventHandler<WorkerRunAccessRefused>
 {
@@ -43,6 +45,7 @@ internal sealed class WorkerRunAccessRefusedHandler(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await domainEventDispatcher.DispatchRepositoryEventsAsync([repository], cancellationToken);
 
         logger.LogInformation(
             "Run {WorkerRunId} reported a refused token for repository {Slug}; its write probe re-runs on the next poll.",
