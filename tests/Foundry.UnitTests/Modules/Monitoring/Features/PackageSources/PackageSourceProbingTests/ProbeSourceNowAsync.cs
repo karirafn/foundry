@@ -3,6 +3,7 @@ using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.Events;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.PackageSources;
+using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.WebApi.Persistence;

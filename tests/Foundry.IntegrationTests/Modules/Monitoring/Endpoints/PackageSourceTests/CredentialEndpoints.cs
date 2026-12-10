@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Features.PackageSources;
+using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;

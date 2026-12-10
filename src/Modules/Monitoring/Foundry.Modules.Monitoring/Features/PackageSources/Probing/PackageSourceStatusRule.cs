@@ -4,7 +4,7 @@ using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 
-namespace Foundry.Modules.Monitoring.Features.PackageSources;
+namespace Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 
 /// <summary>
 /// One status for a Package Source from its verdicts. With a registered credential, the status is that credential's

@@ -18,6 +18,7 @@ using Foundry.Modules.Monitoring.Features.IssueReactions;
 using Foundry.Modules.Monitoring.Features.NamespaceDerivation;
 using Foundry.Modules.Monitoring.Features.PackageSourceProxy;
 using Foundry.Modules.Monitoring.Features.PackageSources;
+using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 using Foundry.Modules.Monitoring.Features.Polling;
 using Foundry.Modules.Monitoring.Features.Merge;
 using Foundry.Modules.Monitoring.Features.Rebase;

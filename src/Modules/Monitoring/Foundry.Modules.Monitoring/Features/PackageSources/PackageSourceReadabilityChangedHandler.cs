@@ -4,6 +4,7 @@ using Foundry.Modules.Monitoring.Features.Eligibility;
 using Foundry.Shared;
 
 using Microsoft.EntityFrameworkCore;
+using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 
 namespace Foundry.Modules.Monitoring.Features.PackageSources;
 

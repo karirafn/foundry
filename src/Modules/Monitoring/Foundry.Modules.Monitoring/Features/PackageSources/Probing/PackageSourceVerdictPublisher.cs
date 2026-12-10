@@ -3,7 +3,7 @@ using Foundry.Shared;
 
 using Microsoft.Extensions.Logging;
 
-namespace Foundry.Modules.Monitoring.Features.PackageSources;
+namespace Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 
 /// <summary>
 /// Publishes what a probe pass committed: tells open Settings pages to read the package source list again, then

@@ -8,7 +8,7 @@ using Foundry.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
-namespace Foundry.Modules.Monitoring.Features.PackageSources;
+namespace Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 
 /// <summary>
 /// Probes the Package Sources repositories declare and records each verdict on its <see cref="PackageSource"/>.
