@@ -64,7 +64,7 @@ public sealed class GetRetrospectiveInputAsync : RetrospectiveDatabase
         await using (FoundryDbContext dbContext = CreateDbContext())
         {
             Audit stored = await dbContext.Set<Audit>().FindAsync([audit.Id], Ct) ?? throw new InvalidOperationException();
-            stored.Fail(Guid.NewGuid(), "timed_out", OpenedAt.AddHours(1));
+            stored.Fail(Guid.NewGuid(), "timed_out", null, OpenedAt.AddHours(1));
             await dbContext.SaveChangesAsync(Ct);
         }
 

@@ -34,7 +34,8 @@ internal sealed class AuditSnapshots(IRepositoryEligibilityQuery repositoryEligi
             : null,
         audit.Summary,
         [.. audit.Friction.Select(item => new AuditSnapshotFriction(item.Category, item.Note))],
-        audit.FailedDuring is { } failedDuring ? AuditStatusTokens.Table.ToToken(failedDuring) : null);
+        audit.FailedDuring is { } failedDuring ? AuditStatusTokens.Table.ToToken(failedDuring) : null,
+        audit.Status is AuditStatus.Failed ? audit.FailureReason : null);
 
     // An ineligible source repository has no host to report, as ClaimSkippedHandler treats it when it checks host pauses.
     private async Task<string?> SourceHostAsync(AuditInput input, CancellationToken cancellationToken)

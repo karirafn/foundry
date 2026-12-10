@@ -144,6 +144,7 @@ const REQUESTED_AUDIT: LastAudit = {
   summary: null,
   friction: [],
   failedDuring: null,
+  failureReason: null,
 };
 
 const CLAIMED_AUDIT: LastAudit = {

@@ -195,6 +195,7 @@ const REQUESTED_AUDIT: LastAudit = {
   summary: null,
   friction: [],
   failedDuring: null,
+  failureReason: null,
 };
 
 function text(el: Element | null | undefined): string {

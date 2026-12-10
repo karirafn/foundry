@@ -44,6 +44,8 @@ export interface LastAudit {
   readonly friction: readonly AuditFriction[];
   /** Null for an audit that did not fail, and for one that failed before this was kept. */
   readonly failedDuring: AuditFailedDuring | null;
+  /** Null unless failed, and for one that failed before this was kept. Render as text only. */
+  readonly failureReason: string | null;
 }
 
 export interface RetrospectiveSchedule {
@@ -91,7 +93,7 @@ export function failedPhase(audit: LastAudit): AuditPhase | null {
 
 export const FAILED_PHASE_WORD: Readonly<Record<AuditPhase, string>> = {
   queued: 'queued',
-  preparing: 'preparing source',
+  preparing: 'preparing input',
   running: 'running',
 };
 

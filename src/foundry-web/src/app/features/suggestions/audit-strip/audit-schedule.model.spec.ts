@@ -25,6 +25,7 @@ function audit(overrides: Partial<LastAudit> = {}): LastAudit {
     summary: null,
     friction: [],
     failedDuring: null,
+    failureReason: null,
     ...overrides,
   };
 }

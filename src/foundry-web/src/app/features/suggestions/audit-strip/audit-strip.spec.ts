@@ -28,6 +28,7 @@ const LAST: LastAudit = {
   summary: 'Read <b>the</b> packet.',
   friction: [{ category: 'missing_tool', note: 'No <i>grep</i>' }],
   failedDuring: null,
+  failureReason: null,
 };
 
 function schedule(lastAudit: LastAudit | null, overrides: Partial<RetrospectiveSchedule> = {}): RetrospectiveSchedule {
@@ -277,7 +278,36 @@ describe('AuditStripComponent', () => {
         last: { ...LAST, status: 'failed', result: 'failed', failedDuring: 'claimed', counts: null, failureCategory: 'timed_out' },
       });
 
-      expect(text(el.querySelector('.audit-strip__result'))).toMatch(/^Failed while preparing source \(TIMED OUT\)$/i);
+      expect(text(el.querySelector('.audit-strip__result'))).toMatch(/^Failed while preparing input \(TIMED OUT\)$/i);
+    });
+
+    it('shows a failed audit\'s reason as literal text on its own line under the failed line', () => {
+      const { el } = setup({
+        last: {
+          ...LAST,
+          status: 'failed',
+          result: 'failed',
+          failedDuring: 'claimed',
+          counts: null,
+          failureCategory: 'container_error',
+          failureReason: '<b>x</b>',
+        },
+      });
+
+      const failed = el.querySelector('.audit-strip__result--failed');
+      const reason = el.querySelector('.audit-strip__failure-reason');
+      expect(reason?.textContent).toBe('<b>x</b>');
+      expect(reason?.querySelector('b')).toBeNull();
+      expect(failed?.nextElementSibling).toBe(reason);
+    });
+
+    it('shows no reason line for a failed audit with no reason', () => {
+      const { el } = setup({
+        last: { ...LAST, status: 'failed', result: 'failed', failedDuring: 'claimed', counts: null, failureCategory: 'timed_out' },
+      });
+
+      expect(el.querySelector('.audit-strip__result--failed')).not.toBeNull();
+      expect(el.querySelector('.audit-strip__failure-reason')).toBeNull();
     });
 
     it('shows no split and no count links for an audit with a null claimedAt', () => {

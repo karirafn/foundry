@@ -17,6 +17,7 @@ public sealed class Lifecycle
     private static readonly AuditCounts Counts = new(New: 2, Resighted: 1, Withdrawn: 1, Reverts: 1, Dropped: 3);
     private static readonly Guid RunId = Guid.NewGuid();
     private const string Summary = "Runs time out on large repositories.";
+    private const string Reason = "The run timed out after 30 minutes.";
     private static readonly IReadOnlyList<AuditFriction> Friction = [new AuditFriction("environment", "Slow clone")];
 
     internal static Audit Open() =>
@@ -50,7 +51,7 @@ public sealed class Lifecycle
     private static Audit Failed()
     {
         Audit audit = Running();
-        audit.Fail(RunId, "timed_out", EndedAt);
+        audit.Fail(RunId, "timed_out", Reason, EndedAt);
         return audit;
     }
 
@@ -72,7 +73,8 @@ public sealed class Lifecycle
             () => audit.Counts.ShouldBeNull(),
             () => audit.Summary.ShouldBeNull(),
             () => audit.Friction.ShouldBeEmpty(),
-            () => audit.FailedDuring.ShouldBeNull());
+            () => audit.FailedDuring.ShouldBeNull(),
+            () => audit.FailureReason.ShouldBeNull());
     }
 
     [Fact]
@@ -307,7 +309,7 @@ public sealed class Lifecycle
         };
 
         // Act
-        audit.Fail(RunId, "timed_out", EndedAt);
+        audit.Fail(RunId, "timed_out", null, EndedAt);
 
         // Assert
         audit.FailedDuring.ShouldBe(status);
@@ -336,7 +338,7 @@ public sealed class Lifecycle
         Audit audit = Running();
 
         // Act
-        bool failed = audit.Fail(RunId, "timed_out", EndedAt);
+        bool failed = audit.Fail(RunId, "timed_out", null, EndedAt);
 
         // Assert
         audit.ShouldSatisfyAllConditions(
@@ -355,7 +357,7 @@ public sealed class Lifecycle
         Audit audit = Claimed();
 
         // Act
-        bool failed = audit.Fail(RunId, "prepare_failed", EndedAt);
+        bool failed = audit.Fail(RunId, "prepare_failed", null, EndedAt);
 
         // Assert
         audit.ShouldSatisfyAllConditions(
@@ -371,7 +373,7 @@ public sealed class Lifecycle
         Audit audit = Open();
 
         // Act
-        bool failed = audit.Fail(RunId, "timed_out", EndedAt);
+        bool failed = audit.Fail(RunId, "timed_out", null, EndedAt);
 
         // Assert
         audit.ShouldSatisfyAllConditions(
@@ -390,7 +392,7 @@ public sealed class Lifecycle
         bool claimed = audit.Claim(Guid.NewGuid(), EndedAt.AddHours(1));
         bool begun = audit.Begin(Guid.NewGuid(), "def456", null, EndedAt.AddHours(1));
         bool completed = audit.Complete(Guid.NewGuid(), "def456", "Another summary.", [], Counts, EndedAt.AddHours(1));
-        bool failed = audit.Fail(Guid.NewGuid(), "non_zero_exit", EndedAt.AddHours(1));
+        bool failed = audit.Fail(Guid.NewGuid(), "non_zero_exit", null, EndedAt.AddHours(1));
 
         // Assert
         audit.ShouldSatisfyAllConditions(
@@ -417,7 +419,7 @@ public sealed class Lifecycle
         bool claimed = audit.Claim(Guid.NewGuid(), EndedAt.AddHours(1));
         bool begun = audit.Begin(Guid.NewGuid(), "def456", null, EndedAt.AddHours(1));
         bool completed = audit.Complete(Guid.NewGuid(), "def456", "Another summary.", [], Counts with { New = 9 }, EndedAt.AddHours(1));
-        bool failed = audit.Fail(Guid.NewGuid(), "non_zero_exit", EndedAt.AddHours(1));
+        bool failed = audit.Fail(Guid.NewGuid(), "non_zero_exit", null, EndedAt.AddHours(1));
 
         // Assert
         audit.ShouldSatisfyAllConditions(
@@ -432,5 +434,64 @@ public sealed class Lifecycle
             () => audit.FailureCategory.ShouldBeNull(),
             () => audit.FailedDuring.ShouldBeNull(),
             () => audit.EndedAt.ShouldBe(EndedAt));
+    }
+
+    [Fact]
+    public void WhenFailedWithAReason_KeepsIt()
+    {
+        // Arrange
+        Audit audit = Running();
+
+        // Act
+        audit.Fail(RunId, "container_error", Reason, EndedAt);
+
+        // Assert
+        audit.FailureReason.ShouldBe(Reason);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void WhenFailedWithABlankReason_KeepsNoReason(string? reason)
+    {
+        // Arrange
+        Audit audit = Running();
+
+        // Act
+        audit.Fail(RunId, "container_error", reason, EndedAt);
+
+        // Assert
+        audit.FailureReason.ShouldBeNull();
+    }
+
+    [Fact]
+    public void WhenFailedAgainWithAnotherReason_KeepsTheFirstReason()
+    {
+        // Arrange
+        Audit audit = Failed();
+
+        // Act
+        bool failed = audit.Fail(Guid.NewGuid(), "non_zero_exit", "The container exited with code 1.", EndedAt.AddHours(1));
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => failed.ShouldBeFalse(),
+            () => audit.FailureReason.ShouldBe(Reason));
+    }
+
+    [Fact]
+    public void WhenCompleted_IgnoresALateFailureReason()
+    {
+        // Arrange
+        Audit audit = Completed();
+
+        // Act
+        bool failed = audit.Fail(Guid.NewGuid(), "non_zero_exit", "The container exited with code 1.", EndedAt.AddHours(1));
+
+        // Assert
+        audit.ShouldSatisfyAllConditions(
+            () => failed.ShouldBeFalse(),
+            () => audit.FailureReason.ShouldBeNull());
     }
 }

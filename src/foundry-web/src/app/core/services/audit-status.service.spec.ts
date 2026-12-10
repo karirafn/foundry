@@ -26,6 +26,7 @@ const REQUESTED: LastAudit = {
   summary: null,
   friction: [],
   failedDuring: null,
+  failureReason: null,
 };
 
 const CLAIMED: LastAudit = {

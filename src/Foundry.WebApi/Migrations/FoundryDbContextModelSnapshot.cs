@@ -94,6 +94,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("failure_category");
 
+                    b.Property<string>("FailureReason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("failure_reason");
+
                     b.Property<string>("Friction")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

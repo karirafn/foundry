@@ -35,8 +35,13 @@ const SCHEDULE: RetrospectiveSchedule = {
     summary: null,
     friction: [],
     failedDuring: 'running',
+    failureReason: null,
   },
 };
+
+const LONG_REASON = `The Publisher exited with code 255 before preparing the audit input: ${'exec /usr/local/bin/publisher.sh: argument list too long '.repeat(6)}${'z'.repeat(120)}`;
+
+const FAILED_WITH_REASON: LastAudit = { ...SCHEDULE.lastAudit!, failureCategory: 'container_error', failureReason: LONG_REASON };
 
 const COMPLETED: LastAudit = {
   ...SCHEDULE.lastAudit!,
@@ -127,6 +132,23 @@ describe('audit strip layout', () => {
     const strip = el.querySelector<HTMLElement>('.audit-strip')!;
     expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  });
+
+  it.each([360, 1440])('wraps a long failure reason under the failed line at %ipx without scrolling', async (width) => {
+    // Arrange
+    await page.viewport(width, 900);
+
+    // Act
+    const el = render(width, FAILED_WITH_REASON);
+
+    // Assert
+    const strip = el.querySelector<HTMLElement>('.audit-strip')!;
+    const failed = el.querySelector<HTMLElement>('.audit-strip__result--failed')!.getBoundingClientRect();
+    const reason = el.querySelector<HTMLElement>('.audit-strip__failure-reason')!.getBoundingClientRect();
+    expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    expect(reason.top).toBeGreaterThanOrEqual(failed.bottom);
+    expect(reason.right).toBeLessThanOrEqual(strip.getBoundingClientRect().right);
   });
 
   it('holds the heading and Run audit now on one line at 1440px', async () => {

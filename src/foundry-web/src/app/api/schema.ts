@@ -1337,6 +1337,7 @@ export interface components {
             summary: null | string;
             friction: components["schemas"]["AuditSnapshotFriction"][];
             failedDuring: null | string;
+            failureReason: null | string;
         };
         AuditSnapshotCounts: {
             /** Format: int32 */
