@@ -3,7 +3,7 @@ using Foundry.Modules.Monitoring.Domain.ValueObjects;
 
 using Microsoft.EntityFrameworkCore;
 
-namespace Foundry.Modules.Monitoring.Features.PackageSources;
+namespace Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 
 /// <summary>Reads stored Package Source verdicts; never probes.</summary>
 internal interface IPackageSourceVerdicts

@@ -3,7 +3,7 @@ using System.Text.Json;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Shared;
 
-namespace Foundry.Modules.Monitoring.Features.PackageSources;
+namespace Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 
 /// <summary>Probes whether Foundry can read a Package Source with a credential.</summary>
 internal interface IPackageSourceProber

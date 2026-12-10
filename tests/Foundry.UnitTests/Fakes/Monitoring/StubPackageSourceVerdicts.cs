@@ -1,5 +1,6 @@
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.PackageSources;
+using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 
 namespace Foundry.UnitTests.Fakes.Monitoring;
 

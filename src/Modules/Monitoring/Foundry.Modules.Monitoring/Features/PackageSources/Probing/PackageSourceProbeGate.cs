@@ -1,4 +1,4 @@
-namespace Foundry.Modules.Monitoring.Features.PackageSources;
+namespace Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 
 /// <summary>
 /// Lets one Package Source probe pass run at a time across the host, so a probe started by a credential change waits

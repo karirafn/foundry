@@ -2,7 +2,7 @@ using System.Threading.Channels;
 
 using Foundry.Modules.Monitoring.Contracts;
 
-namespace Foundry.Modules.Monitoring.Features.PackageSources;
+namespace Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 
 /// <summary>
 /// The Package Sources whose credential changed and that must be probed again at once. A credential save or removal
