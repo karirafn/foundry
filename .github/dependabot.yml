@@ -67,13 +67,6 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    ignore:
-      # renovate 43+ requires Node ^24.11 (its package.json engines); Dockerfile.base is
-      # node:22, so 42.x is the newest line it can run. Drop this entry when the base image
-      # moves to node:24.
-      - dependency-name: renovate
-        update-types:
-          - version-update:semver-major
 
   # csharp-ls baked into the dotnet worker image (workers/Dockerfile), pinned by the
   # tools manifest workers/.config/dotnet-tools.json. Each bump is exercised by the
