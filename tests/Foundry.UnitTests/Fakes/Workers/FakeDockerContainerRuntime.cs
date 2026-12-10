@@ -38,6 +38,7 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
 
     // Captured call arguments
     public CreateContainerParameters? LastCreateAndStartParameters { get; private set; }
+    public IReadOnlyList<ContainerFile>? LastCreateAndStartFiles { get; private set; }
 
     public string? LastStopContainerId { get; private set; }
     public int LastStopWaitBeforeKillSeconds { get; private set; }
@@ -192,9 +193,11 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
 
     public Task<string> CreateAndStartAsync(
         CreateContainerParameters createParams,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<ContainerFile>? files = null)
     {
         LastCreateAndStartParameters = createParams;
+        LastCreateAndStartFiles = files;
 
         if (_createAndStartException is not null)
         {

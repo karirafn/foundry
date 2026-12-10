@@ -1,3 +1,5 @@
+using Foundry.Shared.Infrastructure.Docker;
+
 namespace Foundry.Modules.Workers.Features.ContainerSpec;
 
 internal sealed record WorkerContainerSpec(
@@ -40,4 +42,10 @@ internal sealed record WorkerContainerSpec(
 
     /// <summary>Extra <c>/etc/hosts</c> entries, each <c>name:address</c>; Docker resolves <c>host-gateway</c> to the host.</summary>
     public IReadOnlyList<string> ExtraHosts { get; init; } = [];
+
+    /// <summary>
+    /// Files uploaded into the container after it is created and before it starts. Content that can grow with data
+    /// travels this way rather than as an environment variable, which <c>MAX_ARG_STRLEN</c> caps (ADR 0138).
+    /// </summary>
+    public IReadOnlyList<ContainerFile> Files { get; init; } = [];
 }

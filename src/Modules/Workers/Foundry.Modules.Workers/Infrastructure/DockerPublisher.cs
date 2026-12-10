@@ -80,7 +80,10 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
         try
         {
             await CreateHandOffVolumeAsync(request.RunId, cancellationToken);
-            containerId = await runtime.CreateAndStartAsync(DockerWorkerOrchestrator.ToCreateParameters(spec), cancellationToken);
+            containerId = await runtime.CreateAndStartAsync(
+                DockerWorkerOrchestrator.ToCreateParameters(spec),
+                cancellationToken,
+                spec.Files);
 
             long? exitCode = await WaitWithinTimeoutAsync(containerId, PrepareTimeout, cancellationToken);
 

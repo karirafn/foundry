@@ -4,10 +4,24 @@ namespace Foundry.Shared.Infrastructure.Docker;
 
 public interface IDockerContainerRuntime
 {
+    /// <summary>
+    /// Linux's <c>MAX_ARG_STRLEN</c>: <c>execve</c> refuses any single argv or env string longer than this many bytes,
+    /// which Docker reports as exit 255 before the entrypoint runs.
+    /// </summary>
+    public const int MaxArgStringBytes = 131_071;
+
     // Container lifecycle
+
+    /// <summary>
+    /// Creates the container, uploads <paramref name="files"/> into it as one tar, and only then starts it; a container
+    /// whose upload or start fails is removed before the error propagates. Throws <see cref="Docker.DotNet.DockerApiException"/>
+    /// with <see cref="System.Net.HttpStatusCode.BadRequest"/>, before calling Docker, when an env entry or a
+    /// <c>Cmd</c> or <c>Entrypoint</c> item exceeds <see cref="MaxArgStringBytes"/> UTF-8 bytes.
+    /// </summary>
     Task<string> CreateAndStartAsync(
         CreateContainerParameters createParams,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        IReadOnlyList<ContainerFile>? files = null);
 
     Task StopAsync(
         string containerId,

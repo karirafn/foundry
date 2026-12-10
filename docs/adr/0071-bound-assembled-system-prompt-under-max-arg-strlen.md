@@ -19,3 +19,6 @@ Enforce a single UTF-8 byte budget over the fully assembled `SYSTEM_PROMPT` stri
 - The C# design ceiling (120,000) and the shell kernel guard (131,071) are a coupled pair recorded in `DOMAIN.md` and must move together.
 - `SystemPromptBuilder.Build` now returns `Result<string>`, rippling through its caller and test fixtures.
 - Reviewer intent can be lost when feedback exceeds budget; the prompt states the omission count so the worker knows feedback was withheld.
+
+## Revisions
+- 2026-12-10 — The 131,071-byte limit is now `IDockerContainerRuntime.MaxArgStringBytes`, enforced on every env and argv string at container creation, and the 120,000-byte ceiling is defined relative to it ([ADR 0138](0138-growable-container-input-travels-as-files.md))

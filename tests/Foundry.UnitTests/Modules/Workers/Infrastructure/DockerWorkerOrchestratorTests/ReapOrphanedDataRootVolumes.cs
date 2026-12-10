@@ -253,8 +253,9 @@ public sealed class ReapOrphanedDataRootVolumes
 
         public Task<string> CreateAndStartAsync(
             CreateContainerParameters createParams,
-            CancellationToken cancellationToken)
-            => _inner.CreateAndStartAsync(createParams, cancellationToken);
+            CancellationToken cancellationToken,
+            IReadOnlyList<ContainerFile>? files = null)
+            => _inner.CreateAndStartAsync(createParams, cancellationToken, files);
 
         public Task StopAsync(string containerId, int waitBeforeKillSeconds, CancellationToken cancellationToken)
             => _inner.StopAsync(containerId, waitBeforeKillSeconds, cancellationToken);

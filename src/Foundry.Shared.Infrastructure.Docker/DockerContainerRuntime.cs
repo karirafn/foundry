@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Formats.Tar;
 using System.Globalization;
 using System.IO.Pipelines;
 using System.Net;
@@ -21,18 +23,161 @@ internal sealed class DockerContainerRuntime(
 
     public async Task<string> CreateAndStartAsync(
         CreateContainerParameters createParams,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<ContainerFile>? files = null)
     {
+        ArgumentNullException.ThrowIfNull(createParams);
+        EnsureArgStringsFit(createParams);
+
         CreateContainerResponse response = await containerOperations.CreateContainerAsync(
             createParams,
             cancellationToken);
 
-        await containerOperations.StartContainerAsync(
-            response.ID,
-            new ContainerStartParameters(),
-            cancellationToken);
+        try
+        {
+            if (files is { Count: > 0 })
+            {
+                await UploadAsync(response.ID, files, cancellationToken);
+            }
+
+            await containerOperations.StartContainerAsync(
+                response.ID,
+                new ContainerStartParameters(),
+                cancellationToken);
+        }
+        catch
+        {
+            await RemoveCreatedAsync(response.ID);
+            throw;
+        }
 
         return response.ID;
+    }
+
+    // Measured before Docker is called: an over-long string otherwise fails execve with E2BIG, which surfaces only as an
+    // unexplained exit 255. The message names the entry and never its value, which may be a secret.
+    private static void EnsureArgStringsFit(CreateContainerParameters createParams)
+    {
+        foreach (string entry in createParams.Env ?? [])
+        {
+            if (Encoding.UTF8.GetByteCount(entry) > IDockerContainerRuntime.MaxArgStringBytes)
+            {
+                int separator = entry.IndexOf('=', StringComparison.Ordinal);
+                string key = separator < 0 ? entry[..Math.Min(entry.Length, 64)] : entry[..separator];
+                throw OverLimit($"The environment variable {key}");
+            }
+        }
+
+        EnsureArgvFits("Cmd", createParams.Cmd);
+        EnsureArgvFits("Entrypoint", createParams.Entrypoint);
+    }
+
+    private static void EnsureArgvFits(string list, IList<string>? argv)
+    {
+        if (argv is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < argv.Count; i++)
+        {
+            if (Encoding.UTF8.GetByteCount(argv[i]) > IDockerContainerRuntime.MaxArgStringBytes)
+            {
+                throw OverLimit(string.Create(CultureInfo.InvariantCulture, $"The argument {list}[{i}]"));
+            }
+        }
+    }
+
+    private static DockerApiException OverLimit(string subject) =>
+        new(
+            HttpStatusCode.BadRequest,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{subject} exceeds the {IDockerContainerRuntime.MaxArgStringBytes}-byte limit (MAX_ARG_STRLEN) a process accepts; pass it as a file instead."));
+
+    private async Task UploadAsync(string containerId, IReadOnlyList<ContainerFile> files, CancellationToken cancellationToken)
+    {
+        string root = CommonParentDirectory(files);
+
+        using MemoryStream archive = new();
+        await using (TarWriter writer = new(archive, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            // Shallower paths first, so each directory entry precedes the entries inside it.
+            foreach (ContainerFile file in files.OrderBy(f => f.Path.Count(c => c == '/')))
+            {
+                await writer.WriteEntryAsync(ToTarEntry(file, root), cancellationToken);
+            }
+        }
+
+        archive.Position = 0;
+        await containerOperations.ExtractArchiveToContainerAsync(
+            containerId,
+            new ContainerPathStatParameters { Path = root, AllowOverwriteDirWithFile = false },
+            archive,
+            cancellationToken);
+    }
+
+    private static PaxTarEntry ToTarEntry(ContainerFile file, string root)
+    {
+        string name = root == "/" ? file.Path[1..] : file.Path[(root.Length + 1)..];
+
+        PaxTarEntry entry = file switch
+        {
+            ContainerFile.Directory => new PaxTarEntry(TarEntryType.Directory, name + "/"),
+            ContainerFile.Regular regular => new PaxTarEntry(TarEntryType.RegularFile, name)
+            {
+                DataStream = new MemoryStream(Encoding.UTF8.GetBytes(regular.Content)),
+            },
+            _ => throw new UnreachableException($"Unknown container file kind: {file.GetType().Name}"),
+        };
+
+        entry.Uid = file.Uid;
+        entry.Gid = file.Gid;
+        entry.Mode = (UnixFileMode)file.Mode;
+        return entry;
+    }
+
+    // The deepest directory every entry's parent lies in; the archive is extracted there, so for files on a mounted
+    // volume the target is that mount and the daemon accepts the upload under a read-only root filesystem.
+    private static string CommonParentDirectory(IReadOnlyList<ContainerFile> files)
+    {
+        string[] common = ParentSegments(files[0].Path);
+        foreach (ContainerFile file in files.Skip(1))
+        {
+            string[] segments = ParentSegments(file.Path);
+            int shared = 0;
+            while (shared < common.Length && shared < segments.Length
+                   && string.Equals(common[shared], segments[shared], StringComparison.Ordinal))
+            {
+                shared++;
+            }
+
+            common = common[..shared];
+        }
+
+        return "/" + string.Join('/', common);
+    }
+
+    private static string[] ParentSegments(string path)
+    {
+        string[] segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments[..^1];
+    }
+
+    // The original failure is what the caller needs; the transient-container reaper is the backstop for a container
+    // this removal leaves behind.
+    private async Task RemoveCreatedAsync(string containerId)
+    {
+#pragma warning disable CA1031 // A failed cleanup must not mask the upload or start failure being rethrown.
+        try
+        {
+            await RemoveAsync(containerId, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // Swallowed: see above.
+        }
+#pragma warning restore CA1031
     }
 
     public async Task StopAsync(
