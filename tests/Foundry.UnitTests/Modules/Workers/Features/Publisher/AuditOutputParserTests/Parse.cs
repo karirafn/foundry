@@ -75,4 +75,30 @@ public sealed class Parse
         // Assert
         outcome.ShouldBeOfType<AuditPrepareOutcome.Failed>().Reason.ShouldBeOfType<FailureReason.ProviderUnreachable>();
     }
+
+    [Fact]
+    public void WhenNonZeroWithAnExecFailureLine_NamesTheAuditInputAndIncludesTheLine()
+    {
+        AuditPrepareOutcome outcome = AuditOutputParser.Parse(255, "exec /usr/local/bin/publisher.sh: argument list too long\n", Commit);
+
+        outcome.ShouldBe(new AuditPrepareOutcome.Failed(new FailureReason.ContainerError(
+            "The Publisher exited with code 255 before preparing the audit input: exec /usr/local/bin/publisher.sh: argument list too long")));
+    }
+
+    [Fact]
+    public void WhenNonZeroWithNoLog_KeepsTheExitCodeWording()
+    {
+        AuditOutputParser.Parse(137, null, Commit).ShouldBe(new AuditPrepareOutcome.Failed(
+            new FailureReason.ContainerError("The Publisher exited with code 137 before preparing the audit input.")));
+    }
+
+    [Fact]
+    public void WhenNonZeroAndTheLastLineHoldsAToken_DoesNotLeakTheToken()
+    {
+        string token = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789";
+
+        AuditPrepareOutcome outcome = AuditOutputParser.Parse(1, $"boom {token}\n", Commit);
+
+        outcome.ShouldBeOfType<AuditPrepareOutcome.Failed>().Reason.Summary.ShouldNotContain(token);
+    }
 }

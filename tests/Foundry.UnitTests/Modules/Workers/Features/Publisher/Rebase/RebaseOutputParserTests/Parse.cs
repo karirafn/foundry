@@ -84,6 +84,22 @@ public sealed class Parse
     public void ANonZeroExitWithoutAResultLine_NamesTheExitCode()
     {
         RebaseOutputParser.Parse(137, "killed\n").ShouldBe(
-            new RebaseOutcome.Failed("The Publisher exited with code 137 without a rebase result.", PublishFailureKind.Transient));
+            new RebaseOutcome.Failed("The Publisher exited with code 137 without a rebase result: killed", PublishFailureKind.Transient));
+    }
+
+    [Fact]
+    public void ANonZeroExitWithAnExecFailureLine_IncludesTheLine()
+    {
+        RebaseOutputParser.Parse(255, "exec /usr/local/bin/publisher.sh: argument list too long\n").ShouldBe(new RebaseOutcome.Failed(
+            "The Publisher exited with code 255 without a rebase result: exec /usr/local/bin/publisher.sh: argument list too long",
+            PublishFailureKind.Transient));
+    }
+
+    [Fact]
+    public void ANonZeroExitWhoseLastLineHoldsAToken_DoesNotLeakTheToken()
+    {
+        string token = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789";
+
+        RebaseOutputParser.Parse(1, $"boom {token}\n").ShouldBeOfType<RebaseOutcome.Failed>().Reason.ShouldNotContain(token);
     }
 }
