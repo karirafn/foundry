@@ -37,8 +37,8 @@
 #             reached (the package-proxy pause's probe); see proxy_probe() below for its FOUNDRY_PROXY_PROBE line.
 #   rebase  — rebase a pull request's branch onto the default-branch head and push it with a lease, with no
 #             worker run and no Hand-off volume; see rebase() below for its FOUNDRY_REBASE line.
-#   audit   — for a run with no issue (the retrospective): write the run's input files to <handoff>/in/audit/ and,
-#             with SOURCE_COMMIT, bundle that commit to <handoff>/in/source.bundle as refs/foundry/source, with
+#   audit   — for a run with no issue (the retrospective), whose input files Foundry uploads to <handoff>/in/audit/
+#             before the container starts (ADR 0138): with SOURCE_COMMIT, bundle that commit to <handoff>/in/source.bundle as refs/foundry/source, with
 #             Prepare's retries and FOUNDRY_BOOTSTRAP_FAILED sentinels. Prints one line per blob path, then:
 #               FOUNDRY_SOURCE_PATH <path>   (per blob path at SOURCE_COMMIT)
 #               FOUNDRY_SOURCE_READY         (or FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote, still exit 0)
@@ -69,9 +69,6 @@
 #   REPOSITORY_API_URL — the repository's REST URL (GitHub: <api>/repos/<owner>/<repo>; GitLab:
 #                    <api>/projects/<url-encoded path>); with SCREENSHOTS only
 # Audit mode only:
-#   AUDIT_PACKET, AUDIT_SUGGESTIONS, AUDIT_REPOSITORIES — base64-encoded JSON, written to in/audit/packet.json,
-#                    suggestions.json and repositories.json (required)
-#   AUDIT_TRACK_RECORD — base64-encoded JSON, written to in/audit/track-record.json (optional)
 #   SOURCE_COMMIT    — optional: the source commit to bundle, 40 lowercase hex digits (needs CLONE_URL and GIT_PAT)
 # FOUNDRY_HANDOFF_DIR, FOUNDRY_WORK_DIR and FOUNDRY_SCREENSHOTS_DIR redirect /handoff, /work and /screenshots for the
 # bats suite only.
@@ -425,20 +422,9 @@ write_review_packet() {
 # ===========================================================================
 # Audit mode (a run with no issue, e.g. the retrospective)
 #
-# Writes the run's input files and, when SOURCE_COMMIT is set, a read-only source bundle; see audit() below.
+# Foundry uploads the run's input files before the container starts (ADR 0138); this writes, when SOURCE_COMMIT is
+# set, a read-only source bundle beside them; see audit() below.
 # ===========================================================================
-
-# write_audit_input <name> <base64> — decodes <base64> into in/audit/<name>, world-readable, beside its final name
-# and renamed like the base bundle. An empty value or one that does not decode fails at stage=clone.
-write_audit_input() {
-    input_tmp="$HANDOFF_DIR/in/audit/.$1.tmp"
-    if [ -z "$2" ] || ! printf '%s' "$2" | base64 -d > "$input_tmp" 2> "$git_err" || [ ! -s "$input_tmp" ]; then
-        rm -f "$input_tmp"
-        fail "the audit input $1 is empty or not valid base64"
-    fi
-    chmod 0644 "$input_tmp"
-    mv -f "$input_tmp" "$HANDOFF_DIR/in/audit/$1"
-}
 
 # source_attempt — one attempt at fetching SOURCE_COMMIT as refs/foundry/source, with provider_attempt's contract.
 # A server without the commit ("not our ref", "couldn't find remote ref") is not a failure here: it sets
@@ -457,20 +443,17 @@ source_attempt() {
     return 1
 }
 
-# audit — writes the input files of a run with no issue to <handoff>/in/audit/ (directory 0755, files 0644):
-#   packet.json        from AUDIT_PACKET (required)
-#   suggestions.json   from AUDIT_SUGGESTIONS (required)
-#   repositories.json  from AUDIT_REPOSITORIES (required)
-#   track-record.json  from AUDIT_TRACK_RECORD (optional; written only when set and non-empty)
-# each value base64-encoded JSON, written as decoded. With SOURCE_COMMIT (40 lowercase hex; needs CLONE_URL and GIT_PAT)
-# it then fetches that commit into a fresh repository, with Prepare's token handling, retries and failure sentinels,
-# writes <handoff>/in/source.bundle holding it as refs/foundry/source, and prints one stdout line per blob path at the
-# commit (as git prints it with core.quotePath=false), then the ready line:
+# audit — the input files of a run with no issue are already in <handoff>/in/audit/ (packet.json, suggestions.json,
+# repositories.json and, optionally, track-record.json): Foundry uploads them, owned by this uid, before the container
+# starts (ADR 0138), so this mode reads no input from the environment. With SOURCE_COMMIT (40 lowercase hex; needs
+# CLONE_URL and GIT_PAT) it fetches that commit into a fresh repository, with Prepare's token handling, retries and
+# failure sentinels, writes <handoff>/in/source.bundle holding it as refs/foundry/source, and prints one stdout line
+# per blob path at the commit (as git prints it with core.quotePath=false), then the ready line:
 #   FOUNDRY_SOURCE_PATH <path>
 #   FOUNDRY_SOURCE_READY
 # When the provider does not have the commit it writes no bundle and prints, still exiting 0:
 #   FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote
-# Without SOURCE_COMMIT it writes the input only. On success the last stdout line is:
+# Without SOURCE_COMMIT it prints the ready line only. On success the last stdout line is:
 #   FOUNDRY_AUDIT_READY
 audit() {
     source_commit="${SOURCE_COMMIT:-}"
@@ -479,22 +462,11 @@ audit() {
         : "${CLONE_URL:?CLONE_URL is required with SOURCE_COMMIT}"
         : "${GIT_PAT:?GIT_PAT is required with SOURCE_COMMIT}"
         auth_url="$(make_clone_url "$CLONE_URL")" || fail "CLONE_URL must be an https:// URL"
-    fi
 
-    ASKPASS_FILE="$(mktemp)"
-    git_err="$(mktemp)"
-    trap 'rm -f "$ASKPASS_FILE" "$git_err"' EXIT
+        ASKPASS_FILE="$(mktemp)"
+        git_err="$(mktemp)"
+        trap 'rm -f "$ASKPASS_FILE" "$git_err"' EXIT
 
-    { mkdir -p "$HANDOFF_DIR/in/audit" && chmod 0755 "$HANDOFF_DIR/in/audit"; } 2> "$git_err" \
-        || fail "could not create the audit input directory: $(last_error)"
-    write_audit_input packet.json "${AUDIT_PACKET:-}"
-    write_audit_input suggestions.json "${AUDIT_SUGGESTIONS:-}"
-    write_audit_input repositories.json "${AUDIT_REPOSITORIES:-}"
-    if [ -n "${AUDIT_TRACK_RECORD:-}" ]; then
-        write_audit_input track-record.json "$AUDIT_TRACK_RECORD"
-    fi
-
-    if [ -n "$source_commit" ]; then
         audit_source
     fi
     printf 'FOUNDRY_AUDIT_READY\n'

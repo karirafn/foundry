@@ -3490,18 +3490,14 @@ HOOK
 # ---------------------------------------------------------------------------
 # Audit mode (a run with no issue, e.g. the retrospective)
 #
-# The input files arrive base64-encoded in the environment; the optional source
-# commit is fetched from the provider and bundled as refs/foundry/source.
+# Foundry uploads the input files into in/audit/ before the container starts; the
+# optional source commit is fetched from the provider and bundled as refs/foundry/source.
 # ---------------------------------------------------------------------------
 
-AUDIT_DIR_REL="in/audit"
-
-# set_audit_input — the three required audit inputs, base64-encoded.
-set_audit_input() {
-    AUDIT_PACKET="$(printf '%s' '{"entries":[{"id":"m1"}]}' | base64 -w0)"
-    AUDIT_SUGGESTIONS="$(printf '%s' '{"open":[],"closed":[],"merged":[]}' | base64 -w0)"
-    AUDIT_REPOSITORIES="$(printf '%s' '[{"id":"r1","slug":"owner/repo"}]' | base64 -w0)"
-    export AUDIT_PACKET AUDIT_SUGGESTIONS AUDIT_REPOSITORIES
+# upload_audit_input — the directories and a packet as Foundry's upload leaves them.
+upload_audit_input() {
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/in/audit"
+    printf '%s' '{"entries":[{"id":"m1"}]}' > "$FOUNDRY_HANDOFF_DIR/in/audit/packet.json"
 }
 
 # add_remote_file <path> <content> — a commit on the remote's default branch adding <path>.
@@ -3514,51 +3510,33 @@ add_remote_file() {
     "$REAL_GIT" -C "$seed" push --quiet "$REMOTE" HEAD
 }
 
-@test "audit: writes every input file, world-readable, and ends with FOUNDRY_AUDIT_READY" {
-    set_audit_input
-    AUDIT_TRACK_RECORD="$(printf '%s' '{"merged":[]}' | base64 -w0)"
-    export AUDIT_TRACK_RECORD
-
-    run sh "$PUBLISHER" audit
-
-    [ "$status" -eq 0 ]
-    local dir="$FOUNDRY_HANDOFF_DIR/$AUDIT_DIR_REL"
-    [ "$(cat "$dir/packet.json")" = '{"entries":[{"id":"m1"}]}' ]
-    [ "$(cat "$dir/suggestions.json")" = '{"open":[],"closed":[],"merged":[]}' ]
-    [ "$(cat "$dir/repositories.json")" = '[{"id":"r1","slug":"owner/repo"}]' ]
-    [ "$(cat "$dir/track-record.json")" = '{"merged":[]}' ]
-    [ "$(stat -c '%a' "$dir")" = "755" ]
-    [ "$(stat -c '%a' "$dir/packet.json")" = "644" ]
-    [ -z "$(find "$dir" -name '.*.tmp')" ]
-    [ "$(tail -n 1 <<< "$output")" = "FOUNDRY_AUDIT_READY" ]
-}
-
-@test "audit: without SOURCE_COMMIT writes the input only and makes no git transfer" {
-    set_audit_input
+@test "audit: without SOURCE_COMMIT prints only FOUNDRY_AUDIT_READY, leaves the input as uploaded and makes no git transfer" {
+    upload_audit_input
     unset CLONE_URL GIT_PAT
 
     run sh "$PUBLISHER" audit
 
     [ "$status" -eq 0 ]
     [ "$output" = "FOUNDRY_AUDIT_READY" ]
-    [ ! -e "$FOUNDRY_HANDOFF_DIR/$AUDIT_DIR_REL/track-record.json" ]
+    [ "$(cat "$FOUNDRY_HANDOFF_DIR/in/audit/packet.json")" = '{"entries":[{"id":"m1"}]}' ]
     [ ! -e "$FOUNDRY_HANDOFF_DIR/in/source.bundle" ]
     [ ! -f "$BATS_TEST_TMPDIR/git_args" ]
 }
 
-@test "audit: a missing required input fails at stage=clone" {
-    set_audit_input
-    unset AUDIT_SUGGESTIONS
+@test "audit: reads no AUDIT_ environment variable" {
+    upload_audit_input
+    unset CLONE_URL GIT_PAT
+    export AUDIT_PACKET="not base64 !" AUDIT_SUGGESTIONS="" AUDIT_REPOSITORIES="" AUDIT_TRACK_RECORD="x"
 
     run sh "$PUBLISHER" audit
 
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=the audit input suggestions.json is empty or not valid base64"* ]]
-    [[ "$output" != *"FOUNDRY_AUDIT_READY"* ]]
+    [ "$status" -eq 0 ]
+    [ "$output" = "FOUNDRY_AUDIT_READY" ]
+    [ "$(ls -A "$FOUNDRY_HANDOFF_DIR/in/audit")" = "packet.json" ]
 }
 
 @test "audit: SOURCE_COMMIT bundles the commit as refs/foundry/source and lists its blob paths" {
-    set_audit_input
+    upload_audit_input
     add_remote_file src/App.cs "class App {}"
     add_remote_file "docs/a file.md" "doc"
     export SOURCE_COMMIT
@@ -3574,13 +3552,12 @@ add_remote_file() {
         'FOUNDRY_SOURCE_PATH src/App.cs' \
         'FOUNDRY_SOURCE_READY' \
         'FOUNDRY_AUDIT_READY')" ]
-    [ -f "$FOUNDRY_HANDOFF_DIR/$AUDIT_DIR_REL/packet.json" ]
     [ "$(cat "$BATS_TEST_TMPDIR/askpass_answer")" = "ghp_publisher_token" ]
     ! grep -q "ghp_publisher_token" "$BATS_TEST_TMPDIR/git_args"
 }
 
 @test "audit: an older commit of the default branch can be the source" {
-    set_audit_input
+    upload_audit_input
     add_remote_file a.txt a
     local older
     older="$("$REAL_GIT" -C "$REMOTE" rev-parse refs/heads/main)"
@@ -3595,8 +3572,8 @@ add_remote_file() {
     ! grep -q 'b.txt' <<< "$output"
 }
 
-@test "audit: a commit not on the remote prints FOUNDRY_SOURCE_UNAVAILABLE, writes the input and exits 0" {
-    set_audit_input
+@test "audit: a commit not on the remote prints FOUNDRY_SOURCE_UNAVAILABLE and exits 0" {
+    upload_audit_input
     export SOURCE_COMMIT="0123456789abcdef0123456789abcdef01234567"
 
     run sh "$PUBLISHER" audit
@@ -3606,12 +3583,11 @@ add_remote_file() {
         'FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote' \
         'FOUNDRY_AUDIT_READY')" ]
     [ ! -e "$FOUNDRY_HANDOFF_DIR/in/source.bundle" ]
-    [ -f "$FOUNDRY_HANDOFF_DIR/$AUDIT_DIR_REL/packet.json" ]
     [ -z "$(sleeps)" ]
 }
 
 @test "audit: a source fetch that finds the provider unreachable is retried, then fails at stage=unreachable" {
-    set_audit_input
+    upload_audit_input
     export SOURCE_COMMIT="0123456789abcdef0123456789abcdef01234567"
     provider_errors "$GIT_DNS_FAILURE" "$GIT_DNS_FAILURE" "$GIT_DNS_FAILURE" "$GIT_DNS_FAILURE"
 
@@ -3624,7 +3600,7 @@ add_remote_file() {
 }
 
 @test "audit: a refused source fetch is not retried and fails at stage=refused" {
-    set_audit_input
+    upload_audit_input
     export SOURCE_COMMIT="0123456789abcdef0123456789abcdef01234567"
     provider_failure "$GITHUB_NOT_FOUND"
 
@@ -3636,7 +3612,7 @@ add_remote_file() {
 }
 
 @test "audit: a rejected source fetch is not retried and fails at stage=rejected" {
-    set_audit_input
+    upload_audit_input
     export SOURCE_COMMIT="0123456789abcdef0123456789abcdef01234567"
     export FAKE_GIT_AUTH_FAILED=1
 
@@ -3648,7 +3624,7 @@ add_remote_file() {
 }
 
 @test "audit: a SOURCE_COMMIT that is not a 40-hex SHA fails before any git transfer" {
-    set_audit_input
+    upload_audit_input
     export SOURCE_COMMIT="main"
 
     run sh "$PUBLISHER" audit

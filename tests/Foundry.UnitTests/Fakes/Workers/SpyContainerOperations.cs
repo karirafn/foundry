@@ -20,6 +20,9 @@ internal sealed class SpyContainerOperations : IContainerOperations
     private Exception? _createException;
     private Exception? _stopException;
     private Exception? _removeException;
+    private Exception? _startException;
+    private Exception? _extractException;
+    private readonly List<string> _calls = [];
     private ContainerInspectResponse? _inspectResponse;
     private Exception? _inspectException;
     private IList<ContainerListResponse> _listResponse = [];
@@ -31,6 +34,11 @@ internal sealed class SpyContainerOperations : IContainerOperations
     public string? LastRemoveContainerId { get; private set; }
     public ContainerRemoveParameters? LastRemoveParameters { get; private set; }
     public ContainersListParameters? LastListParameters { get; private set; }
+    public ContainerPathStatParameters? LastExtractParameters { get; private set; }
+    public byte[]? LastExtractedArchive { get; private set; }
+
+    /// <summary>The create, extract, start and remove calls in the order they arrived, each <c>verb:id</c>.</summary>
+    public IReadOnlyList<string> Calls => _calls;
 
     public SpyContainerOperations WithContainerId(string containerId)
     {
@@ -41,6 +49,18 @@ internal sealed class SpyContainerOperations : IContainerOperations
     public SpyContainerOperations WithCreateThrowing(Exception exception)
     {
         _createException = exception;
+        return this;
+    }
+
+    public SpyContainerOperations WithStartThrowing(Exception exception)
+    {
+        _startException = exception;
+        return this;
+    }
+
+    public SpyContainerOperations WithExtractThrowing(Exception exception)
+    {
+        _extractException = exception;
         return this;
     }
 
@@ -79,6 +99,7 @@ internal sealed class SpyContainerOperations : IContainerOperations
         CancellationToken cancellationToken)
     {
         LastCreateParameters = parameters;
+        _calls.Add($"create:{_createContainerId}");
         if (_createException is not null)
         {
             return Task.FromException<CreateContainerResponse>(_createException);
@@ -91,7 +112,12 @@ internal sealed class SpyContainerOperations : IContainerOperations
         string id,
         ContainerStartParameters parameters,
         CancellationToken cancellationToken)
-        => Task.FromResult(true);
+    {
+        _calls.Add($"start:{id}");
+        return _startException is not null
+            ? Task.FromException<bool>(_startException)
+            : Task.FromResult(true);
+    }
 
     public Task<bool> StopContainerAsync(
         string id,
@@ -115,6 +141,7 @@ internal sealed class SpyContainerOperations : IContainerOperations
     {
         LastRemoveContainerId = id;
         LastRemoveParameters = parameters;
+        _calls.Add($"remove:{id}");
         if (_removeException is not null)
         {
             return Task.FromException(_removeException);
@@ -163,12 +190,22 @@ internal sealed class SpyContainerOperations : IContainerOperations
     public Task<Stream> ExportContainerAsync(string id, CancellationToken cancellationToken)
         => throw new NotSupportedException($"{nameof(ExportContainerAsync)} is not exercised.");
 
-    public Task ExtractArchiveToContainerAsync(
+    public async Task ExtractArchiveToContainerAsync(
         string id,
         ContainerPathStatParameters parameters,
         Stream stream,
         CancellationToken cancellationToken)
-        => throw new NotSupportedException($"{nameof(ExtractArchiveToContainerAsync)} is not exercised.");
+    {
+        _calls.Add($"extract:{id}");
+        LastExtractParameters = parameters;
+        using MemoryStream copy = new();
+        await stream.CopyToAsync(copy, cancellationToken);
+        LastExtractedArchive = copy.ToArray();
+        if (_extractException is not null)
+        {
+            throw _extractException;
+        }
+    }
 
     public Task<GetArchiveFromContainerResponse> GetArchiveFromContainerAsync(
         string id,

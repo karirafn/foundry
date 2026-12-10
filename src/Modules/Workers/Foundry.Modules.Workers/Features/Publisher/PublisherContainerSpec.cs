@@ -11,6 +11,7 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
+using Foundry.Shared.Infrastructure.Docker;
 
 namespace Foundry.Modules.Workers.Features.Publisher;
 
@@ -24,6 +25,13 @@ internal static class PublisherContainerSpec
     /// a Publisher container is never needed after Foundry has read its exit.
     /// </summary>
     public const string TransientLabelKey = "foundry.transient";
+
+    // workers/publisher/Dockerfile runs the Publisher as this uid and gid.
+    private const int PublisherUid = 10001;
+
+    // rwxr-xr-x and rw-r--r--: the worker, running as another user, reads the audit input.
+    private const int DirectoryMode = 0b111_101_101;
+    private const int FileMode = 0b110_100_100;
 
     private const int ProbeMemoryLimitMb = 256;
     private const double ProbeCpuLimit = 0.5;
@@ -53,18 +61,7 @@ internal static class PublisherContainerSpec
 
     public static WorkerContainerSpec ForAudit(AuditPrepareRequest request)
     {
-        // The input travels base64-encoded so each JSON document is one environment line.
-        Dictionary<string, string> environment = new()
-        {
-            ["AUDIT_PACKET"] = Base64(request.PacketJson),
-            ["AUDIT_SUGGESTIONS"] = Base64(request.SuggestionsJson),
-            ["AUDIT_REPOSITORIES"] = Base64(request.RepositoriesJson),
-        };
-
-        if (request.TrackRecordJson is { } trackRecord)
-        {
-            environment["AUDIT_TRACK_RECORD"] = Base64(trackRecord);
-        }
+        Dictionary<string, string> environment = [];
 
         if (request.Source is { } source)
         {
@@ -73,10 +70,35 @@ internal static class PublisherContainerSpec
             environment["SOURCE_COMMIT"] = source.Commit.Value;
         }
 
-        return Build(request.RunId, environment, "audit", request.Limits);
+        return Build(request.RunId, environment, "audit", request.Limits) with { Files = AuditFiles(request) };
     }
 
-    private static string Base64(string text) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text));
+    // The input grows with the data it describes, so it travels as files rather than env vars (ADR 0138). Owned by the
+    // Publisher's uid, as the tar header sets the owner, so it can still write in/source.bundle beside them.
+    private static List<ContainerFile> AuditFiles(AuditPrepareRequest request)
+    {
+        string inputDirectory = $"{WorkerVolumeNames.HandOffContainerPath}/in";
+        string auditDirectory = $"{inputDirectory}/audit";
+
+        List<ContainerFile> files =
+        [
+            new ContainerFile.Directory(inputDirectory, PublisherUid, PublisherUid, DirectoryMode),
+            new ContainerFile.Directory(auditDirectory, PublisherUid, PublisherUid, DirectoryMode),
+            AuditFile(auditDirectory, "packet.json", request.PacketJson),
+            AuditFile(auditDirectory, "suggestions.json", request.SuggestionsJson),
+            AuditFile(auditDirectory, "repositories.json", request.RepositoriesJson),
+        ];
+
+        if (request.TrackRecordJson is { } trackRecord)
+        {
+            files.Add(AuditFile(auditDirectory, "track-record.json", trackRecord));
+        }
+
+        return files;
+    }
+
+    private static ContainerFile.Regular AuditFile(string directory, string name, string content) =>
+        new($"{directory}/{name}", content, PublisherUid, PublisherUid, FileMode);
 
     public static WorkerContainerSpec ForPublish(PublishRequest request)
     {
