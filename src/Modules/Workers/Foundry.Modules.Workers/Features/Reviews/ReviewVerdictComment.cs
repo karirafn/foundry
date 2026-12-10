@@ -245,12 +245,14 @@ internal static class ReviewVerdictComment
             body.Append("- ").Append(ScanToolToken(tool.Tool)).Append(": ").Append(ScanStatusText(tool.Status)).Append('\n');
         }
 
+        HashSet<int> notSupplied = [.. scan.NotSuppliedToReview.Select(finding => finding.Number)];
+
         foreach (IntroducedFinding finding in scan.Introduced)
         {
             ReviewScanFindingAnswer? answer = verdict.ScanFindings.FirstOrDefault(candidate => candidate.Id == finding.Id);
             string severity = finding.Severity.ToString().ToLowerInvariant();
             body.Append("- ").Append(finding.Id).Append(" (").Append(severity).Append(", ")
-                .Append(answer is null ? "not answered" : DispositionText(answer.Disposition)).Append(") ")
+                .Append(answer is not null ? DispositionText(answer.Disposition) : notSupplied.Contains(finding.Number) ? "not supplied to review" : "not answered").Append(") ")
                 .Append(PackageVersionsUrl(finding));
             if (answer is not null && !string.IsNullOrWhiteSpace(answer.Evidence))
             {

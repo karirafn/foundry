@@ -709,7 +709,8 @@ public sealed class RepositoryRoles
         scanFindings.ShouldSatisfyAllConditions(
             () => scanFindings["type"]!.GetValue<string>().ShouldBe("array"),
             () => scanFindings["minItems"]!.GetValue<int>().ShouldBe(0),
-            () => scanFindings["maxItems"]!.GetValue<int>().ShouldBe(50),
+            () => scanFindings["maxItems"]!.GetValue<int>().ShouldBe(DependencyScanFacts.MaxReviewedFindings),
+            () => DependencyScanFacts.MaxReviewedFindings.ShouldBe(200),
             () => scanFindings["description"].ShouldNotBeNull(),
             () => answer["additionalProperties"]!.GetValue<bool>().ShouldBeFalse(),
             () => StringsOf(answer["required"]).ShouldBe(["id", "disposition", "evidence"], ignoreOrder: true),

@@ -150,7 +150,7 @@ internal static partial class SystemPromptBuilder
         {
             sb.Append("Findings this change introduced:\n\n<introduced-dependency-findings>\n");
 
-            foreach (IntroducedFinding finding in scan.Introduced)
+            foreach (IntroducedFinding finding in scan.SuppliedToReview)
             {
                 sb.Append(CultureInfo.InvariantCulture,
                     $"{finding.Id}: {finding.Severity} {EncodeForXmlData(finding.PackageId)} "
@@ -159,6 +159,14 @@ internal static partial class SystemPromptBuilder
             }
 
             sb.Append("</introduced-dependency-findings>\n\n");
+
+            int notSupplied = scan.NotSuppliedToReview.Count;
+
+            if (notSupplied > 0)
+            {
+                sb.Append(CultureInfo.InvariantCulture,
+                    $"Note: {notSupplied} more introduced finding(s) were not supplied to this review; answer only the findings listed above.\n\n");
+            }
         }
 
         sb.Append(CultureInfo.InvariantCulture,

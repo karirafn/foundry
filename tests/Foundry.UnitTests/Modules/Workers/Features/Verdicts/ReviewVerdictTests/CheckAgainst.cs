@@ -517,6 +517,54 @@ public sealed class CheckAgainst
     }
 
     [Fact]
+    public void WhenTheScanExceedsTheCap_NamesTheFindingsNotSuppliedApartFromThoseNotAnswered()
+    {
+        // Arrange: SF1 is low, so it is the one left out; SF2 is supplied and unanswered.
+        DependencyScanFacts scan = ScanIntroducing(
+            DependencyScanFacts.MaxReviewedFindings + 1, n => n == 1 ? ScanSeverity.Low : ScanSeverity.High);
+        JsonArray answers = [.. Enumerable.Range(3, DependencyScanFacts.MaxReviewedFindings - 1)
+            .Select(n => (JsonNode)ScanAnswer($"SF{n}", "advisory"))];
+
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(scanFindings: answers), Facts().WithDependencyScan(scan));
+
+        // Assert
+        valid.Adjustments.Select(adjustment => adjustment.Description).ShouldBe(
+        [
+            "Review verdict does not answer scan findings SF2; a person approves",
+            "Dependency scan findings SF1 were not supplied to the review because the cap of 200 findings was reached; a person approves",
+        ]);
+    }
+
+    [Fact]
+    public void WhenTheScanHasExactlyTheCap_AddsNoOverflowAdjustment()
+    {
+        // Act
+        ReviewVerdict.Valid valid = Check(
+            Verdict(scanFindings: [ScanAnswer("SF1", "advisory")]),
+            Facts().WithDependencyScan(ScanIntroducing(DependencyScanFacts.MaxReviewedFindings)));
+
+        // Assert
+        valid.Adjustments.ShouldNotContain(adjustment => adjustment.Description.Contains("cap of", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void WhenAnOverCapScanFindingIsAnswered_DropsTheAnswer()
+    {
+        // Arrange
+        DependencyScanFacts scan = ScanIntroducing(
+            DependencyScanFacts.MaxReviewedFindings + 1, n => n == 1 ? ScanSeverity.Low : ScanSeverity.High);
+
+        // Act
+        ReviewVerdict.Valid valid = Check(Verdict(scanFindings: [ScanAnswer("SF1", "advisory")]), Facts().WithDependencyScan(scan));
+
+        // Assert
+        valid.ShouldSatisfyAllConditions(
+            () => valid.Verdict.ScanFindings.ShouldBeEmpty(),
+            () => valid.Adjustments.ShouldContain(adjustment => adjustment.Description.Contains("SF1, which was not supplied", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void WhenAnUnsuppliedScanFindingIsAnswered_DropsTheAnswer()
     {
         // Act

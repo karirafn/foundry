@@ -77,7 +77,7 @@ internal static class ReviewVerdictSamples
         new() { ["id"] = id, ["disposition"] = disposition, ["evidence"] = "Not reached." };
 
     /// <summary>A dependency scan that introduced <paramref name="count"/> findings, <c>SF1…SFn</c>.</summary>
-    public static DependencyScanFacts ScanIntroducing(int count) =>
+    public static DependencyScanFacts ScanIntroducing(int count, Func<int, ScanSeverity>? severityOf = null) =>
         new(
             [new ToolScanStatus(DependencyScanTool.Dotnet, ScanStatus.Scanned)],
             [.. Enumerable.Range(1, count).Select(n => new IntroducedFinding(
@@ -85,7 +85,7 @@ internal static class ReviewVerdictSamples
                 DependencyScanTool.Dotnet,
                 $"Package{n}",
                 ["1.0.0"],
-                ScanSeverity.High,
+                severityOf?.Invoke(n) ?? ScanSeverity.High,
                 $"https://github.com/advisories/GHSA-{n}",
                 ["src/App/App.csproj"]))],
             0);
