@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { RepositoryWebhookChange, SystemSignalRService } from './system-signalr.service';
+import { RepositoryEligibilityChange, RepositoryWebhookChange, SystemSignalRService } from './system-signalr.service';
 import { HubConnections } from './hub-connection';
 import { FakeHubTransport, provideFakeHubs } from '../testing/fake-hub-transport';
 import {
@@ -571,6 +571,21 @@ describe('SystemSignalRService', () => {
 
       // Assert
       expect(count).toBe(1);
+    });
+  });
+
+  describe('repository eligibility changes', () => {
+    it('emits the repository id when a RepositoryEligibilityChanged message arrives', () => {
+      // Arrange
+      const { svc, hub } = setup();
+      const received: RepositoryEligibilityChange[] = [];
+      svc.repositoryEligibilityChanged.subscribe((change) => received.push(change));
+
+      // Act
+      hub.emit('RepositoryEligibilityChanged', { repositoryId: 'repo-1' });
+
+      // Assert
+      expect(received).toEqual([{ repositoryId: 'repo-1' }]);
     });
   });
 });

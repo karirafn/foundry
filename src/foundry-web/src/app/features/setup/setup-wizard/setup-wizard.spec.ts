@@ -17,6 +17,7 @@ const mockSystemSignalR = {
   reloadTrigger: NEVER,
   loginSessionUpdate: NEVER,
   repositoryWebhookChanged: NEVER,
+  repositoryEligibilityChanged: NEVER,
   repositoryWebhooksChanged: NEVER,
   notifications: signal([]).asReadonly(),
 };
