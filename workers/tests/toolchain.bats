@@ -41,7 +41,7 @@ package() {
 }
 
 stub_every_tool() {
-    stub node "v22.22.3"
+    stub node "v24.24.0"
     package "$CLAUDE_CODE_DIR/node_modules/@anthropic-ai/claude-code" "2.1.319"
     stub dotnet "10.0.404 [/usr/share/dotnet/sdk]"
     stub csharp-ls "csharp-ls, 0.28.0 (Release)+0123abcd"
@@ -56,6 +56,7 @@ stub_every_tool() {
     package "$CLAUDE_CODE_DIR/node_modules/corepack" "0.36.0"
     package "$CLAUDE_CODE_DIR/node_modules/bats" "1.13.0"
     package "$CLAUDE_CODE_DIR/node_modules/markdownlint-cli2" "0.24.2"
+    package "$CLAUDE_CODE_DIR/node_modules/renovate" "45.25.3"
     printf '#!/bin/bash\nprintf "gh version 2.63.0 (2024-11-27)\\nhttps://github.com/cli/cli/releases/tag/v2.63.0\\n"\n' >"$STUB_DIR/gh"
     chmod +x "$STUB_DIR/gh"
     stub glab "glab 1.46.1 (abcdef0)"
@@ -73,7 +74,7 @@ json_of() {
     run_script --separate-stderr
 
     [ "$status" -eq 0 ]
-    expected='[{"name":"node","version":"22.22.3"},{"name":"claude-code","version":"2.1.319"},{"name":"dotnet-sdk","version":"10.0.404"},{"name":"csharp-ls","version":"0.28.0"},{"name":"aspire-cli","version":"17.0.1+abcdef0123"},{"name":"ruby","version":"3.1.2"},{"name":"angular-cli","version":"21.2.30"},{"name":"chromium","version":"156.0.8078.79"},{"name":"docker","version":"29.9.3"},{"name":"playwright-core","version":"1.65.1"},{"name":"corepack","version":"0.36.0"},{"name":"bats","version":"1.13.0"},{"name":"markdownlint-cli2","version":"0.24.2"},{"name":"gh","version":"2.63.0"},{"name":"glab","version":"1.46.1"},{"name":"git","version":"2.39.5"}]'
+    expected='[{"name":"node","version":"24.24.0"},{"name":"claude-code","version":"2.1.319"},{"name":"dotnet-sdk","version":"10.0.404"},{"name":"csharp-ls","version":"0.28.0"},{"name":"aspire-cli","version":"17.0.1+abcdef0123"},{"name":"ruby","version":"3.1.2"},{"name":"angular-cli","version":"21.2.30"},{"name":"chromium","version":"156.0.8078.79"},{"name":"docker","version":"29.9.3"},{"name":"playwright-core","version":"1.65.1"},{"name":"corepack","version":"0.36.0"},{"name":"bats","version":"1.13.0"},{"name":"markdownlint-cli2","version":"0.24.2"},{"name":"renovate","version":"45.25.3"},{"name":"gh","version":"2.63.0"},{"name":"glab","version":"1.46.1"},{"name":"git","version":"2.39.5"}]'
     [ "$output" = "FOUNDRY_TOOLCHAIN $expected" ]
 }
 
@@ -86,7 +87,7 @@ json_of() {
 
     [ "$status" -eq 0 ]
     names="$(json_of "$output" | jq -r '[.[].name] | join(",")')"
-    [ "$names" = "node,claude-code,dotnet-sdk,csharp-ls,aspire-cli,ruby,angular-cli,chromium,corepack,bats,markdownlint-cli2,gh,glab,git" ]
+    [ "$names" = "node,claude-code,dotnet-sdk,csharp-ls,aspire-cli,ruby,angular-cli,chromium,corepack,bats,markdownlint-cli2,renovate,gh,glab,git" ]
 }
 
 @test "an absent corepack package omits only corepack" {
@@ -96,7 +97,7 @@ json_of() {
     run_script --separate-stderr
 
     [ "$status" -eq 0 ]
-    json_of "$output" | jq -e 'map(.name) | index("corepack") == null and index("playwright-core") != null and length == 15'
+    json_of "$output" | jq -e 'map(.name) | index("corepack") == null and index("playwright-core") != null and length == 16'
 }
 
 @test "an absent bats package omits only bats" {
@@ -106,7 +107,7 @@ json_of() {
     run_script --separate-stderr
 
     [ "$status" -eq 0 ]
-    json_of "$output" | jq -e 'map(.name) | index("bats") == null and index("corepack") != null and index("playwright-core") != null and length == 15'
+    json_of "$output" | jq -e 'map(.name) | index("bats") == null and index("corepack") != null and index("playwright-core") != null and length == 16'
 }
 
 @test "an absent markdownlint-cli2 package omits only markdownlint-cli2" {
@@ -116,7 +117,17 @@ json_of() {
     run_script --separate-stderr
 
     [ "$status" -eq 0 ]
-    json_of "$output" | jq -e 'map(.name) | index("markdownlint-cli2") == null and index("bats") != null and index("playwright-core") != null and length == 15'
+    json_of "$output" | jq -e 'map(.name) | index("markdownlint-cli2") == null and index("bats") != null and index("playwright-core") != null and length == 16'
+}
+
+@test "an absent renovate package omits only renovate" {
+    stub_every_tool
+    rm -r "$CLAUDE_CODE_DIR/node_modules/renovate"
+
+    run_script --separate-stderr
+
+    [ "$status" -eq 0 ]
+    json_of "$output" | jq -e 'map(.name) | index("renovate") == null and index("markdownlint-cli2") != null and index("playwright-core") != null and length == 16'
 }
 
 @test "no tools at all yields an empty list" {
@@ -160,7 +171,7 @@ json_of() {
     [ "$status" -eq 0 ]
     [ "${#lines[@]}" -eq 1 ]
     [[ "${lines[0]}" == "FOUNDRY_TOOLCHAIN "* ]]
-    json_of "${lines[0]}" | jq -e 'type == "array" and length == 16'
+    json_of "${lines[0]}" | jq -e 'type == "array" and length == 17'
 }
 
 @test "an unset CHROME_BIN omits chromium" {
