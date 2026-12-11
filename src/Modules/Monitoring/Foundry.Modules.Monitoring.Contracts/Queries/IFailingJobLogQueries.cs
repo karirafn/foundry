@@ -13,4 +13,13 @@ public interface IFailingJobLogQueries
         MonitoredRepositoryId repositoryId,
         FailingCheck check,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads the test report of the pipeline the first of <paramref name="checks"/> that is a CI job ran in. A
+    /// failure is never a reason to block a revision: callers fall back to the tests the job logs name.
+    /// </summary>
+    Task<Result<CiTestReport>> GetFailingTestReportAsync(
+        MonitoredRepositoryId repositoryId,
+        IReadOnlyList<FailingCheck> checks,
+        CancellationToken cancellationToken);
 }

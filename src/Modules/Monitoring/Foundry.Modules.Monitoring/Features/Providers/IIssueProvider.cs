@@ -481,6 +481,19 @@ internal interface IIssueProvider
         => Task.FromResult(Result<CiJobLog.Available>.Fail(JobLogErrors.NotSupported()));
 
     /// <summary>
+    /// Reads the JUnit test report of the pipeline the first of <paramref name="checks"/> that is a CI job ran in.
+    /// No check being a CI job answers <see cref="CiTestReport.NotApplicable"/>; a read that fails answers
+    /// <see cref="CiTestReport.Unreadable"/>.
+    /// </summary>
+    /// <remarks>Providers without pipeline test reports keep this default, which answers
+    /// <see cref="CiTestReport.NotApplicable"/> without any provider call.</remarks>
+    Task<CiTestReport> GetFailingTestReportAsync(
+        RepositorySlug slug,
+        IReadOnlyList<FailingCheck> checks,
+        CancellationToken cancellationToken)
+        => Task.FromResult<CiTestReport>(new CiTestReport.NotApplicable());
+
+    /// <summary>
     /// Retries the CI job <paramref name="jobId"/> on the commit it ran on. Any answer other than a success fails
     /// with <see cref="CiJobRetryErrors.RefusedCode"/>, whether the token lacks permission, the job is gone, or the
     /// provider is rate limiting.

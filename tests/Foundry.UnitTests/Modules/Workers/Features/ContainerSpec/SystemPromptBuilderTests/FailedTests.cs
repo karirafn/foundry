@@ -19,7 +19,15 @@ public sealed class FailedTests
     private static readonly FailingCheck Test = new("ci/test", "failure", null);
     private static readonly FailingCheck Lint = new("ci/lint", "failure", null);
 
-    private static string BuildPromptText(IReadOnlyList<FailingCheck> checks, IReadOnlyList<FailingJobLog> logs) =>
+    private const string NoReportLine = "No JUnit test report was available for this pipeline.\n";
+
+    private const string NoReportFromLogsLine =
+        "No JUnit test report was available for this pipeline; failed tests below come from the job logs.\n";
+
+    private static string BuildPromptText(
+        IReadOnlyList<FailingCheck> checks,
+        IReadOnlyList<FailingJobLog> logs,
+        CiTestReport? testReport = null) =>
         SystemPromptBuilder.Build(
             "Engineering principles.",
             1,
@@ -28,7 +36,8 @@ public sealed class FailedTests
             new IssueContent("Fix", "Body.", [], SpecHashFixtures.Any),
             timeoutMinutes: 120,
             toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
-            failingJobLogs: logs).ShouldBeOfType<Result<string>.Success>().Value;
+            failingJobLogs: logs,
+            testReport: testReport).ShouldBeOfType<Result<string>.Success>().Value;
 
     private static FailingJobLog WithTests(string name, params FailedTest[] tests) =>
         new(name, "log tail", Encoding.UTF8.GetByteCount("log tail"), [], tests);
@@ -158,4 +167,126 @@ public sealed class FailedTests
             () => prompt.ShouldContain("- ci/test: T.Case0\n"),
             () => prompt.ShouldContain("more failed test(s) were left out."));
     }
+
+    [Fact]
+    public void WhenNoReportIsGiven_SaysNothingAboutIt()
+    {
+        // Act
+        string prompt = BuildPromptText([Test], [WithTests("ci/test", new FailedTest("T.One", string.Empty))]);
+
+        // Assert
+        prompt.ShouldNotContain("No JUnit test report");
+    }
+
+    [Fact]
+    public void WhenATestCarriesItsClass_PrefixesTheNameWithIt()
+    {
+        // Act
+        string prompt = BuildPromptText([Test], [WithTests("ci/test", new FailedTest("Adds", string.Empty, "MathTests"))]);
+
+        // Assert
+        FailedTestsBody(prompt).ShouldBe("- ci/test: MathTests.Adds\n");
+    }
+
+    [Fact]
+    public void WhenTheNameAlreadyStartsWithItsClass_ListsTheNameAlone()
+    {
+        // Act
+        string prompt = BuildPromptText(
+            [Test],
+            [WithTests("ci/test", new FailedTest("MathTests.Adds", string.Empty, "MathTests"))]);
+
+        // Assert
+        FailedTestsBody(prompt).ShouldBe("- ci/test: MathTests.Adds\n");
+    }
+
+    [Fact]
+    public void WhenATestCarriesAStackTrace_IndentsItUnderTheMessage()
+    {
+        // Act
+        string prompt = BuildPromptText(
+            [Test],
+            [WithTests("ci/test", new FailedTest("Adds", "Expected: 1", "MathTests", "at MathTests.Adds()\nat <Main>"))]);
+
+        // Assert
+        FailedTestsBody(prompt).ShouldBe("- ci/test: MathTests.Adds\n  Expected: 1\n  at MathTests.Adds()\n  at &lt;Main&gt;\n");
+    }
+
+    [Fact]
+    public void WhenAStackTraceRunsPastTenLines_KeepsTheFirstTen()
+    {
+        // Arrange
+        string stackTrace = string.Join('\n', Enumerable.Range(1, 15).Select(line => $"at Frame{line}()"));
+
+        // Act
+        string prompt = BuildPromptText([Test], [WithTests("ci/test", new FailedTest("T.Deep", string.Empty, string.Empty, stackTrace))]);
+
+        // Assert
+        string body = FailedTestsBody(prompt);
+        body.ShouldSatisfyAllConditions(
+            () => body.ShouldContain("  at Frame10()\n"),
+            () => body.ShouldNotContain("at Frame11()"));
+    }
+
+    [Fact]
+    public void WhenAStackTraceIsLongerThanTheCap_KeepsItsStartAndMarksTheCut()
+    {
+        // Arrange
+        string stackTrace = new('s', SystemPromptBuilder.MaxFailedTestMessageBytes + 100);
+
+        // Act
+        string prompt = BuildPromptText([Test], [WithTests("ci/test", new FailedTest("T.Long", string.Empty, string.Empty, stackTrace))]);
+
+        // Assert
+        string rendered = FailedTestsBody(prompt)["- ci/test: T.Long\n  ".Length..].TrimEnd('\n');
+        rendered.ShouldSatisfyAllConditions(
+            () => rendered.ShouldEndWith(" [truncated]"),
+            () => Encoding.UTF8.GetByteCount(rendered).ShouldBe(SystemPromptBuilder.MaxFailedTestMessageBytes));
+    }
+
+    [Theory]
+    [MemberData(nameof(MissingReports))]
+    public void WhenNoReportWasAvailableAndTheLogsNameTests_SaysTheTestsComeFromTheLogs(CiTestReport report)
+    {
+        // Act
+        string prompt = BuildPromptText([Test], [WithTests("ci/test", new FailedTest("T.One", string.Empty))], report);
+
+        // Assert
+        int line = prompt.IndexOf(NoReportFromLogsLine, StringComparison.Ordinal);
+        prompt.ShouldSatisfyAllConditions(
+            () => line.ShouldBeGreaterThan(prompt.IndexOf("</branch-name>", StringComparison.Ordinal)),
+            () => line.ShouldBeLessThan(prompt.IndexOf("<failed-tests>", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [MemberData(nameof(MissingReports))]
+    public void WhenNoReportWasAvailableAndNoLogNamesATest_SaysOnlyThatNoReportWasAvailable(CiTestReport report)
+    {
+        // Act
+        string prompt = BuildPromptText([Test], [WithTests("ci/test")], report);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain(NoReportLine),
+            () => prompt.ShouldNotContain("come from the job logs"),
+            () => prompt.IndexOf(NoReportLine, StringComparison.Ordinal)
+                .ShouldBeLessThan(prompt.IndexOf("<failing-checks>", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [MemberData(nameof(PresentOrInapplicableReports))]
+    public void WhenTheReportWasReadOrDoesNotApply_SaysNothingAboutIt(CiTestReport report)
+    {
+        // Act
+        string prompt = BuildPromptText([Test], [WithTests("ci/test", new FailedTest("T.One", string.Empty))], report);
+
+        // Assert
+        prompt.ShouldNotContain("No JUnit test report");
+    }
+
+    public static TheoryData<CiTestReport> MissingReports() =>
+        [new CiTestReport.NotPublished(), new CiTestReport.Unreadable("GitLab answered 500.")];
+
+    public static TheoryData<CiTestReport> PresentOrInapplicableReports() =>
+        [new CiTestReport.NotApplicable(), new CiTestReport.Available([new CiTestSuite("ci/test", [])])];
 }

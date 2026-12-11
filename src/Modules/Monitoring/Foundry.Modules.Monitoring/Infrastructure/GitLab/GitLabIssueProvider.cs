@@ -561,6 +561,24 @@ internal sealed partial class GitLabIssueProvider(
         return httpClient.GetJobTraceAsync(apiBaseUrl, slug, jobId, token, cancellationToken);
     }
 
+    // A merge request's failing checks are the failed jobs of its one head pipeline, so the first check that is a
+    // job of this repository names the pipeline of them all, and its report is read once.
+    public Task<CiTestReport> GetFailingTestReportAsync(
+        RepositorySlug slug,
+        IReadOnlyList<FailingCheck> checks,
+        CancellationToken cancellationToken)
+    {
+        foreach (FailingCheck check in checks)
+        {
+            if (TryParseJobId(slug, check.DetailsUrl, out long jobId))
+            {
+                return httpClient.GetJobPipelineTestReportAsync(apiBaseUrl, slug, jobId, token, cancellationToken);
+            }
+        }
+
+        return Task.FromResult<CiTestReport>(new CiTestReport.NotApplicable());
+    }
+
     private static bool TryParseJobId(RepositorySlug slug, string? detailsUrl, out long jobId)
     {
         jobId = 0;
