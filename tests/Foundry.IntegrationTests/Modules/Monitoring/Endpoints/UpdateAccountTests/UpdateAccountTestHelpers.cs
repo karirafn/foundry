@@ -38,50 +38,6 @@ internal sealed class StubValidateTokenHandler : IQueryHandler<ValidateToken.Que
 }
 
 /// <summary>
-/// Returns the repo listing JSON keyed by the Bearer token in the Authorization header.
-/// Returns 422 (Granted) for probe POSTs so that write-permission probing passes.
-/// Falls back to "[]" for unknown tokens on listing requests.
-/// </summary>
-internal sealed class TokenKeyedListingFakeHandler(Dictionary<string, string> tokenToListing)
-    : DelegatingHandler
-{
-    protected override Task<HttpResponseMessage> SendAsync(
-        HttpRequestMessage request,
-        CancellationToken cancellationToken)
-    {
-        if (StaticListingFakeHandler.IsProbePost(request))
-        {
-            return Task.FromResult(new HttpResponseMessage(StaticListingFakeHandler.GrantedProbeStatus(request)));
-        }
-
-        if (StaticListingFakeHandler.GrantedReadProbeResponse(request) is { } readProbe)
-        {
-            return readProbe;
-        }
-
-        // Extract the token from Authorization header (GitHub)
-        string lastTokenSeen = string.Empty;
-        if (request.Headers.TryGetValues("Authorization", out IEnumerable<string>? authValues))
-        {
-            string bearer = authValues.FirstOrDefault() ?? string.Empty;
-            lastTokenSeen = bearer.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-                ? bearer["Bearer ".Length..]
-                : string.Empty;
-        }
-
-        string json = tokenToListing.TryGetValue(lastTokenSeen, out string? listing)
-            ? listing
-            : "[]";
-
-        HttpResponseMessage response = new(HttpStatusCode.OK)
-        {
-            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
-        };
-        return Task.FromResult(response);
-    }
-}
-
-/// <summary>
 /// Assigns a fixed eligibility to each repo by slug, then no-ops for unknown slugs.
 /// </summary>
 internal sealed class AssignedEligibilityEvaluator(
