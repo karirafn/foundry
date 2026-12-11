@@ -207,12 +207,6 @@ function text(el: Element | null | undefined): string {
 }
 
 /** The element's text without its aria-hidden parts, as a description reads it. */
-function spoken(el: Element | null): string {
-  const copy = el!.cloneNode(true) as Element;
-  copy.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
-  return text(copy);
-}
-
 function idsIn(el: HTMLElement, selector: string): string[] {
   return [...el.querySelectorAll(`${selector} [data-issue-id]`)].map((c) =>
     c.getAttribute('data-issue-id')!,
@@ -564,7 +558,7 @@ describe('BoardPageComponent', () => {
   });
 
   describe('In progress', () => {
-    it('shows a running row with its run kind, number and elapsed time', async () => {
+    it('shows a running row with its run kind, number and step marker', async () => {
       // Act
       const { el } = await loaded([
         item('w', 3, {
@@ -572,19 +566,27 @@ describe('BoardPageComponent', () => {
           state: 'triage_in_progress',
           runKind: 'triage',
           enteredStateAt: minutesAgo(12),
+          lifecycle: [{ step: 'implement', actor: 'claude', status: 'current', phase: 'running' }],
         }),
       ]);
 
       // Assert
-      const row = el.querySelector('fd-lifecycle-row')!;
+      const row = el.querySelector('.progress-band__rows fd-board-row')!;
       expect(text(row.querySelector('fd-run-kind-tag'))).toBe('Run: triage');
-      expect(text(row.querySelector('.lifecycle-row__head fd-issue-ref .issue-ref__number'))).toBe(
-        '#3',
-      );
-      expect(text(row.querySelector('.lifecycle-row__status .lifecycle-row__clock'))).toBe(
-        'Running for running 12m',
-      );
+      expect(text(row.querySelector('fd-issue-ref .issue-ref__number'))).toBe('#3');
+      expect(text(row.querySelector('.board-row__marker'))).toBe('Implementing · 12m');
+      expect(row.querySelector('fd-lifecycle-bar')).not.toBeNull();
       expect(row.querySelector('a')).toBeNull();
+    });
+
+    it('reads In progress in the marker of a row with no lifecycle', async () => {
+      // Act
+      const { el } = await loaded([item('w', 3, { enteredStateAt: minutesAgo(5) })]);
+
+      // Assert
+      const row = el.querySelector('.progress-band__rows fd-board-row')!;
+      expect(text(row.querySelector('.board-row__marker'))).toBe('In progress · 5m');
+      expect(row.querySelector('fd-lifecycle-bar')).toBeNull();
     });
 
     it('shows a running row with an unknown run kind, without a tag', async () => {
@@ -596,289 +598,88 @@ describe('BoardPageComponent', () => {
       expect(el.querySelector('fd-run-kind-tag')).toBeNull();
     });
 
-    it('loops only the current node of a running row', async () => {
+    it('renders no rail, activity panel, tasks toggle or last-event line in an In progress row', async () => {
+      // Arrange
+      const h = await loaded([item('w', 3)]);
+
       // Act
-      const { el } = await loaded([
-        item('w', 3, {
-          lifecycle: [{ step: 'implement', actor: 'claude', status: 'current', phase: 'running' }],
-        }),
-        item('m', 4, {
-          state: 'merge_pending',
-          stage: 'merge',
-          lifecycle: [{ step: 'merge', actor: 'code', status: 'current', phase: 'waiting' }],
-        }),
-      ]);
+      h.activities.set(new Map([['w', activity('w', { lastEventAt: minutesAgo(2.5) })]]));
+      await h.render();
 
       // Assert
-      const running = [...el.querySelectorAll('.lifecycle-row--running')].map((r) =>
-        r.closest('fd-lifecycle-row')!.getAttribute('data-issue-id'),
-      );
-      expect(running).toEqual(['w']);
+      const list = h.el.querySelector('.progress-band__rows')!;
+      expect(list.querySelector('fd-lifecycle-rail, fd-worker-activity, fd-last-event')).toBeNull();
+      expect(list.querySelector('.worker-activity__toggle')).toBeNull();
     });
 
-    describe('worker activity', () => {
-      const current = {
-        id: '2',
-        subject: 'Run tests',
-        activeForm: 'Running tests',
-        status: 'in_progress',
-      };
-      const running = (): AgentActivity =>
-        activity('w', {
-          lastEventAt: minutesAgo(2.5),
-          tasks: [
-            { id: '1', subject: 'Plan', activeForm: null, status: 'completed' },
-            current,
-            { id: '3', subject: 'Write docs', activeForm: null, status: 'pending' },
+    it('names the round in the title tooltip and label of a later round', async () => {
+      // Act
+      const { el } = await loaded([item('w', 3, { round: 2, title: 'Fix it' })]);
+
+      // Assert
+      const button = el.querySelector('.progress-band__rows .board-row__title')!;
+      expect(button.getAttribute('title')).toBe('Fix it · Round 2');
+      expect(button.getAttribute('aria-label')).toBe('Fix it, #3, Round 2');
+    });
+
+    it('keeps the working rule on a running row that has logged recent events', async () => {
+      // Arrange
+      const h = await loaded([item('w', 3)]);
+
+      // Act
+      h.activities.set(new Map([['w', activity('w', { lastEventAt: minutesAgo(2.5) })]]));
+      await h.render();
+
+      // Assert
+      expect(h.el.querySelector('.progress-band__item')!.getAttribute('data-tone')).toBe('working');
+    });
+
+    it('turns the row rule to warning at the silence threshold', async () => {
+      // Arrange
+      const h = await loaded([item('w', 3)]);
+
+      // Act
+      h.activities.set(new Map([['w', activity('w', { lastEventAt: minutesAgo(6.5) })]]));
+      await h.render();
+
+      // Assert
+      expect(h.el.querySelector('.progress-band__item')!.getAttribute('data-tone')).toBe('warning');
+    });
+
+    it('keeps the working rule while background tasks run past the threshold', async () => {
+      // Arrange
+      const h = await loaded([item('w', 3)]);
+
+      // Act
+      h.activities.set(
+        new Map([
+          [
+            'w',
+            activity('w', {
+              lastEventAt: minutesAgo(7.5),
+              backgroundTasks: [{ taskType: 'local_bash', description: 'dotnet test' }],
+            }),
           ],
-          currentTask: current,
-          completedTaskCount: 1,
-        });
+        ]),
+      );
+      await h.render();
 
-      it('shows the starting state before the first activity event', async () => {
-        // Act
-        const { el } = await loaded([item('w', 3)]);
+      // Assert
+      expect(h.el.querySelector('.progress-band__item')!.getAttribute('data-tone')).toBe('working');
+    });
 
-        // Assert
-        const panel = el.querySelector('fd-worker-activity')!;
-        expect([...panel.querySelectorAll('p')].map((line) => text(line))).toEqual([
-          "Waiting for the agent's first event",
-        ]);
-        expect(el.querySelector('.last-event__event')).toBeNull();
-        expect(el.querySelector('.lifecycle-row__sep')).toBeNull();
-      });
+    it("keeps the summary's run kind when the run's activity arrives", async () => {
+      // Arrange
+      const h = await loaded([item('w', 3, { runKind: 'fresh' })]);
 
-      it('shows the current task and its position on a hidden segmented bar, with no tool line', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3)]);
+      // Act
+      h.activities.set(new Map([['w', activity('w', { role: 'revise' })]]));
+      await h.render();
 
-        // Act
-        h.activities.set(
-          new Map([
-            [
-              'w',
-              {
-                ...running(),
-                inFlightTool: { name: 'Bash', target: null },
-              },
-            ],
-          ]),
-        );
-        await h.render();
-
-        // Assert
-        const panel = h.el.querySelector('fd-worker-activity')!;
-        expect(text(panel.querySelector('.worker-activity__task'))).toBe('Running tests');
-        expect(text(panel.querySelector('.worker-activity__progress'))).toBe('task 2 of 3');
-        const bar = panel.querySelector('.worker-activity__bar')!;
-        expect(bar.getAttribute('aria-hidden')).toBe('true');
-        expect(
-          [...bar.querySelectorAll('.worker-activity__segment')].map((s) => s.className),
-        ).toEqual([
-          'worker-activity__segment worker-activity__segment--done',
-          'worker-activity__segment worker-activity__segment--current',
-          'worker-activity__segment',
-        ]);
-        expect(text(panel)).not.toContain('npm test');
-      });
-
-      it('shows the starting state for a run published from its claim that has logged no event', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3)]);
-
-        // Act
-        h.activities.set(new Map([['w', activity('w')]]));
-        await h.render();
-
-        // Assert
-        const panel = h.el.querySelector('fd-worker-activity')!;
-        expect([...panel.querySelectorAll('p')].map((line) => text(line))).toEqual([
-          "Waiting for the agent's first event",
-        ]);
-        expect(h.el.querySelector('.last-event__event')).toBeNull();
-      });
-
-      it('has no bar without a task list', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3)]);
-
-        // Act
-        h.activities.set(new Map([['w', activity('w', { lastEventAt: minutesAgo(0.5) })]]));
-        await h.render();
-
-        // Assert
-        const panel = h.el.querySelector('fd-worker-activity')!;
-        expect(panel.querySelector('.worker-activity__bar')).toBeNull();
-        expect([...panel.querySelectorAll('p')].map((line) => text(line))).toEqual(['Working']);
-      });
-
-      it('describes the card button with the task line, without a live region', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3)]);
-
-        // Act
-        h.activities.set(new Map([['w', running()]]));
-        await h.render();
-
-        // Assert
-        const button = h.el.querySelector('.lifecycle-row__title')!;
-        const ids = button.getAttribute('aria-describedby')!.split(' ');
-        expect(ids.map((id) => text(h.el.querySelector(`[id="${id}"]`)))).toContain(
-          'Running tests',
-        );
-        const card = h.el.querySelector('fd-lifecycle-row')!;
-        expect(card.querySelector('[aria-live], [role="status"]')).toBeNull();
-      });
-
-      it('describes the card button with its top line, task line and status while live', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3, { enteredStateAt: minutesAgo(12) })]);
-
-        // Act
-        h.activities.set(new Map([['w', running()]]));
-        await h.render();
-
-        // Assert
-        const button = h.el.querySelector('.lifecycle-row__title')!;
-        expect(button.getAttribute('aria-describedby')).toBe(
-          'lifecycle-row-w-ref lifecycle-row-w-task lifecycle-row-w-clock',
-        );
-        expect(spoken(h.el.querySelector('[id="lifecycle-row-w-ref"]'))).toMatch(/acme\/api ?#3/);
-        expect(spoken(h.el.querySelector('[id="lifecycle-row-w-clock"]'))).toBe(
-          'Running for 12m, last event 2m ago',
-        );
-      });
-
-      it('describes a completed card by its top line and status, which reads Completed', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3)]);
-
-        // Act
-        hubHandlers.get('IssueUpdated')!(item('w', 3, { state: 'completed', stage: 'done' }));
-        await h.render();
-
-        // Assert
-        const card = h.el.querySelector('fd-lifecycle-row')!;
-        const button = card.querySelector('.lifecycle-row__title')!;
-        expect(button.getAttribute('aria-describedby')).toBe(
-          'lifecycle-row-w-ref lifecycle-row-w-status',
-        );
-        expect(text(card.querySelector('[id="lifecycle-row-w-status"]'))).toBe('Completed');
-        expect(card.querySelector('fd-worker-activity')).toBeNull();
-      });
-
-      it('says when the last event was', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3)]);
-
-        // Act
-        h.activities.set(new Map([['w', running()]]));
-        await h.render();
-
-        // Assert
-        const event = h.el.querySelector('.lifecycle-row__status .last-event__event')!;
-        expect(text(event)).toBe('last event 2m ago');
-        expect(h.el.querySelector('.lifecycle-row__sep')?.getAttribute('aria-hidden')).toBe('true');
-        expect(h.el.querySelector('.lifecycle-row[data-tone="warning"]')).toBeNull();
-      });
-
-      it('turns the card silent at the silence threshold', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3)]);
-
-        // Act
-        h.activities.set(
-          new Map([
-            [
-              'w',
-              activity('w', {
-                lastEventAt: minutesAgo(6.5),
-                inFlightTool: { name: 'Bash', target: null },
-              }),
-            ],
-          ]),
-        );
-        await h.render();
-
-        // Assert
-        const event = h.el.querySelector('.last-event__event')!;
-        expect(text(event)).toBe('silent 6m · Bash running');
-        expect(event.classList).toContain('last-event__event--silent');
-        expect(event.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-        expect(h.el.querySelector('.lifecycle-row[data-tone="warning"]')).not.toBeNull();
-      });
-
-      it('names the background task it waits on instead of turning silent', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3)]);
-
-        // Act
-        h.activities.set(
-          new Map([
-            [
-              'w',
-              activity('w', {
-                lastEventAt: minutesAgo(7.5),
-                inFlightTool: { name: 'Bash', target: null },
-                backgroundTasks: [
-                  { taskType: 'local_bash', description: 'dotnet test' },
-                  { taskType: 'local_bash', description: 'npm test' },
-                  { taskType: 'local_bash', description: '' },
-                ],
-              }),
-            ],
-          ]),
-        );
-        await h.render();
-
-        // Assert
-        const waiting = h.el.querySelector('.lifecycle-row__status .last-event__waiting')!;
-        expect(waiting.getAttribute('aria-hidden')).toBe('true');
-        expect(text(waiting)).toBe('waiting on dotnet test +2 more · 7m');
-        expect(text(waiting.querySelector('.last-event__command'))).toBe('dotnet test');
-        expect(waiting.getAttribute('title')).toBe('dotnet test\nnpm test\na background task');
-        expect(text(h.el.querySelector('.lifecycle-row__status .sr-only:last-child'))).toBe(
-          'waiting on 3 background tasks, 7m',
-        );
-        expect(h.el.querySelector('.last-event__event')).toBeNull();
-        expect(h.el.querySelector('.last-event__warning')).toBeNull();
-        expect(h.el.querySelector('.lifecycle-row[data-tone="warning"]')).toBeNull();
-      });
-
-      it('keeps the last-event line below the threshold while background tasks run', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3)]);
-
-        // Act
-        h.activities.set(
-          new Map([
-            [
-              'w',
-              activity('w', {
-                lastEventAt: minutesAgo(2.5),
-                backgroundTasks: [{ taskType: 'local_bash', description: 'dotnet test' }],
-              }),
-            ],
-          ]),
-        );
-        await h.render();
-
-        // Assert
-        expect(text(h.el.querySelector('.last-event__event'))).toBe('last event 2m ago');
-        expect(h.el.querySelector('.last-event__waiting')).toBeNull();
-      });
-
-      it("keeps the summary's run kind when the run's activity arrives", async () => {
-        // Arrange
-        const h = await loaded([item('w', 3, { runKind: 'fresh' })]);
-
-        // Act
-        h.activities.set(new Map([['w', activity('w', { role: 'revise' })]]));
-        await h.render();
-
-        // Assert
-        expect(text(h.el.querySelector('fd-lifecycle-row fd-run-kind-tag'))).toBe('Run: implement');
-      });
+      // Assert
+      expect(text(h.el.querySelector('.progress-band__rows fd-run-kind-tag'))).toBe(
+        'Run: implement',
+      );
     });
 
     it('shows a step Foundry runs as a row in the same list, saying what it does', async () => {
@@ -893,7 +694,9 @@ describe('BoardPageComponent', () => {
       // Assert
       expect(el.querySelector('h3')).toBeNull();
       expect(idsIn(el, '[aria-label="Runs in progress"]')).toEqual(['s']);
-      expect(text(el.querySelector('.lifecycle-row__doing'))).toBe('Waiting for checks');
+      expect(text(el.querySelector('.progress-band__rows .board-row__marker'))).toMatch(
+        /^Waiting for checks · /,
+      );
     });
 
     it('shows the slots in use in its heading', async () => {
@@ -942,8 +745,9 @@ describe('BoardPageComponent', () => {
         await h.render();
 
         // Assert
-        const list = h.el.querySelector('[aria-label="Runs in progress"]')!;
-        expect(text(list.querySelector('fd-role-run-row button'))).toBe('Audit');
+        expect(text(h.el.querySelector('.progress-band__runs fd-role-run-row button'))).toBe(
+          'Audit',
+        );
         expect(h.el.querySelectorAll('.progress-band__pip--busy')).toHaveLength(1);
       });
 
@@ -975,7 +779,9 @@ describe('BoardPageComponent', () => {
         await h.render();
 
         // Assert
-        const rows = [...h.el.querySelectorAll('[aria-label="Runs in progress"] > li')];
+        const rows = [
+          ...h.el.querySelectorAll('.progress-band__rows > li, .progress-band__runs > li'),
+        ];
         expect(
           rows.map((r) =>
             r.querySelector('fd-role-run-row') === null ? 'issue' : text(r.querySelector('button')),

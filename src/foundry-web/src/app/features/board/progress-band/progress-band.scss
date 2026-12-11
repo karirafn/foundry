@@ -32,10 +32,26 @@
 
 .progress-band__item {
   min-width: 0;
+
+  &[data-tone='working'] {
+    --fd-row-rule: var(--fd-accent-working);
+  }
+
+  &[data-tone='warning'] {
+    --fd-row-rule: var(--fd-text-warning);
+  }
 }
 
 .progress-band__rows {
+  @include row-list;
+}
+
+.progress-band__runs {
   @include row-stack;
+
+  .progress-band__rows + & {
+    margin-top: var(--fd-spacing-sm);
+  }
 }
 
 @media (forced-colors: active) {

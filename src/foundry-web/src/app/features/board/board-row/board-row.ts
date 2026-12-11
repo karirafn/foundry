@@ -35,14 +35,25 @@ export class BoardRowComponent {
   /** The next issue to dispatch: tinted, with a leading rule. */
   readonly next: InputSignal<boolean> = input<boolean>(false);
   readonly phase: InputSignal<CardPhase> = input<CardPhase>('live');
+  /** Names a revision round past the first in the title's tooltip and label, for bands with no room for a chip. */
+  readonly showRound: InputSignal<boolean> = input<boolean>(false);
   readonly moved: InputSignal<boolean> = input<boolean>(false);
   /** Emits the row's button, so focus can return to it when the pane closes. */
   readonly open: OutputEmitterRef<HTMLElement> = output<HTMLElement>();
 
   protected readonly idBase: Signal<string> = computed(() => `board-row-${this.issue().id}`);
-  protected readonly label: Signal<string> = computed(
-    () => `${this.issue().title}, #${this.issue().issueNumber}`,
+  private readonly _round: Signal<number | null> = computed(() =>
+    this.showRound() && this.issue().round > 1 ? this.issue().round : null,
   );
+  protected readonly label: Signal<string> = computed(() => {
+    const round = this._round();
+    const base = `${this.issue().title}, #${this.issue().issueNumber}`;
+    return round === null ? base : `${base}, Round ${round}`;
+  });
+  protected readonly tooltip: Signal<string> = computed(() => {
+    const round = this._round();
+    return round === null ? this.issue().title : `${this.issue().title} · Round ${round}`;
+  });
   protected readonly describedBy: Signal<string> = computed(() => {
     const base = this.idBase();
     return `${base}-lead ${base}-repo ${base}-marker ${base}-why`;

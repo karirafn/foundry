@@ -17,29 +17,48 @@
       }
     </span>
 
-    <ul class="progress-band__rows" aria-label="Runs in progress">
-      @for (item of rows(); track item.issue.id) {
-        <li class="progress-band__item" [class.fd-board-collapse]="item.phase === 'collapse'">
-          <fd-lifecycle-row
-            [item]="item"
-            [now]="now()"
-            [tasksExpanded]="board.tasksExpanded(item.issue.id)"
-            (tasksToggled)="board.toggleTasks(item.issue.id)"
-            (open)="open.emit({ id: item.issue.id, invoker: $event })"
-          />
-        </li>
-      }
-      @for (run of roleRuns(); track 'run:' + run.workerRunId) {
-        <li class="progress-band__item">
-          <fd-role-run-row
-            [item]="run"
-            [issueNumber]="issueNumber(run.issueId)"
-            [now]="now()"
-            [moved]="run.role === 'retrospective' && (audit()?.moved ?? false)"
-            (open)="run.issueId !== null && open.emit({ id: run.issueId, invoker: $event })"
-          />
-        </li>
-      }
-    </ul>
+    @if (rows().length > 0) {
+      <ul class="progress-band__rows" aria-label="Runs in progress">
+        @for (item of rows(); track item.issue.id) {
+          <li
+            class="progress-band__item"
+            [class.fd-board-collapse]="item.phase === 'collapse'"
+            [attr.data-tone]="tone(item)"
+          >
+            <fd-board-row
+              [issue]="item.issue"
+              [phase]="item.phase"
+              [moved]="item.moved"
+              [showRound]="true"
+              (open)="open.emit({ id: item.issue.id, invoker: $event })"
+            >
+              @if (item.band === 'workers' && item.runKind !== null) {
+                <fd-run-kind-tag rowLead [kind]="item.runKind" />
+              }
+              @if (item.issue.lifecycle; as lifecycle) {
+                <fd-lifecycle-bar rowBar [lifecycle]="lifecycle" [arriving]="item.arrived" />
+              }
+              <span rowMarker>{{ marker(item) }}</span>
+            </fd-board-row>
+          </li>
+        }
+      </ul>
+    }
+
+    @if (roleRuns().length > 0) {
+      <ul class="progress-band__runs" aria-label="Post-mortem and audit runs">
+        @for (run of roleRuns(); track 'run:' + run.workerRunId) {
+          <li class="progress-band__item">
+            <fd-role-run-row
+              [item]="run"
+              [issueNumber]="issueNumber(run.issueId)"
+              [now]="now()"
+              [moved]="run.role === 'retrospective' && (audit()?.moved ?? false)"
+              (open)="run.issueId !== null && open.emit({ id: run.issueId, invoker: $event })"
+            />
+          </li>
+        }
+      </ul>
+    }
   </fd-board-band>
 }

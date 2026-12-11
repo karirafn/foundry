@@ -58,7 +58,11 @@ function setup(
       provideRouter([]),
       {
         provide: DispatchCapacityService,
-        useValue: { capacity: signal(null), loadError: signal(null), load: () => Promise.resolve('loaded') },
+        useValue: {
+          capacity: signal(null),
+          loadError: signal(null),
+          load: () => Promise.resolve('loaded'),
+        },
       },
       {
         provide: WorkerSignalRService,
@@ -70,9 +74,12 @@ function setup(
       },
       {
         provide: IssueService,
-        useValue: { issues: signal([]), liveIssueCount: signal(0), fetchIssueNumber: () => of(123) },
+        useValue: {
+          issues: signal([]),
+          liveIssueCount: signal(0),
+          fetchIssueNumber: () => of(123),
+        },
       },
-      { provide: BoardStateService, useValue: { tasksExpanded: () => false, toggleTasks: () => undefined } },
     ],
   });
   const fixture = TestBed.createComponent(ProgressBandComponent);
@@ -93,7 +100,9 @@ describe('ProgressBandComponent', () => {
     const rows = el.querySelectorAll('fd-role-run-row');
     expect(rows).toHaveLength(1);
     expect(rows[0].querySelector('button')?.textContent?.trim()).toBe('Post-mortem #123');
-    expect(rows[0].querySelector('.role-run-row__status')?.textContent?.trim()).toBe('Preparing · 47s');
+    expect(rows[0].querySelector('.role-run-row__status')?.textContent?.trim()).toBe(
+      'Preparing · 47s',
+    );
   });
 
   it('shows a claimed audit as one Preparing row before its Agent Activity arrives', () => {
@@ -104,7 +113,9 @@ describe('ProgressBandComponent', () => {
     const rows = el.querySelectorAll('fd-role-run-row');
     expect(rows).toHaveLength(1);
     expect(rows[0].querySelector('button')?.textContent?.trim()).toBe('Audit');
-    expect(rows[0].querySelector('.role-run-row__summary')?.textContent?.trim()).toBe('Preparing · 47s');
+    expect(rows[0].querySelector('.role-run-row__summary')?.textContent?.trim()).toBe(
+      'Preparing · 47s',
+    );
   });
 
   it('keeps a claimed audit to one row once its Agent Activity arrives', () => {

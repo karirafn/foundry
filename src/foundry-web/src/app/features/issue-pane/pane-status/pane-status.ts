@@ -23,9 +23,8 @@ import { StepChipComponent } from '../../../shared/components/step-chip/step-chi
 import { StepChipView, stepChipFor } from '../../../shared/components/step-chip/step-chip.model';
 import { SafeHrefPipe } from '../../../shared/pipes/safe-href.pipe';
 import { STAGE_LABELS } from '../../board/board.model';
-import { currentStepLabel } from '../../board/lifecycle-row/lifecycle-row.model';
 import { IssueDetail, IssueSummary } from '../../issues/issue.model';
-import { LifecycleStep, currentStep } from '../../issues/lifecycle.model';
+import { LifecycleStep, currentStep, currentStepLabel } from '../../issues/lifecycle.model';
 import { SecretFindingsComponent } from '../../issues/secret-findings/secret-findings';
 import { WorkerRunDetail } from '../../workers/worker-run.model';
 import { PaneActionsComponent } from '../pane-actions/pane-actions';

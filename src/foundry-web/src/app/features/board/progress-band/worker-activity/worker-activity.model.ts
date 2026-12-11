@@ -1,43 +1,12 @@
 import {
   AGENT_SILENCE_THRESHOLD_MINUTES,
   AgentActivity,
-  isPreparing,
 } from '../../../../core/models/agent-activity.model';
 import {
-  TaskListItem,
   backgroundTaskCount,
   backgroundTaskText,
   formatElapsed,
-  laneStepText,
-  taskListItems,
-  taskOrdinal,
 } from '../../../../shared/utils/agent-activity-format';
-
-/** A task-bar segment: a finished task, the one being worked on, or one not started. */
-export type TaskSegment = 'done' | 'current' | 'empty';
-
-/**
- * Above this many tasks the bar is one continuous meter: at 20 the segments already fill a minimum-width
- * card, so more would push the bar past its label.
- */
-export const TASK_SEGMENT_LIMIT = 20;
-
-/** The task bar's shape: one segment per task, or a meter once there are too many tasks for segments. */
-export type TaskBar =
-  | { readonly kind: 'segments'; readonly segments: readonly TaskSegment[] }
-  /** Percentages of the bar's width: the completed tasks, then the one in progress. */
-  | { readonly kind: 'meter'; readonly donePercent: number; readonly currentPercent: number };
-
-/** What a worker card's activity panel reads. */
-export interface ActivityPanel {
-  /** No activity event has arrived yet. */
-  readonly starting: boolean;
-  readonly taskLine: string;
-  /** The bar with its "task 3 of 7" label; null when the run has no task list. */
-  readonly taskBar: { readonly shape: TaskBar; readonly progress: string } | null;
-  /** The agent's checklist; empty when the run has no task list. */
-  readonly tasks: readonly TaskListItem[];
-}
 
 /** The card footer's line on the last event; `kind` picks its tone. */
 export type LastEventLine =
@@ -63,56 +32,7 @@ export interface WaitingLine {
   readonly srText: string;
 }
 
-const STARTING_PANEL: ActivityPanel = {
-  starting: true,
-  taskLine: "Waiting for the agent's first event",
-  taskBar: null,
-  tasks: [],
-};
-
 const SILENCE_THRESHOLD_MS = AGENT_SILENCE_THRESHOLD_MINUTES * 60_000;
-
-/** The panel for a run's live Agent Activity; with none, or before the run's first event, the run is starting. */
-export function activityPanel(activity: AgentActivity | null): ActivityPanel {
-  if (activity === null || isPreparing(activity)) {
-    return STARTING_PANEL;
-  }
-  const task = activity.currentTask;
-  const total = activity.tasks.length;
-  return {
-    starting: false,
-    // laneStepText appends the position, which the bar shows beside it instead.
-    taskLine: task !== null ? (task.activeForm ?? task.subject) : laneStepText(activity),
-    taskBar:
-      total > 0
-        ? { shape: taskBar(activity), progress: `task ${taskOrdinal(activity)} of ${total}` }
-        : null,
-    tasks: taskListItems(activity),
-  };
-}
-
-/**
- * A gauge of the completed count and the task in progress, filled from the start, so it agrees with
- * the "task N of M" label even when tasks are worked out of list order.
- */
-function taskBar(activity: AgentActivity): TaskBar {
-  const total = activity.tasks.length;
-  const done = Math.min(activity.completedTaskCount, total);
-  const working = activity.currentTask !== null && done < total ? 1 : 0;
-  if (total <= TASK_SEGMENT_LIMIT) {
-    return {
-      kind: 'segments',
-      segments: Array.from({ length: total }, (_, i): TaskSegment =>
-        i < done ? 'done' : i < done + working ? 'current' : 'empty',
-      ),
-    };
-  }
-  return {
-    kind: 'meter',
-    donePercent: (done / total) * 100,
-    currentPercent: (working / total) * 100,
-  };
-}
 
 /**
  * "last event 42s ago" below the silence threshold; at or above it, the waiting line while background
