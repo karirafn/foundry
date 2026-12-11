@@ -1,8 +1,8 @@
 @use '../../../../../styles/breakpoints' as *;
 @use '../../../../../styles/controls' as *;
 
-// Its parts join the row's status line as flex items: the control at the line's end, the error on
-// its own line under it.
+// Its parts join the row's grid directly: the control in the marker track on line 2, the error in the
+// bar track beside it. Inside a flex status line the grid placement is ignored.
 :host {
   display: contents;
 }
@@ -10,6 +10,9 @@
 // Above the title's stretched overlay, so a click here never reaches the title button.
 .row-action {
   display: inline-flex;
+  grid-column: 5;
+  grid-row: 2;
+  justify-self: end;
   margin-inline-start: auto;
   position: relative;
   z-index: 1;
@@ -37,6 +40,11 @@
   color: var(--fd-text-error);
   flex-basis: 100%;
   font-size: 0.8125rem;
+  grid-column: 4;
+  grid-row: 2;
+  overflow-wrap: anywhere;
+  text-align: end;
+  white-space: normal;
 
   &:empty {
     display: none;
@@ -46,6 +54,11 @@
 @media (width < $rail-breakpoint) {
   .row-action {
     flex-basis: 100%;
+    grid-area: action;
+  }
+
+  .row-action__error {
+    grid-area: error;
   }
 
   .row-action__btn {

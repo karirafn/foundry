@@ -38,12 +38,16 @@ export class RowActionComponent {
   private readonly _issueId: Signal<string> = computed(() => this.item().issue.id);
 
   /** Any action on the issue is in flight, from this row or the pane: the button ignores clicks. */
-  protected readonly busy: Signal<boolean> = computed(() => this._issueActions.pending(this._issueId())());
+  protected readonly busy: Signal<boolean> = computed(() =>
+    this._issueActions.pending(this._issueId())(),
+  );
 
   /** This row's own action is in flight, so it shows its pending label. */
   protected readonly pending: Signal<boolean> = computed(() => {
     const spec = this.spec();
-    return spec?.kind === 'action' && this._issueActions.pendingAction(this._issueId())() === spec.action;
+    return (
+      spec?.kind === 'action' && this._issueActions.pendingAction(this._issueId())() === spec.action
+    );
   });
 
   /** The failure of the action this row offers; another action's error belongs to the pane. */
@@ -74,6 +78,8 @@ export class RowActionComponent {
 
   private _request(action: RowActionKind): IssueActionRequest {
     // The row holds no run: the service reads it from the issue's detail once the retry is confirmed.
-    return action === 'retry_publish' ? { kind: action, workerRunId: null, branchName: null } : { kind: action };
+    return action === 'retry_publish'
+      ? { kind: action, workerRunId: null, branchName: null }
+      : { kind: action };
   }
 }

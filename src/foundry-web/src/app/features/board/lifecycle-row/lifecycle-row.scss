@@ -149,29 +149,6 @@
   font-weight: 600;
 }
 
-// Sits above the stretched title button, so links never nest inside it.
-.lifecycle-row__link {
-  align-items: center;
-  border-radius: var(--fd-radius-sm);
-  color: var(--fd-text-link);
-  display: inline-flex;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  gap: 2px;
-  margin-inline-start: auto;
-  min-height: 32px;
-  position: relative;
-  z-index: 1;
-
-  &:focus-visible {
-    @include focus-ring;
-  }
-
-  @media (any-pointer: coarse) {
-    min-height: 44px;
-  }
-}
-
 @media (width < $rail-breakpoint) {
   .lifecycle-row {
     padding: var(--fd-spacing-sm) var(--fd-spacing-md);

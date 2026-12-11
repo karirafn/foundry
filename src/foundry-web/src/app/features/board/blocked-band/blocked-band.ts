@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
+import { LifecycleBarComponent } from '../../../shared/components/lifecycle-bar/lifecycle-bar';
 import { RunKindTagComponent } from '../../../shared/components/run-kind-tag/run-kind-tag';
 import { BoardBandComponent } from '../board-band/board-band';
 import { BoardRowComponent } from '../board-row/board-row';
@@ -22,7 +23,7 @@ export const BLOCKED_OPEN_KEY = 'fd.board.blocked-open';
 /** Issues waiting on blockers, behind a disclosure that is collapsed by default. */
 @Component({
   selector: 'fd-blocked-band',
-  imports: [BoardBandComponent, BoardRowComponent, RunKindTagComponent],
+  imports: [BoardBandComponent, BoardRowComponent, LifecycleBarComponent, RunKindTagComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './blocked-band.html',
   styleUrl: './blocked-band.scss',

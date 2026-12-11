@@ -90,26 +90,20 @@ function root(fixture: ComponentFixture<HostComponent>): HTMLElement {
   return fixture.nativeElement as HTMLElement;
 }
 
-function cardIds(fixture: ComponentFixture<HostComponent>): (string | null)[] {
-  return [...root(fixture).querySelectorAll('.needs-band__rows fd-lifecycle-row')].map((row) =>
-    row.getAttribute('data-issue-id'),
-  );
-}
-
-function reviewRowIds(fixture: ComponentFixture<HostComponent>): (string | null)[] {
-  return [...root(fixture).querySelectorAll('.needs-band__review-rows fd-board-row')].map((row) =>
+function rowIds(fixture: ComponentFixture<HostComponent>): (string | null)[] {
+  return [...root(fixture).querySelectorAll('.needs-band__rows fd-board-row')].map((row) =>
     row.getAttribute('data-issue-id'),
   );
 }
 
 function reviewRow(fixture: ComponentFixture<HostComponent>): HTMLElement {
-  return root(fixture).querySelector<HTMLElement>('.needs-band__review-rows fd-board-row')!;
+  return root(fixture).querySelector<HTMLElement>('.needs-band__rows fd-board-row')!;
 }
 
 describe('NeedsBandComponent', () => {
   afterEach(() => document.body.replaceChildren());
 
-  it('keeps issues that are not awaiting review as full cards, in their order', () => {
+  it('renders every issue as a board row, in the order given, and none as a lifecycle row', () => {
     // Act
     const fixture = render([
       issue('i1', { state: 'failed', stage: 'implement' }),
@@ -118,10 +112,11 @@ describe('NeedsBandComponent', () => {
     ]);
 
     // Assert
-    expect(cardIds(fixture)).toEqual(['i1', 'i2']);
+    expect(rowIds(fixture)).toEqual(['i1', 'i2', 'i3']);
+    expect(root(fixture).querySelector('fd-lifecycle-row')).toBeNull();
   });
 
-  it('lists issues awaiting review as rows under the cards, oldest first, then by number', () => {
+  it('orders by tone, then longest waiting, across all rows', () => {
     // Act
     const fixture = render([
       issue('i4', { enteredStateAt: '2026-01-01T11:00:00Z' }),
@@ -131,13 +126,10 @@ describe('NeedsBandComponent', () => {
     ]);
 
     // Assert
-    const list = root(fixture).querySelector('ul.needs-band__review-rows');
-    expect(list?.getAttribute('aria-label')).toBe('Issues awaiting your review');
-    expect(reviewRowIds(fixture)).toEqual(['i3', 'i2', 'i4']);
-    expect(cardIds(fixture)).toEqual(['i1']);
+    expect(rowIds(fixture)).toEqual(['i1', 'i3', 'i2', 'i4']);
   });
 
-  it('counts the cards and the review rows together', () => {
+  it('counts every row', () => {
     // Act
     const fixture = render([issue('i1', { state: 'failed', stage: 'implement' }), issue('i2')]);
 
@@ -145,7 +137,7 @@ describe('NeedsBandComponent', () => {
     expect(root(fixture).querySelector('.needs-band__count')?.textContent).toBe('2');
   });
 
-  it('shows the reason, repository, title, bar and waiting time with the review link, in order', () => {
+  it('shows the reason, repository, title, bar and waiting time, in order', () => {
     // Act
     const fixture = render([issue('i7')]);
 
@@ -161,7 +153,7 @@ describe('NeedsBandComponent', () => {
       row.querySelector('.board-row__repo'),
       row.querySelector('.board-row__title'),
       row.querySelector('fd-lifecycle-bar'),
-      row.querySelector('.needs-band__marker'),
+      row.querySelector('.board-row__marker'),
     ];
     expect(cells.every((cell) => cell !== null)).toBe(true);
     for (let i = 1; i < cells.length; i++) {
@@ -169,12 +161,10 @@ describe('NeedsBandComponent', () => {
         cells[i - 1]!.compareDocumentPosition(cells[i]!) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
-    expect(row.querySelector('.needs-band__marker')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'waiting 2h·Review PR ↗ (opens GitHub in a new tab)',
-    );
+    expect(row.querySelector('.board-row__marker')?.textContent?.trim()).toBe('waiting 2h');
   });
 
-  it("names the provider's term on the review link and reason", () => {
+  it("names the provider's term on the reason and the action", () => {
     // Act
     const fixture = render([
       issue('i7', {
@@ -186,17 +176,18 @@ describe('NeedsBandComponent', () => {
     // Assert
     const row = reviewRow(fixture);
     expect(row.querySelector('.needs-band__reason')?.textContent?.trim()).toBe('MR ready');
-    expect(row.querySelector('.needs-band__link')?.textContent).toContain('Review MR');
+    expect(row.querySelector('.row-action__btn')?.textContent).toContain('Open MR');
   });
 
-  it('gives the explanation in the marker title and the row description', () => {
+  it('shows the explanation on line 2 and as the title description', () => {
     // Act
     const fixture = render([issue('i7', { reviewOutcome: 'skipped' })]);
 
     // Assert
     const row = reviewRow(fixture);
     const explanation = "Checks passed; the review didn't finish";
-    expect(row.querySelector('.needs-band__marker')?.getAttribute('title')).toBe(explanation);
+    expect(row.querySelector('.needs-band__why')?.textContent?.trim()).toBe(explanation);
+    expect(row.querySelector('.needs-band__why')?.getAttribute('title')).toBe(explanation);
     const ids = row
       .querySelector('.board-row__title')!
       .getAttribute('aria-describedby')!
@@ -205,18 +196,28 @@ describe('NeedsBandComponent', () => {
     expect(described).toContain(explanation);
   });
 
-  it('opens the pull request in a new tab without opening the pane', () => {
+  it('opens a ready pull request in a new tab from the row action without opening the pane', () => {
     // Arrange
     const fixture = render([issue('i7')]);
-    const link = reviewRow(fixture).querySelector<HTMLAnchorElement>('.needs-band__link')!;
+    const link = reviewRow(fixture).querySelector<HTMLAnchorElement>('a.row-action__btn')!;
     document.addEventListener('click', (event) => event.preventDefault(), { once: true });
 
     // Act
     link.click();
 
     // Assert
-    expect([link.href, link.target]).toEqual([PR, '_blank']);
+    expect([link.href, link.target, link.textContent?.trim()]).toEqual([PR, '_blank', 'Open PR ↗']);
     expect(fixture.componentInstance.opened).toEqual([]);
+  });
+
+  it('shows no action when a review failed', () => {
+    // Act
+    const fixture = render([issue('i7', { state: 'review_failed', needsAction: false })]);
+
+    // Assert
+    const row = reviewRow(fixture);
+    expect(row.querySelector('.row-action__btn')).toBeNull();
+    expect(row.querySelector('.needs-band__why')?.textContent?.trim()).not.toBe('');
   });
 
   it('opens the pane when the row is clicked elsewhere', () => {
@@ -231,17 +232,24 @@ describe('NeedsBandComponent', () => {
     expect(fixture.componentInstance.opened).toEqual([{ id: 'i7', invoker: title }]);
   });
 
-  it('shows only the waiting time when there is no pull request link', () => {
+  it('shows no line 2 on a row that is collapsing', () => {
+    // Arrange
+    const fixture = render([issue('i7')]);
+
     // Act
-    const fixture = render([issue('i7', { pullRequestUrl: null })]);
+    fixture.componentInstance.items.set(
+      view([issue('i7')]).map((i) => ({ ...i, phase: 'collapse' })),
+    );
+    fixture.detectChanges();
 
     // Assert
-    const marker = reviewRow(fixture).querySelector('.needs-band__marker');
-    expect(marker?.querySelector('a')).toBeNull();
-    expect(marker?.textContent?.trim()).toBe('waiting 2h');
+    const row = reviewRow(fixture);
+    expect(row.querySelector('.needs-band__why')).toBeNull();
+    expect(row.querySelector('.row-action__btn')).toBeNull();
+    expect(row.querySelector('.board-row__marker')?.textContent?.trim()).toBe('Completed');
   });
 
-  it('beacons the bar of a review row that just arrived', () => {
+  it('beacons the bar of a row that just arrived', () => {
     // Arrange
     const fixture = render([]);
 
@@ -251,23 +259,5 @@ describe('NeedsBandComponent', () => {
 
     // Assert
     expect(reviewRow(fixture).querySelector('.bar')?.classList).toContain('bar--arriving');
-  });
-
-  it('moves a review row whose checks turn red to the cards, under the same transition name', () => {
-    // Arrange
-    const fixture = render([issue('i7')]);
-    const before = reviewRow(fixture).style.getPropertyValue('view-transition-name');
-
-    // Act
-    fixture.componentInstance.items.set(view([issue('i7', { checksOutcome: 'still_failing' })]));
-    fixture.detectChanges();
-
-    // Assert
-    expect(reviewRowIds(fixture)).toEqual([]);
-    const card = root(fixture).querySelector<HTMLElement>('.needs-band__rows fd-lifecycle-row')!;
-    expect([
-      card.getAttribute('data-issue-id'),
-      card.style.getPropertyValue('view-transition-name'),
-    ]).toEqual(['i7', before]);
   });
 });

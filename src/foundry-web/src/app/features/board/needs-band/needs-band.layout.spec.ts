@@ -1,6 +1,9 @@
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { page } from 'vitest/browser';
+import { of } from 'rxjs';
+import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
+import { IssueService } from '../../issues/issue.service';
 import { IssueSummary } from '../../issues/issue.model';
 import { LifecycleStep } from '../../issues/lifecycle.model';
 import { ItemView } from '../board-state.service';
@@ -75,33 +78,28 @@ class HostComponent {
 }
 
 function render(): HTMLElement {
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: WorkerSignalRService,
+        useValue: { activeAgentCount: signal(0), agentActivityForIssue: () => null },
+      },
+      { provide: IssueService, useValue: { retryIssue: () => of(null) } },
+    ],
+  });
   const fixture = TestBed.createComponent(HostComponent);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
 
 function rows(el: HTMLElement): HTMLElement[] {
-  return [...el.querySelectorAll<HTMLElement>('.needs-band__review-rows .board-row')];
+  return [...el.querySelectorAll<HTMLElement>('.needs-band__rows .board-row')];
 }
 
 // Runs in a real browser (test-layout target); jsdom would measure every box as 0.
 describe('needs band review rows layout', () => {
   const original = { width: window.innerWidth, height: window.innerHeight };
   afterEach(async () => page.viewport(original.width, original.height));
-
-  it('puts the review link above the row-wide title target', async () => {
-    // Arrange
-    await page.viewport(1280, 800);
-    const el = render();
-
-    // Act
-    const link = el.querySelector<HTMLElement>('.needs-band__link')!;
-    const box = link.getBoundingClientRect();
-    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-
-    // Assert
-    expect(link.contains(hit)).toBe(true);
-  });
 
   it('lines the bars up and fits the whole marker on a wide board', async () => {
     // Arrange
@@ -147,12 +145,12 @@ describe('needs band review rows layout', () => {
     // Assert
     for (const row of rows(el)) {
       const number = row.querySelector('.issue-ref__number')!.getBoundingClientRect();
-      const marker = row.querySelector('.needs-band__marker')!.getBoundingClientRect();
+      const marker = row.querySelector('.board-row__marker')!.getBoundingClientRect();
       expect(marker.left).toBeGreaterThanOrEqual(number.right);
     }
   });
 
-  it.each([360, 760, 1280])('overflows nothing and keeps the link whole at %ipx', async (width) => {
+  it.each([360, 760, 1280])('overflows nothing at %ipx', async (width) => {
     // Arrange
     await page.viewport(width, 800);
 
@@ -164,9 +162,10 @@ describe('needs band review rows layout', () => {
     expect(band.scrollWidth).toBeLessThanOrEqual(band.clientWidth);
     for (const row of rows(el)) {
       const bounds = row.getBoundingClientRect();
-      const link = row.querySelector('.needs-band__link')!.getBoundingClientRect();
-      expect(link.width).toBeGreaterThan(0);
-      expect(link.right).toBeLessThanOrEqual(bounds.right);
+      const action = row.closest('li')!.querySelector('.row-action__btn')?.getBoundingClientRect();
+      if (action) {
+        expect(action.right).toBeLessThanOrEqual(bounds.right);
+      }
     }
   });
 });

@@ -43,7 +43,9 @@ const CASES: readonly ParityCase[] = [
   },
 ];
 
-function awaitingInput(postStatus: 'pending' | 'posted' | 'failed'): IssueStateDetails['awaitingInput'] {
+function awaitingInput(
+  postStatus: 'pending' | 'posted' | 'failed',
+): IssueStateDetails['awaitingInput'] {
   return {
     questions: [],
     postStatus,
@@ -107,20 +109,23 @@ function detail(c: ParityCase): IssueDetail {
 }
 
 describe('row action and pane parity', () => {
-  it.each(CASES.map((c) => [c.name, c] as const))('a row in %s runs only an action the pane offers', (_, c) => {
-    // Arrange
-    const issue = summary(c);
-    const item = buildBoardBands([issue], [], []).needs[0];
-    const paneActions = buildCallout(detail(c), null, issue, null).actions;
+  it.each(CASES.map((c) => [c.name, c] as const))(
+    'a row in %s runs only an action the pane offers',
+    (_, c) => {
+      // Arrange
+      const issue = summary(c);
+      const item = buildBoardBands([issue], [], []).needs[0];
+      const paneActions = buildCallout(detail(c), null, issue, null).actions;
 
-    // Act
-    const action = rowAction(item);
+      // Act
+      const action = rowAction(item);
 
-    // Assert
-    if (action?.kind === 'action') {
-      expect(paneActions).toContain(action.action);
-    }
-  });
+      // Assert
+      if (action?.kind === 'action') {
+        expect(paneActions).toContain(action.action);
+      }
+    },
+  );
 
   it('covers every row action kind', () => {
     // Act
@@ -131,6 +136,13 @@ describe('row action and pane parity', () => {
     );
 
     // Assert
-    expect([...kinds].sort()).toEqual(['fix_checks', 'retry_issue', 'retry_post', 'retry_publish', 'retry_review', 'retry_triage']);
+    expect([...kinds].sort()).toEqual([
+      'fix_checks',
+      'retry_issue',
+      'retry_post',
+      'retry_publish',
+      'retry_review',
+      'retry_triage',
+    ]);
   });
 });

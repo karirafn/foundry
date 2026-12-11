@@ -9,7 +9,7 @@ import { IssueSummary } from '../../../issues/issue.model';
 import { IssueService } from '../../../issues/issue.service';
 import { ItemView } from '../../board-state.service';
 import { NeedsItem, buildBoardBands } from '../../board.model';
-import { LifecycleRowComponent } from '../lifecycle-row';
+import { BoardRowComponent } from '../board-row';
 import { RowActionComponent } from './row-action';
 
 function issue(id: string, overrides: Partial<IssueSummary>): IssueSummary {
@@ -41,12 +41,13 @@ function view(summary: IssueSummary): ItemView<NeedsItem> {
 
 @Component({
   selector: 'fd-row-action-host',
-  imports: [LifecycleRowComponent, RowActionComponent],
+  imports: [BoardRowComponent, RowActionComponent],
   template: `
     @for (item of items(); track item.issue.id) {
-      <fd-lifecycle-row [item]="item" [now]="0" (open)="rowOpens = rowOpens + 1">
+      <fd-board-row [issue]="item.issue" (open)="rowOpens = rowOpens + 1">
+        <span rowExplanation>{{ item.explanation }}</span>
         <fd-row-action rowAction [item]="item" (open)="reviewInvokers.push($event)" />
-      </fd-lifecycle-row>
+      </fd-board-row>
     }
   `,
 })
@@ -91,7 +92,12 @@ function render(...summaries: IssueSummary[]): Harness {
   fixture.componentInstance.items.set(summaries.map(view));
   document.body.appendChild(fixture.nativeElement);
   fixture.detectChanges();
-  return { fixture, el: fixture.nativeElement, issues, http: TestBed.inject(HttpTestingController) };
+  return {
+    fixture,
+    el: fixture.nativeElement,
+    issues,
+    http: TestBed.inject(HttpTestingController),
+  };
 }
 
 function control(el: Element): HTMLElement | null {
@@ -99,7 +105,11 @@ function control(el: Element): HTMLElement | null {
 }
 
 function openDialog(): HTMLDialogElement | null {
-  return Array.from(document.querySelectorAll<HTMLDialogElement>('dialog.confirm-dialog')).find((d) => d.open) ?? null;
+  return (
+    Array.from(document.querySelectorAll<HTMLDialogElement>('dialog.confirm-dialog')).find(
+      (d) => d.open,
+    ) ?? null
+  );
 }
 
 describe('RowActionComponent', () => {
@@ -111,7 +121,11 @@ describe('RowActionComponent', () => {
 
     // Act
     const { el } = render(
-      issue('a', { state: 'awaiting_input', questionPostStatus: 'posted', questionCommentUrl: comment }),
+      issue('a', {
+        state: 'awaiting_input',
+        questionPostStatus: 'posted',
+        questionCommentUrl: comment,
+      }),
     );
 
     // Assert
@@ -121,12 +135,20 @@ describe('RowActionComponent', () => {
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     expect(link.textContent?.trim()).toBe('Answer ↗');
-    expect(link.getAttribute('aria-label')).toBe('Answer questions for issue #873 (opens GitHub in a new tab)');
+    expect(link.getAttribute('aria-label')).toBe(
+      'Answer questions for issue #873 (opens GitHub in a new tab)',
+    );
   });
 
   it('opens the issue to answer when the comment URL is unknown', () => {
     // Act
-    const { el } = render(issue('a', { state: 'awaiting_input', questionPostStatus: 'posted', questionCommentUrl: null }));
+    const { el } = render(
+      issue('a', {
+        state: 'awaiting_input',
+        questionPostStatus: 'posted',
+        questionCommentUrl: null,
+      }),
+    );
 
     // Assert
     expect(control(el)?.getAttribute('href')).toBe('https://github.com/acme/foundry/issues/873');
@@ -138,12 +160,14 @@ describe('RowActionComponent', () => {
 
     // Assert
     expect(control(el)).toBeNull();
-    expect(el.querySelector('.lifecycle-row__why')?.textContent).toBe('Posting questions…');
+    expect(el.querySelector('.board-row__why')?.textContent).toBe('Posting questions…');
   });
 
   it('retries a failed question post', () => {
     // Arrange
-    const { el, fixture, issues } = render(issue('a', { state: 'awaiting_input', questionPostStatus: 'failed' }));
+    const { el, fixture, issues } = render(
+      issue('a', { state: 'awaiting_input', questionPostStatus: 'failed' }),
+    );
     const button = control(el)!;
 
     // Act
@@ -252,7 +276,10 @@ describe('RowActionComponent', () => {
 
   it('shows the pending label and busy state on the acting row only', () => {
     // Arrange
-    const { el, fixture, issues } = render(issue('a', { state: 'failed' }), issue('b', { state: 'failed', issueNumber: 874 }));
+    const { el, fixture, issues } = render(
+      issue('a', { state: 'failed' }),
+      issue('b', { state: 'failed', issueNumber: 874 }),
+    );
     issues.retryIssue.mockReturnValue(new Subject<string | null>());
     const [first, second] = Array.from(el.querySelectorAll<HTMLButtonElement>('.row-action__btn'));
 
@@ -261,17 +288,17 @@ describe('RowActionComponent', () => {
     fixture.detectChanges();
 
     // Assert
-    expect([first.textContent?.trim(), first.getAttribute('aria-busy'), first.getAttribute('aria-disabled')]).toEqual([
-      'Retrying…',
-      'true',
-      'true',
-    ]);
+    expect([
+      first.textContent?.trim(),
+      first.getAttribute('aria-busy'),
+      first.getAttribute('aria-disabled'),
+    ]).toEqual(['Retrying…', 'true', 'true']);
     expect(first.getAttribute('aria-label')).toBe('Retrying… issue #873');
-    expect([second.textContent?.trim(), second.getAttribute('aria-busy'), second.getAttribute('aria-disabled')]).toEqual([
-      'Retry',
-      null,
-      null,
-    ]);
+    expect([
+      second.textContent?.trim(),
+      second.getAttribute('aria-busy'),
+      second.getAttribute('aria-disabled'),
+    ]).toEqual(['Retry', null, null]);
   });
 
   it('ignores clicks while its action is pending', () => {
@@ -291,9 +318,12 @@ describe('RowActionComponent', () => {
 
   it("shows the service's error under the acting row as an alert", () => {
     // Arrange
-    const { el, fixture, issues } = render(issue('a', { state: 'failed' }), issue('b', { state: 'failed', issueNumber: 874 }));
+    const { el, fixture, issues } = render(
+      issue('a', { state: 'failed' }),
+      issue('b', { state: 'failed', issueNumber: 874 }),
+    );
     issues.retryIssue.mockReturnValue(of('Failed to retry issue.'));
-    const rows = Array.from(el.querySelectorAll('fd-lifecycle-row'));
+    const rows = Array.from(el.querySelectorAll('fd-board-row'));
 
     // Act
     control(rows[0])!.click();

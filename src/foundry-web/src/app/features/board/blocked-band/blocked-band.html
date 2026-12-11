@@ -24,10 +24,13 @@
           [moved]="item.moved"
           (open)="open.emit({ id: item.issue.id, invoker: $event })"
         >
-          <span rowLead></span>
           @if (item.runKind !== null) {
             <fd-run-kind-tag rowLead [kind]="item.runKind" />
           }
+          @if (item.issue.lifecycle; as lifecycle) {
+            <fd-lifecycle-bar rowBar [lifecycle]="lifecycle" />
+          }
+          <span rowMarker>Waiting on blockers</span>
         </fd-board-row>
       </li>
     }

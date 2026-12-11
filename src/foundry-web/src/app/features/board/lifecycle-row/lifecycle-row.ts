@@ -21,11 +21,9 @@ import { AgentActivity } from '../../../core/models/agent-activity.model';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { LifecycleRailComponent } from '../../../shared/components/lifecycle-rail/lifecycle-rail';
 import { RunKindTagComponent } from '../../../shared/components/run-kind-tag/run-kind-tag';
-import { SafeHrefPipe } from '../../../shared/pipes/safe-href.pipe';
 import { formatElapsed } from '../../../shared/utils/agent-activity-format';
 import { formatWaiting } from '../../../shared/utils/format-waiting';
 import { ItemView } from '../board-state.service';
-import { ReviewLink, reviewableLink } from '../board.model';
 import { IssueRefComponent } from '../issue-ref/issue-ref';
 import { LastEventComponent } from '../progress-band/worker-activity/last-event';
 import { WorkerActivityComponent } from '../progress-band/worker-activity/worker-activity';
@@ -55,7 +53,6 @@ import {
     LastEventComponent,
     LifecycleRailComponent,
     RunKindTagComponent,
-    SafeHrefPipe,
     WorkerActivityComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -155,10 +152,5 @@ export class LifecycleRowComponent {
       return item.reason.tone;
     }
     return this.lastEvent()?.kind === 'silent' ? 'warning' : 'working';
-  });
-
-  protected readonly reviewLink: Signal<ReviewLink | null> = computed(() => {
-    const item = this.item();
-    return item.band === 'needs' ? reviewableLink(item.issue) : null;
   });
 }

@@ -7,10 +7,8 @@ import {
   TRIGGER_LABEL,
   bandFor,
   buildBoardBands,
-  isCompactReview,
   isRunning,
   needsReason,
-  reviewableLink,
   repoName,
   rowAction,
 } from './board.model';
@@ -107,11 +105,7 @@ describe('bandFor', () => {
   );
 
   it('puts a publishing run with the steps, not the workers', () => {
-    expect(
-      bandFor(
-        buildIssue({ state: 'in_progress', publishPhase: 'publishing' }),
-      ),
-    ).toBe('steps');
+    expect(bandFor(buildIssue({ state: 'in_progress', publishPhase: 'publishing' }))).toBe('steps');
   });
 
   it('puts an issue with a code step with the steps', () => {
@@ -790,7 +784,11 @@ describe('isRunning', () => {
 
 describe('rowAction', () => {
   function needsItem(overrides: Partial<IssueSummary>): NeedsItem {
-    const item = buildBoardBands([buildIssue({ issueNumber: 873, needsAction: true, ...overrides })], [], []).needs[0];
+    const item = buildBoardBands(
+      [buildIssue({ issueNumber: 873, needsAction: true, ...overrides })],
+      [],
+      [],
+    ).needs[0];
     if (item === undefined) {
       throw new Error('the issue is not in Needs you');
     }
@@ -802,7 +800,9 @@ describe('rowAction', () => {
 
   it('opens the pull request of a ready PR in a new tab', () => {
     // Act
-    const action = rowAction(needsItem({ state: 'review', stage: 'review', pullRequestUrl: PR, providerType: 'github' }));
+    const action = rowAction(
+      needsItem({ state: 'review', stage: 'review', pullRequestUrl: PR, providerType: 'github' }),
+    );
 
     // Assert
     expect(action).toEqual({
@@ -815,7 +815,9 @@ describe('rowAction', () => {
 
   it('names a GitLab merge request MR', () => {
     // Act
-    const action = rowAction(needsItem({ state: 'review', stage: 'review', pullRequestUrl: MR, providerType: 'gitlab' }));
+    const action = rowAction(
+      needsItem({ state: 'review', stage: 'review', pullRequestUrl: MR, providerType: 'gitlab' }),
+    );
 
     // Assert
     expect(action).toMatchObject({ kind: 'link', label: 'Open MR', href: MR });
@@ -901,7 +903,11 @@ describe('rowAction', () => {
 
     // Act
     const action = rowAction(
-      needsItem({ state: 'awaiting_input', questionPostStatus: 'posted', questionCommentUrl: comment }),
+      needsItem({
+        state: 'awaiting_input',
+        questionPostStatus: 'posted',
+        questionCommentUrl: comment,
+      }),
     );
 
     // Assert
@@ -916,11 +922,19 @@ describe('rowAction', () => {
   it('answers posted questions on the issue when the comment URL is unknown', () => {
     // Act
     const action = rowAction(
-      needsItem({ state: 'awaiting_input', questionPostStatus: 'posted', questionCommentUrl: null }),
+      needsItem({
+        state: 'awaiting_input',
+        questionPostStatus: 'posted',
+        questionCommentUrl: null,
+      }),
     );
 
     // Assert
-    expect(action).toMatchObject({ kind: 'link', label: 'Answer', href: 'https://github.com/acme/api/issues/1' });
+    expect(action).toMatchObject({
+      kind: 'link',
+      label: 'Answer',
+      href: 'https://github.com/acme/api/issues/1',
+    });
   });
 
   it('offers nothing while the questions are being posted, and says so', () => {
@@ -949,18 +963,26 @@ describe('rowAction', () => {
     });
   });
 
-  it.each([['publish_blocked'], ['branch_diverged']] as const)('opens the pane to review %s', (state) => {
-    // Act
-    const action = rowAction(needsItem({ state }));
+  it.each([['publish_blocked'], ['branch_diverged']] as const)(
+    'opens the pane to review %s',
+    (state) => {
+      // Act
+      const action = rowAction(needsItem({ state }));
 
-    // Assert
-    expect(action).toEqual({ kind: 'open', label: 'Review', ariaLabel: 'Review issue #873' });
-  });
+      // Assert
+      expect(action).toEqual({ kind: 'open', label: 'Review', ariaLabel: 'Review issue #873' });
+    },
+  );
 
   it('fixes the checks of a review whose checks still fail', () => {
     // Act
     const action = rowAction(
-      needsItem({ state: 'review', stage: 'review', pullRequestUrl: PR, checksOutcome: 'still_failing' }),
+      needsItem({
+        state: 'review',
+        stage: 'review',
+        pullRequestUrl: PR,
+        checksOutcome: 'still_failing',
+      }),
     );
 
     // Assert
@@ -976,7 +998,12 @@ describe('rowAction', () => {
   it('opens the checks when CI could not run', () => {
     // Act
     const action = rowAction(
-      needsItem({ state: 'review', stage: 'review', pullRequestUrl: PR, checksOutcome: 'infrastructure_failed' }),
+      needsItem({
+        state: 'review',
+        stage: 'review',
+        pullRequestUrl: PR,
+        checksOutcome: 'infrastructure_failed',
+      }),
     );
 
     // Assert
@@ -990,7 +1017,9 @@ describe('rowAction', () => {
 
   it('offers nothing for a failed review waiting for its automatic retry', () => {
     // Act
-    const action = rowAction(needsItem({ state: 'review_failed', stage: 'review', needsAction: false }));
+    const action = rowAction(
+      needsItem({ state: 'review_failed', stage: 'review', needsAction: false }),
+    );
 
     // Assert
     expect(action).toBeNull();
@@ -1002,86 +1031,5 @@ describe('rowAction', () => {
 
     // Assert
     expect(action).toBeNull();
-  });
-});
-
-describe('isCompactReview', () => {
-  const review = (overrides: Partial<IssueSummary> = {}): IssueSummary =>
-    buildIssue({ state: 'review', stage: 'review', needsAction: true, ...overrides });
-
-  it('is true for a ready pull request', () => {
-    expect(isCompactReview(review())).toBe(true);
-  });
-
-  it('is true for a ready merge request', () => {
-    expect(isCompactReview(review({ providerType: 'gitlab' }))).toBe(true);
-  });
-
-  it('is true for a skipped review', () => {
-    expect(isCompactReview(review({ reviewOutcome: 'skipped' }))).toBe(true);
-  });
-
-  it('is true for a skipped merge', () => {
-    expect(isCompactReview(review({ mergeOutcome: 'skipped' }))).toBe(true);
-  });
-
-  it('is false while checks are red', () => {
-    expect(isCompactReview(review({ checksOutcome: 'still_failing' }))).toBe(false);
-  });
-
-  it("is false when CI couldn't run", () => {
-    expect(isCompactReview(review({ checksOutcome: 'infrastructure_failed' }))).toBe(false);
-  });
-
-  it('is false for an issue outside review', () => {
-    expect(isCompactReview(buildIssue({ state: 'unchanged', needsAction: true }))).toBe(false);
-  });
-});
-
-describe('reviewableLink', () => {
-  const PR = 'https://github.com/acme/api/pull/9';
-  const MR = 'https://gitlab.com/acme/api/-/merge_requests/9';
-
-  it('links a ready pull request for review on GitHub', () => {
-    // Act
-    const link = reviewableLink(
-      buildIssue({ state: 'review', needsAction: true, pullRequestUrl: PR, providerType: 'github' }),
-    );
-
-    // Assert
-    expect(link).toEqual({ href: PR, label: 'Review PR', hint: ' (opens GitHub in a new tab)' });
-  });
-
-  it('links a skipped review as a merge request on GitLab', () => {
-    // Act
-    const link = reviewableLink(
-      buildIssue({
-        state: 'review',
-        needsAction: true,
-        reviewOutcome: 'skipped',
-        pullRequestUrl: MR,
-        providerType: 'gitlab',
-      }),
-    );
-
-    // Assert
-    expect(link).toEqual({ href: MR, label: 'Review MR', hint: ' (opens GitLab in a new tab)' });
-  });
-
-  it('is null without a pull request', () => {
-    expect(reviewableLink(buildIssue({ state: 'review', needsAction: true }))).toBeNull();
-  });
-
-  it('is null while checks are red', () => {
-    expect(
-      reviewableLink(
-        buildIssue({
-          state: 'review',
-          needsAction: true,
-          checksOutcome: 'still_failing',
-          pullRequestUrl: PR,
-        }),
-      ),
-    ).toBeNull();
   });
 });

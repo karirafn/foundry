@@ -16,8 +16,9 @@
   border-inline-start: 3px solid var(--fd-row-rule, transparent);
   column-gap: var(--fd-spacing-md);
   display: grid;
-  grid-template-columns: 5rem 6.5rem minmax(0, 15rem) minmax(0, 1fr) auto;
-  min-height: 40px;
+  grid-template-columns: 7.5rem 6.5rem minmax(0, 1fr) 11rem 12rem;
+  // The 40px row height belongs to line 1 alone, so a second line never stretches it.
+  grid-template-rows: minmax(32px, auto);
   padding: var(--fd-spacing-xs) var(--fd-spacing-md);
   position: relative;
 
@@ -39,39 +40,46 @@
     color: var(--fd-text-success);
   }
 
-  // Fixed widths, so bars and markers line up across every row that has a bar.
-  &--bar {
-    grid-template-columns: var(--fd-row-lead, 5rem) 6.5rem minmax(0, 1fr) 11rem 12rem;
-  }
-
-  &--lead-wide {
-    --fd-row-lead: 7.5rem;
-    --fd-row-rule: var(--fd-row-tone, transparent);
-  }
-
   @media (any-pointer: coarse) {
-    min-height: 44px;
+    grid-template-rows: minmax(36px, auto);
   }
 }
 
 .board-row__lead {
   align-items: center;
-  display: grid;
-  grid-column: 1 / 3;
-  grid-template-columns: subgrid;
+  display: flex;
+  gap: var(--fd-spacing-sm);
+  grid-column: 1;
+  grid-row: 1;
   min-width: 0;
 }
 
 .board-row__repo {
   font-size: 0.8125rem;
-}
-
-.board-row--bar .board-row__lead {
-  grid-column: 1;
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .board-row__bar {
+  grid-column: 4;
+  grid-row: 1;
   min-width: 0;
+}
+
+// Line 2, present only when an explanation is projected.
+.board-row__why {
+  color: var(--fd-text-secondary);
+  font-size: 0.8125rem;
+  grid-column: 3;
+  grid-row: 2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:empty {
+    display: none;
+  }
 }
 
 .board-row__title {
@@ -81,6 +89,8 @@
   cursor: pointer;
   font: inherit;
   font-size: 0.875rem;
+  grid-column: 3;
+  grid-row: 1;
   min-width: 0;
   overflow: hidden;
   padding: 0;
@@ -103,16 +113,13 @@
 .board-row__marker {
   color: var(--fd-text-secondary);
   font-size: 0.75rem;
-  justify-self: end;
-  white-space: nowrap;
-}
-
-.board-row--bar .board-row__marker {
-  justify-self: stretch;
+  grid-column: 5;
+  grid-row: 1;
   min-width: 0;
   overflow: hidden;
   text-align: end;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .board-row__completed {
@@ -120,19 +127,23 @@
   font-weight: 600;
 }
 
-@media (width < $compact-breakpoint) {
+// Below the rail breakpoint (which covers the compact one) five columns squeeze the title, so every
+// row stacks. The line-2 areas sit last: explanation left, action right, the error full width below.
+@media (width < $rail-breakpoint) {
   .board-row {
     grid-template-areas:
       'lead repo marker'
-      'title title title';
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    row-gap: 2px;
+      'title title title'
+      'bar bar bar'
+      'line2 line2 action'
+      'error error error';
+    // The repository keeps room for a six-character number, so a long marker ellipsises rather than
+    // covering it; the slug's own min-content is its whole name, so it can't set the floor.
+    grid-template-columns: auto minmax(3.5rem, 1fr) minmax(0, auto);
     padding-block: var(--fd-spacing-sm);
   }
 
   .board-row__lead {
-    display: flex;
-    gap: var(--fd-spacing-sm);
     grid-area: lead;
   }
 
@@ -142,49 +153,24 @@
 
   .board-row__title {
     grid-area: title;
+    margin-top: 2px;
   }
 
   .board-row__marker {
     grid-area: marker;
   }
-}
 
-// Below the rail breakpoint the five columns squeeze the title, so a row with a bar stacks a band
-// earlier than the others; it comes after the compact rules so it wins below both.
-@media (width < $rail-breakpoint) {
-  .board-row--bar {
-    grid-template-areas:
-      'lead repo marker'
-      'title title title'
-      'bar bar bar';
-    // The repository keeps room for a six-character number, so a long marker ellipsises rather than
-    // covering it; the slug's own min-content is its whole name, so it can't set the floor.
-    grid-template-columns: auto minmax(3.5rem, 1fr) minmax(0, auto);
-    padding-block: var(--fd-spacing-sm);
-    row-gap: 2px;
+  .board-row__bar {
+    grid-area: bar;
 
-    .board-row__lead {
-      display: flex;
-      gap: var(--fd-spacing-sm);
-      grid-area: lead;
-    }
-
-    .board-row__repo {
-      grid-area: repo;
-    }
-
-    .board-row__title {
-      grid-area: title;
-    }
-
-    .board-row__marker {
-      grid-area: marker;
-    }
-
-    .board-row__bar {
-      grid-area: bar;
+    &:not(:empty) {
       margin-top: 2px;
     }
+  }
+
+  .board-row__why {
+    grid-area: line2;
+    margin-top: 2px;
   }
 }
 
