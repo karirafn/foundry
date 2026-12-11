@@ -57,6 +57,11 @@ namespace Foundry.Modules.Issues.Contracts;
 /// was merged, and <see langword="null"/> for every other state. <paramref name="BlockedBy"/> lists the issue numbers
 /// blocking a blocked issue, the same issues as the detail's <c>stateDetails.blockedBy</c>, and is empty otherwise.
 /// </para>
+/// <para>
+/// <paramref name="AwaitsPostmortem"/> is true while a <c>completed</c> issue's post-mortem is still pending: its current
+/// terminal entry's record is <c>requested</c>, <c>claimed</c> or <c>running</c>, or it has no record yet and finished
+/// under a minute ago. The unfiltered board list keeps such an issue, and it is false for every active issue.
+/// </para>
 /// </summary>
 public sealed record IssueSummary(
     Guid Id,
@@ -96,7 +101,8 @@ public sealed record IssueSummary(
     DateTimeOffset? StartedAt = null,
     bool HoldsSlot = false,
     bool? PullRequestMerged = null,
-    IReadOnlyList<int>? BlockedBy = null)
+    IReadOnlyList<int>? BlockedBy = null,
+    bool AwaitsPostmortem = false)
 {
     public const string QuestionPostPending = "pending";
     public const string QuestionPostPosted = "posted";

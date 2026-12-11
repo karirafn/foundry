@@ -48,7 +48,8 @@ public sealed class GetIssueSummaryAsync_Lifecycle : IAsyncDisposable
             new NullGlobalSettingsQueries(),
             _mergeQueue,
             _settings,
-            new StubPostmortemStatusQueries());
+            new StubPostmortemStatusQueries(),
+            TimeProvider.System);
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()

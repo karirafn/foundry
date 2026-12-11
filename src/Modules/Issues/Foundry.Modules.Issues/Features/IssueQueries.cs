@@ -27,7 +27,8 @@ internal sealed class IssueQueries(
     IGlobalSettingsQueries globalSettingsQueries,
     IMergeQueueQueries mergeQueueQueries,
     IRepositoryLifecycleSettingsQueries lifecycleSettingsQueries,
-    IPostmortemStatusQueries postmortemStatusQueries) : IIssueQueries
+    IPostmortemStatusQueries postmortemStatusQueries,
+    TimeProvider timeProvider) : IIssueQueries
 {
     public async Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(
         MonitoredRepositoryId repositoryId,
@@ -365,7 +366,8 @@ internal sealed class IssueQueries(
             await GetCatchUpWaitingAsync(issues, cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repositoryIds, cancellationToken);
-        PostmortemStatuses postmortems = await GetPostmortemStatusesAsync(issueIds, cancellationToken);
+        PostmortemStatuses postmortems =
+            await GetPostmortemStatusesAsync(issueIds, timeProvider.GetUtcNow(), cancellationToken);
         IReadOnlySet<Guid> slotHolders =
             await workerRunQueries.GetIssueIdsWithSlotHoldingRunAsync(issueIds, cancellationToken);
 
@@ -383,21 +385,24 @@ internal sealed class IssueQueries(
             .ToList();
     }
 
-    // The Self-improvement setting is global, so one read serves every issue in the list.
+    // The Self-improvement setting is global, so one read serves every issue in the list, and one clock reading decides
+    // every issue's post-mortem decision window, the same reading that picked the completed issues for the board list.
     private async Task<PostmortemStatuses> GetPostmortemStatusesAsync(
         IReadOnlyCollection<Guid> issueIds,
+        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         bool selfImprovementEnabled = await globalSettingsQueries.GetSelfImprovementEnabledAsync(cancellationToken);
         IReadOnlyDictionary<Guid, PostmortemStatusInfo> records =
             await postmortemStatusQueries.GetLatestPostmortemStatusesAsync(issueIds, cancellationToken);
 
-        return new PostmortemStatuses(selfImprovementEnabled, records);
+        return new PostmortemStatuses(selfImprovementEnabled, records, now);
     }
 
     private sealed record PostmortemStatuses(
         bool SelfImprovementEnabled,
-        IReadOnlyDictionary<Guid, PostmortemStatusInfo> Records);
+        IReadOnlyDictionary<Guid, PostmortemStatusInfo> Records,
+        DateTimeOffset Now);
 
     // Only a working issue has a run that is starting or publishing, so the other issues are never asked about.
     private async Task<IReadOnlyDictionary<Guid, WorkerRunPhase>> GetRunPhasesAsync(
@@ -504,7 +509,8 @@ internal sealed class IssueQueries(
             await GetCatchUpWaitingAsync([issue], cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repoIds, cancellationToken);
-        PostmortemStatuses postmortems = await GetPostmortemStatusesAsync([issue.Id.Value], cancellationToken);
+        PostmortemStatuses postmortems =
+            await GetPostmortemStatusesAsync([issue.Id.Value], timeProvider.GetUtcNow(), cancellationToken);
         IReadOnlySet<Guid> slotHolders =
             await workerRunQueries.GetIssueIdsWithSlotHoldingRunAsync([issue.Id.Value], cancellationToken);
 
@@ -536,9 +542,8 @@ internal sealed class IssueQueries(
         ReviewOutcome? reviewOutcome = (issue as ReviewIssue)?.ReviewOutcome;
         string? publishPhase = PublishPhaseName(issue, runPhases);
         bool waitsToCatchUp = catchUpWaiting.Contains((issue.MonitoredRepositoryId, issue.IssueNumber));
-        PostmortemStatusInfo? postmortem = IssueLifecyclePath.CurrentPostmortem(
-            issue,
-            postmortems.Records.GetValueOrDefault(issue.Id.Value));
+        PostmortemStatusInfo? latestPostmortem = postmortems.Records.GetValueOrDefault(issue.Id.Value);
+        PostmortemStatusInfo? postmortem = IssueLifecyclePath.CurrentPostmortem(issue, latestPostmortem);
         IReadOnlyList<LifecyclePathStep> lifecycle = IssueLifecyclePath.For(
             issue,
             runPhases.TryGetValue(issue.Id.Value, out WorkerRunPhase runPhase) ? runPhase : null,
@@ -587,7 +592,8 @@ internal sealed class IssueQueries(
             StartedAt: issue.StartedAt,
             HoldsSlot: slotHolders.Contains(issue.Id.Value),
             PullRequestMerged: (issue as CompletedIssue)?.PullRequestMerged,
-            BlockedBy: BlockersOf(issue)?.Select(blocker => blocker.IssueNumber).ToList() ?? []);
+            BlockedBy: BlockersOf(issue)?.Select(blocker => blocker.IssueNumber).ToList() ?? [],
+            AwaitsPostmortem: IssueLifecyclePath.AwaitsPostmortem(issue, latestPostmortem, postmortems.Now));
     }
 
     private static string? QuestionPostStatusName(Issue issue) =>
@@ -1396,10 +1402,8 @@ internal sealed class IssueQueries(
         IReadOnlyCollection<string>? states,
         CancellationToken cancellationToken)
     {
-        IReadOnlyCollection<string> effectiveStates =
-            states is null || states.Count == 0
-                ? IssueStateRegistry.Active
-                : states;
+        bool isBoardList = states is null || states.Count == 0;
+        IReadOnlyCollection<string> effectiveStates = isBoardList ? IssueStateRegistry.Active : states!;
 
         Expression<Func<Issue, bool>> statePredicate = BuildTypeOrPredicate(effectiveStates);
 
@@ -1417,11 +1421,71 @@ internal sealed class IssueQueries(
         List<Issue> issues = await query
             .ToListAsync(cancellationToken);
 
-        return await EnrichAndOrderActiveAsync(issues, cancellationToken);
+        DateTimeOffset now = timeProvider.GetUtcNow();
+
+        if (isBoardList)
+        {
+            issues.AddRange(await GetCompletedIssuesAwaitingPostmortemAsync(repositoryId, now, cancellationToken));
+        }
+
+        return await EnrichAndOrderActiveAsync(issues, now, cancellationToken);
+    }
+
+    // A finished issue stays on the board until its post-mortem ends (DOMAIN.md § Issue Lifecycle Partition). The
+    // postmortem records live in the Improvement module and can only be read by issue id, so every completed issue's id
+    // is asked about in one batch, and only the issues still awaiting a post-mortem are loaded.
+    private async Task<IReadOnlyList<Issue>> GetCompletedIssuesAwaitingPostmortemAsync(
+        MonitoredRepositoryId? repositoryId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        IQueryable<CompletedIssue> completed = db.Set<Issue>()
+            .AsNoTracking()
+            .OfType<CompletedIssue>();
+
+        if (repositoryId is not null)
+        {
+            completed = completed.Where(i => i.MonitoredRepositoryId == repositoryId);
+        }
+
+        List<(IssueId Id, DateTimeOffset EnteredStateAt)> candidates = (await completed
+                .Select(i => new { i.Id, i.EnteredStateAt })
+                .ToListAsync(cancellationToken))
+            .Select(i => (i.Id, i.EnteredStateAt))
+            .ToList();
+
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyDictionary<Guid, PostmortemStatusInfo> records =
+            await postmortemStatusQueries.GetLatestPostmortemStatusesAsync(
+                candidates.Select(c => c.Id.Value).ToList(),
+                cancellationToken);
+
+        List<IssueId> awaitingIds = candidates
+            .Where(c => IssueLifecyclePath.CompletedIssueAwaitsPostmortem(
+                c.EnteredStateAt,
+                records.GetValueOrDefault(c.Id.Value),
+                now))
+            .Select(c => c.Id)
+            .ToList();
+
+        if (awaitingIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.Set<Issue>()
+            .AsNoTracking()
+            .Where(i => awaitingIds.Contains(i.Id))
+            .ToListAsync(cancellationToken);
     }
 
     private async Task<IReadOnlyList<IssueSummary>> EnrichAndOrderActiveAsync(
         List<Issue> issues,
+        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         if (issues.Count == 0)
@@ -1544,7 +1608,7 @@ internal sealed class IssueQueries(
             await GetCatchUpWaitingAsync(issues, cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repositoryIds, cancellationToken);
-        PostmortemStatuses postmortems = await GetPostmortemStatusesAsync(issueIds, cancellationToken);
+        PostmortemStatuses postmortems = await GetPostmortemStatusesAsync(issueIds, now, cancellationToken);
         IReadOnlySet<Guid> slotHolders =
             await workerRunQueries.GetIssueIdsWithSlotHoldingRunAsync(issueIds, cancellationToken);
 

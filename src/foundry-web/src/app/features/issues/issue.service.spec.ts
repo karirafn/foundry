@@ -3038,6 +3038,45 @@ describe('IssueService board placement (#851)', () => {
     expect(svc.issues()[0].startedAt).toBe(expected);
   });
 
+  it('maps whether the issue awaits its post-mortem', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [{ ...placedItem, awaitsPostmortem: true }], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0].awaitsPostmortem).toBe(true);
+  });
+
+  it('reads an absent post-mortem fact as not awaiting one', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [placedItem], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0].awaitsPostmortem).toBe(false);
+  });
+
+  it('still drops a completed issue that awaits its post-mortem from the board list', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({
+      items: [placedItem, { ...placedItem, id: 'completed-1', state: 'completed', awaitsPostmortem: true }],
+      nextCursor: null,
+    });
+
+    // Assert
+    expect(svc.issues().map((i) => i.id)).toEqual([placedItem.id]);
+  });
+
   it('reads absent board facts as no slot, no merge value and no blockers', () => {
     // Arrange
     const { svc, http } = setup();

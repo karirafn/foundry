@@ -1862,6 +1862,8 @@ export interface components {
             holdsSlot: boolean;
             pullRequestMerged?: null | boolean;
             blockedBy?: null | (number | string)[];
+            /** @default false */
+            awaitsPostmortem: boolean;
         };
         LanguageRuleEntry: {
             name: string;

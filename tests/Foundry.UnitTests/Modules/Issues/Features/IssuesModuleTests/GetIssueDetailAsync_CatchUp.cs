@@ -57,7 +57,8 @@ public sealed class GetIssueDetailAsync_CatchUp : IAsyncDisposable
             new NullGlobalSettingsQueries(),
             _mergeQueue,
             new NullRepositoryLifecycleSettingsQueries(),
-            new StubPostmortemStatusQueries());
+            new StubPostmortemStatusQueries(),
+            TimeProvider.System);
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()

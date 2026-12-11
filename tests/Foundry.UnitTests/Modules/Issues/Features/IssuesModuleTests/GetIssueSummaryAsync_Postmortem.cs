@@ -55,7 +55,8 @@ public sealed class GetIssueSummaryAsync_Postmortem : IAsyncDisposable
             new NullGlobalSettingsQueries(selfImprovementEnabled),
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
-            _postmortems);
+            _postmortems,
+            TimeProvider.System);
 
     private async Task PersistAsync(params Issue[] issues)
     {
@@ -124,6 +125,39 @@ public sealed class GetIssueSummaryAsync_Postmortem : IAsyncDisposable
 
         // Assert
         (summary.ShouldNotBeNull().PostmortemSkippedReason, PostmortemStep(summary).Status).ShouldBe((null, "off"));
+    }
+
+    [Fact]
+    public async Task WhenTheFinishedIssuesPostmortemIsRequested_AwaitsIt()
+    {
+        // Arrange
+        CompletedIssue completed = new IssueBuilder().Completed();
+        await PersistAsync(completed);
+        _postmortems.Records[completed.Id.Value] = new PostmortemStatusInfo(
+            PostmortemStatusTokens.Requested,
+            SkippedReason: null,
+            FailureCategory: null,
+            completed.EnteredStateAt);
+
+        // Act
+        IssueSummary? summary = await CreateSut().GetIssueSummaryAsync(completed.Id, TestContext.Current.CancellationToken);
+
+        // Assert
+        summary.ShouldNotBeNull().AwaitsPostmortem.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WhenTheIssueIsActive_DoesNotAwaitAPostmortem()
+    {
+        // Arrange
+        InProgressIssue issue = new IssueBuilder().InProgress();
+        await PersistAsync(issue);
+
+        // Act
+        IssueSummary? summary = await CreateSut().GetIssueSummaryAsync(issue.Id, TestContext.Current.CancellationToken);
+
+        // Assert
+        summary.ShouldNotBeNull().AwaitsPostmortem.ShouldBeFalse();
     }
 
     [Fact]
