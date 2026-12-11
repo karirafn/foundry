@@ -50,7 +50,7 @@ internal sealed class ClaimRecheck(
         // namespace: the first processed claims it and the never-steal rule makes the second skip it.
         foreach (CredentialId credentialId in credentialIds.OrderBy(id => id.Value))
         {
-            await RederiveAsync(credentialId, cancellationToken);
+            await RederiveAccountAsync(credentialId, cancellationToken);
         }
 
         HashSet<Guid> stillUnclaimed =
@@ -61,7 +61,25 @@ internal sealed class ClaimRecheck(
         return unclaimedBefore.Count(r => !stillUnclaimed.Contains(r.Id.Value));
     }
 
-    private async Task RederiveAsync(CredentialId credentialId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Returns every GitHub account, GitHub Enterprise hosts included, in the order the claim steps process them.
+    /// </summary>
+    internal async Task<IReadOnlyList<CredentialId>> FindGitHubAccountIdsAsync(CancellationToken cancellationToken)
+    {
+        List<CredentialId> credentialIds = await dbContext.Set<Credential>()
+            .AsNoTracking()
+            .OfType<GitHubCredential>()
+            .Select(c => c.Id)
+            .ToListAsync(cancellationToken);
+
+        return [.. credentialIds.OrderBy(id => id.Value)];
+    }
+
+    /// <summary>
+    /// Returns <see langword="false"/> when the account kept its claims because its derivation was unavailable
+    /// or another account claimed one of its namespaces concurrently, so the caller can retry it later.
+    /// </summary>
+    internal async Task<bool> RederiveAccountAsync(CredentialId credentialId, CancellationToken cancellationToken)
     {
         Credential? credential = await dbContext.Set<Credential>()
             .Include(c => c.Namespaces)
@@ -69,7 +87,7 @@ internal sealed class ClaimRecheck(
 
         if (credential is null)
         {
-            return;
+            return true;
         }
 
         NamespaceDerivationOutcome outcome = await namespaceDeriver.DeriveAsync(credential, cancellationToken);
@@ -80,12 +98,13 @@ internal sealed class ClaimRecheck(
                 "Claim recheck could not derive the namespaces of account {CredentialId} on {Host}; keeping its claims.",
                 credentialId.Value,
                 credential.Host);
-            return;
+            return false;
         }
 
         try
         {
             await rotationService.RotateAsync(credential, derived.Namespaces, cancellationToken);
+            return true;
         }
         catch (DbUpdateException ex) when (AccountsDatabaseHelpers.IsNamespaceDuplicateViolation(ex))
         {
@@ -97,6 +116,7 @@ internal sealed class ClaimRecheck(
                 "Claim recheck skipped account {CredentialId} on {Host}: another account claimed a namespace concurrently.",
                 credentialId.Value,
                 credential.Host);
+            return false;
         }
     }
 }
