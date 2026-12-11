@@ -98,12 +98,6 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
         ];
         HashSet<long> roundStartSequences = [.. roundStarts];
 
-        List<DateTimeOffset> firstTransition = await db.Set<IssueStepTransition>()
-            .OrderBy(t => t.Sequence)
-            .Select(t => t.EnteredAt)
-            .Take(1)
-            .ToListAsync(cancellationToken);
-
         HashSet<IssueId> pushedIssueIds =
         [
             .. rows.Where(IsAfterRun).Select(row => row.IssueId),
@@ -126,7 +120,6 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
             .. TimeInStep(logs),
             .. Interventions(rows),
             .. Scoped(logs, FlakyChecks),
-            .. DetectionToClaim(issues, from, to, firstTransition.Count == 0 ? null : firstTransition[0]),
             .. ChecksPass(pushes),
             .. OutsideCommits(pushedLogRows, pushedIssueIds, issuesById, from),
         ];
@@ -312,6 +305,36 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
         }
 
         return histories;
+    }
+
+    public async Task<IReadOnlyList<IssueFlowFacts>> GetFlowFactsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        EnsureWindow(from, to);
+
+        // The SQLite provider cannot translate a DateTimeOffset comparison, so the window is applied after the read.
+        List<Issue> issues = await db.Set<Issue>().AsNoTracking().ToListAsync(cancellationToken);
+        List<DateTimeOffset> firstTransition = await db.Set<IssueStepTransition>()
+            .OrderBy(t => t.Sequence)
+            .Select(t => t.EnteredAt)
+            .Take(1)
+            .ToListAsync(cancellationToken);
+        DateTimeOffset? logStart = firstTransition.Count == 0 ? null : firstTransition[0];
+
+        return
+        [
+            .. issues
+                .Select(issue => new IssueFlowFacts(
+                    issue.Id,
+                    issue.DetectedAt,
+                    issue.StartedAt,
+                    issue is CompletedIssue completed ? new IssueCompletion(completed.CompletedAt, completed.PullRequestMerged) : null,
+                    logStart is null || issue.DetectedAt < logStart))
+                .Where(facts => (facts.StartedAt is { } started && InWindow(started, from, to))
+                    || (facts.Completion is { } completion && InWindow(completion.CompletedAt, from, to))),
+        ];
     }
 
     public async Task<IReadOnlyList<MergedIssue>> GetMergedIssuesAsync(
@@ -675,47 +698,6 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
 
     private static bool IsAfterRun(IssueStepTransition row) =>
         row.State == DeclaredTransitionCauses.ChecksPendingState && row.Cause == ChecksPendingReason.AfterRunDiscriminator;
-
-    /// <summary>
-    /// Measures each issue started in the window from its detection to its <see cref="Issue.StartedAt"/>. An issue
-    /// detected before the log began is unknown: its start may be the detection time standing in for a claim made
-    /// before the log, which would read as zero.
-    /// </summary>
-    private static IEnumerable<IssueMetric> DetectionToClaim(
-        IReadOnlyList<Issue> issues,
-        DateTimeOffset from,
-        DateTimeOffset to,
-        DateTimeOffset? logStart)
-    {
-        List<(IssueId IssueId, DateTimeOffset At, decimal Seconds)> counted = [];
-        int unknown = 0;
-
-        foreach (Issue issue in issues)
-        {
-            if (issue.StartedAt is not { } startedAt || startedAt < from || startedAt >= to)
-            {
-                continue;
-            }
-
-            if (logStart is null || issue.DetectedAt < logStart)
-            {
-                unknown++;
-                continue;
-            }
-
-            counted.Add((issue.Id, startedAt, (decimal)(startedAt - issue.DetectedAt).TotalSeconds));
-        }
-
-        List<decimal> seconds = [.. counted.Select(entry => entry.Seconds).Order()];
-        Evidence evidence = new();
-        foreach ((IssueId issueId, DateTimeOffset at, _) in counted)
-        {
-            evidence.Add(issueId, at);
-        }
-
-        yield return new IssueMetric(IssueMetricIds.DetectionToClaimP50, NearestRank(seconds, 50), seconds.Count, evidence.NewestFirst, unknownCount: unknown);
-        yield return new IssueMetric(IssueMetricIds.DetectionToClaimP90, NearestRank(seconds, 90), seconds.Count, evidence.NewestFirst, unknownCount: unknown);
-    }
 
     private static List<Push> PushesInWindow(
         IReadOnlyList<IssueStepTransition> logRows,

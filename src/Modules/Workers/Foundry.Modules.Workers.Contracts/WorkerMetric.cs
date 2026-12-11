@@ -19,6 +19,7 @@ public sealed record WorkerMetric
     /// <param name="issueId">The issue a per-issue figure is about; <see langword="null"/> for any other figure.</param>
     /// <param name="unknownCount">The runs left out of the figure because a field it needs was not recorded.</param>
     /// <param name="repositoryId">The repository a repository-scoped figure is about; <see langword="null"/> for its total and any other figure.</param>
+    /// <param name="noData">Whether the window holds no data the figure can be read from, beyond an empty denominator.</param>
     public WorkerMetric(
         WorkerMetricDefinition definition,
         decimal? value,
@@ -26,7 +27,8 @@ public sealed record WorkerMetric
         IReadOnlyList<WorkerRunId> runIds,
         Guid? issueId = null,
         int unknownCount = 0,
-        MonitoredRepositoryId? repositoryId = null)
+        MonitoredRepositoryId? repositoryId = null,
+        bool noData = false)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(runIds);
@@ -49,6 +51,7 @@ public sealed record WorkerMetric
         IssueId = issueId;
         UnknownCount = unknownCount;
         RepositoryId = repositoryId;
+        NoData = noData;
     }
 
     public string Id { get; }
@@ -78,6 +81,8 @@ public sealed record WorkerMetric
 
     public MonitoredRepositoryId? RepositoryId { get; }
 
+    public bool NoData { get; }
+
     public bool Equals(WorkerMetric? other) =>
         other is not null
         && Id == other.Id
@@ -91,7 +96,8 @@ public sealed record WorkerMetric
         && RunIds.SequenceEqual(other.RunIds)
         && IssueId == other.IssueId
         && UnknownCount == other.UnknownCount
-        && RepositoryId == other.RepositoryId;
+        && RepositoryId == other.RepositoryId
+        && NoData == other.NoData;
 
     public override int GetHashCode() => HashCode.Combine(Id, Value, Denominator, RunIds.Count, IssueId, UnknownCount, RepositoryId);
 }

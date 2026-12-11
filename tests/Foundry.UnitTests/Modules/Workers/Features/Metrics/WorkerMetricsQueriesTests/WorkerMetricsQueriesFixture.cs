@@ -137,6 +137,14 @@ public abstract class WorkerMetricsQueriesFixture : IAsyncDisposable
         Db.ChangeTracker.Clear();
     }
 
+    protected async Task SeedSessionAsync(DateTimeOffset startedAt, DateTimeOffset lastSeenAt)
+    {
+        HostSession session = HostSession.Open(startedAt);
+        session.Heartbeat(lastSeenAt);
+        Db.Set<HostSession>().Add(session);
+        await Db.SaveChangesAsync(Ct);
+    }
+
     protected static RunResultSummary Summary(
         int turns = 10,
         decimal? cost = 1.5m,

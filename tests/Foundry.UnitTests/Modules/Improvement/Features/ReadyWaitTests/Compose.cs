@@ -24,6 +24,8 @@ public sealed class Compose
     private readonly List<ReadyStay> _stays = [];
     private readonly List<PauseInterval> _intervals = [];
     private readonly List<RepositoryWaitFacts> _repositories = [];
+    private readonly List<DowntimeInterval> _downtime = [];
+    private DateTimeOffset _sessionsRecordedSince = RecordedSince;
 
     public Compose()
     {
@@ -104,6 +106,7 @@ public sealed class Compose
             Ten.AddMinutes(40),
             _stays,
             new DispatchPauseHistory(RecordedSince, _intervals),
+            new DowntimeHistory(_sessionsRecordedSince, _downtime),
             _repositories);
 
         // Assert
@@ -154,6 +157,49 @@ public sealed class Compose
         entries.Where(e => e.Id.Value.EndsWith(".implement", StringComparison.Ordinal))
             .Select(e => (e.Value, e.Denominator, e.UnknownCount))
             .ShouldBe([(0m, 1m, 1), (0m, 1m, 1), (300m, 1m, 1), (300m, 1m, 1)]);
+    }
+
+    [Fact]
+    public void DowntimeInAStayIsInNeitherThePausedNorTheUnpausedPart()
+    {
+        // Arrange
+        Stay(_github, Ten, Ten.AddHours(1));
+        _downtime.Add(new DowntimeInterval(Ten.AddMinutes(40), Ten.AddMinutes(50)));
+
+        // Act
+        IReadOnlyList<MetricEntry> entries = Run();
+
+        // Assert
+        (Value(entries, "paused", "p50", "implement"), Value(entries, "unpaused", "p50", "implement")).ShouldBe((0m, 3000m));
+    }
+
+    [Fact]
+    public void APauseOverlappingDowntimeCountsOnlyItsRunningTimeAsPaused()
+    {
+        // Arrange
+        Stay(_github, Ten, Ten.AddHours(1));
+        Interval(PauseIntervalReason.Operator, null, Ten.AddMinutes(10), Ten.AddMinutes(40));
+        _downtime.Add(new DowntimeInterval(Ten.AddMinutes(30), Ten.AddMinutes(50)));
+
+        // Act
+        IReadOnlyList<MetricEntry> entries = Run();
+
+        // Assert
+        (Value(entries, "paused", "p50", "implement"), Value(entries, "unpaused", "p50", "implement")).ShouldBe((1200m, 1200m));
+    }
+
+    [Fact]
+    public void AStayStartedBeforeHostSessionsWereRecordedIsUnknown()
+    {
+        // Arrange
+        _sessionsRecordedSince = Ten.AddMinutes(1);
+        Stay(_github, Ten, Ten.AddHours(1));
+
+        // Act
+        IReadOnlyList<MetricEntry> entries = Run();
+
+        // Assert
+        Entry(entries, "unpaused", "p50", "implement").UnknownCount.ShouldBe(1);
     }
 
     [Fact]
@@ -242,7 +288,12 @@ public sealed class Compose
     }
 
     private IReadOnlyList<MetricEntry> Run() =>
-        ReadyWaitComposer.Compose(WindowEnd, _stays, new DispatchPauseHistory(RecordedSince, _intervals), _repositories);
+        ReadyWaitComposer.Compose(
+            WindowEnd,
+            _stays,
+            new DispatchPauseHistory(RecordedSince, _intervals),
+            new DowntimeHistory(_sessionsRecordedSince, _downtime),
+            _repositories);
 
     private ReadyStay Stay(
         MonitoredRepositoryId repositoryId,

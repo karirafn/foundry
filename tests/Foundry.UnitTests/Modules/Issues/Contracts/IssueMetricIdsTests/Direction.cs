@@ -24,8 +24,6 @@ public sealed class Direction
         { IssueMetricIds.OperatorInterventions, MetricDirection.LowerIsBetter },
         { IssueMetricIds.OperatorInterventionsByState("queued"), MetricDirection.LowerIsBetter },
         { IssueMetricIds.FlakyChecks, MetricDirection.LowerIsBetter },
-        { IssueMetricIds.DetectionToClaimP50, MetricDirection.LowerIsBetter },
-        { IssueMetricIds.DetectionToClaimP90, MetricDirection.LowerIsBetter },
         { IssueMetricIds.ChecksPassFirstPush, MetricDirection.HigherIsBetter },
         { IssueMetricIds.ChecksPassByRunKind("fresh"), MetricDirection.HigherIsBetter },
         { IssueMetricIds.OutsideCommits, MetricDirection.LowerIsBetter },

@@ -45,6 +45,50 @@ public sealed class Phases : WorkerMetricsQueriesFixture
     }
 
     [Fact]
+    public async Task PhasesThatNeedContainerTimesHaveNoDataOverAWindowEndingWhenTheyBeganToBeRecorded()
+    {
+        // Arrange
+        DateTimeOffset to = WorkerMetricIds.ContainerTimesRecordedSince;
+
+        // Act
+        WorkerRunMetrics metrics = await Sut.GetRunMetricsAsync(to.AddDays(-1), to, Ct);
+
+        // Assert
+        WorkerMetricDefinition[] needing = [WorkerMetricIds.StartPhaseP50, WorkerMetricIds.PublishPhaseP90];
+        WorkerMetricDefinition[] notNeeding = [WorkerMetricIds.ClaimPhaseP50, WorkerMetricIds.SettlePhaseP90];
+        metrics.ShouldSatisfyAllConditions(
+            () => needing.Select(definition => Metric(metrics, definition).NoData).ShouldBe([true, true]),
+            () => notNeeding.Select(definition => Metric(metrics, definition).NoData).ShouldBe([false, false]));
+    }
+
+    [Fact]
+    public async Task TheAgentPhaseHasNoDataOverAWindowEndingBeforeContainerTimesWereRecorded()
+    {
+        // Arrange
+        await UnbranchedRunAsync(WorkerRole.Triage, agentSeconds: 40);
+
+        // Act
+        WorkerRunMetrics metrics = await MetricsAsync();
+
+        // Assert
+        WorkerMetric agent = Metric(metrics, WorkerMetricIds.AgentPhaseP50("triage"));
+        (agent.Value, agent.NoData).ShouldBe((40m, true));
+    }
+
+    [Fact]
+    public async Task PhasesOverAWindowEndingAfterContainerTimesWereRecordedHaveData()
+    {
+        // Arrange
+        DateTimeOffset from = WorkerMetricIds.ContainerTimesRecordedSince;
+
+        // Act
+        WorkerRunMetrics metrics = await Sut.GetRunMetricsAsync(from, from.AddDays(1), Ct);
+
+        // Assert
+        Metric(metrics, WorkerMetricIds.StartPhaseP50).NoData.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task ARunThatNeverPublished_IsUnknownInThePublishAndSettlePhasesNotZero()
     {
         // Arrange

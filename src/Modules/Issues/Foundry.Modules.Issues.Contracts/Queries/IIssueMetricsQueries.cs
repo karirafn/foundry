@@ -47,6 +47,16 @@ public interface IIssueMetricsQueries
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The flow facts of every issue that started in the window or is completed with its completion in the window,
+    /// regardless of when its other times fall.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="to"/> is not after <paramref name="from"/>.</exception>
+    Task<IReadOnlyList<IssueFlowFacts>> GetFlowFactsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The issues that completed in the window with their pull request merged, newest first. An issue closed without a
     /// merge is left out.
     /// </summary>

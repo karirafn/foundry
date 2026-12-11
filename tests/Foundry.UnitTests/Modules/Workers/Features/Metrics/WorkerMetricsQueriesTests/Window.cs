@@ -17,7 +17,7 @@ public sealed class Window : WorkerMetricsQueriesFixture
     }
 
     [Fact]
-    public async Task AnEmptyWindowReturnsOnlyTheEmptyPhaseTotalsAndEveryCategoryAsNeverRaisedAndNoneBeyondEver()
+    public async Task AnEmptyWindowReturnsOnlyTheEmptyAlwaysReturnedFiguresAndEveryCategoryAsNeverRaisedAndNoneBeyondEver()
     {
         // Act
         WorkerRunMetrics metrics = await MetricsAsync();
@@ -58,12 +58,17 @@ public sealed class Window : WorkerMetricsQueriesFixture
         ShouldCountNoRun(metrics);
     }
 
-    /// <summary>The phase totals are always returned, so a window with no terminal run returns only those, counting none.</summary>
+    /// <summary>
+    /// The phase totals and the failure rate are always returned, so a window with no terminal run returns only those,
+    /// counting none, besides the paused hours, which no run feeds.
+    /// </summary>
     private static void ShouldCountNoRun(WorkerRunMetrics metrics) =>
-        metrics.Metrics.ShouldAllBe(metric =>
-            metric.Id.StartsWith("workers.phases.", StringComparison.Ordinal)
-            && metric.Value == null
-            && metric.Denominator == 0
-            && metric.UnknownCount == 0
-            && metric.RunIds.Count == 0);
+        metrics.Metrics
+            .Where(metric => !metric.Id.StartsWith("workers.dispatch_paused_hours.", StringComparison.Ordinal))
+            .ShouldAllBe(metric =>
+                (metric.Id.StartsWith("workers.phases.", StringComparison.Ordinal) || metric.Id == WorkerMetricIds.FailureRate.Id)
+                && (metric.Value == null || metric.Value == 0)
+                && metric.Denominator == 0
+                && metric.UnknownCount == 0
+                && metric.RunIds.Count == 0);
 }
