@@ -55,14 +55,6 @@
         [attr.title]="row.issue.enteredStateAt | date: 'medium'"
         >waiting {{ waiting() }}</time
       >
-      @if (reviewLink(); as link) {
-        @if (link.href | safeHref; as href) {
-          <a class="lifecycle-row__link" [href]="href" target="_blank" rel="noopener noreferrer"
-            >{{ link.label }} <span aria-hidden="true">↗</span
-            ><span class="sr-only">{{ link.hint }}</span></a
-          >
-        }
-      }
     } @else if (st.kind === 'activity') {
       <fd-worker-activity
         class="lifecycle-row__activity"
@@ -92,6 +84,5 @@
         ></span
       >
     }
-    <ng-content select="[rowAction]" />
   </div>
 </div>

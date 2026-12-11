@@ -165,7 +165,11 @@ async function setup(url = '/'): Promise<Harness> {
   };
 }
 
-async function loaded(items: unknown[], url = '/', lastAudit: LastAudit | null = null): Promise<Harness> {
+async function loaded(
+  items: unknown[],
+  url = '/',
+  lastAudit: LastAudit | null = null,
+): Promise<Harness> {
   const h = await setup(url);
   h.httpMock.expectOne('/api/retrospective/schedule').flush({
     lastAuditAt: lastAudit?.startedAt ?? null,
@@ -431,13 +435,13 @@ describe('BoardPageComponent', () => {
       ]);
 
       // Assert
-      const card = el.querySelector('fd-lifecycle-row')!;
-      expect(text(card.querySelector('.lifecycle-row__reason'))).toBe('Needs answers');
-      const ref = card.querySelector('fd-issue-ref.lifecycle-row__ref')!;
+      const card = el.querySelector('.needs-band__rows fd-board-row')!;
+      expect(text(card.querySelector('.needs-band__reason'))).toBe('Needs answers');
+      const ref = card.querySelector('fd-issue-ref.board-row__repo')!;
       expect(text(ref.querySelector('.issue-ref__name'))).toBe('api');
       expect(text(ref.querySelector('.issue-ref__number'))).toBe('#42');
       expect(ref.getAttribute('title')).toBe('acme/api');
-      expect(text(card.querySelector('.lifecycle-row__why'))).toBe(
+      expect(text(card.querySelector('.board-row__why'))).toBe(
         'Questions are waiting for your answers',
       );
       expect(text(card.querySelector('time'))).toBe('waiting 12m');
@@ -450,7 +454,7 @@ describe('BoardPageComponent', () => {
       ]);
 
       // Assert
-      const card = el.querySelector('fd-lifecycle-row')!;
+      const card = el.querySelector('.needs-band__rows fd-board-row')!;
       const buttons = card.querySelectorAll('button:not([hidden])');
       expect(buttons).toHaveLength(2);
       expect(buttons[0].getAttribute('aria-label')).toBe('Add retry, #42');
@@ -460,7 +464,7 @@ describe('BoardPageComponent', () => {
       expect(card.querySelector('a')).toBeNull();
     });
 
-    it('opens a ready merge request in a new tab from its review row', async () => {
+    it('opens a ready merge request in a new tab from its row action', async () => {
       // Act
       const { el } = await loaded([
         item('r', 7, {
@@ -474,15 +478,15 @@ describe('BoardPageComponent', () => {
 
       // Assert
       const link = el.querySelector<HTMLAnchorElement>(
-        '[aria-label="Issues awaiting your review"] fd-board-row a',
+        '[aria-label="Issues that need you"] fd-board-row a',
       )!;
       expect(link.getAttribute('href')).toBe('https://gitlab.com/acme/api/-/merge_requests/3');
       expect(link.getAttribute('target')).toBe('_blank');
       expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-      expect(text(link)).toBe('Review MR ↗ (opens GitLab in a new tab)');
+      expect(text(link)).toBe('Open MR ↗');
     });
 
-    it('opens a pull request Foundry did not merge from its review row', async () => {
+    it('opens a pull request Foundry did not merge from its row action', async () => {
       // Act
       const { el } = await loaded([
         item('r', 7, {
@@ -498,13 +502,13 @@ describe('BoardPageComponent', () => {
 
       // Assert
       const link = el.querySelector<HTMLAnchorElement>(
-        '[aria-label="Issues awaiting your review"] fd-board-row a',
+        '[aria-label="Issues that need you"] fd-board-row a',
       )!;
       expect(link.getAttribute('href')).toBe('https://github.com/acme/api/pull/3');
-      expect(text(link)).toBe('Review PR ↗ (opens GitHub in a new tab)');
+      expect(text(link)).toBe('Open PR ↗');
     });
 
-    it('keeps the review link and explains a review that did not finish', async () => {
+    it('explains a review that did not finish and offers a retry', async () => {
       // Act
       const { el } = await loaded([
         item('r', 7, {
@@ -519,14 +523,14 @@ describe('BoardPageComponent', () => {
       ]);
 
       // Assert
-      const row = el.querySelector('[aria-label="Issues awaiting your review"] fd-board-row')!;
-      expect(row.querySelector('.needs-band__marker')?.getAttribute('title')).toBe(
+      const row = el.querySelector('[aria-label="Issues that need you"] fd-board-row')!;
+      expect(row.querySelector('.needs-band__why')?.getAttribute('title')).toBe(
         "Checks passed; the review didn't finish: invalid verdict",
       );
-      expect(text(row.querySelector('a'))).toBe('Review PR ↗ (opens GitHub in a new tab)');
+      expect(text(row.querySelector('.row-action__btn'))).toBe('Retry review');
     });
 
-    it('shows its lifecycle rail with the current step marked', async () => {
+    it('shows its lifecycle bar with the current step marked', async () => {
       // Act
       const { el } = await loaded([
         item('f', 8, {
@@ -544,22 +548,18 @@ describe('BoardPageComponent', () => {
       ]);
 
       // Assert
-      const rail = el.querySelector(
-        'fd-lifecycle-row fd-lifecycle-rail ol[aria-label="Lifecycle"]',
-      )!;
-      expect(rail.querySelector('[aria-current="step"]')?.getAttribute('aria-label')).toBe(
-        'Review, by Claude, current, retrying',
-      );
-      expect(rail.querySelectorAll('li')).toHaveLength(3);
+      const row = el.querySelector('.needs-band__rows fd-board-row')!;
+      expect(row.querySelector('fd-lifecycle-bar')).not.toBeNull();
+      expect(el.querySelector('fd-lifecycle-row')).toBeNull();
     });
 
-    it('shows no rail when the server serves no lifecycle', async () => {
+    it('leaves the bar track empty when the server serves no lifecycle', async () => {
       // Act
       const { el } = await loaded([item('n', 4, { state: 'failed', needsAction: true })]);
 
       // Assert
-      expect(el.querySelector('fd-lifecycle-row')).not.toBeNull();
-      expect(el.querySelector('fd-lifecycle-rail')).toBeNull();
+      expect(el.querySelector('.needs-band__rows fd-board-row')).not.toBeNull();
+      expect(el.querySelector('fd-lifecycle-bar')).toBeNull();
     });
   });
 
@@ -926,7 +926,11 @@ describe('BoardPageComponent', () => {
     describe('runs of the improvement roles', () => {
       const postmortem = (issueId: string): AgentActivity =>
         activity(issueId, { workerRunId: `run-pm-${issueId}`, role: 'postmortem' });
-      const audit = activity('', { workerRunId: 'run-audit', issueId: null, role: 'retrospective' });
+      const audit = activity('', {
+        workerRunId: 'run-audit',
+        issueId: null,
+        role: 'retrospective',
+      });
 
       it('shows a running audit as an Audit row while no issue is in progress', async () => {
         // Arrange
@@ -972,8 +976,11 @@ describe('BoardPageComponent', () => {
 
         // Assert
         const rows = [...h.el.querySelectorAll('[aria-label="Runs in progress"] > li')];
-        expect(rows.map((r) => r.querySelector('fd-role-run-row') === null ? 'issue' : text(r.querySelector('button'))))
-          .toEqual(['issue', 'Post-mortem #321', 'Audit']);
+        expect(
+          rows.map((r) =>
+            r.querySelector('fd-role-run-row') === null ? 'issue' : text(r.querySelector('button')),
+          ),
+        ).toEqual(['issue', 'Post-mortem #321', 'Audit']);
         expect(h.el.querySelectorAll('.progress-band__pip--busy')).toHaveLength(3);
       });
 
@@ -1193,6 +1200,44 @@ describe('BoardPageComponent', () => {
       expect(lead?.querySelector('fd-role-tag')).toBeNull();
     });
 
+    it("shows the issue's lifecycle bar in the bar track", async () => {
+      // Act
+      const { el } = await loaded([
+        item('b', 1, {
+          state: 'blocked',
+          awaitsDispatch: true,
+          runKind: 'fresh',
+          waitsOnBlockers: true,
+          lifecycle: [
+            { step: 'queued', actor: 'code', status: 'current', phase: 'waiting' },
+            { step: 'implement', actor: 'claude', status: 'upcoming', phase: null },
+          ],
+        }),
+      ]);
+
+      // Assert
+      const row = el.querySelector('#board-blocked-list fd-board-row')!;
+      expect(row.querySelector('.board-row__bar fd-lifecycle-bar')).not.toBeNull();
+    });
+
+    it('leaves the bar track empty when the server serves no lifecycle', async () => {
+      // Act
+      const { el } = await loaded(blocked());
+
+      // Assert
+      const row = el.querySelector('#board-blocked-list fd-board-row')!;
+      expect(row.querySelector('fd-lifecycle-bar')).toBeNull();
+    });
+
+    it('marks each row as waiting on blockers', async () => {
+      // Act
+      const { el } = await loaded(blocked());
+
+      // Assert
+      const row = el.querySelector('#board-blocked-list fd-board-row')!;
+      expect(text(row.querySelector('.board-row__marker'))).toBe('Waiting on blockers');
+    });
+
     it('expands and remembers it', async () => {
       // Arrange
       const h = await loaded(blocked());
@@ -1242,7 +1287,7 @@ describe('BoardPageComponent', () => {
   });
 
   describe('the audit', () => {
-    it('shows a requested audit as the Pipeline band\'s only row, reading 1 queued', async () => {
+    it("shows a requested audit as the Pipeline band's only row, reading 1 queued", async () => {
       // Act
       const { el } = await loaded([], '/', REQUESTED_AUDIT);
 

@@ -2,8 +2,6 @@
   class="board-row"
   [class.board-row--next]="next()"
   [class.board-row--done]="phase() !== 'live'"
-  [class.board-row--bar]="bar()"
-  [class.board-row--lead-wide]="leadWide()"
   [class.fd-board-moved]="moved()"
 >
   <span class="board-row__lead" [id]="idBase() + '-lead'"><ng-content select="[rowLead]" /></span>
@@ -25,9 +23,7 @@
   >
     {{ issue().title }}
   </button>
-  @if (bar()) {
-    <span class="board-row__bar"><ng-content select="[rowBar]" /></span>
-  }
+  <span class="board-row__bar"><ng-content select="[rowBar]" /></span>
   <span class="board-row__marker" [id]="idBase() + '-marker'">
     @if (phase() !== 'live') {
       <span class="board-row__completed">Completed</span>
@@ -35,7 +31,8 @@
       <ng-content select="[rowMarker]" />
     }
   </span>
-  @if (why(); as why) {
-    <span class="sr-only" [id]="idBase() + '-why'">{{ why }}</span>
-  }
+  <span class="board-row__why" [id]="idBase() + '-why'"
+    ><ng-content select="[rowExplanation]"
+  /></span>
+  <ng-content select="[rowAction]" />
 </div>

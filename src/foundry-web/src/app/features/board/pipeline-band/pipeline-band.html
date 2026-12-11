@@ -1,7 +1,6 @@
 <fd-board-band bandId="pipeline" label="Pipeline">
   <span bandCount class="pipeline-band__count"
-    ><span aria-hidden="true">·</span><span class="sr-only">,</span>
-    {{ queued() }} queued</span
+    ><span aria-hidden="true">·</span><span class="sr-only">,</span> {{ queued() }} queued</span
   >
   @if (orderStale()) {
     <p bandAside class="pipeline-band__stale">
@@ -34,7 +33,6 @@
           [next]="isNext(item)"
           [phase]="item.phase"
           [moved]="item.moved"
-          [bar]="true"
           (open)="open.emit({ id: item.issue.id, invoker: $event })"
         >
           <span

@@ -5,7 +5,11 @@ import { RepositorySummary } from '../settings/repositories/repository.model';
 import { LastAudit } from '../suggestions/audit-strip/audit-schedule.model';
 import { getFailureCategoryDisplay } from '../../shared/utils/failure-category';
 import { WORKING_STATES } from '../../shared/utils/issue-state';
-import { checksUrl, providerDisplayName, providerTerminology } from '../../shared/utils/provider.util';
+import {
+  checksUrl,
+  providerDisplayName,
+  providerTerminology,
+} from '../../shared/utils/provider.util';
 
 /** The stages the board shows; a completed (`done`) issue leaves the board. */
 export type BoardStage = Exclude<IssueStage, 'done'>;
@@ -185,7 +189,12 @@ function failedExplanation(issue: IssueSummary): string {
   return `${role} run failed: ${label.toLowerCase()}`;
 }
 
-const FAILED: ReasonCopy = { key: 'failed', label: 'Failed', tone: 'error', explanation: failedExplanation };
+const FAILED: ReasonCopy = {
+  key: 'failed',
+  label: 'Failed',
+  tone: 'error',
+  explanation: failedExplanation,
+};
 
 const STATE_REASONS: Readonly<Partial<Record<IssueSummary['state'], ReasonCopy>>> = {
   awaiting_input: {
@@ -193,14 +202,26 @@ const STATE_REASONS: Readonly<Partial<Record<IssueSummary['state'], ReasonCopy>>
     label: 'Needs answers',
     tone: 'warning',
     explanation: (issue) =>
-      issue.questionPostStatus === 'pending' ? 'Posting questions…' : 'Questions are waiting for your answers',
+      issue.questionPostStatus === 'pending'
+        ? 'Posting questions…'
+        : 'Questions are waiting for your answers',
   },
-  unchanged: { key: 'no_changes', label: 'No changes', tone: 'neutral', explanation: () => 'The run made no changes' },
+  unchanged: {
+    key: 'no_changes',
+    label: 'No changes',
+    tone: 'neutral',
+    explanation: () => 'The run made no changes',
+  },
   failed: FAILED,
   continuable_failed: FAILED,
   revision_failed: FAILED,
   triage_failed: { ...FAILED, key: 'triage_failed' },
-  review_failed: { key: 'review_failed', label: 'Review failed', tone: 'warning', explanation: failedExplanation },
+  review_failed: {
+    key: 'review_failed',
+    label: 'Review failed',
+    tone: 'warning',
+    explanation: failedExplanation,
+  },
   publish_failed: {
     key: 'publish_failed',
     label: 'Publish failed',
@@ -298,38 +319,6 @@ function reasonCopy(issue: IssueSummary): ReasonCopy {
   return STATE_REASONS[issue.state] ?? NEEDS_YOU;
 }
 
-/**
- * A review whose checks are not red: its work is finished and a person only reviews or merges, so
- * Needs you shows it as a one-line row rather than a full card.
- */
-export function isCompactReview(issue: IssueSummary): boolean {
-  return (
-    issue.state === 'review' &&
-    issue.checksOutcome !== 'still_failing' &&
-    issue.checksOutcome !== 'infrastructure_failed'
-  );
-}
-
-/** A link that opens the pull request for review in a new tab; `hint` is its screen-reader suffix. */
-export interface ReviewLink {
-  readonly href: string;
-  readonly label: string;
-  readonly hint: string;
-}
-
-/** The review link of an issue that awaits a person's review, or null when it has none. */
-export function reviewableLink(issue: IssueSummary): ReviewLink | null {
-  if (!isCompactReview(issue) || !issue.pullRequestUrl) {
-    return null;
-  }
-  const provider = issue.providerType ?? 'github';
-  return {
-    href: issue.pullRequestUrl,
-    label: `Review ${providerTerminology(provider).prAbbrev}`,
-    hint: ` (opens ${providerDisplayName(provider)} in a new tab)`,
-  };
-}
-
 /** Why the issue needs a person, or null when it doesn't. */
 export function needsReason(issue: IssueSummary): NeedsReason | null {
   if (!issue.needsAction) {
@@ -390,7 +379,7 @@ function since(timestamp: string): number {
 }
 
 /** Longest waiting first, then by issue number. */
-export function compareWaiting(a: NeedsItem, b: NeedsItem): number {
+function compareWaiting(a: NeedsItem, b: NeedsItem): number {
   return (
     since(a.issue.enteredStateAt) - since(b.issue.enteredStateAt) ||
     a.issue.issueNumber - b.issue.issueNumber
@@ -540,7 +529,8 @@ export interface CardOpened {
 }
 
 /** The actions a Needs you row runs in place; a subset of what the pane offers. */
-export type RowActionKind = 'retry_issue' | 'retry_triage' | 'retry_review' | 'fix_checks' | 'retry_publish' | 'retry_post';
+export type RowActionKind =
+  'retry_issue' | 'retry_triage' | 'retry_review' | 'fix_checks' | 'retry_publish' | 'retry_post';
 
 /**
  * The one primary control a Needs you row carries: a provider link opened in a new tab, an action
@@ -548,7 +538,12 @@ export type RowActionKind = 'retry_issue' | 'retry_triage' | 'retry_review' | 'f
  * `ariaLabel` starts with the visible label.
  */
 export type RowActionSpec =
-  | { readonly kind: 'link'; readonly label: string; readonly ariaLabel: string; readonly href: string }
+  | {
+      readonly kind: 'link';
+      readonly label: string;
+      readonly ariaLabel: string;
+      readonly href: string;
+    }
   | {
       readonly kind: 'action';
       readonly label: string;
@@ -558,7 +553,12 @@ export type RowActionSpec =
     }
   | { readonly kind: 'open'; readonly label: string; readonly ariaLabel: string };
 
-function providerLink(issue: IssueSummary, label: string, purpose: string, href: string): RowActionSpec {
+function providerLink(
+  issue: IssueSummary,
+  label: string,
+  purpose: string,
+  href: string,
+): RowActionSpec {
   const provider = providerDisplayName(issue.providerType ?? 'github');
   return {
     kind: 'link',
@@ -568,8 +568,20 @@ function providerLink(issue: IssueSummary, label: string, purpose: string, href:
   };
 }
 
-function rowRun(issue: IssueSummary, action: RowActionKind, label: string, pendingLabel: string, ariaLabel: string): RowActionSpec {
-  return { kind: 'action', label, pendingLabel, ariaLabel: `${ariaLabel} #${issue.issueNumber}`, action };
+function rowRun(
+  issue: IssueSummary,
+  action: RowActionKind,
+  label: string,
+  pendingLabel: string,
+  ariaLabel: string,
+): RowActionSpec {
+  return {
+    kind: 'action',
+    label,
+    pendingLabel,
+    ariaLabel: `${ariaLabel} #${issue.issueNumber}`,
+    action,
+  };
 }
 
 /** The row's primary control for its needs reason, or null when the reason has none. */
@@ -592,13 +604,30 @@ export function rowAction(item: NeedsItem): RowActionSpec | null {
     case 'triage_failed':
       return rowRun(issue, 'retry_triage', 'Retry triage', 'Retrying…', 'Retry triage for issue');
     case 'publish_failed':
-      return rowRun(issue, 'retry_publish', 'Retry publish', 'Retrying publish…', 'Retry publish for issue');
+      return rowRun(
+        issue,
+        'retry_publish',
+        'Retry publish',
+        'Retrying publish…',
+        'Retry publish for issue',
+      );
     case 'needs_answers':
       switch (issue.questionPostStatus) {
         case 'posted':
-          return providerLink(issue, 'Answer', 'questions for issue', issue.questionCommentUrl || issue.url);
+          return providerLink(
+            issue,
+            'Answer',
+            'questions for issue',
+            issue.questionCommentUrl || issue.url,
+          );
         case 'failed':
-          return rowRun(issue, 'retry_post', 'Retry post', 'Retrying post…', 'Retry post for issue');
+          return rowRun(
+            issue,
+            'retry_post',
+            'Retry post',
+            'Retrying post…',
+            'Retry post for issue',
+          );
         default:
           return null;
       }
@@ -616,7 +645,6 @@ export function rowAction(item: NeedsItem): RowActionSpec | null {
       return null;
   }
 }
-
 
 /** "{n} item(s)" for a band heading's screen-reader count. */
 export function countWords(count: number, noun: string): string {
