@@ -6,6 +6,8 @@ using Foundry.Modules.Improvement.Features.Intake;
 using Foundry.Modules.Improvement.Features.Packet;
 using Foundry.Modules.Improvement.Features.Postmortems;
 using Foundry.Modules.Improvement.Features.Retrospectives;
+using Foundry.Modules.Improvement.Features.Snapshots;
+using Foundry.Modules.Improvement.Features.Statistics;
 using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Issues.Contracts.Events;
 using Foundry.Modules.Monitoring.Contracts;
@@ -28,6 +30,8 @@ public static class ImprovementModule
         services.AddScoped<VerdictIntake>();
         services.AddScoped<MetricsPacketBuilder>();
         services.AddHostedService<PacketRetentionService>();
+        services.AddScoped<MetricSnapshotFiller>();
+        services.AddHostedService<MetricSnapshotService>();
         services.AddIntegrationEventHandler<IssueFinished, IssueFinishedHandler>();
         services.AddScoped<PostmortemRecords>();
         services.AddScoped<IPostmortemStatusQueries, PostmortemStatusQueries>();
@@ -77,6 +81,7 @@ public static class ImprovementModule
         ListSuggestions.Map(routes);
         GetSuggestion.Map(routes);
         DismissSuggestion.Map(routes);
+        GetMetricSeries.Map(routes);
 
         return routes;
     }

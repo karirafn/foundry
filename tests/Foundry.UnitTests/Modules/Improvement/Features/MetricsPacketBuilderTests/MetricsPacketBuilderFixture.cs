@@ -78,7 +78,7 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
 
     private protected static MetricEntry Entry(MetricsPacket packet, string id) => packet.Entries.Single(e => e.Id.Value == id);
 
-    private MetricsPacketBuilder Builder(FoundryDbContext dbContext) =>
+    private protected MetricsPacketBuilder Builder(FoundryDbContext dbContext) =>
         new(
             Workers,
             Runs,
@@ -163,6 +163,11 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
             IReadOnlyCollection<Guid> issueIds,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReviewedChange>>([.. ReviewedChanges.Where(c => issueIds.Contains(c.IssueId))]);
+
+        public DateTimeOffset? FirstRunCreatedAt { get; set; }
+
+        public Task<DateTimeOffset?> GetFirstRunCreatedAtAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(FirstRunCreatedAt);
     }
 
     protected sealed class StubIssueMetrics : IIssueMetricsQueries
@@ -188,6 +193,11 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
 
         public Task<int> CountFinishedIssuesAsync(DateTimeOffset? since, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The packet builder counts no finished issues.");
+
+        public DateTimeOffset? FirstTransitionAt { get; set; }
+
+        public Task<DateTimeOffset?> GetFirstTransitionAtAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(FirstTransitionAt);
 
         public List<ReadyStay> Stays { get; } = [];
 

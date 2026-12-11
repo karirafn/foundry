@@ -167,6 +167,19 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
         ];
     }
 
+    public async Task<DateTimeOffset?> GetFirstTransitionAtAsync(CancellationToken cancellationToken)
+    {
+        // entered_at is stored as fixed-width UTC ISO 8601 text, so the text order is the time order.
+        List<DateTimeOffset> first = await db.Set<IssueStepTransition>()
+            .AsNoTracking()
+            .OrderBy(t => t.EnteredAt)
+            .Select(t => t.EnteredAt)
+            .Take(1)
+            .ToListAsync(cancellationToken);
+
+        return first.Count == 0 ? null : first[0];
+    }
+
     public async Task<int> CountFinishedIssuesAsync(DateTimeOffset? since, CancellationToken cancellationToken)
     {
         // The issue's entry time is the entered-at its newest transition row copies, and it also holds for an issue that
