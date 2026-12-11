@@ -6,6 +6,7 @@ using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Eligibility;
 using Foundry.Modules.Monitoring.Features.NamespaceDerivation;
 using Foundry.Modules.Monitoring.Features.Repositories;
+using Foundry.Modules.Monitoring.Features.Repositories.Claims;
 using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
@@ -18,7 +19,7 @@ using Shouldly;
 
 using Xunit;
 
-namespace Foundry.UnitTests.Modules.Monitoring.Features.Repositories.ClaimRecheckTests;
+namespace Foundry.UnitTests.Modules.Monitoring.Features.Repositories.Claims.ClaimRecheckTests;
 
 public sealed class RecheckHostAsync : IAsyncDisposable
 {

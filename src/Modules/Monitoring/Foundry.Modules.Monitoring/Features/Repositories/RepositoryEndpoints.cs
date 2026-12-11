@@ -1,3 +1,4 @@
+using Foundry.Modules.Monitoring.Features.Repositories.Claims;
 using Foundry.Modules.Monitoring.Features.Webhooks.Registration;
 
 using Microsoft.AspNetCore.Builder;

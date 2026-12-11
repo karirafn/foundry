@@ -5,7 +5,7 @@ using Foundry.Shared.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Foundry.Modules.Monitoring.Features.Repositories;
+namespace Foundry.Modules.Monitoring.Features.Repositories.Claims;
 
 /// <summary>
 /// Gives an Unclaimed Repository an automatic exit: every hour, re-derives the Namespace Claims on each host

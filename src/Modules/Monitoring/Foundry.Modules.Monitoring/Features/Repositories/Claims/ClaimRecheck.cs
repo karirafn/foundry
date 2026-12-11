@@ -7,7 +7,7 @@ using Foundry.Modules.Monitoring.Features.NamespaceDerivation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
-namespace Foundry.Modules.Monitoring.Features.Repositories;
+namespace Foundry.Modules.Monitoring.Features.Repositories.Claims;
 
 /// <summary>
 /// Re-derives the Namespace Claims of every account on a host that has an Unclaimed Repository, so a token whose
