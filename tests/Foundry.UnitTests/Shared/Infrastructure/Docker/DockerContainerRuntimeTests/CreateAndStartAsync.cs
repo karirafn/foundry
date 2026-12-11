@@ -131,6 +131,29 @@ public sealed class CreateAndStartAsync
     }
 
     [Fact]
+    public async Task WhenABinaryFileIsGiven_WritesItsBytesUnchanged()
+    {
+        // Arrange
+        SpyContainerOperations spy = new();
+        DockerContainerRuntime sut = BuildSut(spy);
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0xFF];
+
+        // Act
+        await sut.CreateAndStartAsync(
+            new() { Image = "img" },
+            CancellationToken.None,
+            [new ContainerFile.Bytes("/handoff/in/images/1.png", png, 1000, 1000, 0b110_100_100)]);
+
+        // Assert
+        using MemoryStream stream = new(spy.LastExtractedArchive.ShouldNotBeNull());
+        await using TarReader reader = new(stream);
+        TarEntry entry = (await reader.GetNextEntryAsync(copyData: true, TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        using MemoryStream content = new();
+        await entry.DataStream.ShouldNotBeNull().CopyToAsync(content, TestContext.Current.CancellationToken);
+        content.ToArray().ShouldBe(png);
+    }
+
+    [Fact]
     public async Task WhenUploadThrows_RemovesTheCreatedContainerAndRethrows()
     {
         // Arrange

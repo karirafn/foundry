@@ -91,7 +91,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         ILogger<WorkerRunStart>? logger = null,
         IDependencyScanner? dependencyScanner = null,
         IRetrospectiveInputQueries? retrospectiveInputQueries = null,
-        IPostmortemSuggestionQueries? postmortemSuggestionQueries = null)
+        IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
+        IReviewImageQueries? reviewImageQueries = null)
     {
         return new ClaimedRunPipeline(
             _dbContext,
@@ -112,7 +113,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             logger ?? NullLogger<WorkerRunStart>.Instance,
             dependencyScanner,
             retrospectiveInputQueries,
-            postmortemSuggestionQueries);
+            postmortemSuggestionQueries,
+            reviewImageQueries);
     }
 
     private static IssueClaimed BuildEvent(

@@ -79,7 +79,8 @@ public sealed partial class HandleAsync
         string issueBody = ReviewIssueBody,
         StubIssueContentQueries? issueContentQueries = null,
         ILogger<WorkerRunStart>? logger = null,
-        FakeDependencyScanner? dependencyScanner = null)
+        FakeDependencyScanner? dependencyScanner = null,
+        StubReviewImageQueries? reviewImageQueries = null)
     {
         return BuildHandler(
             orchestrator: orchestrator,
@@ -87,7 +88,8 @@ public sealed partial class HandleAsync
             roleCatalog: new StubWorkerRoleCatalogStore(CatalogWithRestricted(WorkerRole.Review)),
             issueContentQueries: issueContentQueries ?? ReviewContentQueries(issueBody: issueBody),
             logger: logger,
-            dependencyScanner: dependencyScanner);
+            dependencyScanner: dependencyScanner,
+            reviewImageQueries: reviewImageQueries);
     }
 
     private static StubIssueContentQueries ReviewContentQueries(

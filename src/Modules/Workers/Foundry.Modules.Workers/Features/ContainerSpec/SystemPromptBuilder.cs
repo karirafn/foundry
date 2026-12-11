@@ -141,7 +141,8 @@ internal static partial class SystemPromptBuilder
         TrackerContext? trackerContext = null,
         string decisionRule = "",
         ScreenshotRequirement screenshots = ScreenshotRequirement.None,
-        CiTestReport? testReport = null)
+        CiTestReport? testReport = null,
+        CommentImages? commentImages = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -157,7 +158,8 @@ internal static partial class SystemPromptBuilder
         string pullRequestScreenshotsSection = OwesScreenshots(toolchain, context, screenshots)
             ? "\n\n" + BuildPullRequestScreenshotsSection()
             : string.Empty;
-        IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? []);
+        CommentImages images = commentImages ?? CommentImages.None;
+        IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], images);
 
         // Line endings are normalised to \n so bytes measured == bytes delivered, regardless of whether AppendLine
         // used \r\n on the host.
@@ -187,7 +189,7 @@ internal static partial class SystemPromptBuilder
             // A revision section budgets its own feedback against the prompt it extends, so it returns the full prompt.
             string fullPrompt = dispatchContext switch
             {
-                DispatchContext.Revision revision => BuildRevisionContextSection(prompt, revision, jobLogs, testReport),
+                DispatchContext.Revision revision => BuildRevisionContextSection(prompt, revision, jobLogs, testReport, images),
                 DispatchContext.Continuation continuation => prompt + "\n\n" + BuildContinuationSection(continuation),
                 DispatchContext.Fresh fresh => prompt + "\n\n" + BuildCheckoutInstruction(fresh.BranchName),
                 _ => throw new UnreachableException(
@@ -305,7 +307,8 @@ internal static partial class SystemPromptBuilder
         TrackerContext? trackerContext = null,
         ReviewPromptInput? review = null,
         string decisionRule = "",
-        string? postmortemInput = null)
+        string? postmortemInput = null,
+        CommentImages? commentImages = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -319,7 +322,7 @@ internal static partial class SystemPromptBuilder
         string postmortemSection = postmortemInput is null ? string.Empty : "\n\n" + postmortemInput;
 
         // A re-triage after answered questions (ADR 0097) reads the clarification log, as an implement run does.
-        IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? []);
+        IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], commentImages ?? CommentImages.None);
 
         string Assemble(string issueContent, IReadOnlyList<LogRound> fittedLog, TrackerFit trackerFit) =>
             (RestrictedSafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule)
@@ -681,7 +684,8 @@ internal static partial class SystemPromptBuilder
                     string.Empty,
                     BranchName,
                     "{pullRequestUrl}",
-                    new RevisionTrigger.ReviewFeedback([new ReviewComment("{reviewComment}")], 0, null)).TrimStart('\n')),
+                    new RevisionTrigger.ReviewFeedback([new ReviewComment("{reviewComment}")], 0, null),
+                    CommentImages.None).TrimStart('\n')),
             new(
                 "review-findings",
                 "Fixing review findings",
@@ -899,10 +903,11 @@ internal static partial class SystemPromptBuilder
         string promptFloor,
         DispatchContext.Revision revision,
         IReadOnlyList<FailingJobLog> failingJobLogs,
-        CiTestReport? testReport) =>
+        CiTestReport? testReport,
+        CommentImages images) =>
         revision.Trigger switch
         {
-            RevisionTrigger.ReviewFeedback rf => BuildRevisionSection(promptFloor, revision.BranchName, revision.PullRequestUrl, rf),
+            RevisionTrigger.ReviewFeedback rf => BuildRevisionSection(promptFloor, revision.BranchName, revision.PullRequestUrl, rf, images),
             RevisionTrigger.ReviewFindings findings => BuildReviewFindingsSection(promptFloor, revision.BranchName, findings),
             RevisionTrigger.FailedChecks fc => BuildFailingChecksSection(promptFloor, revision.BranchName, fc, failingJobLogs, testReport),
             RevisionTrigger.RebaseConflict => BuildRebaseConflictSection(promptFloor, revision.BranchName),
@@ -915,7 +920,8 @@ internal static partial class SystemPromptBuilder
         string promptFloor,
         string branchName,
         string pullRequestUrl,
-        RevisionTrigger.ReviewFeedback reviewFeedback)
+        RevisionTrigger.ReviewFeedback reviewFeedback,
+        CommentImages images)
     {
         // Measure the fixed floor so we know how many bytes we can spend on comments.
         // Normalise now (same as the main Build normalisation pass) for accurate measurement.
@@ -949,7 +955,7 @@ internal static partial class SystemPromptBuilder
 
         for (int i = reviewFeedback.Comments.Count - 1; i >= 0; i--)
         {
-            string formatted = FormatComment(reviewFeedback.Comments[i]);
+            string formatted = FormatComment(reviewFeedback.Comments[i], images);
             // Normalise separators for accurate byte counting.
             string normalisedLine = formatted.Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
             int lineBytes = Encoding.UTF8.GetByteCount(normalisedLine);
@@ -978,7 +984,10 @@ internal static partial class SystemPromptBuilder
                 ? $"- {EncodeForXmlData(newestComment.FilePath)}:{newestComment.Line} — "
                 : "- ";
 
-            int prefixBytes = Encoding.UTF8.GetByteCount(prefix.Replace("\r\n", "\n", StringComparison.Ordinal));
+            // The comment's image lines stay with its cut body, so they are reserved before the body is fitted.
+            string imageLines = ImageLines(newestComment, images);
+            int prefixBytes = Encoding.UTF8.GetByteCount(prefix.Replace("\r\n", "\n", StringComparison.Ordinal))
+                + Encoding.UTF8.GetByteCount(imageLines);
             int markerBytes = Encoding.UTF8.GetByteCount(TruncationMarker);
             int newlineBytes = 1; // \n
             int quotaForBody = budgetForComments - prefixBytes - markerBytes - newlineBytes;
@@ -987,11 +996,11 @@ internal static partial class SystemPromptBuilder
             {
                 // The fitter cuts the raw body on a rune boundary until its encoded form fits, then appends the marker.
                 candidateComments.Add(
-                    prefix + EncodeForXmlData(FitToEncodedBytes(newestComment.Body, quotaForBody + markerBytes)));
+                    prefix + EncodeForXmlData(FitToEncodedBytes(newestComment.Body, quotaForBody + markerBytes)) + imageLines);
             }
             else if (quotaForBody >= 0)
             {
-                candidateComments.Add(prefix + TruncationMarker);
+                candidateComments.Add(prefix + TruncationMarker + imageLines);
             }
 
             // The newest comment was counted in sizeOmittedCount since no comment fit;
@@ -1592,15 +1601,21 @@ internal static partial class SystemPromptBuilder
     private static string EncodeForXmlAttribute(string value) =>
         EncodeForXmlData(value).Replace("\"", "&quot;", StringComparison.Ordinal);
 
-    private static string FormatComment(ReviewComment comment)
+    private static string FormatComment(ReviewComment comment, CommentImages images)
     {
+        string imageLines = ImageLines(comment, images);
+
         if (comment.FilePath is not null && comment.Line is not null)
         {
-            return $"- {EncodeForXmlData(comment.FilePath)}:{comment.Line} — {EncodeForXmlData(comment.Body)}";
+            return $"- {EncodeForXmlData(comment.FilePath)}:{comment.Line} — {EncodeForXmlData(comment.Body)}{imageLines}";
         }
 
-        return $"- {EncodeForXmlData(comment.Body)}";
+        return $"- {EncodeForXmlData(comment.Body)}{imageLines}";
     }
+
+    // Indented under the comment's list item, so each image line reads as part of that comment.
+    private static string ImageLines(ReviewComment comment, CommentImages images) =>
+        EncodeForXmlData(images.LinesFor(comment.Body).Replace("\n", "\n  ", StringComparison.Ordinal));
 
     /// <summary>
     /// Truncates <paramref name="value"/> to at most <paramref name="maxBytes"/> UTF-8 bytes,
@@ -1687,7 +1702,7 @@ internal static partial class SystemPromptBuilder
         IReadOnlyList<TriageDecision> Decisions,
         int OmittedCommentCount = 0)
     {
-        public static List<LogRound> FromLog(IReadOnlyList<Clarification> log) =>
+        public static List<LogRound> FromLog(IReadOnlyList<Clarification> log, CommentImages images) =>
             [.. log.Select(round => round switch
             {
                 Clarification.Asked asked => new LogRound(
@@ -1706,20 +1721,21 @@ internal static partial class SystemPromptBuilder
                     LogRoundKind.Requested,
                     [],
                     requested.ReceivedAt,
-                    requested.Comments.Count > 0 ? Render(requested.Comments) : null,
+                    requested.Comments.Count > 0 ? Render(requested.Comments, images) : null,
                     [],
                     requested.OmittedCommentCount),
                 _ => throw new UnreachableException($"Unhandled Clarification variant: {round.GetType().Name}"),
             })];
 
         // A comment with a line but no path names no place in the change, so only a path anchors it.
-        private static string Render(IReadOnlyList<ReviewComment> comments) =>
+        // Each comment's image lines follow its body, so they are cut with it.
+        private static string Render(IReadOnlyList<ReviewComment> comments, CommentImages images) =>
             string.Join("\n\n", comments.Select(comment => comment switch
             {
                 { FilePath: { } path, Line: { } line } => $"On {path}:{line.ToString(CultureInfo.InvariantCulture)}:\n{comment.Body}",
                 { FilePath: { } path } => $"On {path}:\n{comment.Body}",
                 _ => comment.Body,
-            }));
+            } + images.LinesFor(comment.Body)));
 
         private static string Render(ClarificationInput input) =>
             string.Join("\n\n", input.Parts.Select(part => part switch

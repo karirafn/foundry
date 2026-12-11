@@ -38,5 +38,9 @@ public abstract record ContainerFile
     public sealed record Regular(string Path, string Content, int Uid, int Gid, int Mode)
         : ContainerFile(Path, Uid, Gid, Mode);
 
+    /// <summary>A regular file written as its <see cref="Content"/> bytes, unchanged.</summary>
+    public sealed record Bytes(string Path, ReadOnlyMemory<byte> Content, int Uid, int Gid, int Mode)
+        : ContainerFile(Path, Uid, Gid, Mode);
+
     public sealed record Directory(string Path, int Uid, int Gid, int Mode) : ContainerFile(Path, Uid, Gid, Mode);
 }
