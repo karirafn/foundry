@@ -18,7 +18,7 @@
     aria-haspopup="dialog"
     [attr.aria-label]="label()"
     [attr.aria-describedby]="describedBy()"
-    [attr.title]="issue().title"
+    [attr.title]="tooltip()"
     (click)="open.emit(button)"
   >
     {{ issue().title }}

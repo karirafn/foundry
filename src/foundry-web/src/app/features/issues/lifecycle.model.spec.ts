@@ -1,4 +1,4 @@
-import { currentStep, toLifecycleStep } from './lifecycle.model';
+import { currentStep, currentStepLabel, toLifecycleStep } from './lifecycle.model';
 
 describe('toLifecycleStep', () => {
   it('keeps a known actor, status and phase', () => {
@@ -77,5 +77,19 @@ describe('currentStep', () => {
   it('is null without a lifecycle', () => {
     // Act / Assert
     expect(currentStep(undefined)).toBeNull();
+  });
+});
+
+describe('currentStepLabel', () => {
+  it('is the current step label', () => {
+    expect(
+      currentStepLabel([
+        { step: 'your_review', actor: 'person', status: 'current', phase: 'needs_you' },
+      ]),
+    ).toBe('Your review');
+  });
+
+  it('is null with no lifecycle', () => {
+    expect(currentStepLabel(undefined)).toBeNull();
   });
 });

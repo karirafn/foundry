@@ -1,3 +1,5 @@
+import { stepCopy } from '../../shared/components/lifecycle-rail/lifecycle-steps';
+
 /** Who runs a lifecycle step: a Claude worker, Foundry's own code, or a person. */
 export type LifecycleActor = 'claude' | 'code' | 'person';
 
@@ -60,4 +62,10 @@ export function toLifecycleStep(wire: WireLifecycleStep): LifecycleStep {
  */
 export function currentStep(lifecycle: readonly LifecycleStep[] | undefined): LifecycleStep | null {
   return lifecycle?.find((s) => s.status === 'current') ?? null;
+}
+
+/** The current step's label, or null with no lifecycle. */
+export function currentStepLabel(lifecycle: readonly LifecycleStep[] | undefined): string | null {
+  const current = currentStep(lifecycle);
+  return current === null ? null : stepCopy(current.step).label;
 }

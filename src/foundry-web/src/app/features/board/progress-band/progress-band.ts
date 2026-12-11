@@ -18,9 +18,15 @@ import { WorkerSignalRService } from '../../../core/services/worker-signalr.serv
 import { DispatchCapacityService } from '../../../core/services/dispatch-capacity.service';
 import { IssueService } from '../../issues/issue.service';
 import { BoardBandComponent } from '../board-band/board-band';
-import { AuditView, BoardStateService, ItemView } from '../board-state.service';
+import { AuditView, ItemView } from '../board-state.service';
 import { AuditProgressItem, CardOpened, StepItem, WorkerItem } from '../board.model';
-import { LifecycleRowComponent } from '../lifecycle-row/lifecycle-row';
+import { LifecycleBarComponent } from '../../../shared/components/lifecycle-bar/lifecycle-bar';
+import { RunKindTagComponent } from '../../../shared/components/run-kind-tag/run-kind-tag';
+import { stepCopy } from '../../../shared/components/lifecycle-rail/lifecycle-steps';
+import { formatElapsed } from '../../../shared/utils/agent-activity-format';
+import { currentStep } from '../../issues/lifecycle.model';
+import { BoardRowComponent } from '../board-row/board-row';
+import { lastEventLine } from './worker-activity/worker-activity.model';
 import { RoleRunItem, roleRunItems } from './role-run-row/role-run.model';
 import { RoleRunRowComponent } from './role-run-row/role-run-row';
 
@@ -33,7 +39,13 @@ const CAPACITY_REFRESH_MS = 30_000;
  */
 @Component({
   selector: 'fd-progress-band',
-  imports: [BoardBandComponent, LifecycleRowComponent, RoleRunRowComponent],
+  imports: [
+    BoardBandComponent,
+    BoardRowComponent,
+    LifecycleBarComponent,
+    RoleRunRowComponent,
+    RunKindTagComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './progress-band.html',
   styleUrl: './progress-band.scss',
@@ -53,7 +65,6 @@ export class ProgressBandComponent {
   private readonly _capacityService = inject(DispatchCapacityService);
   private readonly _workerSignalR = inject(WorkerSignalRService);
   private readonly _issueService = inject(IssueService);
-  protected readonly board = inject(BoardStateService);
 
   protected readonly capacity = this._capacityService.capacity;
   protected readonly capacityError = this._capacityService.loadError;
@@ -69,14 +80,17 @@ export class ProgressBandComponent {
 
   /** The live post-mortem and audit runs; each holds a slot, so each has a row. */
   protected readonly roleRuns: Signal<readonly RoleRunItem[]> = computed(() =>
-    roleRunItems(this._workerSignalR.roleRuns(), this.audit()));
+    roleRunItems(this._workerSignalR.roleRuns(), this.audit()),
+  );
 
   protected readonly empty: Signal<boolean> = computed(
     () => this.workers().length === 0 && this.steps().length === 0 && this.roleRuns().length === 0,
   );
 
   // A post-mortem's issue is finished, so it is rarely in the live list; its number is fetched once per issue.
-  private readonly _fetchedIssueNumbers: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
+  private readonly _fetchedIssueNumbers: WritableSignal<ReadonlyMap<string, number>> = signal(
+    new Map(),
+  );
   private readonly _requestedIssueNumbers = new Set<string>();
 
   // Running workers first, then the steps Foundry's code runs.
@@ -91,6 +105,26 @@ export class ProgressBandComponent {
     }
     const live = this._issueService.issues().find((i) => i.id === issueId);
     return live?.issueNumber ?? this._fetchedIssueNumbers().get(issueId) ?? null;
+  }
+
+  /** "<what it does now> · <time in this state>": the current step's wording, 'In progress' with no lifecycle. */
+  protected marker(item: ItemView<WorkerItem | StepItem>): string {
+    const current = currentStep(item.issue.lifecycle);
+    const text = current === null ? 'In progress' : stepCopy(current.step).doing;
+    return `${text} · ${formatElapsed(this.now() - Date.parse(item.issue.enteredStateAt))}`;
+  }
+
+  /** The row's left rule: warning while a running Claude step has gone silent, otherwise working. */
+  protected tone(item: ItemView<WorkerItem | StepItem>): 'warning' | 'working' {
+    if (item.band !== 'workers') {
+      return 'working';
+    }
+    const current = currentStep(item.issue.lifecycle);
+    if (current !== null && current.actor !== 'claude') {
+      return 'working';
+    }
+    const activity = this._workerSignalR.agentActivityForIssue(item.issue.id);
+    return lastEventLine(activity, this.now())?.kind === 'silent' ? 'warning' : 'working';
   }
 
   constructor() {
