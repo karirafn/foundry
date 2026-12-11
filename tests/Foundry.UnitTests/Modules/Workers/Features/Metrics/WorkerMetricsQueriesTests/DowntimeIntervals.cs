@@ -1,5 +1,4 @@
 using Foundry.Modules.Workers.Contracts.Queries;
-using Foundry.Modules.Workers.Domain.Entities;
 
 using Shouldly;
 
@@ -170,13 +169,5 @@ public sealed class DowntimeIntervals : WorkerMetricsQueriesFixture
     {
         // Act & Assert
         await Should.ThrowAsync<ArgumentException>(() => Sut.GetDowntimeIntervalsAsync(WindowStart, WindowStart, Ct));
-    }
-
-    private async Task SeedSessionAsync(DateTimeOffset startedAt, DateTimeOffset lastSeenAt)
-    {
-        HostSession session = HostSession.Open(startedAt);
-        session.Heartbeat(lastSeenAt);
-        Db.Set<HostSession>().Add(session);
-        await Db.SaveChangesAsync(Ct);
     }
 }

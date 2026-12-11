@@ -3,6 +3,7 @@ using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.Packet;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Packet.FeedbackAfterApproval;
+using Foundry.Modules.Improvement.Features.Packet.Flow;
 using Foundry.Modules.Improvement.Features.Packet.MergedWork;
 using Foundry.Modules.Improvement.Features.Packet.ReadyWait;
 using Foundry.Modules.Issues.Contracts;
@@ -117,6 +118,14 @@ internal sealed class MetricsPacketBuilder(
             cancellationToken);
         IReadOnlyList<ReadyStay> stays = await issueMetrics.GetReadyStaysAsync(from, to, cancellationToken);
         DispatchPauseHistory pauses = await workerMetrics.GetDispatchPauseIntervalsAsync(from, to, cancellationToken);
+        IReadOnlyList<IssueFlowFacts> flow = await issueMetrics.GetFlowFactsAsync(from, to, cancellationToken);
+        // Reaches back to the earliest span a flow figure measures, so downtime before the window is left out of it.
+        DowntimeHistory downtime = await workerMetrics.GetDowntimeIntervalsAsync(
+            EarliestSpanStart(from, flow),
+            to,
+            cancellationToken);
+        SlotSpanHistory slotSpans = await workerMetrics.GetSlotSpansAsync(from, to, cancellationToken);
+        int maxConcurrent = await settings.GetMaxConcurrentAsync(cancellationToken);
         IReadOnlyList<RepositoryWaitFacts> repositories = await repositoryDispatch.GetDispatchFactsAsync(
             [.. stays.Select(s => s.MonitoredRepositoryId).Distinct()],
             cancellationToken);
@@ -146,7 +155,9 @@ internal sealed class MetricsPacketBuilder(
             .. IssueEntries(lifecycle),
             CostPerCompletedIssue(completed, runs),
             .. MissedWebhookEntries(missed),
-            .. ReadyWaitComposer.Compose(to, stays, pauses, repositories),
+            .. ReadyWaitComposer.Compose(to, stays, pauses, downtime, repositories),
+            .. FlowComposer.Compose(from, to, flow, downtime),
+            SlotUseComposer.Compose(from, to, slotSpans, downtime, maxConcurrent),
             .. FeedbackAfterApprovalComposer.Compose(to, approvals, reviewHistories),
             .. PullRequestSizeComposer.Compose([.. merged.Where(m => m.CompletedAt >= from)], reviewedChanges),
             .. BugFixFollowUpComposer.Compose(from, to, merged, reviewedChanges),
@@ -188,6 +199,7 @@ internal sealed class MetricsPacketBuilder(
                 runIds: [.. metric.RunIds.Select(r => r.Value)],
                 repositoryId: metric.RepositoryId,
                 unknownCount: metric.UnknownCount,
+                noData: metric.NoData ? true : null,
                 direction: metric.Direction);
         }
 
@@ -227,6 +239,11 @@ internal sealed class MetricsPacketBuilder(
                 items: neverUsed.Tokens);
         }
     }
+
+    private static DateTimeOffset EarliestSpanStart(DateTimeOffset from, IReadOnlyList<IssueFlowFacts> flow) =>
+        flow.SelectMany(f => f.StartedAt is { } started ? new[] { f.DetectedAt, started } : [f.DetectedAt])
+            .Append(from)
+            .Min();
 
     private static MetricEntry CostPerCompletedIssue(IReadOnlyList<IssueId> completed, WorkerRunMetrics runs)
     {

@@ -8,8 +8,9 @@ namespace Foundry.Modules.Improvement.Domain.Packet;
 
 /// <summary>
 /// The ids and one-line definitions of the packet entries the Improvement module computes itself. Figures a source
-/// module computes keep the id and definition that module gives them (<c>workers.*</c>, <c>issues.*</c>). An id never
-/// changes meaning once a role has cited it; each definition starts with the number of its improvement metric group.
+/// module computes keep the id and definition that module gives them (<c>workers.*</c>, <c>issues.*</c>); a figure
+/// composed here that describes one module's subject keeps that module's prefix, so a moved figure keeps its id. An id
+/// never changes meaning once a role has cited it; each definition starts with the number of its improvement metric group.
 /// </summary>
 internal static class ImprovementMetricIds
 {
@@ -62,9 +63,9 @@ internal static class ImprovementMetricIds
             _ => throw new ArgumentOutOfRangeException(nameof(percentile), percentile, "Ready wait reports p50 and p90 only."),
         };
         string held = paused
-            ? "while an operator, usage-limit, own-host or (for repositories declaring Package Sources) package-proxy "
-                + "pause held dispatch"
-            : "with no applicable pause holding it";
+            ? "while Foundry was running and an operator, usage-limit, own-host or (for repositories declaring Package "
+                + "Sources) package-proxy pause held dispatch"
+            : "while Foundry was running with no applicable pause holding it";
         string contains = paused
             ? ""
             : " Includes waits for a free Worker Slot, dispatcher tick latency and every other wait besides an "
@@ -74,10 +75,58 @@ internal static class ImprovementMetricIds
             $"{ReadyWaitPrefix}.{(paused ? "paused" : "unpaused")}.p{percentile}",
             ReadyQueueToken(queue),
             $"(17) {rank} seconds a {Key} issue stayed ready for dispatch {held}, nearest rank over stays that started "
-            + $"and were claimed in the window; denominator: those stays.{contains} Unknown: stays that started before "
-            + "pause intervals were recorded or whose repository is not known.",
+            + $"and were claimed in the window; downtime between Host Sessions is in neither part; denominator: those "
+            + $"stays.{contains} Unknown: stays that started before pause intervals or Host Sessions were recorded or "
+            + "whose repository is not known.",
             MetricDirection.LowerIsBetter);
     }
+
+    private const string WhileRunning =
+        "while Foundry was running: downtime between Host Sessions is left out";
+
+    /// <summary>The <paramref name="percentile"/> (50 or 90) of the running seconds from an issue's detection to its start.</summary>
+    public static PacketEntryDefinition DetectionToClaim(int percentile) => new(
+        $"issues.detection_to_claim.p{percentile}",
+        $"(18) {Rank(percentile)} seconds from an issue's detection to its start (its first worker run claim of any "
+        + $"kind) {WhileRunning}, nearest rank over issues started in the window; unknown: issues detected before the "
+        + "transition log began or before the first recorded Host Session; denominator: the issues counted.",
+        MetricDirection.LowerIsBetter);
+
+    /// <summary>The <paramref name="percentile"/> (50 or 90) of the running seconds from an issue's start to its completion.</summary>
+    public static PacketEntryDefinition StartToFinish(int percentile) => new(
+        $"issues.start_to_finish.p{percentile}",
+        $"(25) {Rank(percentile)} seconds from an issue's start (its first worker run claim of any kind) to its "
+        + $"completion {WhileRunning}, nearest rank over issues completed in the window, merged or closed; unknown: "
+        + "issues with no recorded start or started before the first recorded Host Session; denominator: the issues "
+        + "counted.",
+        MetricDirection.LowerIsBetter);
+
+    /// <summary>The issues completed in the window whose pull request merged, or that were closed without a merge.</summary>
+    public static PacketEntryDefinition CompletedByOutcome(bool merged) => PacketEntryDefinition.Keyed(
+        CompletedByOutcomePrefix,
+        merged ? "merged" : "closed",
+        $"(25) Issues completed in the window with outcome {Key} (merged: their pull request merged; closed: closed "
+        + "without a merge); the two keys sum to the issues completed in the window. No denominator.",
+        MetricDirection.HigherIsBetter);
+
+    public static PacketEntryDefinition SlotUse { get; } = new(
+        "workers.slot_use",
+        "(25) Worker Slot hours held in the window while Foundry was running: for each run whose container stopped, the "
+        + "overlap of its claim (created_at) to its container stop (exited_at) with the window, downtime left out. "
+        + "Denominator: the Max concurrent setting's value when computed times the hours Foundry was running in the "
+        + "window; value divided by denominator is the share of slots in use. Only time after both container stops and "
+        + "Host Sessions were recorded is measured; no data when none of it was running time. Unknown: runs that "
+        + "completed or failed in the window with no recorded container stop.",
+        MetricDirection.HigherIsBetter);
+
+    private const string CompletedByOutcomePrefix = "issues.completed.by_outcome";
+
+    private static string Rank(int percentile) => percentile switch
+    {
+        50 => "Median",
+        90 => "90th percentile",
+        _ => throw new ArgumentOutOfRangeException(nameof(percentile), percentile, "Flow figures report p50 and p90 only."),
+    };
 
     private const string OutboxDeadLettersPrefix = "improvement.outbox_dead_letters";
 
@@ -238,6 +287,9 @@ internal static class ImprovementMetricIds
         new("issues.interventions.operator", 12, HasTotal: true),
         new(ReadyWaitPrefix, 17, HasTotal: true),
         new("issues.detection_to_claim", 18, HasTotal: true),
+        new("issues.start_to_finish", 25, HasTotal: true),
+        new(CompletedByOutcomePrefix, 25, HasTotal: true),
+        new("workers.dispatch_paused_hours.by_reason", 25, HasTotal: true),
         new("issues.checks_pass", 19, HasTotal: true),
         new("issues.outside_commits", 20, HasTotal: true),
         new(FeedbackAfterApprovalPrefix, 22, HasTotal: true),

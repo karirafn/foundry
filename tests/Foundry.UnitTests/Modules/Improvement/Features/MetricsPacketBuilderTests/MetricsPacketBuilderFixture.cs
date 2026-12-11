@@ -117,11 +117,39 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
 
         public List<ReviewApproval> Approvals { get; } = [];
 
+        /// <summary>When Host Sessions began; every window is running time unless a test says otherwise.</summary>
+        public DateTimeOffset SessionsRecordedSince { get; set; } = DateTimeOffset.MinValue;
+
+        public List<DowntimeInterval> Downtime { get; } = [];
+
+        public List<(DateTimeOffset From, DateTimeOffset To)> DowntimeWindows { get; } = [];
+
         public Task<DowntimeHistory> GetDowntimeIntervalsAsync(
             DateTimeOffset from,
             DateTimeOffset to,
+            CancellationToken cancellationToken)
+        {
+            DowntimeWindows.Add((from, to));
+            return Task.FromResult(new DowntimeHistory(
+                SessionsRecordedSince,
+                [
+                    .. Downtime
+                        .Where(d => d.StartedAt < to && d.EndedAt > from)
+                        .Select(d => new DowntimeInterval(d.StartedAt > from ? d.StartedAt : from, d.EndedAt < to ? d.EndedAt : to)),
+                ]));
+        }
+
+        public List<SlotSpan> SlotSpans { get; } = [];
+
+        public int MissingExitCount { get; set; }
+
+        public Task<SlotSpanHistory> GetSlotSpansAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
             CancellationToken cancellationToken) =>
-            Task.FromResult(new DowntimeHistory(DateTimeOffset.MaxValue, []));
+            Task.FromResult(new SlotSpanHistory(
+                [.. SlotSpans.Where(s => s.CreatedAt < to && s.ExitedAt > from).OrderByDescending(s => s.ExitedAt)],
+                MissingExitCount));
 
         public Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(
             DateTimeOffset from,
@@ -178,6 +206,15 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
         public Task<IReadOnlyList<MergedIssue>> GetMergedIssuesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MergedIssue>>(
                 [.. Merged.Where(m => m.CompletedAt >= from && m.CompletedAt < to).OrderByDescending(m => m.CompletedAt)]);
+
+        public List<IssueFlowFacts> Flow { get; } = [];
+
+        public Task<IReadOnlyList<IssueFlowFacts>> GetFlowFactsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IssueFlowFacts>>(
+            [
+                .. Flow.Where(f => (f.StartedAt is { } started && started >= from && started < to)
+                    || (f.Completion is { } completion && completion.CompletedAt >= from && completion.CompletedAt < to)),
+            ]);
     }
 
     protected sealed class StubWebhookMetrics : IWebhookMetricsQueries

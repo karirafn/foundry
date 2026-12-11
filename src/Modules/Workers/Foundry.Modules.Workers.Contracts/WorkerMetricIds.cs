@@ -54,6 +54,27 @@ public static class WorkerMetricIds
     /// <summary>The model key of a run whose managed settings named no model, so the account default applied.</summary>
     public const string DefaultModelKey = "default";
 
+    /// <summary>
+    /// When runs began recording their container start and end (<c>started_at</c>, <c>exited_at</c>): a figure that
+    /// needs either has no data over a window that ends at or before it.
+    /// </summary>
+    public static readonly DateTimeOffset ContainerTimesRecordedSince = new(2026, 12, 8, 7, 40, 0, TimeSpan.Zero);
+
+    public static WorkerMetricDefinition FailureRate { get; } = new(
+        "workers.failure_rate",
+        "(25) Runs of every role that failed in the window; denominator: runs that completed or failed in the window.",
+        MetricDirection.LowerIsBetter);
+
+    /// <summary>The hours pauses of one reason held dispatch while Foundry was running.</summary>
+    public static WorkerMetricDefinition DispatchPausedHours(string reason) => WorkerMetricDefinition.Keyed(
+        "workers.dispatch_paused_hours.by_reason",
+        reason,
+        $"(25) Hours Dispatch Pause Intervals of reason {Key} held dispatch in the window while Foundry was running: the union of "
+        + "that reason's intervals, an interval still open cut at the window's end, minus downtime. Only time after both "
+        + "pause intervals and Host Sessions were recorded is measured; no data when none of the window is. No "
+        + "denominator.",
+        MetricDirection.LowerIsBetter);
+
     public static WorkerMetricDefinition Failures(string role, string category) => WorkerMetricDefinition.Keyed(
         $"workers.failures.{role}",
         category,

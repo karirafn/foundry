@@ -7,6 +7,7 @@ using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.DispatchPauses;
 using Foundry.Modules.Workers.Features.Verdicts;
+using Foundry.Shared;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -41,6 +42,14 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         (WorkerTokenKind.CacheRead, row => row.CacheReadInputTokens),
         (WorkerTokenKind.CacheCreation, row => row.CacheCreationInputTokens),
         (WorkerTokenKind.Output, row => row.OutputTokens),
+    ];
+
+    private static readonly (PauseIntervalReason Reason, string Token)[] PauseReasons =
+    [
+        (PauseIntervalReason.Operator, "operator"),
+        (PauseIntervalReason.UsageLimit, "usage_limit"),
+        (PauseIntervalReason.Host, "host"),
+        (PauseIntervalReason.PackageProxy, "package_proxy"),
     ];
 
     private static readonly (WorkerRunDimension Dimension, Func<RunRow, string> Key)[] Dimensions =
@@ -81,6 +90,7 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         List<WorkerMetric> metrics =
         [
             .. Failures(rows),
+            FailureRate(rows),
             .. Verdicts(rows),
             .. Spend(rows),
             .. CostByRepository(rows),
@@ -90,9 +100,10 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             .. Friction(rows),
             .. ReviewFindings(rows),
             .. LanguageLoadCounts(rows),
-            .. Phases(rows),
+            .. Phases(rows, to),
             .. PrepareTimes(rows),
             .. DependencyScanTimes(rows),
+            .. await DispatchPausedHoursAsync(from, to, cancellationToken),
         ];
 
         WorkerNeverUsedTokens[] neverUsed =
@@ -178,6 +189,61 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         }
 
         return new DowntimeHistory(ordered[0].StartedAt, intervals);
+    }
+
+    public async Task<SlotSpanHistory> GetSlotSpansAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        if (to <= from)
+        {
+            throw new ArgumentException($"The window must end after it starts; it runs from {from:O} to {to:O}.", nameof(to));
+        }
+
+        // The SQLite provider cannot translate a DateTimeOffset comparison, so the times are read and the window applied
+        // after the read. A run awaiting or retrying publication has stopped its container too.
+        List<SpanRow> rows =
+        [
+            .. await db.Set<CompletedRun>()
+                .AsNoTracking()
+                .Select(run => new SpanRow(run.Id, run.Role, run.CreatedAt, run.ExitedAt, run.CompletedAt))
+                .ToListAsync(cancellationToken),
+            .. await db.Set<FailedRun>()
+                .AsNoTracking()
+                .Select(run => new SpanRow(run.Id, run.Role, run.CreatedAt, run.ExitedAt, run.FailedAt))
+                .ToListAsync(cancellationToken),
+            .. await db.Set<UnpublishedRun>()
+                .AsNoTracking()
+                .Select(run => new SpanRow(run.Id, run.Role, run.CreatedAt, run.ExitedAt, null))
+                .ToListAsync(cancellationToken),
+        ];
+
+        List<SlotSpan> spans =
+        [
+            .. rows
+                .Where(row => row.ExitedAt is { } exited && row.CreatedAt < to && exited > from)
+                .OrderByDescending(row => row.ExitedAt)
+                .Select(row => new SlotSpan(row.Id.Value, row.CreatedAt, row.ExitedAt!.Value)),
+        ];
+
+        List<SpanRow> missingExit =
+            [.. rows.Where(row => row.ExitedAt is null && row.EndedAt is { } ended && InWindow(ended, from, to))];
+        List<WorkerRunId> missingReviewIds = [.. missingExit.Where(row => row.Role == WorkerRole.Review).Select(row => row.Id)];
+        HashSet<WorkerRunId> carried = missingReviewIds.Count == 0
+            ? []
+            :
+            [
+                .. (await db.Set<CompletedRun>()
+                        .AsNoTracking()
+                        .Where(run => missingReviewIds.Contains(run.Id) && run.ReviewVerdict != null)
+                        .Select(run => new { run.Id, run.ReviewVerdict })
+                        .ToListAsync(cancellationToken))
+                    .Where(run => run.ReviewVerdict!.CarriedFrom is not null)
+                    .Select(run => run.Id),
+            ];
+
+        return new SlotSpanHistory(spans, missingExit.Count(row => !carried.Contains(row.Id)));
     }
 
     public async Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(
@@ -443,6 +509,54 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         }
     }
 
+    private static WorkerMetric FailureRate(IReadOnlyList<RunRow> rows)
+    {
+        List<RunRow> failed = [.. rows.Where(row => row.Reason is not null)];
+        return new WorkerMetric(WorkerMetricIds.FailureRate, failed.Count, rows.Count, RunIds(failed));
+    }
+
+    /// <remarks>
+    /// Time before pause intervals or Host Sessions were recorded is unknown, so only the window after both is measured.
+    /// A reason's pause time that falls in downtime is left out: dispatch was not running to be held.
+    /// </remarks>
+    private async Task<IEnumerable<WorkerMetric>> DispatchPausedHoursAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        DispatchPauseHistory pauses = await GetDispatchPauseIntervalsAsync(from, to, cancellationToken);
+        DowntimeHistory downtime = await GetDowntimeIntervalsAsync(from, to, cancellationToken);
+        DateTimeOffset measuredFrom = new[] { from, pauses.IntervalsRecordedSince, downtime.SessionsRecordedSince }.Max();
+
+        if (measuredFrom >= to)
+        {
+            return PauseReasons.Select(reason => new WorkerMetric(
+                WorkerMetricIds.DispatchPausedHours(reason.Token),
+                value: null,
+                denominator: null,
+                runIds: [],
+                noData: true));
+        }
+
+        TimeRange measured = new(measuredFrom, to);
+        List<TimeRange> down = [.. downtime.Intervals.Select(i => new TimeRange(i.StartedAt, i.EndedAt))];
+        TimeSpan downLength = TimeRange.UnionLength(down, measured);
+
+        return PauseReasons.Select(reason =>
+        {
+            IEnumerable<TimeRange> held = pauses.Intervals
+                .Where(i => i.Reason == reason.Reason)
+                .Select(i => new TimeRange(i.StartedAt, i.EndedAt is { } ended && ended < to ? ended : to));
+            TimeSpan heldWhileRunning = TimeRange.UnionLength(held.Concat(down), measured) - downLength;
+
+            return new WorkerMetric(
+                WorkerMetricIds.DispatchPausedHours(reason.Token),
+                (decimal)heldWhileRunning.TotalHours,
+                denominator: null,
+                runIds: []);
+        });
+    }
+
     private static IEnumerable<WorkerMetric> Verdicts(IReadOnlyList<RunRow> rows)
     {
         foreach (IGrouping<string, RunRow> role in ByRole(rows))
@@ -695,16 +809,18 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
     /// A carried approval ran no container, so it is left out of every phase. A run counts in a phase only when it
     /// reached both its ends; a run missing either counts as unknown, never as zero.
     /// </remarks>
-    private static IEnumerable<WorkerMetric> Phases(IReadOnlyList<RunRow> rows)
+    private static IEnumerable<WorkerMetric> Phases(IReadOnlyList<RunRow> rows, DateTimeOffset to)
     {
         List<RunRow> ran = [.. rows.Where(row => !IsCarriedApproval(row))];
+        bool beforeContainerTimes = to <= WorkerMetricIds.ContainerTimesRecordedSince;
 
         IEnumerable<WorkerMetric> Phase(
             WorkerMetricDefinition p50,
             WorkerMetricDefinition p90,
             IReadOnlyList<RunRow> population,
             Func<RunRow, DateTimeOffset?> start,
-            Func<RunRow, DateTimeOffset?> end)
+            Func<RunRow, DateTimeOffset?> end,
+            bool needsContainerTimes = false)
         {
             List<(RunRow Row, decimal Seconds)> reached =
             [
@@ -713,14 +829,14 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
                     .Select(row => (row, (decimal)(end(row)!.Value - start(row)!.Value).TotalSeconds)),
             ];
             int unknown = population.Count - reached.Count;
-            return Percentiles(p50, p90, reached, unknown);
+            return Percentiles(p50, p90, reached, unknown, noData: needsContainerTimes && beforeContainerTimes);
         }
 
         IEnumerable<WorkerMetric> single =
         [
             .. Phase(WorkerMetricIds.ClaimPhaseP50, WorkerMetricIds.ClaimPhaseP90, ran, row => row.CreatedAt, row => row.StartAttemptedAt),
-            .. Phase(WorkerMetricIds.StartPhaseP50, WorkerMetricIds.StartPhaseP90, ran, row => row.StartAttemptedAt, row => row.StartedAt),
-            .. Phase(WorkerMetricIds.PublishPhaseP50, WorkerMetricIds.PublishPhaseP90, ran, row => row.ExitedAt, row => row.PublishedAt),
+            .. Phase(WorkerMetricIds.StartPhaseP50, WorkerMetricIds.StartPhaseP90, ran, row => row.StartAttemptedAt, row => row.StartedAt, needsContainerTimes: true),
+            .. Phase(WorkerMetricIds.PublishPhaseP50, WorkerMetricIds.PublishPhaseP90, ran, row => row.ExitedAt, row => row.PublishedAt, needsContainerTimes: true),
             .. Phase(WorkerMetricIds.SettlePhaseP50, WorkerMetricIds.SettlePhaseP90, ran, row => row.PublishedAt, row => row.EndedAt),
         ];
 
@@ -729,7 +845,8 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             WorkerMetricIds.AgentPhaseP90(role.Key),
             [.. role],
             row => row.StartedAt,
-            row => row.ExitedAt));
+            row => row.ExitedAt,
+            needsContainerTimes: true));
 
         return single.Concat(agent);
     }
@@ -768,10 +885,11 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         WorkerMetricDefinition p50,
         WorkerMetricDefinition p90,
         IReadOnlyList<(RunRow Row, decimal Seconds)> timed,
-        int unknownCount)
+        int unknownCount,
+        bool noData = false)
     {
-        yield return Percentile(p50, 50, timed, unknownCount);
-        yield return Percentile(p90, 90, timed, unknownCount);
+        yield return Percentile(p50, 50, timed, unknownCount, noData: noData);
+        yield return Percentile(p90, 90, timed, unknownCount, noData: noData);
     }
 
     /// <summary>The nearest-rank percentile of the timed runs' seconds, unknown when no run was timed.</summary>
@@ -780,7 +898,8 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         int percentile,
         IReadOnlyList<(RunRow Row, decimal Seconds)> timed,
         int unknownCount,
-        MonitoredRepositoryId? repositoryId = null)
+        MonitoredRepositoryId? repositoryId = null,
+        bool noData = false)
     {
         List<decimal> sorted = [.. timed.Select(entry => entry.Seconds).Order()];
         decimal? value = sorted.Count == 0 ? null : sorted[(int)Math.Ceiling(percentile / 100m * sorted.Count) - 1];
@@ -790,7 +909,8 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             sorted.Count,
             RunIds(timed.Select(entry => entry.Row)),
             unknownCount: unknownCount,
-            repositoryId: repositoryId);
+            repositoryId: repositoryId,
+            noData: noData);
     }
 
     private static bool IsCarriedApproval(RunRow row) =>
@@ -823,6 +943,14 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
     private sealed record RaisedReason(DateTimeOffset FailedAt, FailureReason Reason);
 
     private sealed record RunTime(WorkerRunId Id, DateTimeOffset EndedAt);
+
+    /// <summary>A run's slot span ends; <see cref="EndedAt"/> is its completion or failure, null while unpublished.</summary>
+    private sealed record SpanRow(
+        WorkerRunId Id,
+        WorkerRole Role,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset? ExitedAt,
+        DateTimeOffset? EndedAt);
 
     private sealed record ReviewTime(WorkerRunId Id, IssueId IssueId, DateTimeOffset CompletedAt);
 

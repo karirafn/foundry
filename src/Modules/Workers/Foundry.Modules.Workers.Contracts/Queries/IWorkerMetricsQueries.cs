@@ -31,6 +31,17 @@ public interface IWorkerMetricsQueries
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The slot spans of every role's runs whose container stopped and whose span overlaps the window, and the count of
+    /// runs that completed or failed in the window with no recorded container stop. A carried review approval ran no
+    /// container, so it is in neither.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="to"/> is not after <paramref name="from"/>.</exception>
+    Task<SlotSpanHistory> GetSlotSpansAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The review approvals whose run completed in the window, oldest first, each with when its issue's next review
     /// run completed.
     /// </summary>

@@ -273,6 +273,12 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             CancellationToken cancellationToken) =>
             Task.FromResult(new DowntimeHistory(DateTimeOffset.MaxValue, []));
 
+        public Task<SlotSpanHistory> GetSlotSpansAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new SlotSpanHistory([], 0));
+
         public Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(
             DateTimeOffset from,
             DateTimeOffset to,
@@ -320,6 +326,9 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
 
         public Task<IReadOnlyList<MergedIssue>> GetMergedIssuesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MergedIssue>>([]);
+
+        public Task<IReadOnlyList<IssueFlowFacts>> GetFlowFactsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IssueFlowFacts>>([]);
     }
 
     private sealed class EmptyWebhookMetrics : IWebhookMetricsQueries

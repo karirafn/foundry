@@ -88,20 +88,6 @@ public static class IssueMetricIds
         + "denominator: issues with a checks_rerun row in the window.",
         MetricDirection.LowerIsBetter);
 
-    public static IssueMetricDefinition DetectionToClaimP50 { get; } = new(
-        "issues.detection_to_claim.p50",
-        "(18) Median seconds from an issue's detection to its start (its first worker run claim of any kind), nearest "
-        + "rank over issues started in the window; unknown: issues detected before the transition log began; "
-        + "denominator: the issues counted.",
-        MetricDirection.LowerIsBetter);
-
-    public static IssueMetricDefinition DetectionToClaimP90 { get; } = new(
-        "issues.detection_to_claim.p90",
-        "(18) 90th percentile seconds from an issue's detection to its start (its first worker run claim of any kind), "
-        + "nearest rank over issues started in the window; unknown: issues detected before the transition log "
-        + "began; denominator: the issues counted.",
-        MetricDirection.LowerIsBetter);
-
     public static IssueMetricDefinition ChecksPassFirstPush { get; } = new(
         "issues.checks_pass.first_push",
         "(19) First pushes (after_run row at round 1 behind a fresh run) in the window whose checks passed, including "
