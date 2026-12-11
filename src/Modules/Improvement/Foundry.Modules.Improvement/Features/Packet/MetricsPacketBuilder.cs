@@ -177,8 +177,11 @@ internal sealed class MetricsPacketBuilder(
         // its own in the packet.
         foreach (WorkerMetric metric in runs.Metrics.Where(m => m.Id != WorkerMetricIds.SpendByIssue.Id))
         {
+            // A keyed repository figure's key already is the repository id, so only an unkeyed one gets it appended.
             yield return Entry(
-                metric.RepositoryId is { } repositoryId ? ImprovementMetricIds.ForRepository(metric.Id, repositoryId) : metric.Id,
+                metric.RepositoryId is { } repositoryId && metric.Key.Length == 0
+                    ? ImprovementMetricIds.ForRepository(metric.Id, repositoryId)
+                    : metric.Id,
                 new EntryFamily(metric.Family, metric.Key, metric.Template),
                 metric.Value,
                 metric.Denominator,

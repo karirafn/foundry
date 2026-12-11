@@ -1,5 +1,6 @@
 using Foundry.Modules.Improvement.Domain.Packet;
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 
 using Shouldly;
@@ -35,18 +36,31 @@ public sealed class LiveSize : MetricsPacketBuilderFixture
 
     private void AddWorkerFamilies()
     {
+        WorkerRunDimension[] splitDimensions =
+            [WorkerRunDimension.Role, WorkerRunDimension.Demand, WorkerRunDimension.Model, WorkerRunDimension.Kind];
         foreach (WorkerTokenKind kind in Enum.GetValues<WorkerTokenKind>())
         {
-            foreach (WorkerRunDimension dimension in Enum.GetValues<WorkerRunDimension>())
+            foreach (WorkerRunDimension dimension in splitDimensions)
             {
                 AddWorker(Keys(6, "claude-opus-5"), key => WorkerMetricIds.Tokens(kind, dimension, key));
             }
         }
 
-        foreach (WorkerRunDimension dimension in Enum.GetValues<WorkerRunDimension>())
+        foreach (WorkerRunDimension dimension in splitDimensions)
         {
             AddWorker(Keys(6, "claude-opus-5"), key => WorkerMetricIds.Cost(dimension, key));
             AddWorker(Keys(6, "claude-opus-5"), key => WorkerMetricIds.Turns(dimension, key));
+        }
+
+        foreach (MonitoredRepositoryId repositoryId in Enumerable.Range(0, 6).Select(_ => MonitoredRepositoryId.New()))
+        {
+            Workers.Metrics.Add(new WorkerMetric(
+                WorkerMetricIds.Cost(WorkerRunDimension.Repository, repositoryId.Value.ToString()),
+                123456.78m,
+                40,
+                [.. Enumerable.Range(0, WorkerMetric.MaxRunIds).Select(_ => WorkerRunId.New())],
+                unknownCount: 2,
+                repositoryId: repositoryId));
         }
 
         foreach (string role in Roles)
