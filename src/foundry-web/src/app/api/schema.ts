@@ -141,6 +141,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/statistics/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns the stored daily or weekly Metric Snapshots of the selected entries or families over a range, and the open bucket computed live */
+        get: operations["GetMetricSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/credentials": {
         parameters: {
             query?: never;
@@ -1544,6 +1561,32 @@ export interface components {
         GetIssuePreviewResponse: {
             title: string;
             body: string;
+        };
+        GetMetricSeriesPointResponse: {
+            /** Format: date-time */
+            bucketStart: string;
+            /** Format: double */
+            value: null | number | string;
+            /** Format: double */
+            denominator: null | number | string;
+            /** Format: int32 */
+            unknownCount: null | number | string;
+            noData: boolean;
+            live: boolean;
+            definition: null | string;
+        };
+        GetMetricSeriesResponse: {
+            bucket: string;
+            series: components["schemas"]["GetMetricSeriesSeriesResponse"][];
+        };
+        GetMetricSeriesSeriesResponse: {
+            id: string;
+            key: string;
+            /** Format: uuid */
+            repositoryId: null | string;
+            direction: string;
+            definition: string;
+            points: components["schemas"]["GetMetricSeriesPointResponse"][];
         };
         GetSuggestionCitedMetric: {
             label: string;
@@ -3012,6 +3055,40 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetMetricSeries: {
+        parameters: {
+            query?: {
+                ids?: string[];
+                bucket?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetMetricSeriesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
