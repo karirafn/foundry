@@ -54,7 +54,8 @@ public sealed class HandleAsync : IAsyncDisposable
                 new NullGlobalSettingsQueries(),
                 new NullMergeQueueQueries(),
                 new NullRepositoryLifecycleSettingsQueries(),
-                new StubPostmortemStatusQueries()),
+                new StubPostmortemStatusQueries(),
+                TimeProvider.System),
             _dispatcher,
             TimeProvider.System,
             NullLogger<TriageRunCompletedHandler>.Instance);

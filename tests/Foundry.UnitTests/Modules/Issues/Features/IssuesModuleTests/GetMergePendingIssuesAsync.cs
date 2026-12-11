@@ -43,7 +43,8 @@ public sealed class GetMergePendingIssuesAsync : IAsyncDisposable
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
-            new StubPostmortemStatusQueries());
+            new StubPostmortemStatusQueries(),
+            TimeProvider.System);
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()

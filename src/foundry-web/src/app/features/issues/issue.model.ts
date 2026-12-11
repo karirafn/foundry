@@ -98,6 +98,8 @@ export interface IssueSummary {
   pullRequestMerged?: boolean | null;
   /** The issue numbers blocking a blocked issue, the same the issue pane lists; empty otherwise. */
   blockedBy?: readonly number[];
+  /** True while a completed issue's post-mortem is still pending, so the board can keep its row; false otherwise. */
+  awaitsPostmortem?: boolean;
 }
 
 export interface EligibilityViolation {

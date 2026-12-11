@@ -603,6 +603,7 @@ export class IssueService {
       holdsSlot: i.holdsSlot === true,
       pullRequestMerged: i.pullRequestMerged ?? null,
       blockedBy: (i.blockedBy ?? []).map((n) => this._toFiniteNumber(n)),
+      awaitsPostmortem: i.awaitsPostmortem === true,
       ...(i.lifecycle ? { lifecycle: i.lifecycle.map(toLifecycleStep) } : {}),
       ...toPlacement(i),
     };

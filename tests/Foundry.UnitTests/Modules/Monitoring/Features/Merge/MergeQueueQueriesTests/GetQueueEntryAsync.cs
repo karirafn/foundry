@@ -62,7 +62,8 @@ public sealed class GetQueueEntryAsync : IAsyncDisposable
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
-            new StubPostmortemStatusQueries());
+            new StubPostmortemStatusQueries(),
+            TimeProvider.System);
         _sut = new MergeQueueQueries(_dbContext, () => issueQueries);
     }
 

@@ -52,7 +52,8 @@ public sealed class GetIssueDetailAsync_Demand : IAsyncDisposable
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
-            new StubPostmortemStatusQueries());
+            new StubPostmortemStatusQueries(),
+            TimeProvider.System);
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()

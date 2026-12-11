@@ -47,7 +47,8 @@ public sealed class HandleAsync : IAsyncDisposable
             new NullGlobalSettingsQueries(),
             _mergeQueue,
             new NullRepositoryLifecycleSettingsQueries(),
-            new StubPostmortemStatusQueries());
+            new StubPostmortemStatusQueries(),
+            TimeProvider.System);
         _sut = new MergeQueueChangedHandler(_dbContext, new IssueStateChangedHandler(issueQueries, _broadcaster));
     }
 

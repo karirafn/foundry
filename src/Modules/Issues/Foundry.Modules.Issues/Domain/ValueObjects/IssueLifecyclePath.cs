@@ -56,8 +56,47 @@ public static class IssueLifecyclePath
     {
         ArgumentNullException.ThrowIfNull(issue);
 
-        return postmortem is not null && postmortem.FinishedAt >= issue.EnteredStateAt ? postmortem : null;
+        return CurrentPostmortem(issue.EnteredStateAt, postmortem);
     }
+
+    private static PostmortemStatusInfo? CurrentPostmortem(DateTimeOffset enteredStateAt, PostmortemStatusInfo? postmortem) =>
+        postmortem is not null && postmortem.FinishedAt >= enteredStateAt ? postmortem : null;
+
+    /// <summary>
+    /// How long a completed issue with no postmortem record for its current terminal entry still counts as awaiting
+    /// one. The record is written when the outbox relay delivers <c>IssueFinished</c>, and the relay's worst case for
+    /// that delivery is <c>OutboxOptions.MaxAttempts</c> (10) attempts one <c>OutboxOptions.TickInterval</c> (2 s)
+    /// apart with no backoff, 20 s in all, so the window sits above it.
+    /// </summary>
+    public static readonly TimeSpan PostmortemDecisionWindow = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// True for a completed issue whose current terminal entry's postmortem is <c>requested</c>, <c>claimed</c> or
+    /// <c>running</c>, or has no record yet while the issue entered <c>completed</c> less than
+    /// <see cref="PostmortemDecisionWindow"/> before <paramref name="now"/>; false for every other issue.
+    /// </summary>
+    /// <param name="postmortem">The issue's latest postmortem record, or <see langword="null"/> when it has none.</param>
+    public static bool AwaitsPostmortem(Issue issue, PostmortemStatusInfo? postmortem, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+
+        return issue is CompletedIssue && CompletedIssueAwaitsPostmortem(issue.EnteredStateAt, postmortem, now);
+    }
+
+    /// <summary>
+    /// <see cref="AwaitsPostmortem(Issue, PostmortemStatusInfo?, DateTimeOffset)"/> for a completed issue known only by
+    /// when it entered <c>completed</c>, so a list can pick the awaiting issues before it loads them.
+    /// </summary>
+    public static bool CompletedIssueAwaitsPostmortem(
+        DateTimeOffset completedAt,
+        PostmortemStatusInfo? postmortem,
+        DateTimeOffset now) =>
+        CurrentPostmortem(completedAt, postmortem)?.Status switch
+        {
+            null => now - completedAt < PostmortemDecisionWindow,
+            PostmortemStatusTokens.Requested or PostmortemStatusTokens.Claimed or PostmortemStatusTokens.Running => true,
+            _ => false,
+        };
 
     /// <param name="postmortem">The record of the issue's current terminal entry, or <see langword="null"/>.</param>
     public static IReadOnlyList<LifecyclePathStep> Build(

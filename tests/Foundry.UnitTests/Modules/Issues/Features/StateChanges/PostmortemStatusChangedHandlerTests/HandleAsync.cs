@@ -47,7 +47,8 @@ public sealed class HandleAsync : IAsyncDisposable
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
-            _postmortems);
+            _postmortems,
+            TimeProvider.System);
         _sut = new PostmortemStatusChangedHandler(new IssueStateChangedHandler(issueQueries, _broadcaster));
     }
 
@@ -80,6 +81,52 @@ public sealed class HandleAsync : IAsyncDisposable
         IssueSummary summary = _broadcaster.Summaries.ShouldHaveSingleItem();
         summary.Lifecycle.ShouldNotBeNull().Single(l => l.Step == LifecycleStepInfo.PostmortemStep)
             .ShouldBe(new LifecycleStepInfo("postmortem", "claude", "current", "running"));
+    }
+
+    [Fact]
+    public async Task WhenThePostmortemCompletes_BroadcastsTheSummaryAsNoLongerAwaitingIt()
+    {
+        // Arrange
+        CompletedIssue issue = new IssueBuilder().Completed();
+        _dbContext.Set<Issue>().Add(issue);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+        _postmortems.Records[issue.Id.Value] = new PostmortemStatusInfo(
+            PostmortemStatusTokens.Completed,
+            SkippedReason: null,
+            FailureCategory: null,
+            issue.EnteredStateAt);
+
+        // Act
+        await _sut.HandleAsync(
+            new PostmortemStatusChanged(issue.Id.Value, PostmortemStatusTokens.Completed, issue.EnteredStateAt),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        _broadcaster.Summaries.ShouldHaveSingleItem().AwaitsPostmortem.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenThePostmortemIsRequested_BroadcastsTheSummaryAsAwaitingIt()
+    {
+        // Arrange
+        CompletedIssue issue = new IssueBuilder().Completed();
+        _dbContext.Set<Issue>().Add(issue);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+        _postmortems.Records[issue.Id.Value] = new PostmortemStatusInfo(
+            PostmortemStatusTokens.Requested,
+            SkippedReason: null,
+            FailureCategory: null,
+            issue.EnteredStateAt);
+
+        // Act
+        await _sut.HandleAsync(
+            new PostmortemStatusChanged(issue.Id.Value, PostmortemStatusTokens.Requested, issue.EnteredStateAt),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        _broadcaster.Summaries.ShouldHaveSingleItem().AwaitsPostmortem.ShouldBeTrue();
     }
 
     [Fact]
