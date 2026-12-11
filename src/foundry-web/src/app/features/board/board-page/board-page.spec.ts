@@ -1200,6 +1200,44 @@ describe('BoardPageComponent', () => {
       expect(lead?.querySelector('fd-role-tag')).toBeNull();
     });
 
+    it("shows the issue's lifecycle bar in the bar track", async () => {
+      // Act
+      const { el } = await loaded([
+        item('b', 1, {
+          state: 'blocked',
+          awaitsDispatch: true,
+          runKind: 'fresh',
+          waitsOnBlockers: true,
+          lifecycle: [
+            { step: 'queued', actor: 'code', status: 'current', phase: 'waiting' },
+            { step: 'implement', actor: 'claude', status: 'upcoming', phase: null },
+          ],
+        }),
+      ]);
+
+      // Assert
+      const row = el.querySelector('#board-blocked-list fd-board-row')!;
+      expect(row.querySelector('.board-row__bar fd-lifecycle-bar')).not.toBeNull();
+    });
+
+    it('leaves the bar track empty when the server serves no lifecycle', async () => {
+      // Act
+      const { el } = await loaded(blocked());
+
+      // Assert
+      const row = el.querySelector('#board-blocked-list fd-board-row')!;
+      expect(row.querySelector('fd-lifecycle-bar')).toBeNull();
+    });
+
+    it('marks each row as waiting on blockers', async () => {
+      // Act
+      const { el } = await loaded(blocked());
+
+      // Assert
+      const row = el.querySelector('#board-blocked-list fd-board-row')!;
+      expect(text(row.querySelector('.board-row__marker'))).toBe('Waiting on blockers');
+    });
+
     it('expands and remembers it', async () => {
       // Arrange
       const h = await loaded(blocked());

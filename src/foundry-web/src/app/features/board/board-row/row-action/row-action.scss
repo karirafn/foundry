@@ -2,7 +2,7 @@
 @use '../../../../../styles/controls' as *;
 
 // Its parts join the row's grid directly: the control in the marker track on line 2, the error in the
-// bar track beside it. Inside a flex status line the grid placement is ignored.
+// bar track beside it.
 :host {
   display: contents;
 }
@@ -13,7 +13,6 @@
   grid-column: 5;
   grid-row: 2;
   justify-self: end;
-  margin-inline-start: auto;
   position: relative;
   z-index: 1;
 }
@@ -38,7 +37,6 @@
 
 .row-action__error {
   color: var(--fd-text-error);
-  flex-basis: 100%;
   font-size: 0.8125rem;
   grid-column: 4;
   grid-row: 2;
@@ -53,7 +51,6 @@
 
 @media (width < $rail-breakpoint) {
   .row-action {
-    flex-basis: 100%;
     grid-area: action;
   }
 
