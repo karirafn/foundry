@@ -47,6 +47,7 @@ internal sealed class WorkerRunStart(
     ICredentialQueries credentialQueries,
     IPostExitProviderQueries postExitProviderQueries,
     IFailingJobLogQueries failingJobLogQueries,
+    IReviewImageQueries reviewImageQueries,
     IWorkerRoleCatalogStore roleCatalog,
     IRepositoryDispatchQueries repositoryDispatchQueries,
     IIssueContentQueries issueContentQueries,
@@ -253,6 +254,7 @@ internal sealed class WorkerRunStart(
             runModel,
             sourceToken,
             postmortemInput: null,
+            await ReadCommentImagesAsync(claimed, cancellationToken),
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -406,6 +408,7 @@ internal sealed class WorkerRunStart(
             runModel,
             sourceToken,
             input.Text,
+            CommentImages.None,
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -800,6 +803,59 @@ internal sealed class WorkerRunStart(
             error.Message);
     }
 
+    // Images are downloaded at dispatch and never stored, so a review run downloads those of the log's Requested rounds
+    // again. A revision reads its own comments first, so they come first under the per-run cap. A download that fails is
+    // named beside its comment; it never stops the run.
+    private async Task<CommentImages> ReadCommentImagesAsync(ClaimedIssueDispatch claimed, CancellationToken cancellationToken)
+    {
+        IEnumerable<ReviewComment> requested = (claimed.Clarifications ?? [])
+            .OfType<Clarification.Requested>()
+            .SelectMany(round => round.Comments);
+
+        (IEnumerable<ReviewComment> comments, string directory) = claimed.Context switch
+        {
+            DispatchContext.Revision { Trigger: RevisionTrigger.ReviewFeedback feedback } =>
+                (feedback.Comments.Concat(requested), CommentImages.RevisionDirectory),
+            DispatchContext.Revision => (requested, CommentImages.RevisionDirectory),
+            DispatchContext.Review => (requested, CommentImages.ReviewDirectory),
+            _ => ([], CommentImages.RevisionDirectory),
+        };
+
+        IReadOnlyList<string> links = CommentImages.LinksIn(comments);
+        if (links.Count == 0)
+        {
+            return CommentImages.None;
+        }
+
+        Result<IReadOnlyList<ReviewImageDownload>> result;
+        try
+        {
+            result = await reviewImageQueries.DownloadReviewImagesAsync(claimed.MonitoredRepositoryId, links, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                ex,
+                "Downloading the review comment images for issue #{IssueNumber} threw; the prompt names them as not fetched.",
+                claimed.IssueNumber);
+            return CommentImages.Unfetched(links, "the provider could not be reached");
+        }
+
+        switch (result)
+        {
+            case Result<IReadOnlyList<ReviewImageDownload>>.Failure failure:
+                logger.LogWarning(
+                    "Could not download the review comment images for issue #{IssueNumber}; the prompt names them as not fetched: {Error}",
+                    claimed.IssueNumber,
+                    failure.Error.Message);
+                return CommentImages.Unfetched(links, failure.Error.Message);
+            case Result<IReadOnlyList<ReviewImageDownload>>.Success success:
+                return CommentImages.From(success.Value, directory);
+            default:
+                throw new UnreachableException();
+        }
+    }
+
     // Logs are read at dispatch rather than stored with the trigger, so log text never reaches the database. A log
     // that cannot be read leaves its check listed without one: a missing log never blocks a revision. The pipeline's
     // test report replaces a job's log-scanned tests when it names failed tests for that job.
@@ -1052,6 +1108,7 @@ internal sealed class WorkerRunStart(
         RunModel runModel,
         RunSourceToken sourceToken,
         string? postmortemInput,
+        CommentImages commentImages,
         CancellationToken cancellationToken)
     {
         if (catalog?.Content is not { } content || content.Find(startingRun.Role) is not { } role)
@@ -1089,7 +1146,8 @@ internal sealed class WorkerRunStart(
                 trackerContext: trackerContext,
                 review: reviewPrompt,
                 decisionRule: content.DecisionRuleFor(role.Role),
-                postmortemInput: postmortemInput)
+                postmortemInput: postmortemInput,
+                commentImages: commentImages)
             : SystemPromptBuilder.Build(
                 principles: content.PrinciplesFor(role.Role),
                 issueNumber: subject.IssueNumber,
@@ -1103,7 +1161,8 @@ internal sealed class WorkerRunStart(
                 trackerContext: trackerContext,
                 decisionRule: content.DecisionRuleFor(role.Role),
                 screenshots: screenshots,
-                testReport: testReport);
+                testReport: testReport,
+                commentImages: commentImages);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {
@@ -1230,6 +1289,7 @@ internal sealed class WorkerRunStart(
             CpuLimit = limits.CpuLimit,
             PidsLimit = limits.PidsLimit,
             VolumeMounts = volumeMounts,
+            Files = commentImages.Files,
             // The worker reaches the Package Source Proxy at host.docker.internal. Docker Desktop maps that name to its own
             // Windows-host address (192.168.65.254 and an IPv6 twin), not to the WSL2 distro Foundry may run in, so the
             // resolver picks the entry per dispatch instead of always using host-gateway.

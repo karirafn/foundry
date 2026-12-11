@@ -60,7 +60,8 @@ internal sealed class ClaimedRunPipeline
         ILogger<WorkerRunStart> logger,
         IDependencyScanner? dependencyScanner = null,
         IRetrospectiveInputQueries? retrospectiveInputQueries = null,
-        IPostmortemSuggestionQueries? postmortemSuggestionQueries = null)
+        IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
+        IReviewImageQueries? reviewImageQueries = null)
     {
         _dbContext = dbContext;
         _settingsQueries = settingsQueries;
@@ -77,6 +78,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(credentialQueries);
         services.AddSingleton(postExitProviderQueries);
         services.AddSingleton(failingJobLogQueries);
+        services.AddSingleton(reviewImageQueries ?? new StubReviewImageQueries());
         services.AddSingleton(roleCatalog);
         services.AddSingleton(repositoryDispatchQueries);
         services.AddSingleton(issueContentQueries);

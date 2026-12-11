@@ -68,6 +68,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<ICredentialQueries>(new HandleAsync.StubCredentialQueries(("ANTHROPIC_API_KEY", "test-api-key")));
         services.AddSingleton<IPostExitProviderQueries>(new HandleAsync.StubPostExitProviderQueries(branchCreationSucceeds: true));
         services.AddSingleton<IFailingJobLogQueries>(new StubFailingJobLogQueries());
+        services.AddSingleton<IReviewImageQueries>(new StubReviewImageQueries());
         services.AddSingleton<IWorkerRoleCatalogStore>(StubWorkerRoleCatalogStore.With());
         services.AddSingleton<IRepositoryDispatchQueries>(StubRepositoryDispatchQueries.WithToken("ghp_test_token"));
         services.AddSingleton(issueContentQueries ?? new StubIssueContentQueries());
