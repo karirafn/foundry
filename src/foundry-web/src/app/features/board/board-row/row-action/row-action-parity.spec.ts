@@ -1,7 +1,7 @@
 import { buildCallout } from '../../../issue-pane/pane-callout.model';
 import { IssueDetail, IssueStateDetails, IssueSummary } from '../../../issues/issue.model';
 import { IssueState } from '../../../../shared/utils/issue-state';
-import { buildBoardBands, rowAction } from '../../board.model';
+import { buildBoardGroups, rowAction } from '../../board.model';
 
 // Every issue state the pane offers actions for, with the facts that pick its actions.
 interface ParityCase {
@@ -114,7 +114,7 @@ describe('row action and pane parity', () => {
     (_, c) => {
       // Arrange
       const issue = summary(c);
-      const item = buildBoardBands([issue], [], []).needs[0];
+      const item = buildBoardGroups([issue], [], []).needs[0];
       const paneActions = buildCallout(detail(c), null, issue, null).actions;
 
       // Act
@@ -130,7 +130,7 @@ describe('row action and pane parity', () => {
   it('covers every row action kind', () => {
     // Act
     const kinds = new Set(
-      CASES.map((c) => rowAction(buildBoardBands([summary(c)], [], []).needs[0]))
+      CASES.map((c) => rowAction(buildBoardGroups([summary(c)], [], []).needs[0]))
         .filter((a) => a?.kind === 'action')
         .map((a) => (a?.kind === 'action' ? a.action : null)),
     );

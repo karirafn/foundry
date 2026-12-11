@@ -8,7 +8,7 @@ import { WorkerSignalRService } from '../../../../core/services/worker-signalr.s
 import { IssueSummary } from '../../../issues/issue.model';
 import { IssueService } from '../../../issues/issue.service';
 import { ItemView } from '../../board-state.service';
-import { NeedsItem, buildBoardBands } from '../../board.model';
+import { NeedsItem, buildBoardGroups } from '../../board.model';
 import { BoardRowComponent } from '../board-row';
 import { RowActionComponent } from './row-action';
 
@@ -35,7 +35,7 @@ function issue(id: string, overrides: Partial<IssueSummary>): IssueSummary {
 }
 
 function view(summary: IssueSummary): ItemView<NeedsItem> {
-  const item = buildBoardBands([summary], [], []).needs[0];
+  const item = buildBoardGroups([summary], [], []).needs[0];
   return { ...item, phase: 'live', arrived: false, moved: false };
 }
 

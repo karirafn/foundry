@@ -1,0 +1,22 @@
+:host {
+  display: inline-flex;
+}
+
+.slot-pip {
+  border: 1px solid var(--fd-border-control);
+  border-radius: 2px;
+  height: 8px;
+  width: 8px;
+
+  &--filled {
+    background: var(--fd-accent-working);
+    border-color: var(--fd-accent-working);
+  }
+}
+
+@media (forced-colors: active) {
+  .slot-pip--filled {
+    background: Highlight;
+    border-color: Highlight;
+  }
+}

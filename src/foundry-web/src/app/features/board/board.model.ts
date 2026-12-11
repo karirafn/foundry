@@ -3,8 +3,10 @@ import { formatMergeSkippedReason } from '../issues/merge-outcome.format';
 import { formatReviewSkippedReason } from '../issues/review-outcome.format';
 import { RepositorySummary } from '../settings/repositories/repository.model';
 import { LastAudit } from '../suggestions/audit-strip/audit-schedule.model';
+import { stepCopy } from '../../shared/components/lifecycle-rail/lifecycle-steps';
+import { formatElapsed } from '../../shared/utils/agent-activity-format';
+import { currentStep } from '../issues/lifecycle.model';
 import { getFailureCategoryDisplay } from '../../shared/utils/failure-category';
-import { WORKING_STATES } from '../../shared/utils/issue-state';
 import {
   checksUrl,
   providerDisplayName,
@@ -34,8 +36,8 @@ export interface NeedsReason {
   readonly tone: ReasonTone;
 }
 
-/** The bands, in the order the page shows them; `workers` and `steps` together are In progress. */
-export type BoardBand = 'needs' | 'workers' | 'steps' | 'pipeline' | 'blocked';
+/** The groups, in the order the page shows them. */
+export type BoardGroup = 'needs' | 'started' | 'queue';
 
 interface ItemBase {
   readonly issue: IssueSummary;
@@ -50,70 +52,62 @@ export interface NeedsItem extends ItemBase {
   readonly explanation: string;
 }
 
-export interface WorkerItem extends ItemBase {
-  readonly band: 'workers';
+/** An issue whose first worker run was claimed and that needs no person; it keeps its place by `startedAt`. */
+export interface StartedItem extends ItemBase {
+  readonly band: 'started';
   readonly runKind: RunKind | null;
-}
-
-/** In progress with no worker running: a step Foundry's own code runs, or facts no other rule places. */
-export interface StepItem extends ItemBase {
-  readonly band: 'steps';
 }
 
 /**
- * Where a pipeline row stands: a dispatch position, no position yet (detected, eligible), or held
- * by a repository that can't be worked on (ineligible or unreachable).
+ * Where a queue row stands: a dispatch position, no position yet (detected, eligible), held by a
+ * repository that can't be worked on (ineligible or unreachable), or waiting on blockers.
  */
-export type PipelineSlot =
+export type QueueSlot =
   | { readonly kind: 'position'; readonly position: number }
   | { readonly kind: 'detected' }
-  | { readonly kind: 'ineligible' };
+  | { readonly kind: 'ineligible' }
+  | { readonly kind: 'blocked' };
 
-export interface PipelineItem extends ItemBase {
-  readonly band: 'pipeline';
+export interface QueueItem extends ItemBase {
+  readonly band: 'queue';
   readonly runKind: RunKind | null;
-  readonly slot: PipelineSlot;
+  readonly slot: QueueSlot;
 }
 
-export interface BlockedItem extends ItemBase {
-  readonly band: 'blocked';
-  readonly runKind: RunKind | null;
-}
+export type BoardItem = NeedsItem | StartedItem | QueueItem;
 
-export type BoardItem = NeedsItem | WorkerItem | StepItem | PipelineItem | BlockedItem;
-
-/** An audit waiting for a Worker Slot: the Pipeline band's last row, after every queued issue. */
-export interface AuditPipelineItem {
-  readonly band: 'pipeline';
+/** An audit waiting for a Worker Slot: the Queue's last row, after every queued issue. */
+export interface AuditQueueItem {
+  readonly band: 'queue';
   /** When it was requested; it has waited since. */
   readonly startedAt: string;
   readonly sourceHost: string | null;
 }
 
-/** An audit holding a Worker Slot: one In progress row, keyed by its run. */
-export interface AuditProgressItem {
-  readonly band: 'workers';
+/** An audit holding a Worker Slot: the Started group's last row, keyed by its run. */
+export interface AuditStartedItem {
+  readonly band: 'started';
   readonly workerRunId: string;
   readonly claimedAt: string | null;
 }
 
 /** The audit as the board places it. Not an issue item: it has no issue, and at most one exists. */
-export type AuditItem = AuditPipelineItem | AuditProgressItem;
+export type AuditItem = AuditQueueItem | AuditStartedItem;
 
 /** The placement key of the audit's row, beside the issue ids; it is no issue id, which are GUIDs. */
 export const AUDIT_KEY = 'audit';
 
-/** Where the latest audit shows: Pipeline while requested, In progress once claimed; an ended audit leaves the board. */
+/** Where the latest audit shows: Queue while requested, Started once claimed; an ended audit leaves the board. */
 export function auditItem(audit: LastAudit | null): AuditItem | null {
   switch (audit?.status) {
     case 'requested':
-      return { band: 'pipeline', startedAt: audit.startedAt, sourceHost: audit.sourceHost };
+      return { band: 'queue', startedAt: audit.startedAt, sourceHost: audit.sourceHost };
     case 'claimed':
     case 'running':
-      // The claim sets the run id; without one there is no run to show, and its Agent Activity still would.
+      // The claim sets the run id; without one there is no run to show.
       return audit.workerRunId === null
         ? null
-        : { band: 'workers', workerRunId: audit.workerRunId, claimedAt: audit.claimedAt };
+        : { band: 'started', workerRunId: audit.workerRunId, claimedAt: audit.claimedAt };
     default:
       return null;
   }
@@ -130,24 +124,16 @@ export interface RepoAlert {
   readonly moreViolations: number;
 }
 
-export interface BoardBands {
+export interface BoardGroups {
   readonly alerts: readonly RepoAlert[];
   readonly needs: readonly NeedsItem[];
-  readonly workers: readonly WorkerItem[];
-  readonly steps: readonly StepItem[];
-  readonly pipeline: readonly PipelineItem[];
-  readonly blocked: readonly BlockedItem[];
+  readonly started: readonly StartedItem[];
+  readonly queue: readonly QueueItem[];
   readonly audit: AuditItem | null;
 }
 
-/** The lists that hold issue items, keyed by band. */
-export const ITEM_BANDS: readonly BoardBand[] = [
-  'needs',
-  'workers',
-  'steps',
-  'pipeline',
-  'blocked',
-];
+/** The lists that hold issue items, keyed by group. */
+export const ITEM_BANDS: readonly BoardGroup[] = ['needs', 'started', 'queue'];
 
 /** Which needs reason applies, so the row's action follows it. */
 type NeedsKey =
@@ -332,31 +318,17 @@ export function isBoardStage(stage: IssueStage | null): stage is BoardStage {
   return stage !== null && stage !== 'done';
 }
 
-/** A worker is running for the issue (not Foundry publishing its commits). */
-export function isRunning(issue: IssueSummary): boolean {
-  return WORKING_STATES.has(issue.state) && issue.publishPhase == null;
-}
-
 /**
- * The band an issue belongs in, from the server's facts only; the first matching rule wins. Facts no
- * rule matches still show in In progress, so live work never disappears from the board.
+ * The group an issue belongs in, from the server's facts only: Needs you for an issue that needs a
+ * person, Started once its first run was claimed, otherwise Queue.
  */
-export function bandFor(issue: IssueSummary): BoardBand {
+export function groupFor(issue: IssueSummary): BoardGroup {
   // A failed review run waits for its automatic retry with no worker, step or queue slot, so it
   // shows with the failures, as every other auto-retryable failed state does, rather than vanish.
   if (issue.needsAction || issue.state === 'review_failed') {
     return 'needs';
   }
-  if (isRunning(issue)) {
-    return 'workers';
-  }
-  if (issue.waitsOnBlockers) {
-    return 'blocked';
-  }
-  if (issue.awaitsDispatch) {
-    return 'pipeline';
-  }
-  return 'steps';
+  return issue.startedAt == null ? 'queue' : 'started';
 }
 
 function isHeldByRepository(issue: IssueSummary): boolean {
@@ -391,19 +363,24 @@ function compareNeeds(a: NeedsItem, b: NeedsItem): number {
   return TONE_RANK[a.reason.tone] - TONE_RANK[b.reason.tone] || compareWaiting(a, b);
 }
 
-function compareRunning(a: WorkerItem, b: WorkerItem): number {
-  return since(a.issue.enteredStateAt) - since(b.issue.enteredStateAt);
+// Started rows keep their place by first claim; a tie or an unparseable value falls back to the issue number.
+function compareStarted(a: StartedItem, b: StartedItem): number {
+  return (
+    since(a.issue.startedAt ?? '') - since(b.issue.startedAt ?? '') ||
+    a.issue.issueNumber - b.issue.issueNumber
+  );
 }
 
-// Pipeline order (ADR 0067): dispatch positions, then rows with no position yet, then rows held by
-// their repository; each group keeps the server's array order (sort is stable).
-const SLOT_RANK: Readonly<Record<PipelineSlot['kind'], number>> = {
+// Queue order (ADR 0067): dispatch positions, then rows with no position yet, then rows held by
+// their repository, then rows waiting on blockers; each group keeps the server's array order (sort is stable).
+const SLOT_RANK: Readonly<Record<QueueSlot['kind'], number>> = {
   position: 0,
   detected: 1,
   ineligible: 2,
+  blocked: 3,
 };
 
-function comparePipeline(a: PipelineItem, b: PipelineItem): number {
+function compareQueue(a: QueueItem, b: QueueItem): number {
   const rank = SLOT_RANK[a.slot.kind] - SLOT_RANK[b.slot.kind];
   if (rank !== 0 || a.slot.kind !== 'position' || b.slot.kind !== 'position') {
     return rank;
@@ -411,7 +388,10 @@ function comparePipeline(a: PipelineItem, b: PipelineItem): number {
   return a.slot.position - b.slot.position;
 }
 
-function pipelineSlot(issue: IssueSummary, positions: ReadonlyMap<string, number>): PipelineSlot {
+function queueSlot(issue: IssueSummary, positions: ReadonlyMap<string, number>): QueueSlot {
+  if (issue.waitsOnBlockers) {
+    return { kind: 'blocked' };
+  }
   if (isHeldByRepository(issue)) {
     return { kind: 'ineligible' };
   }
@@ -421,12 +401,12 @@ function pipelineSlot(issue: IssueSummary, positions: ReadonlyMap<string, number
 
 /** One alert per repository whose eligibility is `ineligible` and that holds queued issues. */
 function buildAlerts(
-  pipeline: readonly PipelineItem[],
+  queue: readonly QueueItem[],
   repositories: readonly RepositorySummary[],
 ): RepoAlert[] {
-  const held = new Map<string, PipelineItem[]>();
-  for (const item of pipeline) {
-    if (item.issue.repositoryEligibilityStatus !== 'ineligible') {
+  const held = new Map<string, QueueItem[]>();
+  for (const item of queue) {
+    if (item.slot.kind === 'blocked' || item.issue.repositoryEligibilityStatus !== 'ineligible') {
       continue;
     }
     const items = held.get(item.issue.repositoryId) ?? [];
@@ -448,29 +428,27 @@ function buildAlerts(
 }
 
 /**
- * Places the issues in bands. `dispatchQueueIds` is the dispatchable queue in dispatch order; a
+ * Places the issues in groups. `dispatchQueueIds` is the dispatchable queue in dispatch order; a
  * row's position is its index there. `repositories` supplies the repository alerts' violations.
  * `audit` is the latest audit's snapshot, placed by `auditItem`.
  */
-export function buildBoardBands(
+export function buildBoardGroups(
   issues: readonly IssueSummary[],
   dispatchQueueIds: readonly string[],
   repositories: readonly RepositorySummary[],
   audit: LastAudit | null = null,
-): BoardBands {
+): BoardGroups {
   const positions = new Map<string, number>(dispatchQueueIds.map((id, i) => [id, i + 1]));
   const needs: NeedsItem[] = [];
-  const workers: WorkerItem[] = [];
-  const steps: StepItem[] = [];
-  const pipeline: PipelineItem[] = [];
-  const blocked: BlockedItem[] = [];
+  const started: StartedItem[] = [];
+  const queue: QueueItem[] = [];
 
   for (const issue of issues) {
     const stage = issue.stage;
     if (stage === 'done') {
       continue;
     }
-    const band = bandFor(issue);
+    const band = groupFor(issue);
     switch (band) {
       case 'needs': {
         const { label, tone, explanation } = reasonCopy(issue);
@@ -483,37 +461,61 @@ export function buildBoardBands(
         });
         break;
       }
-      case 'workers':
-        workers.push({ band, issue, stage, runKind: issue.runKind });
+      case 'started':
+        started.push({ band, issue, stage, runKind: issue.runKind });
         break;
-      case 'steps':
-        steps.push({ band, issue, stage });
-        break;
-      case 'blocked':
-        blocked.push({ band, issue, stage, runKind: issue.runKind });
-        break;
-      case 'pipeline':
-        pipeline.push({
+      case 'queue':
+        queue.push({
           band,
           issue,
           stage,
           runKind: issue.runKind,
-          slot: pipelineSlot(issue, positions),
+          slot: queueSlot(issue, positions),
         });
         break;
     }
   }
 
-  const orderedPipeline = pipeline.sort(comparePipeline);
+  const orderedQueue = queue.sort(compareQueue);
   return {
-    alerts: buildAlerts(orderedPipeline, repositories),
+    alerts: buildAlerts(orderedQueue, repositories),
     needs: needs.sort(compareNeeds),
-    workers: workers.sort(compareRunning),
-    steps,
-    pipeline: orderedPipeline,
-    blocked,
+    started: started.sort(compareStarted),
+    queue: orderedQueue,
     audit: auditItem(audit),
   };
+}
+
+/** The numbers an issue waits on, as "Blocked by #1618" or "Blocked by #1618 +1"; "Waiting on blockers" when none are served. */
+export function blockedMarker(issue: IssueSummary): string {
+  const blockers = issue.blockedBy ?? [];
+  if (blockers.length === 0) {
+    return 'Waiting on blockers';
+  }
+  const more = blockers.length > 1 ? ` +${blockers.length - 1}` : '';
+  return `Blocked by #${blockers[0]}${more}`;
+}
+
+/**
+ * The row's marker: what it waits on, or the current step with the time in this state. A queue row
+ * held by its repository or not yet placed keeps its own wording.
+ */
+export function rowMarker(item: StartedItem | QueueItem, now: number): string {
+  if (item.issue.waitsOnBlockers) {
+    return blockedMarker(item.issue);
+  }
+  if (item.band === 'queue') {
+    switch (item.slot.kind) {
+      case 'detected':
+        return 'Detected';
+      case 'ineligible':
+        return 'Repo ineligible';
+    }
+  }
+  const current = currentStep(item.issue.lifecycle);
+  const fallback = item.band === 'started' ? 'In progress' : 'Queued';
+  const text = current === null ? fallback : stepCopy(current.step).doing;
+  return `${text} · ${formatElapsed(now - Date.parse(item.issue.enteredStateAt))}`;
 }
 
 /** The last segment of a repository slug: `acme/isal-monitoring` → `isal-monitoring`. */

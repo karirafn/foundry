@@ -23,39 +23,35 @@
           <div class="board-page__skeleton" aria-hidden="true"></div>
         </div>
       } @else {
-        @let bands = board.bands();
+        @let groups = board.groups();
         <div
           class="board"
           [class.board--glided]="board.glided()"
           [attr.inert]="sheetCoversBoard() ? '' : null"
         >
-          @if (bands.alerts.length > 0 || bands.needs.length > 0) {
-            <fd-needs-band
-              [alerts]="bands.alerts"
-              [items]="bands.needs"
+          @if (groups.alerts.length > 0 || groups.needs.length > 0) {
+            <fd-needs-group
+              [alerts]="groups.alerts"
+              [items]="groups.needs"
               [now]="now()"
               (open)="openCard($event)"
             />
           }
-          @let audit = bands.audit;
-          <fd-progress-band
-            [workers]="bands.workers"
-            [steps]="bands.steps"
-            [audit]="audit?.band === 'workers' ? audit : null"
+          @let audit = groups.audit;
+          <fd-started-group
+            [items]="groups.started"
+            [audit]="audit?.band === 'started' ? audit : null"
             [now]="now()"
             (open)="openCard($event)"
           />
-          @if (bands.pipeline.length > 0 || audit?.band === 'pipeline') {
-            <fd-pipeline-band
-              [items]="bands.pipeline"
-              [audit]="audit?.band === 'pipeline' ? audit : null"
+          @if (groups.queue.length > 0 || audit?.band === 'queue') {
+            <fd-queue-group
+              [items]="groups.queue"
+              [audit]="audit?.band === 'queue' ? audit : null"
               [orderStale]="issueService.queueOrderStale()"
               [now]="now()"
               (open)="openCard($event)"
             />
-          }
-          @if (bands.blocked.length > 0) {
-            <fd-blocked-band [items]="bands.blocked" (open)="openCard($event)" />
           }
         </div>
       }

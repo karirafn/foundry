@@ -1,0 +1,67 @@
+@if (!empty()) {
+  <fd-board-band bandId="started" label="Started">
+    <span bandCount class="started-group__slots">
+      @if (capacity() !== null || capacityError()) {
+        <span aria-hidden="true">·</span>
+      }
+      @if (capacity(); as capacity) {
+        <span class="started-group__pips" aria-hidden="true">
+          @for (busy of pips(); track $index) {
+            <fd-slot-pip [filled]="busy" />
+          }
+        </span>
+        <span class="sr-only">, </span>{{ capacity.occupiedSlots }} of {{ capacity.maxConcurrent }}
+        slots
+      } @else if (capacityError()) {
+        <span class="sr-only">, </span>Slots unavailable
+      }
+    </span>
+
+    <ul class="started-group__rows" aria-label="Started issues">
+      @for (item of items(); track item.issue.id) {
+        <li
+          class="started-group__item"
+          [class.fd-board-collapse]="item.phase === 'collapse'"
+          [attr.data-tone]="tone(item)"
+        >
+          <fd-board-row
+            [issue]="item.issue"
+            [phase]="item.phase"
+            [moved]="item.moved"
+            [showRound]="true"
+            (open)="open.emit({ id: item.issue.id, invoker: $event })"
+          >
+            <span rowLead class="started-group__lead">
+              <fd-slot-pip class="started-group__row-pip" [filled]="item.issue.holdsSlot === true" />
+              @if (item.issue.holdsSlot) {
+                <span class="sr-only">Holds a Worker Slot. </span>
+              }
+              @if (item.runKind !== null) {
+                <fd-run-kind-tag [kind]="item.runKind" />
+              }
+            </span>
+            @if (item.issue.lifecycle; as lifecycle) {
+              <fd-lifecycle-bar rowBar [lifecycle]="lifecycle" [arriving]="item.arrived" />
+            }
+            <span rowMarker [attr.title]="marker(item)">{{ marker(item) }}</span>
+          </fd-board-row>
+        </li>
+      }
+      @for (run of roleRuns(); track 'run:' + run.workerRunId) {
+        <li class="started-group__item started-group__run">
+          <fd-role-run-row
+            [item]="run"
+            [issueNumber]="issueNumber(run.issueId)"
+            [now]="now()"
+            (open)="run.issueId !== null && open.emit({ id: run.issueId, invoker: $event })"
+          />
+        </li>
+      }
+      @if (audit(); as audit) {
+        <li class="started-group__item">
+          <fd-audit-row [audit]="audit" [now]="now()" />
+        </li>
+      }
+    </ul>
+  </fd-board-band>
+}

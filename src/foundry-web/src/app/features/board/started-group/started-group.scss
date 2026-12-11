@@ -1,0 +1,45 @@
+@use '../../../../styles/board-lists' as *;
+
+:host {
+  display: block;
+}
+
+.started-group__slots {
+  align-items: center;
+  color: var(--fd-text-secondary);
+  display: inline-flex;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  gap: var(--fd-spacing-sm);
+}
+
+.started-group__pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.started-group__lead {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--fd-spacing-sm);
+  min-width: 0;
+}
+
+.started-group__item {
+  min-width: 0;
+
+  // A row that holds a Worker Slot: working rule and a faint working tint.
+  &[data-tone='working'] {
+    --fd-row-rule: var(--fd-accent-working);
+    --fd-row-tint: color-mix(in srgb, var(--fd-accent-working) 8%, transparent);
+  }
+
+  &[data-tone='warning'] {
+    --fd-row-rule: var(--fd-text-warning);
+    --fd-row-tint: color-mix(in srgb, var(--fd-accent-working) 8%, transparent);
+  }
+}
+
+.started-group__rows {
+  @include row-list;
+}

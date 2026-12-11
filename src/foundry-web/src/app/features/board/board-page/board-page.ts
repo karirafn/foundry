@@ -22,15 +22,14 @@ import { SideSheetComponent } from '../../../shared/components/side-sheet/side-s
 import { IssuePaneComponent, ISSUE_PANE_TITLE_ID } from '../../issue-pane/issue-pane';
 import { IssueSelection, provideIssueSelection } from '../../issue-pane/issue-selection';
 import { IssueService } from '../../issues/issue.service';
-import { BlockedBandComponent } from '../blocked-band/blocked-band';
 import { BoardRepositoriesService } from '../board-repositories.service';
 import { BoardStateService } from '../board-state.service';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
-import { CardOpened, TRIGGER_LABEL, buildBoardBands } from '../board.model';
+import { CardOpened, TRIGGER_LABEL, buildBoardGroups } from '../board.model';
 import { DispatchControlsComponent } from '../dispatch-controls/dispatch-controls';
-import { NeedsBandComponent } from '../needs-band/needs-band';
-import { PipelineBandComponent } from '../pipeline-band/pipeline-band';
-import { ProgressBandComponent } from '../progress-band/progress-band';
+import { NeedsGroupComponent } from '../needs-group/needs-group';
+import { QueueGroupComponent } from '../queue-group/queue-group';
+import { StartedGroupComponent } from '../started-group/started-group';
 
 // Matches $sheet-overlay-breakpoint in styles/_breakpoints.scss.
 const NARROW_QUERY = '(width < 900px)';
@@ -44,7 +43,7 @@ function goneMessage(issueNumber: number | null): string {
 const STALE_QUEUE_MESSAGE = 'Queue order may be out of date';
 
 /**
- * The landing page: active issues in priority bands (Needs you, In progress, Pipeline, Blocked),
+ * The landing page: active issues in three groups (Needs you, Started, Queue),
  * with a pane for one issue's detail.
  */
 @Component({
@@ -52,10 +51,9 @@ const STALE_QUEUE_MESSAGE = 'Queue order may be out of date';
   imports: [
     ConnectionGateComponent,
     DispatchControlsComponent,
-    NeedsBandComponent,
-    ProgressBandComponent,
-    PipelineBandComponent,
-    BlockedBandComponent,
+    NeedsGroupComponent,
+    StartedGroupComponent,
+    QueueGroupComponent,
     SideSheetComponent,
     IssuePaneComponent,
   ],
@@ -128,12 +126,12 @@ export class BoardPageComponent implements OnInit {
   };
 
   protected readonly upToDate = (): string => {
-    const bands = buildBoardBands(
+    const groups = buildBoardGroups(
       this.issueService.issues(),
       this.issueService.eligibleQueuedIssues().map((i) => i.id),
       this._repositoryList.repositories(),
     );
-    const needs = bands.alerts.length + bands.needs.length;
+    const needs = groups.alerts.length + groups.needs.length;
     const status =
       needs === 0
         ? 'Board is up to date. Nothing needs you.'
