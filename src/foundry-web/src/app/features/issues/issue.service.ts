@@ -599,6 +599,9 @@ export class IssueService {
       questionCommentUrl: i.questionCommentUrl ?? null,
       postmortemSkippedReason: toPostmortemSkippedReason(i.postmortemSkippedReason),
       postmortemFailureCategory: i.postmortemFailureCategory ?? null,
+      holdsSlot: i.holdsSlot === true,
+      pullRequestMerged: i.pullRequestMerged ?? null,
+      blockedBy: (i.blockedBy ?? []).map((n) => this._toFiniteNumber(n)),
       ...(i.lifecycle ? { lifecycle: i.lifecycle.map(toLifecycleStep) } : {}),
       ...toPlacement(i),
     };

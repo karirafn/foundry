@@ -13,6 +13,12 @@ public sealed class StubWorkerRunQueries : IWorkerRunQueries
     private readonly Dictionary<Guid, RunAggregate> _aggregates = [];
     private readonly Dictionary<Guid, WorkerRunPhase> _runPhases = [];
     private readonly Dictionary<Guid, DateTimeOffset> _runEndTimes = [];
+    private readonly HashSet<Guid> _slotHolders = [];
+
+    public void SetHoldsSlot(Guid issueId)
+    {
+        _slotHolders.Add(issueId);
+    }
 
     public void SetRunEndTime(Guid workerRunId, DateTimeOffset endedAt)
     {
@@ -90,6 +96,11 @@ public sealed class StubWorkerRunQueries : IWorkerRunQueries
         IReadOnlyCollection<Guid> issueIds,
         CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlySet<Guid>>(issueIds.Where(_runPhases.ContainsKey).ToHashSet());
+
+    public Task<IReadOnlySet<Guid>> GetIssueIdsWithSlotHoldingRunAsync(
+        IReadOnlyCollection<Guid> issueIds,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlySet<Guid>>(issueIds.Where(_slotHolders.Contains).ToHashSet());
 
     public Task<IReadOnlySet<Guid>> GetIssueIdsWaitingForPublishRetryAsync(
         IReadOnlyCollection<Guid> issueIds,

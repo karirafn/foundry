@@ -51,6 +51,12 @@ namespace Foundry.Modules.Issues.Contracts;
 /// <paramref name="StartedAt"/> is when the issue's first worker run of any kind was claimed, kept through every later
 /// state, and <see langword="null"/> before its first claim.
 /// </para>
+/// <para>
+/// <paramref name="HoldsSlot"/> is true while the issue has a worker run holding a Worker Slot, a finished issue's
+/// post-mortem run included. <paramref name="PullRequestMerged"/> is whether a <c>completed</c> issue's pull request
+/// was merged, and <see langword="null"/> for every other state. <paramref name="BlockedBy"/> lists the issue numbers
+/// blocking a blocked issue, the same issues as the detail's <c>stateDetails.blockedBy</c>, and is empty otherwise.
+/// </para>
 /// </summary>
 public sealed record IssueSummary(
     Guid Id,
@@ -87,7 +93,10 @@ public sealed record IssueSummary(
     string? QuestionCommentUrl = null,
     string? PostmortemSkippedReason = null,
     string? PostmortemFailureCategory = null,
-    DateTimeOffset? StartedAt = null)
+    DateTimeOffset? StartedAt = null,
+    bool HoldsSlot = false,
+    bool? PullRequestMerged = null,
+    IReadOnlyList<int>? BlockedBy = null)
 {
     public const string QuestionPostPending = "pending";
     public const string QuestionPostPosted = "posted";

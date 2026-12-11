@@ -501,6 +501,18 @@ When the issue entered its current state (`Issue.EnteredStateAt`): the detection
 
 An issue is started at its first worker run claim of any run kind: triage, implement, continuation, revision or review (`Issue.StartedAt`). The claim records it in the same save as the claim transition, and only while it is unset, so a later claim, re-queue, failure, retry or completion keeps the first value; it is `null` until the first claim. Issues that existed before it was recorded take their earliest claim row in the step transition log or, with none, their detection time when their state shows they must have been claimed before the log began (not `completed`, `detected`, `triage_queued` or `triage_blocked`); otherwise it stays `null`. Served on `IssueSummary.StartedAt`.
 
+### Holds slot
+
+True while the issue has a worker run that holds a [Worker Slot](#worker-slot) (`WorkerRun.HoldsSlot`, starting or active), whatever the run's role, so a `completed` issue whose post-mortem run is starting or running holds one too. Once the run's `claude` container stops and it begins publishing, it is false. Workers decides it; Issues reads it through `IWorkerRunQueries` and serves it on `IssueSummary.HoldsSlot`.
+
+### Pull request merged
+
+Whether a `completed` issue's pull request was merged (`CompletedIssue.PullRequestMerged`, column `issues.pull_request_merged`); `null` for every other state. Served on `IssueSummary.PullRequestMerged`.
+
+### Blocked by
+
+The issue numbers that block an issue in a state that [Waits on blockers](#waits-on-blockers) (`blocked`, `triage_blocked`, `revision_blocked`, `continuation_blocked`), from `Issue.BlockedBy`; empty in every other state. The summary and the issue detail (`stateDetails.blockedBy`) read it through one helper, so the board row and the issue pane list the same issues. Served on `IssueSummary.BlockedBy`.
+
 ### Code step
 
 A [Lifecycle step](#lifecycle-step) Foundry's own code runs for the issue, with no worker involved: the current entry of `IssueSummary.Lifecycle` with actor Foundry code and phase running, retrying or waiting. The current entry is the one source for what an issue is doing now; no separate field repeats it. The dashboard's step chip reads it as **Publishing…** (Publish running, read from the run's publish phase), **Retrying publish…** (Publish retrying), **Waiting to publish** (Publish waiting: the run's publish is held by a [Publish Hold](#publish-hold), read from the run's publish phase `held`), **Rebasing…** (Rebase, `rebase_pending`), **Checks running…** (Checks, `checks_pending`), **Merging…** (Merge, `merge_pending`), or **Waiting to catch up** (Merge waiting: `merge_pending` while its [Catch-up Queue](#catch-up-queue) entry waits, read from the issue's catch-up queue entry). A run starting is not a code step but shows on the same chip: any step in phase preparing reads **Preparing…**. A code step the dashboard has no copy for reads as its step token in sentence case. Queue waits, failures, Claude steps and person steps show no chip.
@@ -1623,6 +1635,7 @@ A run holds a slot from its [Dispatch Reservation](#dispatch-reservation) until 
 Publishing, retrying a publish, and any other `UnpublishedRun` state hold no slot, because the Publisher uses no tokens; a run an operator returns to `PublishingRun` (**Retry publish**, **Confirm false positives**) takes none either.
 Token use outside a run, such as the usage poll's `claude -p "/usage"`, holds none.
 The [Repository Worker Limit](#repository-worker-limit) counts the same thing per repository: in-flight issues minus those whose run is an `UnpublishedRun`.
+Issues serves slot holding per issue on `IssueSummary.HoldsSlot`, read in one batched `IWorkerRunQueries.GetIssueIdsWithSlotHoldingRunAsync` call per list: true while the issue has a run that holds a slot, of any role, so a `completed` issue's post-mortem run counts. A reservation whose run row does not exist yet holds no slot here. The flag follows the run on the next summary push; no push of its own is added.
 
 ## Worker Slot Occupancy
 

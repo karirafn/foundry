@@ -59,6 +59,14 @@ public interface IWorkerRunQueries
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The subset of <paramref name="issueIds"/> that has a run holding a Worker Slot: a run from its dispatch
+    /// reservation until its <c>claude</c> container stops, of any role, so a finished issue's post-mortem run counts.
+    /// </summary>
+    Task<IReadOnlySet<Guid>> GetIssueIdsWithSlotHoldingRunAsync(
+        IReadOnlyCollection<Guid> issueIds,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The subset of <paramref name="issueIds"/> whose run failed to publish and waits for a retry or has exhausted its
     /// retries (ADR 0100). Such a run holds no live process: no container and no Publisher is running for it.
     /// </summary>
