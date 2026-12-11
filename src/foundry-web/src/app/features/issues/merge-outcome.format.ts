@@ -16,23 +16,3 @@ export function formatMergeSkippedReason(reason: string | null | undefined): str
   }
   return MERGE_SKIPPED_REASON_LABELS[reason] ?? reason;
 }
-
-export interface MergeOutcomeBadge {
-  readonly label: string;
-  readonly cssClass: string;
-}
-
-/** Card badge — only a skipped merge is worth an operator's notice; merged and disabled show nothing. */
-export function mergeOutcomeBadge(
-  outcome: string | null | undefined,
-  skippedReason?: string | null,
-): MergeOutcomeBadge | null {
-  if (outcome !== 'skipped') {
-    return null;
-  }
-  const reason = formatMergeSkippedReason(skippedReason);
-  return {
-    label: reason !== null ? `Merge skipped: ${reason}` : 'Merge skipped',
-    cssClass: 'issue-card__checks-badge--warning',
-  };
-}

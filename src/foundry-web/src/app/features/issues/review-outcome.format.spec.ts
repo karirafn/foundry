@@ -1,4 +1,4 @@
-import { formatReviewSkippedReason, reviewOutcomeBadge } from './review-outcome.format';
+import { formatReviewSkippedReason } from './review-outcome.format';
 
 describe('formatReviewSkippedReason', () => {
   it.each([
@@ -16,22 +16,5 @@ describe('formatReviewSkippedReason', () => {
 
   it.each([null, undefined, ''])('is null for %o', (reason) => {
     expect(formatReviewSkippedReason(reason)).toBeNull();
-  });
-});
-
-describe('reviewOutcomeBadge', () => {
-  it('shows a skipped review with its short reason as a warning', () => {
-    expect(reviewOutcomeBadge('skipped', 'verdict_invalid')).toEqual({
-      label: 'Review skipped: invalid verdict',
-      cssClass: 'issue-card__checks-badge--warning',
-    });
-  });
-
-  it('shows a skipped review without a reason', () => {
-    expect(reviewOutcomeBadge('skipped', null)?.label).toBe('Review skipped');
-  });
-
-  it.each([null, undefined, 'approved'])('shows nothing for %o', (outcome) => {
-    expect(reviewOutcomeBadge(outcome, null)).toBeNull();
   });
 });

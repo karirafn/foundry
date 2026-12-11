@@ -99,16 +99,6 @@ export const STATE_CSS_CLASSES: Record<IssueState, string> = {
   review_failed: 'badge--review-failed',
 };
 
-export function cardAccentFor(state: IssueState): 'working' | 'ready' | null {
-  if (WORKING_STATES.has(state)) {
-    return 'working';
-  }
-  if (state === 'review') {
-    return 'ready';
-  }
-  return null;
-}
-
 export interface StateDisplay {
   readonly label: string;
   /** Bare lowercase phrase; callers add any `State: ` prefix. */

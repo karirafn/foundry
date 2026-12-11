@@ -1,7 +1,11 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnInit, Signal, computed, inject, viewChild } from '@angular/core';
 import { IssueService } from '../issue.service';
-import { IssueCardComponent } from '../issue-card/issue-card';
-import { IssueCardSkeletonComponent } from '../issue-card/issue-card-skeleton';
+import { DatePipe } from '@angular/common';
+import { BoardRowComponent } from '../../board/board-row/board-row';
+import { LifecycleBarComponent } from '../../../shared/components/lifecycle-bar/lifecycle-bar';
+import { postmortemLine, postmortemState } from '../../issue-pane/pane-postmortem/postmortem-line';
+import { IssueSummary } from '../issue.model';
+import { formatHistoryMarker } from './history-marker.format';
 import { RunStatsBarComponent } from '../run-stats-bar/run-stats-bar';
 import { WorkerRunTotalsService } from '../../workers/run-totals.service';
 import { SideSheetComponent } from '../../../shared/components/side-sheet/side-sheet';
@@ -11,13 +15,14 @@ import { IssueSelection, provideIssueSelection } from '../../issue-pane/issue-se
 const SKELETON_COUNT = 4;
 const EMPTY_MESSAGE = 'No resolved issues yet. Completed issues appear here.';
 
-/** Resolved history: completed issues, newest first, with the run statistics of past runs. */
+/** Resolved history: completed issues, newest first, each as the board's row, above the run statistics of past runs. */
 @Component({
   selector: 'fd-history-page',
   imports: [
     RunStatsBarComponent,
-    IssueCardComponent,
-    IssueCardSkeletonComponent,
+    BoardRowComponent,
+    LifecycleBarComponent,
+    DatePipe,
     SideSheetComponent,
     IssuePaneComponent,
   ],
@@ -60,6 +65,16 @@ export class HistoryPageComponent implements OnInit {
   ngOnInit(): void {
     this.issueService.loadResolved();
     this._runTotalsService.fetch();
+  }
+
+  protected marker(issue: IssueSummary): string {
+    return formatHistoryMarker(issue.enteredStateAt, new Date());
+  }
+
+  // Only a failed post-mortem earns a second line; the other outcomes are visible in the lifecycle bar.
+  protected failureLine(issue: IssueSummary): string | null {
+    const state = postmortemState(issue);
+    return state.kind === 'failed' ? postmortemLine(state, null) : null;
   }
 
   protected loadMore(): void {
