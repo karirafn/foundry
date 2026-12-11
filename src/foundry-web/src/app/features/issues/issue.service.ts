@@ -495,7 +495,7 @@ export class IssueService {
     const current = this.issues();
     const index = current.findIndex((i) => i.id === updated.id);
 
-    if (isResolvedState(updated.state)) {
+    if (isResolvedState(updated.state) && !(updated.state === 'completed' && updated.awaitsPostmortem === true)) {
       if (index >= 0) {
         this.issues.set(current.filter((i) => i.id !== updated.id));
       }
@@ -508,7 +508,11 @@ export class IssueService {
       } else {
         this.issues.set([...current, updated]);
       }
-      this._removeFromResolved(updated.id);
+      if (isResolvedState(updated.state)) {
+        this._prependToResolvedIfLoaded(updated);
+      } else {
+        this._removeFromResolved(updated.id);
+      }
     }
 
     if (this.selectedIssueId() === updated.id) {
@@ -553,7 +557,10 @@ export class IssueService {
   private _activeIssuesOnly(items: GeneratedIssueSummary[]): IssueSummary[] {
     const result: IssueSummary[] = [];
     for (const i of items) {
-      if (!SAFE_ID_RE.test(i.id) || !isKnownState(i.state) || isResolvedState(i.state)) {
+      if (!SAFE_ID_RE.test(i.id) || !isKnownState(i.state)) {
+        continue;
+      }
+      if (isResolvedState(i.state) && !(i.state === 'completed' && i.awaitsPostmortem === true)) {
         continue;
       }
       result.push(this._toDomainIssueSummary(i, i.state));

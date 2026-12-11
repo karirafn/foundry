@@ -21,7 +21,7 @@ const STEPS: Readonly<Record<string, StepCopy>> = {
   review: { label: 'Review', kind: 'node', doing: 'Reviewing the pull request' },
   your_review: { label: 'Your review', kind: 'node', doing: 'Waiting for your review' },
   merge: { label: 'Merge', kind: 'node', doing: 'Merging the pull request' },
-  done: { label: 'Done', kind: 'node', doing: 'Done' },
+  done: { label: 'Resolved', kind: 'node', doing: 'Resolved' },
   postmortem_queued: {
     label: 'Queued for post-mortem',
     kind: 'wait',

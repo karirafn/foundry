@@ -342,9 +342,16 @@ export class BoardStateService {
     const before = placementKeys(previous);
     const after = placementKeys(next);
     const moved = [...after].filter(([id, band]) => before.get(id) !== band).map(([id]) => id);
+    const previousItems = itemsById(previous);
+    // A reconcile can remove a finished issue without a push; it still leaves with its confirmation.
+    for (const id of before.keys()) {
+      const held = previousItems.get(id);
+      if (!after.has(id) && held?.issue.state === 'completed') {
+        this._recordCompletion(held.issue, true);
+      }
+    }
     const left = [...before.keys()].filter((id) => !after.has(id) && !this._ghosts().has(id));
 
-    const previousItems = itemsById(previous);
     const arrivals = next.needs.filter(
       (item) => previousItems.get(item.issue.id)?.band !== 'needs',
     );
@@ -506,8 +513,14 @@ export class BoardStateService {
     this._after(MOVED_FADE_MS, () => this._moved.set(new Set()));
   }
 
-  private _recordCompletion(updated: IssueSummary): void {
-    if (updated.state !== 'completed' || this._ghosts().has(updated.id) || !this._live()) {
+  // A completed issue stays on the board while its post-mortem is pending; it has left once that ends.
+  private _recordCompletion(updated: IssueSummary, leaving = false): void {
+    if (
+      updated.state !== 'completed' ||
+      (updated.awaitsPostmortem === true && !leaving) ||
+      this._ghosts().has(updated.id) ||
+      !this._live()
+    ) {
       return;
     }
     const rendered = this._rendered();

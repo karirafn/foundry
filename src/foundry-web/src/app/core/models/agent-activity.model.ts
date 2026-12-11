@@ -98,7 +98,7 @@ export function agentActivitySummary(activity: AgentActivity): string {
 
 /**
  * Whether the run has not logged an agent event yet: it is published from its claim with an empty projection while
- * its container and session start. Consumers read it as no activity, except a role-run row, which shows "Preparing".
+ * its container and session start. Consumers read it as no activity.
  */
 export function isPreparing(activity: AgentActivity): boolean {
   return activity.lastEventAt === null

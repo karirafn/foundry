@@ -749,6 +749,47 @@ describe('BoardStateService', () => {
       expect(h.service.announcement()).toBe('#139 completed');
     });
 
+    it('records no completion for a push that still awaits the post-mortem', async () => {
+      // Arrange
+      const h = setup();
+      const started = buildIssue({ id: 'a', issueNumber: 139, stage: 'merge', state: 'review' });
+      load(h, [started]);
+
+      // Act
+      h.hubHandlers.get('IssueUpdated')?.({
+        ...started,
+        state: 'completed',
+        stage: 'done',
+        awaitsPostmortem: true,
+      });
+      await vi.advanceTimersByTimeAsync(150);
+
+      // Assert
+      expect(h.service.announcement()).toBe('');
+      expect(h.service.groups().started.map((c) => c.phase)).toEqual(['live']);
+    });
+
+    it('announces completion when a reload removes a completed issue that was awaiting its post-mortem', async () => {
+      // Arrange
+      const h = setup();
+      const awaiting = buildIssue({
+        id: 'a',
+        issueNumber: 139,
+        stage: 'done',
+        state: 'completed',
+        awaitsPostmortem: true,
+      });
+      load(h, [awaiting]);
+
+      // Act
+      change(h, []);
+      await vi.advanceTimersByTimeAsync(150);
+
+      // Assert
+      expect(h.service.announcement()).toBe('#139 completed');
+      expect(h.service.groups().started.map((c) => c.phase)).toEqual(['confirm']);
+    });
+
     it('lets a card that leaves for another reason go without a ghost', async () => {
       // Arrange
       const h = setup();

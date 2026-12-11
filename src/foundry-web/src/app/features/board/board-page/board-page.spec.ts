@@ -756,64 +756,6 @@ describe('BoardPageComponent', () => {
         expect(h.el.querySelector('fd-role-run-row')).toBeNull();
         expect(h.el.querySelector('fd-audit-row')).toBeNull();
       });
-
-      it('labels a post-mortem row with the number of the issue it explains', async () => {
-        // Arrange
-        const h = await loaded([]);
-
-        // Act
-        h.roleRuns.set([postmortem('done-1')]);
-        await h.render();
-        h.httpMock.expectOne('/api/issues/done-1').flush({ id: 'done-1', issueNumber: 321 });
-        await h.render();
-
-        // Assert
-        const button = h.el.querySelector('fd-role-run-row button')!;
-        expect(text(button)).toBe('Post-mortem #321');
-        expect(button.getAttribute('aria-label')).toBe('Post-mortem #321, open issue');
-      });
-
-      it('lists the post-mortem row after the issue rows and the audit row last', async () => {
-        // Arrange
-        const h = await loaded([item('w', 3)], '/', CLAIMED_AUDIT);
-
-        // Act
-        h.roleRuns.set([postmortem('done-1')]);
-        h.capacity.set({ maxConcurrent: 4, occupiedSlots: 3, freeSlots: 1 });
-        await h.render();
-        h.httpMock.expectOne('/api/issues/done-1').flush({ id: 'done-1', issueNumber: 321 });
-        await h.render();
-
-        // Assert
-        const rows = [...h.el.querySelectorAll('.started-group__rows > li')];
-        expect(
-          rows.map((r) =>
-            r.querySelector('fd-role-run-row') !== null
-              ? text(r.querySelector('button'))
-              : r.querySelector('fd-audit-row') !== null
-                ? 'Audit'
-                : 'issue',
-          ),
-        ).toEqual(['issue', 'Post-mortem #321', 'Audit']);
-        expect(h.el.querySelectorAll('.started-group__pips .slot-pip--filled')).toHaveLength(3);
-      });
-
-      it('opens the issue pane when a post-mortem row is pressed', async () => {
-        // Arrange
-        const h = await loaded([]);
-        h.roleRuns.set([postmortem('done-1')]);
-        await h.render();
-        h.httpMock.expectOne('/api/issues/done-1').flush({ id: 'done-1', issueNumber: 321 });
-        await h.render();
-
-        // Act
-        (h.el.querySelector('fd-role-run-row button') as HTMLButtonElement).click();
-        await h.render();
-
-        // Assert
-        h.httpMock.expectOne('/api/issues/done-1');
-        expect(h.el.querySelector('[role="dialog"] fd-issue-pane')).not.toBeNull();
-      });
     });
 
     it('is hidden when nothing runs', async () => {

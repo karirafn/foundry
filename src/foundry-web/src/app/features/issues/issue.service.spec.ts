@@ -3062,19 +3062,54 @@ describe('IssueService board placement (#851)', () => {
     expect(svc.issues()[0].awaitsPostmortem).toBe(false);
   });
 
-  it('still drops a completed issue that awaits its post-mortem from the board list', () => {
+  it('keeps a completed issue that awaits its post-mortem in the board list and drops one that does not', () => {
     // Arrange
     const { svc, http } = setup();
 
     // Act
     svc.loadIssues();
     http.expectOne('/api/issues').flush({
-      items: [placedItem, { ...placedItem, id: 'completed-1', state: 'completed', awaitsPostmortem: true }],
+      items: [
+        placedItem,
+        { ...placedItem, id: 'completed-1', state: 'completed', awaitsPostmortem: true },
+        { ...placedItem, id: 'completed-2', state: 'completed', awaitsPostmortem: false },
+      ],
       nextCursor: null,
     });
 
     // Assert
-    expect(svc.issues().map((i) => i.id)).toEqual([placedItem.id]);
+    expect(svc.issues().map((i) => i.id)).toEqual([placedItem.id, 'completed-1']);
+  });
+
+  it('removes a completed issue from the board when its post-mortem ends', () => {
+    // Arrange
+    const callbacks: Record<string, (data: IssueSummary) => void> = {};
+    const { svc, http } = setupWithCapturingSignalR(callbacks, []);
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({
+      items: [{ ...placedItem, id: 'c1', state: 'completed', awaitsPostmortem: true }],
+      nextCursor: null,
+    });
+
+    // Act
+    callbacks['IssueUpdated']({ ...svc.issues()[0], awaitsPostmortem: false });
+
+    // Assert
+    expect(svc.issues()).toEqual([]);
+  });
+
+  it('keeps a pushed completed issue on the board while its post-mortem is pending', () => {
+    // Arrange
+    const callbacks: Record<string, (data: IssueSummary) => void> = {};
+    const { svc, http } = setupWithCapturingSignalR(callbacks, []);
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [{ ...placedItem, id: 'c1' }], nextCursor: null });
+
+    // Act
+    callbacks['IssueUpdated']({ ...svc.issues()[0], state: 'completed', awaitsPostmortem: true });
+
+    // Assert
+    expect(svc.issues().map((i) => [i.id, i.state])).toEqual([['c1', 'completed']]);
   });
 
   it('reads absent board facts as no slot, no merge value and no blockers', () => {
