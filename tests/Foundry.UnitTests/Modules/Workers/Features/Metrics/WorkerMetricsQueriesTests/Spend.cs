@@ -1,7 +1,10 @@
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Shared;
 
 using Shouldly;
 
@@ -138,5 +141,52 @@ public sealed class Spend : WorkerMetricsQueriesFixture
         perIssue.ShouldSatisfyAllConditions(
             () => perIssue.Count.ShouldBe(2),
             () => (issueSpend.Value, issueSpend.Denominator, issueSpend.RunIds.Count).ShouldBe((1.5m, 2, 2)));
+    }
+    [Fact]
+    public async Task CostIsSummedPerPreparedRepositoryKeyedOnTheRunsStoredRepositoryId()
+    {
+        // Arrange
+        MonitoredRepositoryId first = MonitoredRepositoryId.New();
+        MonitoredRepositoryId second = MonitoredRepositoryId.New();
+        CompletedRun firstRun = await CompleteAsync(Prepared(first), T0, Summary(cost: 1m));
+        FailedRun unrecorded = await FailAsync(Prepared(first), T0);
+        await CompleteAsync(Prepared(second), T0, Summary(cost: 4m));
+
+        // Act
+        WorkerRunMetrics metrics = await MetricsAsync();
+
+        // Assert
+        WorkerMetric firstCost = Metric(metrics, WorkerMetricIds.Cost(WorkerRunDimension.Repository, first.Value.ToString()));
+        WorkerMetric secondCost = Metric(metrics, WorkerMetricIds.Cost(WorkerRunDimension.Repository, second.Value.ToString()));
+        metrics.ShouldSatisfyAllConditions(
+            () => (firstCost.Value, firstCost.Denominator, firstCost.UnknownCount).ShouldBe((1m, 1, 1)),
+            () => firstCost.RepositoryId.ShouldBe(first),
+            () => firstCost.RunIds.ShouldBe([firstRun.Id, unrecorded.Id], ignoreOrder: true),
+            () => (secondCost.Value, secondCost.RepositoryId).ShouldBe((4m, second)));
+    }
+
+    [Fact]
+    public async Task ARunWithNoPreparedRepositoryIsInNoRepositorysCost()
+    {
+        // Arrange
+        MonitoredRepositoryId repository = MonitoredRepositoryId.New();
+        await CompleteAsync(Prepared(repository), T0, Summary(cost: 2m));
+        await CompleteAsync(Active(), T0, Summary(cost: 5m));
+        await CompleteAsync(Active(), T0);
+
+        // Act
+        WorkerRunMetrics metrics = await MetricsAsync();
+
+        // Assert
+        List<WorkerMetric> byRepository = [.. metrics.Metrics.Where(metric => metric.Family == "workers.cost.by_repository.*")];
+        byRepository.Select(metric => (metric.Key, metric.Value, metric.Denominator, metric.UnknownCount))
+            .ShouldBe([(repository.Value.ToString(), 2m, 1, 0)]);
+    }
+
+    private static ActiveRun Prepared(MonitoredRepositoryId repositoryId)
+    {
+        StartingRun starting = Starting();
+        starting.RecordPreparedBase(new RunBase(CommitSha.From("1111111111111111111111111111111111111111"), null), repositoryId);
+        return starting.Activate(ContainerId.From("container-test"), null, MonitoredRepositoryId.New());
     }
 }

@@ -104,6 +104,26 @@ public sealed class Assembly : MetricsPacketBuilderFixture
     }
 
     [Fact]
+    public async Task WhenAKeyedRunFigureIsRepositoryScoped_ItsEntryIdKeepsItsKeyOnceAndCarriesTheRepository()
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        Workers.Metrics.Add(new WorkerMetric(
+            WorkerMetricIds.Cost(WorkerRunDimension.Repository, repositoryId.Value.ToString()),
+            3m,
+            1,
+            [WorkerRunId.New()],
+            repositoryId: repositoryId));
+
+        // Act
+        MetricsPacket packet = await BuildAsync();
+
+        // Assert
+        MetricEntry cost = Entry(packet, $"workers.cost.by_repository.{repositoryId.Value}");
+        (cost.Value, cost.RepositoryId).ShouldBe((3m, repositoryId));
+    }
+
+    [Fact]
     public async Task WhenAFigureHasNothingToCount_IsMarkedNoData()
     {
         // Arrange

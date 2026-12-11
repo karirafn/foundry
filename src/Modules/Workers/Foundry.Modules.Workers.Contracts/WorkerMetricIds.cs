@@ -9,6 +9,9 @@ public enum WorkerRunDimension
     Demand,
     Model,
     Kind,
+
+    /// <summary>The repository the run prepared; a dimension of cost only.</summary>
+    Repository,
 }
 
 /// <summary>A token bucket the API bills separately.</summary>
@@ -67,7 +70,7 @@ public static class WorkerMetricIds
 
     public static WorkerMetricDefinition Tokens(WorkerTokenKind kind, WorkerRunDimension dimension, string key) =>
         WorkerMetricDefinition.Keyed(
-            $"workers.tokens.{ToToken(kind)}.by_{ToToken(dimension)}",
+            $"workers.tokens.{ToToken(kind)}.by_{ToTokensAndTurnsToken(dimension)}",
             key,
             $"(6) {ToToken(kind)} tokens of the runs in the window whose {ToToken(dimension)} is {Key}; unknown: those "
             + "runs with no recorded count; denominator: those runs with a recorded count.",
@@ -81,7 +84,7 @@ public static class WorkerMetricIds
         MetricDirection.LowerIsBetter);
 
     public static WorkerMetricDefinition Turns(WorkerRunDimension dimension, string key) => WorkerMetricDefinition.Keyed(
-        $"workers.turns.by_{ToToken(dimension)}",
+        $"workers.turns.by_{ToTokensAndTurnsToken(dimension)}",
         key,
         $"(6) Turns of the runs in the window whose {ToToken(dimension)} is {Key}; unknown: those runs with no result "
         + "summary; denominator: those runs with a result summary.",
@@ -265,8 +268,14 @@ public static class WorkerMetricIds
         WorkerRunDimension.Demand => "demand",
         WorkerRunDimension.Model => "model",
         WorkerRunDimension.Kind => "kind",
+        WorkerRunDimension.Repository => "repository",
         _ => throw new ArgumentOutOfRangeException(nameof(dimension), dimension, "Unknown run dimension."),
     };
+
+    /// <remarks>No chart reads tokens or turns per repository, so those figures have no repository split.</remarks>
+    private static string ToTokensAndTurnsToken(WorkerRunDimension dimension) => dimension == WorkerRunDimension.Repository
+        ? throw new ArgumentOutOfRangeException(nameof(dimension), dimension, "Repository is a dimension of cost only.")
+        : ToToken(dimension);
 
     private static string ToToken(WorkerTokenKind kind) => kind switch
     {

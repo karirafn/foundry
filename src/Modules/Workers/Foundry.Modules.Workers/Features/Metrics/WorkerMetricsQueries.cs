@@ -83,6 +83,7 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             .. Failures(rows),
             .. Verdicts(rows),
             .. Spend(rows),
+            .. CostByRepository(rows),
             .. SpendByIssue(rows),
             .. CostUnavailable(rows),
             .. ToolErrors(rows),
@@ -474,6 +475,20 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
     }
 
     /// <remarks>
+    /// Keyed on the repository id the run stored, so a removed repository keeps its past cost. A run with no prepared
+    /// repository (an audit, or a failed Prepare that ran no container) is in no repository's cost or unknown count.
+    /// </remarks>
+    private static IEnumerable<WorkerMetric> CostByRepository(IReadOnlyList<RunRow> rows) =>
+        rows.Where(row => row.PreparedRepositoryId is not null)
+            .GroupBy(row => row.PreparedRepositoryId!.Value)
+            .OrderBy(group => group.Key.Value)
+            .Select(group => Sum(
+                WorkerMetricIds.Cost(WorkerRunDimension.Repository, group.Key.Value.ToString()),
+                [.. group],
+                row => row.TotalCostUsd,
+                repositoryId: group.Key));
+
+    /// <remarks>
     /// A run keeps the issue id it was dispatched for after the issue is deleted, so its spend stays listed under that id;
     /// the caller decides which issues it divides by.
     /// </remarks>
@@ -490,12 +505,13 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         WorkerMetricDefinition definition,
         IReadOnlyList<RunRow> rows,
         Func<RunRow, decimal?> read,
-        Guid? issueId = null)
+        Guid? issueId = null,
+        MonitoredRepositoryId? repositoryId = null)
     {
         List<decimal> known = [.. rows.Select(read).OfType<decimal>()];
         int unknown = rows.Count - known.Count;
         decimal? value = known.Count == 0 && unknown > 0 ? null : known.Sum();
-        return new WorkerMetric(definition, value, known.Count, RunIds(rows), issueId, unknown);
+        return new WorkerMetric(definition, value, known.Count, RunIds(rows), issueId, unknown, repositoryId);
     }
 
     /// <remarks>
