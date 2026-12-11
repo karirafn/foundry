@@ -108,7 +108,7 @@ public sealed class WhenTokenIsScopedToAnOrganization : IAsyncDisposable
         credential.ShouldSatisfyAllConditions(
             () => credential.Namespaces.Select(ns => ns.Value).ShouldBe(["acme"]),
             () => _gitHub.ProbedPaths.ShouldNotBeEmpty(),
-            () => _gitHub.ProbedPaths.ShouldAllBe(path => path.StartsWith("/repos/acme/app/", StringComparison.Ordinal)));
+            () => _gitHub.ProbedPaths.ShouldAllBe(path => path.StartsWith("/repos/acme/app", StringComparison.Ordinal)));
     }
 
     /// <summary>

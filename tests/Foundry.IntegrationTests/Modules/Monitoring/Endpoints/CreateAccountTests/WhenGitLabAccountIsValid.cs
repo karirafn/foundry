@@ -1,11 +1,15 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Features.Accounts;
 using Foundry.Modules.Monitoring.Features.Accounts.Tokens;
+using Foundry.Modules.Monitoring.Infrastructure;
+using Foundry.Modules.Monitoring.Infrastructure.GitLab;
+using Foundry.Modules.Monitoring.Infrastructure.RateBudget;
 using Foundry.Modules.Settings.Domain.Entities;
 using Foundry.Shared;
 using Foundry.WebApi.Persistence;
@@ -15,6 +19,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using Shouldly;
 
@@ -47,6 +54,16 @@ public sealed class WhenGitLabAccountIsValid : IAsyncDisposable
             services.RemoveAll<IQueryHandler<ValidateToken.Query, ValidateToken.Response>>();
             services.AddScoped<IQueryHandler<ValidateToken.Query, ValidateToken.Response>>(
                 _ => new StubValidateTokenHandler(Result<ValidateToken.Response>.Ok(validResponse)));
+
+            // Namespace derivation lists the token's projects; answer as GitLab does for a token granted one project.
+            services.RemoveAll<GitLabHttpClient>();
+            services.AddSingleton(
+                new GitLabHttpClient(
+                    new HttpClient(new OneProjectGitLabFakeHandler()),
+                    NullLogger<GitLabHttpClient>.Instance,
+                    new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
+                    new InMemoryProviderRateBudget(),
+                    TimeProvider.System));
         });
         _client = _factory.CreateClient();
     }
@@ -185,6 +202,31 @@ public sealed class WhenGitLabAccountIsValid : IAsyncDisposable
             () => problem.Type.ShouldEndWith("ProviderHost.NotAllowed"),
             () => detail.ShouldNotBeNullOrEmpty());
         detail.ShouldContain("gitlab.example.com");
+    }
+
+    private sealed class OneProjectGitLabFakeHandler : DelegatingHandler
+    {
+        private const string SelfJson = """
+            { "scopes": ["granular"], "expires_at": null, "granular_scopes": [
+              { "access": "selected_memberships", "permissions": ["read_project"], "project_id": 5, "group_id": null } ] }
+            """;
+
+        private const string ProjectJson = """
+            { "path_with_namespace": "gitlab-user/project-a", "visibility": "private",
+              "permissions": { "project_access": { "access_level": 40 }, "group_access": null } }
+            """;
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            string path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            string body = path.EndsWith("/personal_access_tokens/self", StringComparison.Ordinal) ? SelfJson : ProjectJson;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
     }
 
     private sealed class StubValidateTokenHandler(Result<ValidateToken.Response> result)

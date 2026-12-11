@@ -36,10 +36,10 @@ public sealed class WhenProviderListingUnavailableOnRotate : IAsyncDisposable
     private const string OriginalToken = "ghp_original";
     private const string NewToken = "ghp_new_unavailable";
 
-    private const string BroadListingJson = """
+    private const string AliceListingJson = """
         [
           { "full_name": "alice/repo-a", "private": false, "permissions": { "push": true } },
-          { "full_name": "bob/repo-b",   "private": false, "permissions": { "push": true } }
+          { "full_name": "alice/repo-b", "private": false, "permissions": { "push": true } }
         ]
         """;
 
@@ -60,7 +60,7 @@ public sealed class WhenProviderListingUnavailableOnRotate : IAsyncDisposable
             // Returns 401 for the new token to simulate a transient listing failure.
             services.AddSingleton(
                 new GitHubHttpClient(
-                    new HttpClient(new FailNewTokenListingHandler(OriginalToken, BroadListingJson)),
+                    new HttpClient(new FailNewTokenListingHandler(OriginalToken, AliceListingJson)),
                     NullLogger<GitHubHttpClient>.Instance, new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))), new InMemoryProviderRateBudget(), TimeProvider.System));
         });
         _client = _factory.CreateClient();
@@ -75,7 +75,7 @@ public sealed class WhenProviderListingUnavailableOnRotate : IAsyncDisposable
     [Fact]
     public async Task WhenListingUnavailable_RejectsWithBadRequestAndLeavesCredentialUnchanged()
     {
-        // Arrange — create with broad token (alice + bob namespaces)
+        // Arrange — create with a token reaching alice
         object createBody = new
         {
             providerType = "github",
@@ -109,7 +109,7 @@ public sealed class WhenProviderListingUnavailableOnRotate : IAsyncDisposable
         // Assert — provider unavailable on derivation → rejected with 400 (AC#5)
         updateResponse.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
-        // Credential is unchanged: both namespaces retained, token/name/baseUrl not mutated (AC#7)
+        // Credential is unchanged: its namespace is retained, token/name/baseUrl not mutated (AC#7)
         using IServiceScope scope = _factory.Services.CreateScope();
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
         Credential? credential = await dbContext.Set<Credential>()
@@ -118,9 +118,7 @@ public sealed class WhenProviderListingUnavailableOnRotate : IAsyncDisposable
                 c => c.Id == CredentialId.From(created.Id),
                 TestContext.Current.CancellationToken);
         credential.ShouldNotBeNull();
-        credential.Namespaces.Count.ShouldBe(2, "prior namespaces must be unchanged when derivation is rejected");
-        credential.Namespaces.ShouldContain(ns => ns.Value == "alice");
-        credential.Namespaces.ShouldContain(ns => ns.Value == "bob");
+        credential.Namespaces.Select(ns => ns.Value).ShouldBe(["alice"], "prior namespaces must be unchanged when derivation is rejected");
     }
 
     /// <summary>
