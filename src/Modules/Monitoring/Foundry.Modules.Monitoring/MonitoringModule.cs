@@ -211,6 +211,7 @@ public static class MonitoringModule
         services.AddScoped<UnclaimedRepositories>();
         services.AddScoped<ClaimRecheck>();
         services.AddHostedService<UnclaimedRepositoryReclaimService>();
+        services.AddHostedService<GitHubClaimSweepService>();
         services.AddScoped<IDomainEventHandler<MonitoredRepositoryRemovedDomainEvent>, MonitoredRepositoryRemovedBridge>();
         services.AddIntegrationEventHandler<WebhookPublicBaseUrlChanged, WebhookPublicBaseUrlChangedHandler>();
         services.AddIntegrationEventHandler<WebhookPublicBaseUrlChanged, WebhookPublicBaseUrlChangedBroadcastHandler>();
