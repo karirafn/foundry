@@ -1,0 +1,16 @@
+@use '../../../../styles/tag' as *;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.audit-row__lead {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--fd-spacing-sm);
+}
+
+.audit-row__tag {
+  @include mono-tag;
+}

@@ -1,0 +1,37 @@
+<div class="role-run-row" [class.role-run-row--silent]="silent()">
+  <div class="role-run-row__head">
+    <button
+      #button
+      type="button"
+      class="role-run-row__title"
+      aria-haspopup="dialog"
+      [attr.aria-label]="accessibleName()"
+      (click)="pressed(button)"
+    >
+      {{ label() }}
+    </button>
+  </div>
+  @if (summary(); as text) {
+    <div class="role-run-row__status">
+      <!-- One branch per phase, so the line is made afresh, and fades in, only when the phase changes. -->
+      @switch (phase()) {
+        @case ('preparing') {
+          <p class="role-run-row__summary">{{ text }}</p>
+        }
+        @default {
+          <p class="role-run-row__summary">{{ text }}</p>
+        }
+      }
+      @if (phase() === 'running') {
+        <p class="role-run-row__live">
+          <span class="sr-only">Running for </span><span aria-hidden="true">running </span
+          >{{ elapsed() }}
+          @if (lastEvent(); as event) {
+            <span class="role-run-row__sep" aria-hidden="true">·</span><span class="sr-only">, </span>
+            <fd-last-event [line]="event" />
+          }
+        </p>
+      }
+    </div>
+  }
+</div>

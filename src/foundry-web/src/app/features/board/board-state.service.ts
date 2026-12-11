@@ -26,23 +26,21 @@ import { LastAudit } from '../suggestions/audit-strip/audit-schedule.model';
 import {
   AUDIT_KEY,
   AuditItem,
-  BlockedItem,
-  BoardBand,
-  BoardBands,
+  BoardGroup,
+  BoardGroups,
   BoardItem,
   ITEM_BANDS,
   NeedsItem,
-  PipelineItem,
+  QueueItem,
   RepoAlert,
-  StepItem,
-  WorkerItem,
-  buildBoardBands,
+  StartedItem,
+  buildBoardGroups,
   repoName,
 } from './board.model';
 import { PHASE_WORDS } from '../../shared/components/lifecycle-rail/lifecycle-rail.model';
 import { stepCopy } from '../../shared/components/lifecycle-rail/lifecycle-steps';
 import { currentStep } from '../issues/lifecycle.model';
-import { silenceEpisode } from './progress-band/worker-activity/worker-activity.model';
+import { silenceEpisode } from './started-group/worker-activity/worker-activity.model';
 
 /** `confirm` shows a completed card's check mark; `collapse` folds it away before removal. */
 export type CardPhase = 'live' | 'confirm' | 'collapse';
@@ -62,13 +60,11 @@ export type AuditView<T extends AuditItem = AuditItem> = T & {
   readonly moved: boolean;
 };
 
-export interface BoardBandsView {
+export interface BoardGroupsView {
   readonly alerts: readonly RepoAlert[];
   readonly needs: readonly ItemView<NeedsItem>[];
-  readonly workers: readonly ItemView<WorkerItem>[];
-  readonly steps: readonly ItemView<StepItem>[];
-  readonly pipeline: readonly ItemView<PipelineItem>[];
-  readonly blocked: readonly ItemView<BlockedItem>[];
+  readonly started: readonly ItemView<StartedItem>[];
+  readonly queue: readonly ItemView<QueueItem>[];
   readonly audit: AuditView | null;
 }
 
@@ -105,15 +101,15 @@ type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => Promise<void>) => ViewTransition;
 };
 
-const EMPTY_BANDS: BoardBands = buildBoardBands([], [], [], null);
+const EMPTY_BANDS: BoardGroups = buildBoardGroups([], [], [], null);
 
-function itemsOf(bands: BoardBands): BoardItem[] {
+function itemsOf(bands: BoardGroups): BoardItem[] {
   return ITEM_BANDS.flatMap((band) => bands[band] as readonly BoardItem[]);
 }
 
 // Keyed by band only: a pipeline row that is renumbered has not moved. The audit's row is placed
 // beside the issues, so its band change glides in the same transition as theirs.
-function placementKeys(bands: BoardBands): Map<string, BoardBand> {
+function placementKeys(bands: BoardGroups): Map<string, BoardGroup> {
   const keys = new Map(itemsOf(bands).map((item) => [item.issue.id, item.band]));
   if (bands.audit !== null) {
     keys.set(AUDIT_KEY, bands.audit.band);
@@ -121,7 +117,7 @@ function placementKeys(bands: BoardBands): Map<string, BoardBand> {
   return keys;
 }
 
-function itemsById(bands: BoardBands): Map<string, BoardItem> {
+function itemsById(bands: BoardGroups): Map<string, BoardItem> {
   return new Map(itemsOf(bands).map((item) => [item.issue.id, item]));
 }
 
@@ -168,7 +164,7 @@ export class BoardStateService {
   private readonly _injector = inject(Injector);
   private readonly _document = inject(DOCUMENT) as ViewTransitionDocument;
 
-  private readonly _rendered: WritableSignal<BoardBands> = signal(EMPTY_BANDS);
+  private readonly _rendered: WritableSignal<BoardGroups> = signal(EMPTY_BANDS);
   private readonly _ghosts: WritableSignal<ReadonlyMap<string, Ghost>> = signal(new Map());
   private readonly _arrived: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly _moved: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -194,7 +190,7 @@ export class BoardStateService {
   /** Joined `#142 needs you: Failed. #139 completed` for the latest batch; for a polite live region. */
   readonly announcement: Signal<string> = this._announcement.asReadonly();
 
-  readonly bands: Signal<BoardBandsView> = computed(() => {
+  readonly groups: Signal<BoardGroupsView> = computed(() => {
     const rendered = this._rendered();
     const ghosts = this._ghosts();
     const arrived = this._arrived();
@@ -205,7 +201,7 @@ export class BoardStateService {
       arrived: phase === 'live' && arrived.has(item.issue.id),
       moved: moved.has(item.issue.id),
     });
-    const list = <T extends BoardItem>(items: readonly T[], band: BoardBand): ItemView<T>[] => {
+    const list = <T extends BoardItem>(items: readonly T[], band: BoardGroup): ItemView<T>[] => {
       const views = items.map((item) => {
         const ghost = ghosts.get(item.issue.id);
         // A ghost keeps the item it completed from; it is the same band, so the same type.
@@ -223,10 +219,8 @@ export class BoardStateService {
     return {
       alerts: rendered.alerts,
       needs: list(rendered.needs, 'needs'),
-      workers: list(rendered.workers, 'workers'),
-      steps: list(rendered.steps, 'steps'),
-      pipeline: list(rendered.pipeline, 'pipeline'),
-      blocked: list(rendered.blocked, 'blocked'),
+      started: list(rendered.started, 'started'),
+      queue: list(rendered.queue, 'queue'),
       audit: rendered.audit === null ? null : { ...rendered.audit, moved: moved.has(AUDIT_KEY) },
     };
   });
@@ -262,7 +256,10 @@ export class BoardStateService {
     effect(() => {
       const now = this._now();
       const silent = new Map<string, number>();
-      for (const item of this._rendered().workers) {
+      for (const item of this._rendered().started) {
+        if (!item.issue.holdsSlot) {
+          continue;
+        }
         const activity = this._workerSignalR.agentActivityForIssue(item.issue.id);
         const episode = activity === null ? null : silenceEpisode(activity, now);
         if (episode !== null) {
@@ -390,12 +387,12 @@ export class BoardStateService {
     this._render(this._build(batch));
   }
 
-  private _render(bands: BoardBands): void {
+  private _render(bands: BoardGroups): void {
     this._rendered.set(bands);
   }
 
-  private _build(batch: Batch): BoardBands {
-    return buildBoardBands(batch.issues, batch.queueIds, batch.repositories, batch.audit);
+  private _build(batch: Batch): BoardGroups {
+    return buildBoardGroups(batch.issues, batch.queueIds, batch.repositories, batch.audit);
   }
 
   private _canGlide(): boolean {
@@ -439,13 +436,13 @@ export class BoardStateService {
   }
 
   private _announce(
-    previous: BoardBands,
-    next: BoardBands,
+    previous: BoardGroups,
+    next: BoardGroups,
     previousItems: ReadonlyMap<string, BoardItem>,
     arrivals: readonly NeedsItem[],
   ): void {
-    const startedItems = next.workers.filter(
-      (item) => previousItems.get(item.issue.id)?.band !== 'workers',
+    const startedItems = next.started.filter(
+      (item) => item.issue.holdsSlot === true && previousItems.get(item.issue.id)?.issue.holdsSlot !== true,
     );
     // Without a known run kind there is nothing to name, so the start goes unsaid.
     const started = startedItems.flatMap((item) =>

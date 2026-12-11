@@ -5,12 +5,16 @@
   [class.fd-board-moved]="moved()"
 >
   <span class="board-row__lead" [id]="idBase() + '-lead'"><ng-content select="[rowLead]" /></span>
-  <fd-issue-ref
-    class="board-row__repo"
-    [id]="idBase() + '-repo'"
-    [slug]="issue().repositorySlug"
-    [issueNumber]="issue().issueNumber"
-  />
+  @if (issue(); as issue) {
+    <fd-issue-ref
+      class="board-row__repo"
+      [id]="idBase() + '-repo'"
+      [slug]="issue.repositorySlug"
+      [issueNumber]="issue.issueNumber"
+    />
+  } @else {
+    <span class="board-row__repo" [id]="idBase() + '-repo'"></span>
+  }
   <button
     #button
     type="button"
@@ -21,7 +25,7 @@
     [attr.title]="tooltip()"
     (click)="open.emit(button)"
   >
-    {{ issue().title }}
+    {{ text() }}
   </button>
   <span class="board-row__bar"><ng-content select="[rowBar]" /></span>
   <span class="board-row__marker" [id]="idBase() + '-marker'">

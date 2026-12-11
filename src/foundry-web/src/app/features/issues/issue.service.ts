@@ -599,6 +599,7 @@ export class IssueService {
       questionCommentUrl: i.questionCommentUrl ?? null,
       postmortemSkippedReason: toPostmortemSkippedReason(i.postmortemSkippedReason),
       postmortemFailureCategory: i.postmortemFailureCategory ?? null,
+      startedAt: i.startedAt ?? null,
       holdsSlot: i.holdsSlot === true,
       pullRequestMerged: i.pullRequestMerged ?? null,
       blockedBy: (i.blockedBy ?? []).map((n) => this._toFiniteNumber(n)),

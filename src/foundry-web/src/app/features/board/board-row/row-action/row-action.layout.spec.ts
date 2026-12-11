@@ -6,7 +6,7 @@ import { WorkerSignalRService } from '../../../../core/services/worker-signalr.s
 import { IssueSummary } from '../../../issues/issue.model';
 import { IssueService } from '../../../issues/issue.service';
 import { ItemView } from '../../board-state.service';
-import { NeedsItem, buildBoardBands } from '../../board.model';
+import { NeedsItem, buildBoardGroups } from '../../board.model';
 import { BoardRowComponent } from '../board-row';
 import { RowActionComponent } from './row-action';
 
@@ -34,7 +34,7 @@ function failedItem(classification: string): ItemView<NeedsItem> {
     ],
   };
   return {
-    ...buildBoardBands([issue], [], []).needs[0],
+    ...buildBoardGroups([issue], [], []).needs[0],
     phase: 'live',
     arrived: false,
     moved: false,

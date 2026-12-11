@@ -23,15 +23,20 @@ import { IssueRefComponent } from '../issue-ref/issue-ref';
   imports: [IssueRefComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '[attr.data-issue-id]': 'issue().id',
-    '[style.view-transition-name]': "'fd-card-' + issue().id",
+    '[attr.data-issue-id]': 'issue()?.id ?? null',
+    '[style.view-transition-name]': "'fd-card-' + key()",
     '[style.view-transition-class]': "'fd-card'",
   },
   templateUrl: './board-row.html',
   styleUrl: './board-row.scss',
 })
 export class BoardRowComponent {
-  readonly issue: InputSignal<IssueSummary> = input.required<IssueSummary>();
+  /** The issue the row shows; null for the audit's row, which has no issue and names itself with `titleText`. */
+  readonly issue: InputSignal<IssueSummary | null> = input<IssueSummary | null>(null);
+  /** The title of a row with no issue. */
+  readonly titleText: InputSignal<string> = input<string>('');
+  /** The title button's accessible name, for a row with no issue. */
+  readonly ariaLabel: InputSignal<string | null> = input<string | null>(null);
   /** The next issue to dispatch: tinted, with a leading rule. */
   readonly next: InputSignal<boolean> = input<boolean>(false);
   readonly phase: InputSignal<CardPhase> = input<CardPhase>('live');
@@ -41,18 +46,26 @@ export class BoardRowComponent {
   /** Emits the row's button, so focus can return to it when the pane closes. */
   readonly open: OutputEmitterRef<HTMLElement> = output<HTMLElement>();
 
-  protected readonly idBase: Signal<string> = computed(() => `board-row-${this.issue().id}`);
-  private readonly _round: Signal<number | null> = computed(() =>
-    this.showRound() && this.issue().round > 1 ? this.issue().round : null,
-  );
+  // The audit is the one row with no issue, and at most one exists; its key is the glide name's suffix.
+  protected readonly key: Signal<string> = computed(() => this.issue()?.id ?? 'audit');
+  protected readonly text: Signal<string> = computed(() => this.issue()?.title ?? this.titleText());
+  protected readonly idBase: Signal<string> = computed(() => `board-row-${this.key()}`);
+  private readonly _round: Signal<number | null> = computed(() => {
+    const issue = this.issue();
+    return this.showRound() && issue !== null && issue.round > 1 ? issue.round : null;
+  });
   protected readonly label: Signal<string> = computed(() => {
+    const issue = this.issue();
+    if (issue === null) {
+      return this.ariaLabel() ?? this.titleText();
+    }
     const round = this._round();
-    const base = `${this.issue().title}, #${this.issue().issueNumber}`;
+    const base = `${issue.title}, #${issue.issueNumber}`;
     return round === null ? base : `${base}, Round ${round}`;
   });
   protected readonly tooltip: Signal<string> = computed(() => {
     const round = this._round();
-    return round === null ? this.issue().title : `${this.issue().title} · Round ${round}`;
+    return round === null ? this.text() : `${this.text()} · Round ${round}`;
   });
   protected readonly describedBy: Signal<string> = computed(() => {
     const base = this.idBase();

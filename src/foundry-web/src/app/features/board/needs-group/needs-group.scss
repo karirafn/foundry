@@ -1,0 +1,86 @@
+@use '../../../../styles/board-lists' as *;
+
+:host {
+  display: block;
+}
+
+.needs-group__count {
+  background: var(--fd-text-warning);
+  border-radius: 9999px;
+  color: var(--fd-bg-page);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.5;
+  min-width: 1.5rem;
+  padding: 0 var(--fd-spacing-sm);
+  text-align: center;
+}
+
+.needs-group__alerts {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-spacing-sm);
+  margin: 0 0 var(--fd-spacing-md);
+}
+
+.needs-group__rows {
+  @include row-list;
+  margin-top: var(--fd-spacing-md);
+
+  // Under the repository alerts only, the alerts' own margin spaces it.
+  &:first-child,
+  .needs-group__alerts + & {
+    margin-top: 0;
+  }
+
+  > li {
+    min-width: 0;
+  }
+
+  > li[data-tone='error'] {
+    --fd-row-rule: var(--fd-state-failed);
+  }
+
+  > li[data-tone='warning'] {
+    --fd-row-rule: var(--fd-text-warning);
+  }
+
+  > li[data-tone='ready'] {
+    --fd-row-rule: var(--fd-accent-ready);
+  }
+
+  > li[data-tone='neutral'] {
+    --fd-row-rule: var(--fd-border-control);
+  }
+}
+
+.needs-group__reason {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &[data-tone='error'] {
+    color: var(--fd-text-error);
+  }
+
+  &[data-tone='warning'] {
+    color: var(--fd-text-warning);
+  }
+
+  &[data-tone='ready'] {
+    color: var(--fd-text-success);
+  }
+
+  &[data-tone='neutral'] {
+    color: var(--fd-text-secondary);
+  }
+}
+
+.needs-group__why {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

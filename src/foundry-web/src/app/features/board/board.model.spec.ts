@@ -5,12 +5,13 @@ import {
   STAGE_LABELS,
   STAGE_ORDER,
   TRIGGER_LABEL,
-  bandFor,
-  buildBoardBands,
-  isRunning,
+  blockedMarker,
+  buildBoardGroups,
+  groupFor,
   needsReason,
   repoName,
   rowAction,
+  rowMarker,
 } from './board.model';
 
 function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
@@ -31,6 +32,7 @@ function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
     repositoryId: 'repo-1',
     enteredStateAt: '2026-01-01T00:00:00Z',
     round: 1,
+    startedAt: '2026-01-01T00:00:00Z',
     ...overrides,
   };
 }
@@ -42,6 +44,7 @@ function queued(id: string, overrides: Partial<IssueSummary> = {}): IssueSummary
     stage: 'implement',
     awaitsDispatch: true,
     runKind: 'fresh',
+    startedAt: null,
     ...overrides,
   });
 }
@@ -90,62 +93,58 @@ describe('TRIGGER_LABEL', () => {
   });
 });
 
-describe('bandFor', () => {
+describe('groupFor', () => {
   it('puts a needs-action issue in Needs you before every other rule', () => {
     expect(
-      bandFor(buildIssue({ needsAction: true, awaitsDispatch: true, waitsOnBlockers: true })),
+      groupFor(buildIssue({ needsAction: true, awaitsDispatch: true, waitsOnBlockers: true })),
     ).toBe('needs');
   });
 
-  it.each(['in_progress', 'revision_in_progress', 'triage_in_progress'] as const)(
-    'puts a running %s issue with a worker card',
-    (state) => {
-      expect(bandFor(buildIssue({ state }))).toBe('workers');
-    },
-  );
-
-  it('puts a publishing run with the steps, not the workers', () => {
-    expect(bandFor(buildIssue({ state: 'in_progress', publishPhase: 'publishing' }))).toBe('steps');
+  it('puts a failed review run waiting for its retry in Needs you', () => {
+    expect(groupFor(buildIssue({ state: 'review_failed', needsAction: false }))).toBe('needs');
   });
 
-  it('puts an issue with a code step with the steps', () => {
-    expect(bandFor(buildIssue({ state: 'checks_pending' }))).toBe('steps');
+  it('keeps an unstarted issue that needs a person in Needs you', () => {
+    expect(groupFor(buildIssue({ needsAction: true, startedAt: null }))).toBe('needs');
   });
 
-  it('puts an issue waiting on blockers in Blocked even though it awaits dispatch', () => {
-    expect(
-      bandFor(buildIssue({ state: 'blocked', awaitsDispatch: true, waitsOnBlockers: true })),
-    ).toBe('blocked');
+  it.each([
+    ['in_progress', undefined],
+    ['checks_pending', undefined],
+    ['review', undefined],
+    ['in_progress', 'publishing'],
+  ] as const)('puts a started %s issue (publish phase %s) in Started', (state, publishPhase) => {
+    expect(groupFor(buildIssue({ state, publishPhase }))).toBe('started');
   });
 
-  it('puts an issue awaiting dispatch in the Pipeline', () => {
-    expect(bandFor(buildIssue({ state: 'queued', awaitsDispatch: true }))).toBe('pipeline');
+  it('puts a started issue waiting on blockers in Started', () => {
+    expect(groupFor(buildIssue({ waitsOnBlockers: true }))).toBe('started');
   });
 
-  it('puts an issue no rule matches in In progress, so it is still shown', () => {
-    expect(bandFor(buildIssue({ state: 'checks_pending' }))).toBe('steps');
+  it.each([null, undefined])('puts an issue with startedAt %s in Queue', (startedAt) => {
+    expect(groupFor(buildIssue({ state: 'queued', awaitsDispatch: true, startedAt }))).toBe('queue');
   });
 });
 
-describe('buildBoardBands', () => {
+describe('buildBoardGroups', () => {
   it('leaves out done issues silently', () => {
     // Act
-    const bands = buildBoardBands([buildIssue({ stage: 'done', state: 'completed' })], [], []);
+    const bands = buildBoardGroups([buildIssue({ stage: 'done', state: 'completed' })], [], []);
 
     // Assert
-    expect(bands.workers).toEqual([]);
+    expect(bands.started).toEqual([]);
   });
 
   it('still places an issue whose stage this dashboard does not know', () => {
     // Act
-    const bands = buildBoardBands(
+    const bands = buildBoardGroups(
       [buildIssue({ id: 'a', stage: null, state: 'checks_pending' })],
       [],
       [],
     );
 
     // Assert
-    expect(bands.steps).toEqual([
+    expect(bands.started).toEqual([
       expect.objectContaining({ stage: null, issue: expect.objectContaining({ id: 'a' }) }),
     ]);
   });
@@ -204,7 +203,7 @@ describe('buildBoardBands', () => {
     ];
 
     // Act
-    const bands = buildBoardBands(issues, [], []);
+    const bands = buildBoardGroups(issues, [], []);
 
     // Assert
     expect(ids(bands.needs)).toEqual([
@@ -224,46 +223,84 @@ describe('buildBoardBands', () => {
     );
 
     // Act
-    const bands = buildBoardBands(issues, [], []);
+    const bands = buildBoardGroups(issues, [], []);
 
     // Assert
     expect(bands.needs).toHaveLength(25);
   });
 
-  it('orders workers by when they started running, longest first', () => {
+  it('orders Started by when each issue was first claimed, then by issue number', () => {
     // Arrange
     const issues = [
-      buildIssue({ id: 'late', enteredStateAt: '2026-01-02T00:00:00Z' }),
-      buildIssue({ id: 'early', enteredStateAt: '2026-01-01T00:00:00Z' }),
+      buildIssue({ id: 'late', issueNumber: 1, startedAt: '2026-01-02T00:00:00Z' }),
+      buildIssue({ id: 'tie-b', issueNumber: 9, startedAt: '2026-01-01T00:00:00Z' }),
+      buildIssue({ id: 'tie-a', issueNumber: 5, startedAt: '2026-01-01T00:00:00Z' }),
     ];
 
     // Act
-    const bands = buildBoardBands(issues, [], []);
+    const groups = buildBoardGroups(issues, [], []);
 
     // Assert
-    expect(ids(bands.workers)).toEqual(['early', 'late']);
+    expect(ids(groups.started)).toEqual(['tie-a', 'tie-b', 'late']);
   });
 
-  it('gives each worker the run kind the server declares', () => {
+  it('keeps a started issue at its index while it moves between states that need no person', () => {
+    // Arrange
+    const a = buildIssue({ id: 'a', startedAt: '2026-01-01T00:00:00Z' });
+    const b = buildIssue({ id: 'b', startedAt: '2026-01-02T00:00:00Z' });
+    const states = ['queued', 'in_progress', 'checks_pending', 'review_queued', 'review'] as const;
+
+    // Act
+    const positions = states.map((state, i) =>
+      ids(
+        buildBoardGroups(
+          [b, a].map((x) => (x === b ? { ...x, state, enteredStateAt: `2026-02-0${i + 1}T00:00:00Z` } : x)),
+          [],
+          [],
+        ).started,
+      ).indexOf('b'),
+    );
+
+    // Assert
+    expect(positions).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it('returns an issue to its Started index when it leaves Needs you', () => {
+    // Arrange
+    const a = buildIssue({ id: 'a', startedAt: '2026-01-01T00:00:00Z' });
+    const b = buildIssue({ id: 'b', startedAt: '2026-01-02T00:00:00Z' });
+    const c = buildIssue({ id: 'c', startedAt: '2026-01-03T00:00:00Z' });
+
+    // Act
+    const needing = buildBoardGroups([a, { ...b, needsAction: true, state: 'failed' }, c], [], []);
+    const back = buildBoardGroups([a, b, c], [], []);
+
+    // Assert
+    expect(ids(needing.started)).toEqual(['a', 'c']);
+    expect(ids(needing.needs)).toEqual(['b']);
+    expect(ids(back.started)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('gives each started row the run kind the server declares', () => {
     // Arrange
     const issues = [
-      buildIssue({ id: 't', stage: 'triage', state: 'triage_in_progress', runKind: 'triage' }),
-      buildIssue({ id: 'c', state: 'in_progress', runKind: 'continuation' }),
-      buildIssue({ id: 'r', state: 'revision_in_progress', runKind: 'checks_fix' }),
+      buildIssue({ id: 't', issueNumber: 1, stage: 'triage', state: 'triage_in_progress', runKind: 'triage' }),
+      buildIssue({ id: 'c', issueNumber: 2, state: 'in_progress', runKind: 'continuation' }),
+      buildIssue({ id: 'r', issueNumber: 3, state: 'revision_in_progress', runKind: 'checks_fix' }),
     ];
 
     // Act
-    const bands = buildBoardBands(issues, [], []);
+    const bands = buildBoardGroups(issues, [], []);
 
     // Assert
-    expect(bands.workers.map((w) => [w.issue.id, w.runKind])).toEqual([
+    expect(bands.started.map((w) => [w.issue.id, w.runKind])).toEqual([
       ['t', 'triage'],
       ['c', 'continuation'],
       ['r', 'checks_fix'],
     ]);
   });
 
-  it('lists the pipeline in global dispatch order across stages', () => {
+  it('lists the queue in global dispatch order across stages', () => {
     // Arrange
     const issues = [
       queued('i1'),
@@ -272,10 +309,10 @@ describe('buildBoardBands', () => {
     ];
 
     // Act
-    const bands = buildBoardBands(issues, ['t1', 'i1', 'i2'], []);
+    const bands = buildBoardGroups(issues, ['t1', 'i1', 'i2'], []);
 
     // Assert
-    expect(bands.pipeline.map((p) => [p.issue.id, p.slot])).toEqual([
+    expect(bands.queue.map((p) => [p.issue.id, p.slot])).toEqual([
       ['t1', { kind: 'position', position: 1 }],
       ['i1', { kind: 'position', position: 2 }],
       ['i2', { kind: 'position', position: 3 }],
@@ -293,10 +330,10 @@ describe('buildBoardBands', () => {
     ];
 
     // Act
-    const bands = buildBoardBands(issues, ['first'], []);
+    const bands = buildBoardGroups(issues, ['first'], []);
 
     // Assert
-    expect(bands.pipeline.map((p) => [p.issue.id, p.slot.kind])).toEqual([
+    expect(bands.queue.map((p) => [p.issue.id, p.slot.kind])).toEqual([
       ['first', 'position'],
       ['detected-1', 'detected'],
       ['detected-2', 'detected'],
@@ -305,27 +342,27 @@ describe('buildBoardBands', () => {
     ]);
   });
 
-  it("gives a pipeline row the server's run kind", () => {
+  it("gives a queue row the server's run kind", () => {
     // Act
-    const bands = buildBoardBands(
+    const bands = buildBoardGroups(
       [queued('r', { state: 'revision_queued', runKind: 'checks_fix' })],
       ['r'],
       [],
     );
 
     // Assert
-    expect(bands.pipeline[0].runKind).toBe('checks_fix');
+    expect(bands.queue[0].runKind).toBe('checks_fix');
   });
 
-  it('places a queued review in the pipeline in the Review stage with its run kind', () => {
+  it('places a queued review in the queue in the Review stage with its run kind', () => {
     // Arrange
     const issue = queued('r', { state: 'review_queued', stage: 'review', runKind: 'review' });
 
     // Act
-    const bands = buildBoardBands([issue], ['r'], []);
+    const bands = buildBoardGroups([issue], ['r'], []);
 
     // Assert
-    expect(bands.pipeline).toEqual([
+    expect(bands.queue).toEqual([
       expect.objectContaining({
         stage: 'review',
         runKind: 'review',
@@ -334,7 +371,7 @@ describe('buildBoardBands', () => {
     ]);
   });
 
-  it('places a running review with the workers in the Review stage', () => {
+  it('places a running review in Started in the Review stage', () => {
     // Arrange
     const issue = buildIssue({
       id: 'r',
@@ -344,10 +381,10 @@ describe('buildBoardBands', () => {
     });
 
     // Act
-    const bands = buildBoardBands([issue], [], []);
+    const bands = buildBoardGroups([issue], [], []);
 
     // Assert
-    expect(bands.workers).toEqual([
+    expect(bands.started).toEqual([
       expect.objectContaining({ stage: 'review', runKind: 'review' }),
     ]);
   });
@@ -364,7 +401,7 @@ describe('buildBoardBands', () => {
     });
 
     // Act
-    const bands = buildBoardBands([issue], [], []);
+    const bands = buildBoardGroups([issue], [], []);
 
     // Assert
     expect(bands.needs).toEqual([
@@ -376,7 +413,7 @@ describe('buildBoardBands', () => {
     ]);
   });
 
-  it('places a running findings fix with the workers under its run kind', () => {
+  it('places a running findings fix in Started under its run kind', () => {
     // Arrange
     const issue = buildIssue({
       id: 'f',
@@ -386,60 +423,76 @@ describe('buildBoardBands', () => {
     });
 
     // Act
-    const bands = buildBoardBands([issue], [], []);
+    const bands = buildBoardGroups([issue], [], []);
 
     // Assert
-    expect(bands.workers).toEqual([expect.objectContaining({ runKind: 'findings_fix' })]);
+    expect(bands.started).toEqual([expect.objectContaining({ runKind: 'findings_fix' })]);
   });
 
   it.each([
-    ['pipeline', 'queued', false],
-    ['blocked', 'blocked', true],
+    ['queued', false],
+    ['blocked', true],
   ] as const)(
-    'still places a %s issue without a known run kind',
-    (band, state, waitsOnBlockers) => {
+    'still places a %s queue issue without a known run kind',
+    (state, waitsOnBlockers) => {
       // Arrange
       const issue = queued('q', { state, waitsOnBlockers, runKind: null });
 
       // Act
-      const bands = buildBoardBands([issue], ['q'], []);
+      const bands = buildBoardGroups([issue], ['q'], []);
 
       // Assert
-      expect(bands[band]).toEqual([expect.objectContaining({ runKind: null, issue })]);
+      expect(bands.queue).toEqual([expect.objectContaining({ runKind: null, issue })]);
     },
   );
 
-  it('still places a worker whose run kind is null', () => {
+  it('still places a started issue whose run kind is null', () => {
     // Arrange
     const issue = buildIssue({ id: 'w', state: 'in_progress', runKind: null });
 
     // Act
-    const bands = buildBoardBands([issue], [], []);
+    const bands = buildBoardGroups([issue], [], []);
 
     // Assert
-    expect(bands.workers).toEqual([expect.objectContaining({ runKind: null, issue })]);
+    expect(bands.started).toEqual([expect.objectContaining({ runKind: null, issue })]);
   });
 
-  it('lists blocked issues in server order', () => {
+  it('lists blocked issues after every other queue row, in server order', () => {
     // Arrange
     const issues = [
       queued('b2', { state: 'blocked', waitsOnBlockers: true, runKind: 'fresh' }),
+      queued('ineligible', { repositoryEligibilityStatus: 'ineligible' }),
       queued('b1', {
         state: 'triage_blocked',
         stage: 'triage',
         waitsOnBlockers: true,
         runKind: 'triage',
       }),
+      queued('first'),
     ];
 
     // Act
-    const bands = buildBoardBands(issues, [], []);
+    const bands = buildBoardGroups(issues, ['first'], []);
 
     // Assert
-    expect(bands.blocked.map((b) => [b.issue.id, b.runKind])).toEqual([
-      ['b2', 'fresh'],
-      ['b1', 'triage'],
+    expect(bands.queue.map((b) => [b.issue.id, b.slot.kind])).toEqual([
+      ['first', 'position'],
+      ['ineligible', 'ineligible'],
+      ['b2', 'blocked'],
+      ['b1', 'blocked'],
     ]);
+  });
+
+  it('raises no repository alert for a blocked issue in an ineligible repository', () => {
+    // Act
+    const bands = buildBoardGroups(
+      [queued('b', { waitsOnBlockers: true, repositoryEligibilityStatus: 'ineligible' })],
+      [],
+      [repository()],
+    );
+
+    // Assert
+    expect(bands.alerts).toEqual([]);
   });
 
   describe('repository alerts', () => {
@@ -473,7 +526,7 @@ describe('buildBoardBands', () => {
       ];
 
       // Act
-      const { alerts } = buildBoardBands(issues, [], repositories);
+      const { alerts } = buildBoardGroups(issues, [], repositories);
 
       // Assert
       expect(alerts).toEqual([
@@ -527,7 +580,7 @@ describe('buildBoardBands', () => {
       ];
 
       // Act
-      const { alerts } = buildBoardBands(issues, [], repositories);
+      const { alerts } = buildBoardGroups(issues, [], repositories);
 
       // Assert
       expect(alerts.map((a) => [a.repositoryId, a.firstViolation])).toEqual([
@@ -537,7 +590,7 @@ describe('buildBoardBands', () => {
 
     it('raises no alert for an unreachable repository', () => {
       // Act
-      const { alerts } = buildBoardBands(
+      const { alerts } = buildBoardGroups(
         [queued('a', { repositoryEligibilityStatus: 'unreachable' })],
         [],
         [repository()],
@@ -549,7 +602,7 @@ describe('buildBoardBands', () => {
 
     it('raises no alert for an ineligible repository with nothing queued', () => {
       // Act
-      const { alerts } = buildBoardBands(
+      const { alerts } = buildBoardGroups(
         [buildIssue({ repositoryEligibilityStatus: 'ineligible' })],
         [],
         [repository()],
@@ -563,7 +616,7 @@ describe('buildBoardBands', () => {
 
 describe('needs explanations', () => {
   function explanation(overrides: Partial<IssueSummary>): string {
-    return buildBoardBands([buildIssue({ needsAction: true, ...overrides })], [], []).needs[0]
+    return buildBoardGroups([buildIssue({ needsAction: true, ...overrides })], [], []).needs[0]
       .explanation;
   }
 
@@ -768,23 +821,63 @@ describe('needsReason', () => {
   });
 });
 
-describe('isRunning', () => {
-  it('is true while a worker runs', () => {
-    expect(isRunning(buildIssue({ state: 'in_progress' }))).toBe(true);
+describe('blockedMarker', () => {
+  it.each([
+    [[1618], 'Blocked by #1618'],
+    [[1618, 1619], 'Blocked by #1618 +1'],
+    [[1618, 1619, 1620], 'Blocked by #1618 +2'],
+    [[], 'Waiting on blockers'],
+    [undefined, 'Waiting on blockers'],
+  ])('reads %j as %s', (blockedBy, expected) => {
+    expect(blockedMarker(buildIssue({ blockedBy }))).toBe(expected);
+  });
+});
+
+describe('rowMarker', () => {
+  const NOW = Date.parse('2026-01-01T04:00:00Z');
+  const step = (name: string) => [{ step: name, actor: 'code', status: 'current', phase: null }] as const;
+
+  function startedItem(overrides: Partial<IssueSummary>) {
+    return buildBoardGroups([buildIssue(overrides)], [], []).started[0];
+  }
+
+  it('reads the step wording and the time in the state', () => {
+    expect(rowMarker(startedItem({ lifecycle: step('review_queued') }), NOW)).toBe('Queued for review · 4h');
   });
 
-  it('is false while the run publishes', () => {
-    expect(isRunning(buildIssue({ state: 'in_progress', publishPhase: 'publishing' }))).toBe(false);
+  it('reads In progress when a started issue has no lifecycle', () => {
+    expect(rowMarker(startedItem({ lifecycle: undefined }), NOW)).toBe('In progress · 4h');
   });
 
-  it('is false for a state with no worker', () => {
-    expect(isRunning(buildIssue({ state: 'checks_pending' }))).toBe(false);
+  it('reads the blockers of a started issue waiting on them', () => {
+    expect(rowMarker(startedItem({ waitsOnBlockers: true, blockedBy: [1618] }), NOW)).toBe('Blocked by #1618');
+  });
+
+  it('keeps Detected and Repo ineligible for queue rows', () => {
+    const queue = buildBoardGroups(
+      [
+        queued('d', { state: 'detected', stage: 'triage' }),
+        queued('i', { repositoryEligibilityStatus: 'ineligible' }),
+      ],
+      [],
+      [],
+    ).queue;
+    expect(queue.map((q) => rowMarker(q, NOW))).toEqual(['Detected', 'Repo ineligible']);
+  });
+
+  it('reads the blockers of a blocked queue row', () => {
+    const [row] = buildBoardGroups(
+      [queued('b', { waitsOnBlockers: true, blockedBy: [1618, 1619] })],
+      [],
+      [],
+    ).queue;
+    expect(rowMarker(row, NOW)).toBe('Blocked by #1618 +1');
   });
 });
 
 describe('rowAction', () => {
   function needsItem(overrides: Partial<IssueSummary>): NeedsItem {
-    const item = buildBoardBands(
+    const item = buildBoardGroups(
       [buildIssue({ issueNumber: 873, needsAction: true, ...overrides })],
       [],
       [],

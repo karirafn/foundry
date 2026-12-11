@@ -1,0 +1,12 @@
+<fd-board-row
+  titleText="Audit"
+  ariaLabel="Audit, open Suggestions"
+  [moved]="audit().moved"
+  (open)="pressed()"
+>
+  <span rowLead class="audit-row__lead">
+    <fd-slot-pip [filled]="holdsSlot()" />
+    <span class="audit-row__tag"><span class="sr-only">Run: </span>audit</span>
+  </span>
+  <span rowMarker [attr.title]="marker()">{{ marker() }}</span>
+</fd-board-row>

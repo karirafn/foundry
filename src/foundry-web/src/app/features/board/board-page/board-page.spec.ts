@@ -27,7 +27,11 @@ import { provideFakeHubs } from '../../../core/testing/fake-hub-transport';
 import { LastAudit } from '../../suggestions/audit-strip/audit-schedule.model';
 
 function item(id: string, issueNumber: number, overrides: Record<string, unknown> = {}) {
+  const unstarted = overrides['awaitsDispatch'] === true || overrides['waitsOnBlockers'] === true;
+  const state = (overrides['state'] as string | undefined) ?? 'in_progress';
   return {
+    startedAt: unstarted ? null : '2026-01-01T00:00:00Z',
+    holdsSlot: !unstarted && /in_progress$/.test(state) && overrides['publishPhase'] == null,
     id,
     issueNumber,
     title: `Issue ${issueNumber}`,
@@ -202,6 +206,13 @@ const REQUESTED_AUDIT: LastAudit = {
   failureReason: null,
 };
 
+const CLAIMED_AUDIT: LastAudit = {
+  ...REQUESTED_AUDIT,
+  status: 'claimed',
+  workerRunId: 'run-audit',
+  claimedAt: '2026-12-07T12:13:00Z',
+};
+
 function text(el: Element | null | undefined): string {
   return el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 }
@@ -276,7 +287,7 @@ describe('BoardPageComponent', () => {
     expect(board.textContent).toContain('Loading the board…');
   });
 
-  it('shows the bands in priority order', async () => {
+  it('shows the groups in priority order', async () => {
     // Act
     const { el } = await loaded([
       item('b', 1, {
@@ -293,23 +304,21 @@ describe('BoardPageComponent', () => {
     // Assert
     expect([...el.querySelectorAll('h2')].map((h) => h.id)).toEqual([
       'board-band-needs',
-      'board-band-progress',
-      'board-band-pipeline',
-      'board-band-blocked',
+      'board-band-started',
+      'board-band-queue',
     ]);
     expect(idsIn(el, '[aria-label="Issues that need you"]')).toEqual(['n']);
-    expect(idsIn(el, '[aria-label="Runs in progress"]')).toEqual(['w']);
-    expect(idsIn(el, '[aria-label="Pipeline in dispatch order"]')).toEqual(['p']);
-    expect(idsIn(el, '[aria-label="Blocked issues"]')).toEqual(['b']);
+    expect(idsIn(el, '[aria-label="Started issues"]')).toEqual(['w']);
+    expect(idsIn(el, '[aria-label="Queue in dispatch order"]')).toEqual(['p', 'b']);
   });
 
-  it('labels each band by its heading', async () => {
+  it('labels each group by its heading', async () => {
     // Act
     const { el } = await loaded([item('w', 3)]);
 
     // Assert
     const sections = [...el.querySelectorAll('.board section')];
-    expect(sections.map((s) => s.getAttribute('aria-labelledby'))).toEqual(['board-band-progress']);
+    expect(sections.map((s) => s.getAttribute('aria-labelledby'))).toEqual(['board-band-started']);
   });
 
   describe('Needs you', () => {
@@ -339,7 +348,7 @@ describe('BoardPageComponent', () => {
       const tinted = el.querySelectorAll('.board-band--tinted');
       expect(tinted).toHaveLength(1);
       expect(tinted[0].getAttribute('aria-labelledby')).toBe('board-band-needs');
-      expect(text(el.querySelector('.needs-band__count'))).toBe('2');
+      expect(text(el.querySelector('.needs-group__count'))).toBe('2');
       expect(text(el.querySelector('#board-band-needs .sr-only'))).toBe(', 2 items');
     });
 
@@ -429,8 +438,8 @@ describe('BoardPageComponent', () => {
       ]);
 
       // Assert
-      const card = el.querySelector('.needs-band__rows fd-board-row')!;
-      expect(text(card.querySelector('.needs-band__reason'))).toBe('Needs answers');
+      const card = el.querySelector('.needs-group__rows fd-board-row')!;
+      expect(text(card.querySelector('.needs-group__reason'))).toBe('Needs answers');
       const ref = card.querySelector('fd-issue-ref.board-row__repo')!;
       expect(text(ref.querySelector('.issue-ref__name'))).toBe('api');
       expect(text(ref.querySelector('.issue-ref__number'))).toBe('#42');
@@ -448,7 +457,7 @@ describe('BoardPageComponent', () => {
       ]);
 
       // Assert
-      const card = el.querySelector('.needs-band__rows fd-board-row')!;
+      const card = el.querySelector('.needs-group__rows fd-board-row')!;
       const buttons = card.querySelectorAll('button:not([hidden])');
       expect(buttons).toHaveLength(2);
       expect(buttons[0].getAttribute('aria-label')).toBe('Add retry, #42');
@@ -518,7 +527,7 @@ describe('BoardPageComponent', () => {
 
       // Assert
       const row = el.querySelector('[aria-label="Issues that need you"] fd-board-row')!;
-      expect(row.querySelector('.needs-band__why')?.getAttribute('title')).toBe(
+      expect(row.querySelector('.needs-group__why')?.getAttribute('title')).toBe(
         "Checks passed; the review didn't finish: invalid verdict",
       );
       expect(text(row.querySelector('.row-action__btn'))).toBe('Retry review');
@@ -542,7 +551,7 @@ describe('BoardPageComponent', () => {
       ]);
 
       // Assert
-      const row = el.querySelector('.needs-band__rows fd-board-row')!;
+      const row = el.querySelector('.needs-group__rows fd-board-row')!;
       expect(row.querySelector('fd-lifecycle-bar')).not.toBeNull();
       expect(el.querySelector('fd-lifecycle-row')).toBeNull();
     });
@@ -552,12 +561,12 @@ describe('BoardPageComponent', () => {
       const { el } = await loaded([item('n', 4, { state: 'failed', needsAction: true })]);
 
       // Assert
-      expect(el.querySelector('.needs-band__rows fd-board-row')).not.toBeNull();
+      expect(el.querySelector('.needs-group__rows fd-board-row')).not.toBeNull();
       expect(el.querySelector('fd-lifecycle-bar')).toBeNull();
     });
   });
 
-  describe('In progress', () => {
+  describe('Started', () => {
     it('shows a running row with its run kind, number and step marker', async () => {
       // Act
       const { el } = await loaded([
@@ -571,7 +580,7 @@ describe('BoardPageComponent', () => {
       ]);
 
       // Assert
-      const row = el.querySelector('.progress-band__rows fd-board-row')!;
+      const row = el.querySelector('.started-group__rows fd-board-row')!;
       expect(text(row.querySelector('fd-run-kind-tag'))).toBe('Run: triage');
       expect(text(row.querySelector('fd-issue-ref .issue-ref__number'))).toBe('#3');
       expect(text(row.querySelector('.board-row__marker'))).toBe('Implementing · 12m');
@@ -584,7 +593,7 @@ describe('BoardPageComponent', () => {
       const { el } = await loaded([item('w', 3, { enteredStateAt: minutesAgo(5) })]);
 
       // Assert
-      const row = el.querySelector('.progress-band__rows fd-board-row')!;
+      const row = el.querySelector('.started-group__rows fd-board-row')!;
       expect(text(row.querySelector('.board-row__marker'))).toBe('In progress · 5m');
       expect(row.querySelector('fd-lifecycle-bar')).toBeNull();
     });
@@ -594,11 +603,11 @@ describe('BoardPageComponent', () => {
       const { el } = await loaded([item('w', 3, { runKind: 'deploy' })]);
 
       // Assert
-      expect(idsIn(el, '[aria-label="Runs in progress"]')).toEqual(['w']);
+      expect(idsIn(el, '[aria-label="Started issues"]')).toEqual(['w']);
       expect(el.querySelector('fd-run-kind-tag')).toBeNull();
     });
 
-    it('renders no rail, activity panel, tasks toggle or last-event line in an In progress row', async () => {
+    it('renders no rail, activity panel, tasks toggle or last-event line in an Started row', async () => {
       // Arrange
       const h = await loaded([item('w', 3)]);
 
@@ -607,7 +616,7 @@ describe('BoardPageComponent', () => {
       await h.render();
 
       // Assert
-      const list = h.el.querySelector('.progress-band__rows')!;
+      const list = h.el.querySelector('.started-group__rows')!;
       expect(list.querySelector('fd-lifecycle-rail, fd-worker-activity, fd-last-event')).toBeNull();
       expect(list.querySelector('.worker-activity__toggle')).toBeNull();
     });
@@ -617,7 +626,7 @@ describe('BoardPageComponent', () => {
       const { el } = await loaded([item('w', 3, { round: 2, title: 'Fix it' })]);
 
       // Assert
-      const button = el.querySelector('.progress-band__rows .board-row__title')!;
+      const button = el.querySelector('.started-group__rows .board-row__title')!;
       expect(button.getAttribute('title')).toBe('Fix it · Round 2');
       expect(button.getAttribute('aria-label')).toBe('Fix it, #3, Round 2');
     });
@@ -631,7 +640,7 @@ describe('BoardPageComponent', () => {
       await h.render();
 
       // Assert
-      expect(h.el.querySelector('.progress-band__item')!.getAttribute('data-tone')).toBe('working');
+      expect(h.el.querySelector('.started-group__item')!.getAttribute('data-tone')).toBe('working');
     });
 
     it('turns the row rule to warning at the silence threshold', async () => {
@@ -643,7 +652,7 @@ describe('BoardPageComponent', () => {
       await h.render();
 
       // Assert
-      expect(h.el.querySelector('.progress-band__item')!.getAttribute('data-tone')).toBe('warning');
+      expect(h.el.querySelector('.started-group__item')!.getAttribute('data-tone')).toBe('warning');
     });
 
     it('keeps the working rule while background tasks run past the threshold', async () => {
@@ -665,7 +674,7 @@ describe('BoardPageComponent', () => {
       await h.render();
 
       // Assert
-      expect(h.el.querySelector('.progress-band__item')!.getAttribute('data-tone')).toBe('working');
+      expect(h.el.querySelector('.started-group__item')!.getAttribute('data-tone')).toBe('working');
     });
 
     it("keeps the summary's run kind when the run's activity arrives", async () => {
@@ -677,12 +686,12 @@ describe('BoardPageComponent', () => {
       await h.render();
 
       // Assert
-      expect(text(h.el.querySelector('.progress-band__rows fd-run-kind-tag'))).toBe(
+      expect(text(h.el.querySelector('.started-group__rows fd-run-kind-tag'))).toBe(
         'Run: implement',
       );
     });
 
-    it('shows a step Foundry runs as a row in the same list, saying what it does', async () => {
+    it('shows a started issue in a step Foundry runs, saying what it does', async () => {
       // Act
       const { el } = await loaded([
         item('s', 3, {
@@ -693,8 +702,8 @@ describe('BoardPageComponent', () => {
 
       // Assert
       expect(el.querySelector('h3')).toBeNull();
-      expect(idsIn(el, '[aria-label="Runs in progress"]')).toEqual(['s']);
-      expect(text(el.querySelector('.progress-band__rows .board-row__marker'))).toMatch(
+      expect(idsIn(el, '[aria-label="Started issues"]')).toEqual(['s']);
+      expect(text(el.querySelector('.started-group__rows .board-row__marker'))).toMatch(
         /^Waiting for checks · /,
       );
     });
@@ -708,8 +717,8 @@ describe('BoardPageComponent', () => {
       await h.render();
 
       // Assert
-      expect(text(h.el.querySelector('#board-band-progress'))).toBe('In progress·, 2 of 2 slots');
-      expect(h.el.querySelectorAll('.progress-band__pip--busy')).toHaveLength(2);
+      expect(text(h.el.querySelector('#board-band-started'))).toBe('Started·, 2 of 2 slots');
+      expect(h.el.querySelectorAll('.started-group__pips .slot-pip--filled')).toHaveLength(2);
     });
 
     it('says the slots are unavailable when capacity fails to load', async () => {
@@ -721,8 +730,8 @@ describe('BoardPageComponent', () => {
       await h.render();
 
       // Assert
-      expect(text(h.el.querySelector('#board-band-progress'))).toBe(
-        'In progress·, Slots unavailable',
+      expect(text(h.el.querySelector('#board-band-started'))).toBe(
+        'Started·, Slots unavailable',
       );
     });
 
@@ -735,20 +744,17 @@ describe('BoardPageComponent', () => {
         role: 'retrospective',
       });
 
-      it('shows a running audit as an Audit row while no issue is in progress', async () => {
+      it('shows no row for a running audit Agent Activity before the audit snapshot places it', async () => {
         // Arrange
         const h = await loaded([]);
 
         // Act
         h.roleRuns.set([audit]);
-        h.capacity.set({ maxConcurrent: 2, occupiedSlots: 1, freeSlots: 1 });
         await h.render();
 
         // Assert
-        expect(text(h.el.querySelector('.progress-band__runs fd-role-run-row button'))).toBe(
-          'Audit',
-        );
-        expect(h.el.querySelectorAll('.progress-band__pip--busy')).toHaveLength(1);
+        expect(h.el.querySelector('fd-role-run-row')).toBeNull();
+        expect(h.el.querySelector('fd-audit-row')).toBeNull();
       });
 
       it('labels a post-mortem row with the number of the issue it explains', async () => {
@@ -767,27 +773,29 @@ describe('BoardPageComponent', () => {
         expect(button.getAttribute('aria-label')).toBe('Post-mortem #321, open issue');
       });
 
-      it('lists the role rows after the issue rows, one per run', async () => {
+      it('lists the post-mortem row after the issue rows and the audit row last', async () => {
         // Arrange
-        const h = await loaded([item('w', 3)]);
+        const h = await loaded([item('w', 3)], '/', CLAIMED_AUDIT);
 
         // Act
-        h.roleRuns.set([postmortem('done-1'), audit]);
+        h.roleRuns.set([postmortem('done-1')]);
         h.capacity.set({ maxConcurrent: 4, occupiedSlots: 3, freeSlots: 1 });
         await h.render();
         h.httpMock.expectOne('/api/issues/done-1').flush({ id: 'done-1', issueNumber: 321 });
         await h.render();
 
         // Assert
-        const rows = [
-          ...h.el.querySelectorAll('.progress-band__rows > li, .progress-band__runs > li'),
-        ];
+        const rows = [...h.el.querySelectorAll('.started-group__rows > li')];
         expect(
           rows.map((r) =>
-            r.querySelector('fd-role-run-row') === null ? 'issue' : text(r.querySelector('button')),
+            r.querySelector('fd-role-run-row') !== null
+              ? text(r.querySelector('button'))
+              : r.querySelector('fd-audit-row') !== null
+                ? 'Audit'
+                : 'issue',
           ),
         ).toEqual(['issue', 'Post-mortem #321', 'Audit']);
-        expect(h.el.querySelectorAll('.progress-band__pip--busy')).toHaveLength(3);
+        expect(h.el.querySelectorAll('.started-group__pips .slot-pip--filled')).toHaveLength(3);
       });
 
       it('opens the issue pane when a post-mortem row is pressed', async () => {
@@ -816,12 +824,12 @@ describe('BoardPageComponent', () => {
       ]);
 
       // Assert
-      expect(el.querySelector('#board-band-progress')).toBeNull();
-      expect(el.querySelector('.progress-band__pips')).toBeNull();
+      expect(el.querySelector('#board-band-started')).toBeNull();
+      expect(el.querySelector('.started-group__pips')).toBeNull();
     });
   });
 
-  describe('Pipeline', () => {
+  describe('Queue', () => {
     it('lists every queued issue in global dispatch order with its position', async () => {
       // Act
       const { el } = await loaded([
@@ -848,10 +856,10 @@ describe('BoardPageComponent', () => {
 
       // Assert
       const rows = [
-        ...el.querySelectorAll('ol[aria-label="Pipeline in dispatch order"] fd-board-row'),
+        ...el.querySelectorAll('ol[aria-label="Queue in dispatch order"] fd-board-row'),
       ];
       expect(rows.map((r) => r.getAttribute('data-issue-id'))).toEqual(['t', 'i', 'd', 'x']);
-      expect(rows.map((r) => text(r.querySelector('.pipeline-band__position')))).toEqual([
+      expect(rows.map((r) => text(r.querySelector('.queue-group__position')))).toEqual([
         'Position #1 next',
         'Position #2',
         '',
@@ -860,7 +868,7 @@ describe('BoardPageComponent', () => {
       expect(text(rows[2].querySelector('.board-row__marker'))).toBe('Detected, no position yet');
       expect(text(rows[3].querySelector('.board-row__marker'))).toBe('Repo ineligible');
       expect(rows[0].querySelector('.board-row--next')).not.toBeNull();
-      expect(text(el.querySelector('.pipeline-band__count'))).toBe('·, 4 queued');
+      expect(text(el.querySelector('.queue-group__count'))).toBe('·, 4 queued');
     });
 
     it('names each row by its title and number, with the full slug in its description', async () => {
@@ -893,7 +901,7 @@ describe('BoardPageComponent', () => {
       );
       const h = await loaded(queued);
       expect(h.el.querySelectorAll('fd-board-row')).toHaveLength(10);
-      const more = h.el.querySelector<HTMLButtonElement>('.pipeline-band__more')!;
+      const more = h.el.querySelector<HTMLButtonElement>('.queue-group__more')!;
       expect(text(more)).toBe('Show all 12');
 
       // Act
@@ -920,12 +928,12 @@ describe('BoardPageComponent', () => {
       await h.render();
 
       // Assert
-      expect(text(h.el.querySelector('.pipeline-band__stale'))).toBe(
+      expect(text(h.el.querySelector('.queue-group__stale'))).toBe(
         'Queue order may be out of date',
       );
     });
 
-    it('shows a lifecycle bar and one status phrase on a pipeline row', async () => {
+    it('shows a lifecycle bar and the step with its time on a queue row', async () => {
       // Act
       const { el } = await loaded([
         item('r', 1030, {
@@ -942,16 +950,17 @@ describe('BoardPageComponent', () => {
       ]);
 
       // Assert
-      const row = el.querySelector('ol[aria-label="Pipeline in dispatch order"] fd-board-row')!;
+      const row = el.querySelector('ol[aria-label="Queue in dispatch order"] fd-board-row')!;
       expect(text(row.querySelector('.board-row__lead'))).toBe('Position #1 next');
       expect(
         row.querySelector('.board-row__bar fd-lifecycle-bar')?.getAttribute('aria-hidden'),
       ).toBe('true');
       expect(row.querySelector('fd-lifecycle-rail')).toBeNull();
-      expect(text(row.querySelector('.board-row__marker'))).toBe('Queued for implement · round 2');
-      expect(row.querySelector('.board-row__marker [title]')?.getAttribute('title')).toBe(
-        'Queued for implement · round 2',
+      expect(text(row.querySelector('.board-row__marker'))).toMatch(/^Queued for implement · \d+/);
+      expect(row.querySelector('.board-row__marker [title]')?.getAttribute('title')).toMatch(
+        /^Queued for implement · /,
       );
+      expect(row.querySelector('.board-row__title')?.getAttribute('title')).toContain('Round 2');
     });
 
     it('is hidden with no rows', async () => {
@@ -959,71 +968,60 @@ describe('BoardPageComponent', () => {
       const { el } = await loaded([item('w', 3)]);
 
       // Assert
-      expect(el.querySelector('fd-pipeline-band')).toBeNull();
+      expect(el.querySelector('fd-queue-group')).toBeNull();
     });
   });
 
-  describe('Blocked', () => {
-    const blocked = () => [
+  describe('blocked rows in Queue', () => {
+    const blocked = (overrides: Record<string, unknown> = {}) => [
       item('b', 1, {
         state: 'blocked',
         awaitsDispatch: true,
         runKind: 'fresh',
         waitsOnBlockers: true,
+        ...overrides,
       }),
     ];
+    const ROWS = 'ol[aria-label="Queue in dispatch order"] fd-board-row';
 
-    it('is collapsed by default behind a disclosure in its heading', async () => {
+    it('lists them inline after the other queue rows, with no disclosure', async () => {
       // Act
-      const { el } = await loaded(blocked());
+      const { el } = await loaded([
+        ...blocked(),
+        item('p', 2, { state: 'queued', awaitsDispatch: true, runKind: 'fresh' }),
+      ]);
 
       // Assert
-      const button = el.querySelector<HTMLButtonElement>('#board-band-blocked button')!;
-      expect(text(button)).toBe('Blocked 1');
-      expect(button.getAttribute('aria-expanded')).toBe('false');
-      expect(button.getAttribute('aria-controls')).toBe('board-blocked-list');
-      expect(el.querySelector('#board-blocked-list')?.hasAttribute('hidden')).toBe(true);
-      expect(text(el.querySelector('.blocked-band__aside'))).toBe(
-        'These start on their own once their blockers close.',
-      );
+      expect(idsIn(el, 'ol[aria-label="Queue in dispatch order"]')).toEqual(['p', 'b']);
+      expect(el.querySelector('#board-band-blocked')).toBeNull();
+      expect(el.querySelector('#board-band-queue button[aria-expanded]')).toBeNull();
     });
 
     it('leads each row with its run kind, not its role', async () => {
       // Act
-      const { el } = await loaded([
-        item('b', 1, {
-          stage: 'triage',
-          state: 'triage_blocked',
-          awaitsDispatch: true,
-          runKind: 'triage',
-          waitsOnBlockers: true,
-        }),
-      ]);
+      const { el } = await loaded(
+        blocked({ stage: 'triage', state: 'triage_blocked', runKind: 'triage' }),
+      );
 
       // Assert
-      const lead = el.querySelector('#board-blocked-list fd-board-row .board-row__lead');
+      const lead = el.querySelector(`${ROWS} .board-row__lead`);
       expect(text(lead?.querySelector('fd-run-kind-tag'))).toBe('Run: triage');
       expect(lead?.querySelector('fd-role-tag')).toBeNull();
     });
 
     it("shows the issue's lifecycle bar in the bar track", async () => {
       // Act
-      const { el } = await loaded([
-        item('b', 1, {
-          state: 'blocked',
-          awaitsDispatch: true,
-          runKind: 'fresh',
-          waitsOnBlockers: true,
+      const { el } = await loaded(
+        blocked({
           lifecycle: [
             { step: 'queued', actor: 'code', status: 'current', phase: 'waiting' },
             { step: 'implement', actor: 'claude', status: 'upcoming', phase: null },
           ],
         }),
-      ]);
+      );
 
       // Assert
-      const row = el.querySelector('#board-blocked-list fd-board-row')!;
-      expect(row.querySelector('.board-row__bar fd-lifecycle-bar')).not.toBeNull();
+      expect(el.querySelector(`${ROWS} .board-row__bar fd-lifecycle-bar`)).not.toBeNull();
     });
 
     it('leaves the bar track empty when the server serves no lifecycle', async () => {
@@ -1031,79 +1029,42 @@ describe('BoardPageComponent', () => {
       const { el } = await loaded(blocked());
 
       // Assert
-      const row = el.querySelector('#board-blocked-list fd-board-row')!;
-      expect(row.querySelector('fd-lifecycle-bar')).toBeNull();
+      expect(el.querySelector(`${ROWS} fd-lifecycle-bar`)).toBeNull();
     });
 
-    it('marks each row as waiting on blockers', async () => {
+    it.each([
+      [[1618], 'Blocked by #1618'],
+      [[1618, 1619], 'Blocked by #1618 +1'],
+      [[], 'Waiting on blockers'],
+    ])('marks a row blocked by %j as %s', async (blockedBy, marker) => {
       // Act
-      const { el } = await loaded(blocked());
+      const { el } = await loaded(blocked({ blockedBy }));
 
       // Assert
-      const row = el.querySelector('#board-blocked-list fd-board-row')!;
-      expect(text(row.querySelector('.board-row__marker'))).toBe('Waiting on blockers');
+      expect(text(el.querySelector(`${ROWS} .board-row__marker`))).toBe(marker);
     });
 
-    it('expands and remembers it', async () => {
-      // Arrange
-      const h = await loaded(blocked());
-      const button = h.el.querySelector<HTMLButtonElement>('#board-band-blocked button')!;
-
-      // Act
-      button.click();
-      await h.render();
-
-      // Assert
-      expect(button.getAttribute('aria-expanded')).toBe('true');
-      expect(h.el.querySelector('#board-blocked-list')?.hasAttribute('hidden')).toBe(false);
-      expect(localStorage.getItem('fd.board.blocked-open')).toBe('true');
-    });
-
-    it('opens expanded when it was left expanded', async () => {
-      // Arrange
-      localStorage.setItem('fd.board.blocked-open', 'true');
-
-      // Act
-      const { el } = await loaded(blocked());
-
-      // Assert
-      expect(el.querySelector('#board-blocked-list')?.hasAttribute('hidden')).toBe(false);
-    });
-
-    it('stays collapsed when storage fails', async () => {
-      // Arrange
-      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-        throw new Error('denied');
-      });
-
-      // Act
-      const { el } = await loaded(blocked());
-
-      // Assert
-      expect(el.querySelector('#board-blocked-list')?.hasAttribute('hidden')).toBe(true);
-    });
-
-    it('is hidden with no blocked issues', async () => {
+    it('is hidden with no queued or blocked issues', async () => {
       // Act
       const { el } = await loaded([item('w', 3)]);
 
       // Assert
-      expect(el.querySelector('fd-blocked-band')).toBeNull();
+      expect(el.querySelector('fd-queue-group')).toBeNull();
     });
   });
 
   describe('the audit', () => {
-    it("shows a requested audit as the Pipeline band's only row, reading 1 queued", async () => {
+    it("shows a requested audit as the Queue's only row, reading 1 queued", async () => {
       // Act
       const { el } = await loaded([], '/', REQUESTED_AUDIT);
 
       // Assert
       expect(el.querySelector('.board-page__empty')).toBeNull();
-      const rows = el.querySelectorAll('ol[aria-label="Pipeline in dispatch order"] > li');
+      const rows = el.querySelectorAll('ol[aria-label="Queue in dispatch order"] > li');
       expect(rows).toHaveLength(1);
-      expect(text(rows[0].querySelector('button'))).toBe('Audit · after the queue');
-      expect(text(el.querySelector('.pipeline-band__count'))).toBe('·, 1 queued');
-      expect(el.querySelector('fd-progress-band fd-role-run-row')).toBeNull();
+      expect(text(rows[0].querySelector('button'))).toBe('Audit');
+      expect(text(el.querySelector('.queue-group__count'))).toBe('·, 1 queued');
+      expect(el.querySelector('fd-started-group fd-audit-row')).toBeNull();
     });
 
     it('places a requested audit after every queued issue, outside the Show all cap', async () => {
@@ -1116,14 +1077,14 @@ describe('BoardPageComponent', () => {
       const { el } = await loaded(queued, '/', REQUESTED_AUDIT);
 
       // Assert
-      const rows = [...el.querySelectorAll('ol[aria-label="Pipeline in dispatch order"] > li')];
+      const rows = [...el.querySelectorAll('ol[aria-label="Queue in dispatch order"] > li')];
       expect(rows).toHaveLength(11);
-      expect(rows.at(-1)?.querySelector('fd-audit-pipeline-row')).not.toBeNull();
-      expect(text(el.querySelector('.pipeline-band__count'))).toBe('·, 12 queued');
-      expect(text(el.querySelector('.pipeline-band__more'))).toBe('Show all 11');
+      expect(rows.at(-1)?.querySelector('fd-audit-row')).not.toBeNull();
+      expect(text(el.querySelector('.queue-group__count'))).toBe('·, 12 queued');
+      expect(text(el.querySelector('.queue-group__more'))).toBe('Show all 11');
     });
 
-    it('shows a claimed audit in In progress only, reading Preparing before its Agent Activity', async () => {
+    it('shows a claimed audit in Started only, reading Preparing source before its Agent Activity', async () => {
       // Arrange
       const claimed: LastAudit = {
         ...REQUESTED_AUDIT,
@@ -1136,11 +1097,12 @@ describe('BoardPageComponent', () => {
       const { el } = await loaded([], '/', claimed);
 
       // Assert
-      expect(el.querySelector('fd-pipeline-band')).toBeNull();
+      expect(el.querySelector('fd-queue-group')).toBeNull();
       expect(el.querySelector('.board-page__empty')).toBeNull();
-      const rows = el.querySelectorAll('fd-progress-band fd-role-run-row');
+      const rows = el.querySelectorAll('fd-started-group fd-audit-row');
       expect(rows).toHaveLength(1);
-      expect(text(rows[0].querySelector('.role-run-row__summary'))).toMatch(/^Preparing · \d+s$/);
+      expect(text(rows[0].querySelector('.board-row__marker'))).toMatch(/^Preparing source · \d+s$/);
+      expect(rows[0].querySelectorAll('.slot-pip--filled')).toHaveLength(1);
     });
 
     it('leaves the board once the audit has ended', async () => {
@@ -1527,7 +1489,7 @@ describe('BoardPageComponent', () => {
       expect(TestBed.inject(Router).url).toBe('/?issue=f');
     });
 
-    it('returns focus to the band heading when the card moved into the collapsed Blocked band', async () => {
+    it('returns focus to the card when it moved from Started to Queue as blocked', async () => {
       // Arrange
       const h = await loaded([item('f', 142)]);
       await openCard(h, 'f');
@@ -1551,7 +1513,9 @@ describe('BoardPageComponent', () => {
 
       // Assert
       h.httpMock.match('/api/issues/f');
-      expect(document.activeElement).toBe(h.el.querySelector('#board-band-blocked button'));
+      expect(document.activeElement).toBe(
+        h.el.querySelector('#board-band-queue')!.closest('section')!.querySelector('[data-issue-id="f"] button'),
+      );
     });
 
     it('swaps to another card without closing', async () => {

@@ -90,6 +90,8 @@ export interface IssueSummary {
   postmortemSkippedReason?: PostmortemSkippedReason | null;
   /** The failure category token of the finished issue's failed post-mortem; null otherwise. */
   postmortemFailureCategory?: string | null;
+  /** When the issue's first worker run was claimed (ISO 8601); null or absent while it has not started. */
+  startedAt?: string | null;
   /** True while the issue has a worker run holding a Worker Slot, a finished issue's post-mortem run included. */
   holdsSlot?: boolean;
   /** Whether a completed issue's pull request was merged; null for any other state. */

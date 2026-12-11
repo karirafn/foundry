@@ -3022,6 +3022,22 @@ describe('IssueService board placement (#851)', () => {
     ]);
   });
 
+  it.each([
+    ['2026-01-02T03:04:05Z', '2026-01-02T03:04:05Z'],
+    [null, null],
+    [undefined, null],
+  ])('maps a served startedAt of %j to %j', (served, expected) => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [{ ...placedItem, startedAt: served }], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0].startedAt).toBe(expected);
+  });
+
   it('reads absent board facts as no slot, no merge value and no blockers', () => {
     // Arrange
     const { svc, http } = setup();

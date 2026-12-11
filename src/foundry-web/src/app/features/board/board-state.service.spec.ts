@@ -13,7 +13,7 @@ import {
 } from '../../core/testing/fake-connection-gate';
 import { RepositorySummary } from '../settings/repositories/repository.model';
 import { RepositoryService } from '../settings/repositories/repository.service';
-import { BoardBandsView, BoardStateService } from './board-state.service';
+import { BoardGroupsView, BoardStateService } from './board-state.service';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { FakeHubTransport, provideFakeHubs } from '../../core/testing/fake-hub-transport';
@@ -24,7 +24,11 @@ function onStep(step: string, phase: LifecycleStep['phase'] = 'running'): Lifecy
 }
 
 function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
+  const unstarted = overrides.awaitsDispatch === true || overrides.waitsOnBlockers === true;
+  const state = overrides.state ?? 'in_progress';
   return {
+    startedAt: unstarted ? null : '2026-01-01T00:00:00Z',
+    holdsSlot: !unstarted && /in_progress$/.test(state) && overrides.publishPhase == null,
     id: 'issue-1',
     issueNumber: 1,
     title: 'An issue',
@@ -178,8 +182,8 @@ function change(h: Harness, issues: IssueSummary[]): void {
 }
 
 function idsIn(
-  bands: BoardBandsView,
-  band: 'needs' | 'workers' | 'steps' | 'pipeline' | 'blocked',
+  bands: BoardGroupsView,
+  band: 'needs' | 'started' | 'queue',
 ): string[] {
   return bands[band].map((item) => item.issue.id);
 }
@@ -218,7 +222,7 @@ describe('BoardStateService', () => {
     load(h, [buildIssue({ id: 'a' })]);
 
     // Assert
-    expect(idsIn(h.service.bands(), 'workers')).toEqual(['a']);
+    expect(idsIn(h.service.groups(), 'started')).toEqual(['a']);
   });
 
   it('renders nothing while the first load is pending', () => {
@@ -230,7 +234,7 @@ describe('BoardStateService', () => {
     TestBed.tick();
 
     // Assert
-    expect(idsIn(h.service.bands(), 'workers')).toEqual([]);
+    expect(idsIn(h.service.groups(), 'started')).toEqual([]);
   });
 
   it('holds a later change until the batching window closes', () => {
@@ -243,7 +247,7 @@ describe('BoardStateService', () => {
     vi.advanceTimersByTime(149);
 
     // Assert
-    expect(idsIn(h.service.bands(), 'needs')).toEqual([]);
+    expect(idsIn(h.service.groups(), 'needs')).toEqual([]);
   });
 
   it('applies a change 150 ms after the last one', async () => {
@@ -256,7 +260,7 @@ describe('BoardStateService', () => {
     await vi.advanceTimersByTimeAsync(150);
 
     // Assert
-    expect(idsIn(h.service.bands(), 'needs')).toEqual(['a']);
+    expect(idsIn(h.service.groups(), 'needs')).toEqual(['a']);
   });
 
   it('applies a burst of changes no later than 500 ms after the first', async () => {
@@ -271,7 +275,7 @@ describe('BoardStateService', () => {
     }
 
     // Assert
-    expect(h.service.bands().workers[0].issue.title).toBe('t4');
+    expect(h.service.groups().started[0].issue.title).toBe('t4');
   });
 
   it('runs the placement changes of one window as one view transition', async () => {
@@ -293,7 +297,7 @@ describe('BoardStateService', () => {
 
     // Assert
     expect(start).toHaveBeenCalledTimes(1);
-    expect(idsIn(h.service.bands(), 'needs')).toEqual(['a', 'b']);
+    expect(idsIn(h.service.groups(), 'needs')).toEqual(['a', 'b']);
   });
 
   it('applies a change that moves no card without a view transition', async () => {
@@ -308,7 +312,7 @@ describe('BoardStateService', () => {
 
     // Assert
     expect(start).not.toHaveBeenCalled();
-    expect(h.service.bands().workers[0].issue.title).toBe('Renamed');
+    expect(h.service.groups().started[0].issue.title).toBe('Renamed');
   });
 
   it('applies changes without animation when the browser has no view transitions', async () => {
@@ -321,7 +325,7 @@ describe('BoardStateService', () => {
     await vi.advanceTimersByTimeAsync(150);
 
     // Assert
-    expect(idsIn(h.service.bands(), 'needs')).toEqual(['a']);
+    expect(idsIn(h.service.groups(), 'needs')).toEqual(['a']);
   });
 
   it('catches the AbortError of a skipped transition', async () => {
@@ -342,7 +346,7 @@ describe('BoardStateService', () => {
 
     // Assert
     expect(error).not.toHaveBeenCalled();
-    expect(idsIn(h.service.bands(), 'needs')).toEqual(['a']);
+    expect(idsIn(h.service.groups(), 'needs')).toEqual(['a']);
   });
 
   it('snaps without a transition or arrival while the gate is not live', async () => {
@@ -358,8 +362,8 @@ describe('BoardStateService', () => {
 
     // Assert: applied at once, before any debounce.
     expect(start).not.toHaveBeenCalled();
-    expect(idsIn(h.service.bands(), 'needs')).toEqual(['a']);
-    expect(h.service.bands().needs[0].arrived).toBe(false);
+    expect(idsIn(h.service.groups(), 'needs')).toEqual(['a']);
+    expect(h.service.groups().needs[0].arrived).toBe(false);
     expect(h.service.glided()).toBe(false);
   });
 
@@ -408,7 +412,7 @@ describe('BoardStateService', () => {
     await vi.advanceTimersByTimeAsync(1_200);
 
     // Assert
-    expect(idsIn(h.service.bands(), 'workers')).toEqual(['b']);
+    expect(idsIn(h.service.groups(), 'started')).toEqual(['b']);
   });
 
   it('renders the latest data at once on resync, without waiting for its effects', () => {
@@ -423,8 +427,8 @@ describe('BoardStateService', () => {
 
     // Assert
     expect(start).not.toHaveBeenCalled();
-    expect(idsIn(h.service.bands(), 'needs')).toEqual(['a']);
-    expect(h.service.bands().needs[0].arrived).toBe(false);
+    expect(idsIn(h.service.groups(), 'needs')).toEqual(['a']);
+    expect(h.service.groups().needs[0].arrived).toBe(false);
   });
 
   it('marks a card that starts needing a person as arrived', async () => {
@@ -437,7 +441,7 @@ describe('BoardStateService', () => {
     await vi.advanceTimersByTimeAsync(150);
 
     // Assert
-    expect(h.service.bands().needs[0].arrived).toBe(true);
+    expect(h.service.groups().needs[0].arrived).toBe(true);
   });
 
   it('keeps the arrival through the three beacon pulses', async () => {
@@ -451,7 +455,7 @@ describe('BoardStateService', () => {
     await vi.advanceTimersByTimeAsync(4_400);
 
     // Assert
-    expect(h.service.bands().needs[0].arrived).toBe(true);
+    expect(h.service.groups().needs[0].arrived).toBe(true);
   });
 
   it('clears the arrival once the beacon has pulsed three times after the glide', async () => {
@@ -465,7 +469,7 @@ describe('BoardStateService', () => {
     await vi.advanceTimersByTimeAsync(4_500);
 
     // Assert
-    expect(h.service.bands().needs[0].arrived).toBe(false);
+    expect(h.service.groups().needs[0].arrived).toBe(false);
   });
 
   it('does not mark cards that already needed a person on the first load', () => {
@@ -476,7 +480,7 @@ describe('BoardStateService', () => {
     load(h, [buildIssue({ id: 'a', needsAction: true, state: 'failed' })]);
 
     // Assert
-    expect(h.service.bands().needs[0].arrived).toBe(false);
+    expect(h.service.groups().needs[0].arrived).toBe(false);
   });
 
   it('announces a card that starts needing a person', async () => {
@@ -656,7 +660,7 @@ describe('BoardStateService', () => {
       await vi.advanceTimersByTimeAsync(150);
 
       // Assert
-      const needs = h.service.bands().needs;
+      const needs = h.service.groups().needs;
       expect(needs.map((c) => [c.issue.id, c.phase])).toEqual([
         ['z', 'live'],
         ['a', 'confirm'],
@@ -682,7 +686,7 @@ describe('BoardStateService', () => {
       await vi.advanceTimersByTimeAsync(150);
 
       // Assert
-      const ghost = h.service.bands().steps[0];
+      const ghost = h.service.groups().started[0];
       expect(ghost.phase).toBe('confirm');
       expect(ghost.issue.lifecycle?.[0].step).toBe('done');
     });
@@ -703,7 +707,7 @@ describe('BoardStateService', () => {
       await vi.advanceTimersByTimeAsync(1200);
 
       // Assert
-      expect(h.service.bands().needs[0].phase).toBe('collapse');
+      expect(h.service.groups().needs[0].phase).toBe('collapse');
     });
 
     it('removes the card once the collapse has run', async () => {
@@ -722,7 +726,7 @@ describe('BoardStateService', () => {
       await vi.advanceTimersByTimeAsync(1200 + 180);
 
       // Assert
-      expect(h.service.bands().needs).toEqual([]);
+      expect(h.service.groups().needs).toEqual([]);
     });
 
     it('announces the completion', async () => {
@@ -755,7 +759,7 @@ describe('BoardStateService', () => {
       await vi.advanceTimersByTimeAsync(150);
 
       // Assert
-      expect(idsIn(h.service.bands(), 'workers')).toEqual([]);
+      expect(idsIn(h.service.groups(), 'started')).toEqual([]);
     });
   });
 
@@ -771,8 +775,8 @@ describe('BoardStateService', () => {
       await pushAudit(h, REQUESTED_AUDIT);
 
       // Assert
-      expect(h.service.bands().audit).toEqual({
-        band: 'pipeline',
+      expect(h.service.groups().audit).toEqual({
+        band: 'queue',
         startedAt: REQUESTED_AUDIT.startedAt,
         sourceHost: 'github.com',
         moved: false,
@@ -790,7 +794,7 @@ describe('BoardStateService', () => {
       await pushAudit(h, CLAIMED_AUDIT);
 
       // Assert
-      expect(h.service.bands().audit).toMatchObject({ band: 'workers', workerRunId: 'run-audit' });
+      expect(h.service.groups().audit).toMatchObject({ band: 'started', workerRunId: 'run-audit' });
     });
 
     it('drops an audit that ended from the board', async () => {
@@ -803,7 +807,7 @@ describe('BoardStateService', () => {
       await pushAudit(h, { ...CLAIMED_AUDIT, status: 'completed', result: 'completed', endedAt: '2026-12-07T12:21:30Z' });
 
       // Assert
-      expect(h.service.bands().audit).toBeNull();
+      expect(h.service.groups().audit).toBeNull();
       expect(h.service.itemCount()).toBe(0);
     });
 
@@ -835,8 +839,8 @@ describe('BoardStateService', () => {
 
       // Assert
       expect(start).toHaveBeenCalledTimes(1);
-      expect(idsIn(h.service.bands(), 'needs')).toEqual(['a']);
-      expect(h.service.bands().audit?.band).toBe('workers');
+      expect(idsIn(h.service.groups(), 'needs')).toEqual(['a']);
+      expect(h.service.groups().audit?.band).toBe('started');
     });
 
     it('applies a claim that lands during an issue glide once that glide finishes', async () => {
@@ -856,14 +860,14 @@ describe('BoardStateService', () => {
       // Act
       await pushAudit(h, CLAIMED_AUDIT);
       await vi.advanceTimersByTimeAsync(500);
-      const auditDuringGlide = h.service.bands().audit?.band;
+      const auditDuringGlide = h.service.groups().audit?.band;
       finish();
       await vi.advanceTimersByTimeAsync(0);
 
       // Assert
-      expect(auditDuringGlide).toBe('pipeline');
+      expect(auditDuringGlide).toBe('queue');
       expect(start).toHaveBeenCalledTimes(2);
-      expect(h.service.bands().audit?.band).toBe('workers');
+      expect(h.service.groups().audit?.band).toBe('started');
     });
 
     it('skips the glide under reduced motion and fades the audit row in instead', async () => {
@@ -879,7 +883,7 @@ describe('BoardStateService', () => {
 
       // Assert
       expect(start).not.toHaveBeenCalled();
-      expect(h.service.bands().audit).toMatchObject({ band: 'workers', moved: true });
+      expect(h.service.groups().audit).toMatchObject({ band: 'started', moved: true });
     });
 
     it('skips the glide while the side sheet covers the board', async () => {
@@ -895,7 +899,7 @@ describe('BoardStateService', () => {
 
       // Assert
       expect(start).not.toHaveBeenCalled();
-      expect(h.service.bands().audit?.band).toBe('workers');
+      expect(h.service.groups().audit?.band).toBe('started');
     });
   });
 
@@ -908,7 +912,7 @@ describe('BoardStateService', () => {
     load(h, [buildIssue({ id: 'a', stage: null })]);
 
     // Assert
-    expect(idsIn(h.service.bands(), 'workers')).toEqual(['a']);
+    expect(idsIn(h.service.groups(), 'started')).toEqual(['a']);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -933,7 +937,7 @@ describe('BoardStateService', () => {
     expect(h.service.itemCount()).toBe(4);
   });
 
-  it('places the issues in their bands', () => {
+  it('places the issues in their groups', () => {
     // Arrange
     const h = setup();
 
@@ -953,14 +957,12 @@ describe('BoardStateService', () => {
     ]);
 
     // Assert
-    const bands = h.service.bands();
+    const bands = h.service.groups();
     expect([
       idsIn(bands, 'needs'),
-      idsIn(bands, 'workers'),
-      idsIn(bands, 'steps'),
-      idsIn(bands, 'pipeline'),
-      idsIn(bands, 'blocked'),
-    ]).toEqual([['n'], ['w'], ['s'], ['p'], ['b']]);
+      idsIn(bands, 'started'),
+      idsIn(bands, 'queue'),
+    ]).toEqual([['n'], ['w', 's'], ['p', 'b']]);
   });
 
   it('applies a pipeline renumbering without a view transition', async () => {
@@ -977,7 +979,7 @@ describe('BoardStateService', () => {
 
     // Assert
     expect(start).not.toHaveBeenCalled();
-    expect(idsIn(h.service.bands(), 'pipeline')).toEqual(['b', 'a']);
+    expect(idsIn(h.service.groups(), 'queue')).toEqual(['b', 'a']);
   });
 
   it('glides a band change even while the pipeline renumbers', async () => {
@@ -1013,7 +1015,7 @@ describe('BoardStateService', () => {
 
     // Assert
     expect(start).not.toHaveBeenCalled();
-    expect(h.service.bands().needs).toHaveLength(13);
+    expect(h.service.groups().needs).toHaveLength(13);
   });
 
   it('announces a worker that starts', async () => {
@@ -1035,6 +1037,34 @@ describe('BoardStateService', () => {
 
     // Assert
     expect(h.service.announcement()).toBe('#7 started: implement');
+  });
+
+  it('does not announce a start when a started issue changes state without taking a slot', async () => {
+    // Arrange
+    const h = setup();
+    load(h, [buildIssue({ id: 'a', issueNumber: 7, state: 'checks_pending', holdsSlot: false })]);
+
+    // Act
+    change(h, [buildIssue({ id: 'a', issueNumber: 7, state: 'review_queued', holdsSlot: false })]);
+    await vi.advanceTimersByTimeAsync(150);
+
+    // Assert
+    expect(h.service.announcement()).not.toContain('started');
+  });
+
+  it('keeps a started issue in its Started row without a glide while it changes between states', async () => {
+    // Arrange
+    const start = stubViewTransition();
+    const h = setup();
+    load(h, [buildIssue({ id: 'a', issueNumber: 7, state: 'checks_pending', holdsSlot: false })]);
+
+    // Act
+    change(h, [buildIssue({ id: 'a', issueNumber: 7, state: 'review_queued', holdsSlot: false })]);
+    await vi.advanceTimersByTimeAsync(150);
+
+    // Assert
+    expect(start).not.toHaveBeenCalled();
+    expect(idsIn(h.service.groups(), 'started')).toEqual(['a']);
   });
 
   it('announces a revision that starts with its run kind', async () => {
@@ -1119,7 +1149,7 @@ describe('BoardStateService', () => {
     await vi.advanceTimersByTimeAsync(150);
 
     // Assert
-    expect(h.service.bands().alerts[0].firstViolation).toBe('Require pull requests');
+    expect(h.service.groups().alerts[0].firstViolation).toBe('Require pull requests');
   });
 
   it('stops listening to the hub when destroyed', () => {
