@@ -116,8 +116,8 @@ internal sealed class ClaimedRunPipeline
     }
 
     /// <summary>
-    /// Starts a postmortem the way production does: a pending request waits, <see cref="ClaimSkippedHandler"/> gives it the
-    /// skipped slot, then one <see cref="WorkerRunStarter"/> tick starts it.
+    /// Starts a postmortem the way production does: a pending request waits, <see cref="PostmortemSlotGrantedHandler"/> gives it the
+    /// granted slot, then one <see cref="WorkerRunStarter"/> tick starts it.
     /// </summary>
     public async Task StartPostmortemAsync(FinishedIssueDispatch finished, CancellationToken cancellationToken)
     {
@@ -128,20 +128,19 @@ internal sealed class ClaimedRunPipeline
         _dbContext.ChangeTracker.Clear();
 
         WorkerRunStartSignal signal = new();
-        ClaimSkippedHandler handler = new(
+        PostmortemSlotGrantedHandler handler = new(
             _dbContext,
             new StubFinishedIssueQueries(finished),
             _settingsQueries,
             new NullDispatchPauseQueries(),
             new EveryRepositoryEligibleQuery(),
-            new NullRetrospectiveInputQueries(),
             _roleCatalog,
             signal,
             new AgentActivityReconcileSignal(),
             _integrationEventDispatcher,
             TimeProvider.System,
-            NullLogger<ClaimSkippedHandler>.Instance);
-        await handler.HandleAsync(new ClaimSkipped(workerRunId), cancellationToken);
+            NullLogger<PostmortemSlotGrantedHandler>.Instance);
+        await handler.HandleAsync(new PostmortemSlotGranted(workerRunId, finished.IssueId.Value), cancellationToken);
 
         WorkerRunStarter starter = new(
             _services.GetRequiredService<IServiceScopeFactory>(),

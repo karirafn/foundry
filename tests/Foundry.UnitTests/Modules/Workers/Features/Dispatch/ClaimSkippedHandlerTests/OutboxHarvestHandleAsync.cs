@@ -77,7 +77,6 @@ public sealed class OutboxHarvestHandleAsync : IAsyncDisposable
 
         ClaimSkippedHandler sut = new(
             dbContext,
-            new NoFinishedIssueQueries(),
             new NullGlobalSettingsQueries(true),
             new NullDispatchPauseQueries(),
             new EveryRepositoryEligibleQuery(),
@@ -101,11 +100,5 @@ public sealed class OutboxHarvestHandleAsync : IAsyncDisposable
             () => messages.Single().Payload.ShouldContain(auditId.ToString()),
             () => dbContext.Set<PendingRetrospective>().Any().ShouldBeFalse(),
             () => dbContext.Set<StartingRun>().Single().Id.ShouldBe(workerRunId));
-    }
-
-    private sealed class NoFinishedIssueQueries : IFinishedIssueQueries
-    {
-        public Task<FinishedIssueDispatch?> GetFinishedIssueAsync(IssueId issueId, CancellationToken cancellationToken) =>
-            Task.FromResult<FinishedIssueDispatch?>(null);
     }
 }

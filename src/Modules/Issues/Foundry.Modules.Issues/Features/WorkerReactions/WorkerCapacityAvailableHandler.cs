@@ -56,6 +56,16 @@ internal sealed class WorkerCapacityAvailableHandler(
                     @event.WorkerRunId);
                 break;
 
+            case SelectionOutcome.PostmortemGranted(IssueId issueId):
+                logger.LogInformation(
+                    "Granted worker run {WorkerRunId} to the post-mortem waiting for issue {IssueId}.",
+                    @event.WorkerRunId,
+                    issueId.Value);
+                await integrationEventDispatcher.DispatchAsync(
+                    [new PostmortemSlotGranted(@event.WorkerRunId, issueId.Value)],
+                    cancellationToken);
+                break;
+
             case SelectionOutcome.NoEligibleRepositories:
                 logger.LogDebug("No eligible repositories found; skipping dispatch.");
                 await integrationEventDispatcher.DispatchAsync(

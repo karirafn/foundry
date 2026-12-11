@@ -31,6 +31,7 @@ public sealed class RevisionAndContinuationGate : IAsyncDisposable
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
     private readonly CapturingDomainEventDispatcher _domainEventDispatcher = new();
+    private readonly StubPendingPostmortemQueries _pendingPostmortems = new();
 
     private static readonly RepositoryDispatchInfo DefaultDispatchInfo = new(
         "owner/repo",
@@ -77,6 +78,7 @@ public sealed class RevisionAndContinuationGate : IAsyncDisposable
                 _domainEventDispatcher,
                 branchWorkQueries),
             dispatchPauseQueries ?? new NullDispatchPauseQueries(),
+            _pendingPostmortems,
             NullLogger<DispatchCandidateSelector>.Instance);
     }
 

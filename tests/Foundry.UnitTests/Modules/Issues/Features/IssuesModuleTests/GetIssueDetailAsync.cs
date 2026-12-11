@@ -54,6 +54,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
     }
 
@@ -378,6 +379,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
 
         // Act
@@ -428,6 +430,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
 
         // Act
@@ -476,6 +479,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
 
         // Act
@@ -522,6 +526,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
 
         // Act
@@ -572,6 +577,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
 
         // Act
@@ -617,6 +623,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
 
         // Act
@@ -651,6 +658,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
 
         Result<IssueDetail> result = await sut.GetIssueDetailAsync(issue.Id, TestContext.Current.CancellationToken);

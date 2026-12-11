@@ -12,6 +12,12 @@ internal abstract record SelectionOutcome
     /// <summary>A candidate was found and its repository dispatch info resolved successfully.</summary>
     internal sealed record Selected(DispatchCandidate Candidate) : SelectionOutcome;
 
+    /// <summary>
+    /// The slot goes to the post-mortem waiting for the finished issue <paramref name="IssueId"/>: it ranked first, or its
+    /// issue is gone and the grant lets the Workers module drop it (ADR 0141).
+    /// </summary>
+    internal sealed record PostmortemGranted(Contracts.IssueId IssueId) : SelectionOutcome;
+
     /// <summary>Claimable issues exist but none of their repositories are eligible for dispatch at this tick.</summary>
     internal sealed record NoEligibleRepositories : SelectionOutcome;
 

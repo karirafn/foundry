@@ -12,12 +12,57 @@ public sealed class ComparisonTests
     private static readonly IssueId LowerId = IssueId.From(new Guid("00000000-0000-0000-0000-000000000001"));
     private static readonly IssueId HigherId = IssueId.From(new Guid("ffffffff-ffff-ffff-ffff-ffffffffffff"));
 
+    private static readonly DateTimeOffset Earlier = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Later = Earlier.AddMinutes(5);
+
+    [Fact]
+    public void WhenStarted_SortsBeforeUnstarted_EvenWithLowerTierRank()
+    {
+        // Arrange — a started fresh issue (tier 4) against an unstarted revision-tier key (tier 0)
+        DispatchOrderKey started = new(StartedAt: Later, TierRank: 4, Position: 9, IssueNumber: 9, Id: HigherId);
+        DispatchOrderKey unstarted = new(StartedAt: null, TierRank: 0, Position: 0, IssueNumber: 1, Id: LowerId);
+
+        // Act
+        int result = started.CompareTo(unstarted);
+
+        // Assert
+        result.ShouldBeLessThan(0);
+    }
+
+    [Fact]
+    public void WhenBothStarted_EarlierStartSortsFirst_WhateverTheirTierRank()
+    {
+        // Arrange — the earlier-started key is fresh (tier 4); the later one a revision (tier 0)
+        DispatchOrderKey earlierFresh = new(StartedAt: Earlier, TierRank: 4, Position: 9, IssueNumber: 9, Id: HigherId);
+        DispatchOrderKey laterRevision = new(StartedAt: Later, TierRank: 0, Position: 0, IssueNumber: 1, Id: LowerId);
+
+        // Act
+        int result = earlierFresh.CompareTo(laterRevision);
+
+        // Assert
+        result.ShouldBeLessThan(0);
+    }
+
+    [Fact]
+    public void WhenStartedAtEqual_OrdersByTierRank()
+    {
+        // Arrange
+        DispatchOrderKey revision = new(StartedAt: Earlier, TierRank: 0, Position: 9, IssueNumber: 9, Id: HigherId);
+        DispatchOrderKey fresh = new(StartedAt: Earlier, TierRank: 4, Position: 0, IssueNumber: 1, Id: LowerId);
+
+        // Act
+        int result = revision.CompareTo(fresh);
+
+        // Assert
+        result.ShouldBeLessThan(0);
+    }
+
     [Fact]
     public void WhenTierRankLower_SortsBefore_EvenWithWorsePositionAndIssueNumber()
     {
         // Arrange — revision (tier 0) with higher position and higher issue number vs fresh (tier 2) with position 0
-        DispatchOrderKey revision = new(TierRank: 0, Position: 999, IssueNumber: 999, Id: HigherId);
-        DispatchOrderKey fresh = new(TierRank: 2, Position: 0, IssueNumber: 1, Id: LowerId);
+        DispatchOrderKey revision = new(StartedAt: null, TierRank: 0, Position: 999, IssueNumber: 999, Id: HigherId);
+        DispatchOrderKey fresh = new(StartedAt: null, TierRank: 2, Position: 0, IssueNumber: 1, Id: LowerId);
 
         // Act
         int result = revision.CompareTo(fresh);
@@ -30,8 +75,8 @@ public sealed class ComparisonTests
     public void WhenTierRankEqual_OrdersByPosition()
     {
         // Arrange
-        DispatchOrderKey first = new(TierRank: 1, Position: 1, IssueNumber: 1, Id: LowerId);
-        DispatchOrderKey second = new(TierRank: 1, Position: 2, IssueNumber: 1, Id: LowerId);
+        DispatchOrderKey first = new(StartedAt: null, TierRank: 1, Position: 1, IssueNumber: 1, Id: LowerId);
+        DispatchOrderKey second = new(StartedAt: null, TierRank: 1, Position: 2, IssueNumber: 1, Id: LowerId);
 
         // Act
         int result = first.CompareTo(second);
@@ -44,8 +89,8 @@ public sealed class ComparisonTests
     public void WhenTierRankAndPositionEqual_OrdersByIssueNumber()
     {
         // Arrange
-        DispatchOrderKey lowerNumber = new(TierRank: 1, Position: 1, IssueNumber: 1, Id: LowerId);
-        DispatchOrderKey higherNumber = new(TierRank: 1, Position: 1, IssueNumber: 2, Id: LowerId);
+        DispatchOrderKey lowerNumber = new(StartedAt: null, TierRank: 1, Position: 1, IssueNumber: 1, Id: LowerId);
+        DispatchOrderKey higherNumber = new(StartedAt: null, TierRank: 1, Position: 1, IssueNumber: 2, Id: LowerId);
 
         // Act
         int result = lowerNumber.CompareTo(higherNumber);
@@ -58,8 +103,8 @@ public sealed class ComparisonTests
     public void WhenTierRankPositionAndIssueNumberEqual_OrdersById()
     {
         // Arrange — ordinal string ordering: "00000000-..." < "ffffffff-..."
-        DispatchOrderKey withLowerId = new(TierRank: 0, Position: 0, IssueNumber: 1, Id: LowerId);
-        DispatchOrderKey withHigherId = new(TierRank: 0, Position: 0, IssueNumber: 1, Id: HigherId);
+        DispatchOrderKey withLowerId = new(StartedAt: null, TierRank: 0, Position: 0, IssueNumber: 1, Id: LowerId);
+        DispatchOrderKey withHigherId = new(StartedAt: null, TierRank: 0, Position: 0, IssueNumber: 1, Id: HigherId);
 
         // Act
         int result = withLowerId.CompareTo(withHigherId);
@@ -72,8 +117,8 @@ public sealed class ComparisonTests
     public void WhenAllFieldsEqual_ReturnsZero()
     {
         // Arrange
-        DispatchOrderKey left = new(TierRank: 0, Position: 5, IssueNumber: 1, Id: LowerId);
-        DispatchOrderKey right = new(TierRank: 0, Position: 5, IssueNumber: 1, Id: LowerId);
+        DispatchOrderKey left = new(StartedAt: null, TierRank: 0, Position: 5, IssueNumber: 1, Id: LowerId);
+        DispatchOrderKey right = new(StartedAt: null, TierRank: 0, Position: 5, IssueNumber: 1, Id: LowerId);
 
         // Act
         int result = left.CompareTo(right);
@@ -91,19 +136,21 @@ public sealed class ComparisonTests
         // 3. continuation tier=1, pos=1, higher issue number
         // 4. fresh tier=2, pos=1 (highest tier)
         // 5. fresh tier=2, pos=2 (same tier, higher position)
-        DispatchOrderKey revisionFirstRepo = new(TierRank: 0, Position: 1, IssueNumber: 1, Id: LowerId);
+        DispatchOrderKey revisionFirstRepo = new(StartedAt: null, TierRank: 0, Position: 1, IssueNumber: 1, Id: LowerId);
         DispatchOrderKey continuationFirstRepoLowerNumber = new(
+            StartedAt: null,
             TierRank: 1,
             Position: 1,
             IssueNumber: 1,
             Id: LowerId);
         DispatchOrderKey continuationFirstRepoHigherNumber = new(
+            StartedAt: null,
             TierRank: 1,
             Position: 1,
             IssueNumber: 2,
             Id: LowerId);
-        DispatchOrderKey freshFirstRepo = new(TierRank: 2, Position: 1, IssueNumber: 1, Id: LowerId);
-        DispatchOrderKey freshSecondRepo = new(TierRank: 2, Position: 2, IssueNumber: 1, Id: LowerId);
+        DispatchOrderKey freshFirstRepo = new(StartedAt: null, TierRank: 2, Position: 1, IssueNumber: 1, Id: LowerId);
+        DispatchOrderKey freshSecondRepo = new(StartedAt: null, TierRank: 2, Position: 2, IssueNumber: 1, Id: LowerId);
 
         List<DispatchOrderKey> shuffled =
         [

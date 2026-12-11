@@ -1,4 +1,5 @@
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 
@@ -8,7 +9,7 @@ namespace Foundry.Modules.Issues.Domain.Entities;
 /// Intermediate abstract base for issue states that can be claimed by a worker.
 /// Carries the polymorphic dispatch members shared by all queued variants.
 /// </summary>
-public abstract class QueuedIssue : Issue
+public abstract class QueuedIssue : Issue, IDispatchOrderCandidate
 {
     // Private parameterless constructor for EF Core materialization.
     private protected QueuedIssue()

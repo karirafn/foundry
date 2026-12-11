@@ -25,6 +25,9 @@ namespace Foundry.UnitTests.Modules.Issues.Features.WorkerReactions.WorkerCapaci
 
 public sealed class HandleAsync : IAsyncDisposable
 {
+    // Every seeded issue starts at the same moment, so the order falls to TierRank, Position and IssueNumber.
+    private static readonly DateTimeOffset StartedTogether = new(2026, 6, 1, 8, 0, 0, TimeSpan.Zero);
+
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
     private readonly CapturingDomainEventDispatcher _domainEventDispatcher;
@@ -71,6 +74,7 @@ public sealed class HandleAsync : IAsyncDisposable
                 issueBlockerQueries ?? new StubIssueBlockerQueries(),
                 _domainEventDispatcher),
             new NullDispatchPauseQueries(),
+            new StubPendingPostmortemQueries(),
             NullLogger<DispatchCandidateSelector>.Instance);
 
         IssueClaimer claimer = new(
@@ -91,6 +95,7 @@ public sealed class HandleAsync : IAsyncDisposable
     private FreshQueuedIssue SeedQueuedIssue(MonitoredRepositoryId repositoryId, int issueNumber = 1)
     {
         FreshQueuedIssue queued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -221,6 +226,7 @@ public sealed class HandleAsync : IAsyncDisposable
 
         // Ineligible issue has a lower issue number and earlier timestamp so it would otherwise head the queue
         FreshQueuedIssue ineligibleQueued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(ineligibleRepoId)
             .WithIssueNumber(1)
             .WithTitle("Ineligible Issue")
@@ -229,6 +235,7 @@ public sealed class HandleAsync : IAsyncDisposable
         _dbContext.Set<Issue>().Add(ineligibleQueued);
 
         FreshQueuedIssue eligibleQueued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(eligibleRepoId)
             .WithIssueNumber(2)
             .WithTitle("Eligible Issue")
@@ -545,6 +552,7 @@ public sealed class HandleAsync : IAsyncDisposable
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
         FreshQueuedIssue queued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(10)
             .WithTitle("Issue 10")
@@ -582,6 +590,7 @@ public sealed class HandleAsync : IAsyncDisposable
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
         FreshQueuedIssue queued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(11)
             .WithTitle("Issue 11")
@@ -739,6 +748,7 @@ public sealed class HandleAsync : IAsyncDisposable
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
         FreshQueuedIssue queued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(42)
             .WithTitle("Add Health Check")
@@ -1211,6 +1221,7 @@ public sealed class HandleAsync : IAsyncDisposable
     private InProgressIssue SeedInProgressIssue(MonitoredRepositoryId repositoryId, WorkerRunId workerRunId)
     {
         InProgressIssue inProgress = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(50)
             .WithTitle("In Progress Issue")
@@ -1228,6 +1239,7 @@ public sealed class HandleAsync : IAsyncDisposable
         DateTimeOffset detectedAt)
     {
         FreshQueuedIssue queued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -1245,6 +1257,7 @@ public sealed class HandleAsync : IAsyncDisposable
         DateTimeOffset detectedAt)
     {
         RevisionQueuedIssue revisionQueued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -1261,6 +1274,7 @@ public sealed class HandleAsync : IAsyncDisposable
         DateTimeOffset detectedAt)
     {
         ContinuationQueuedIssue continuationQueued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(10)
             .WithDetectedAt(detectedAt)
@@ -1278,6 +1292,7 @@ public sealed class HandleAsync : IAsyncDisposable
         DateTimeOffset? detectedAt = null)
     {
         ContinuationQueuedIssue continuationQueued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(10)
             .WithDetectedAt(detectedAt ?? DateTimeOffset.UtcNow)
@@ -1296,6 +1311,7 @@ public sealed class HandleAsync : IAsyncDisposable
         DateTimeOffset? detectedAt = null)
     {
         RevisionQueuedIssue revisionQueued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -1433,6 +1449,7 @@ public sealed class HandleAsync : IAsyncDisposable
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
         RevisionQueuedIssue revision = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(5)
             .RevisionQueued();

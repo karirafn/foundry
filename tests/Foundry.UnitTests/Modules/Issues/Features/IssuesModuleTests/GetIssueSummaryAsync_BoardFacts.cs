@@ -44,6 +44,7 @@ public sealed class GetIssueSummaryAsync_BoardFacts : IAsyncDisposable
             new StubMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
     }
 

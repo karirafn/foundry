@@ -58,6 +58,7 @@ public sealed class GetIssueDetailAsync_CatchUp : IAsyncDisposable
             _mergeQueue,
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
     }
 

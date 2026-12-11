@@ -10,7 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Foundry.Modules.Issues.Features.Claiming;
 
 /// <summary>
-/// The first, read-only stage of dispatch selection: the eligible repositories with queued work, without the
+/// The first, read-only stage of dispatch selection: the eligible repositories with queued work or a waiting post-mortem,
+/// without the
 /// repositories on a paused provider host (<see cref="DispatchPauseState.PausedHosts"/>) and, while the package proxy is
 /// paused (<see cref="DispatchPauseState.PackageProxyPause"/>), without the repositories that declare Package Sources.
 /// </summary>
@@ -19,12 +20,21 @@ internal sealed class DispatchableRepositories(
     IRepositoryEligibilityQuery repositoryEligibilityQuery,
     IDispatchPauseQueries dispatchPauseQueries)
 {
-    public async Task<DispatchableRepositoriesOutcome> ResolveAsync(CancellationToken cancellationToken)
+    public Task<DispatchableRepositoriesOutcome> ResolveAsync(CancellationToken cancellationToken) =>
+        ResolveAsync([], cancellationToken);
+
+    /// <param name="postmortemRepositoryIds">The repositories of the finished issues whose post-mortem waits for a slot.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    public async Task<DispatchableRepositoriesOutcome> ResolveAsync(
+        IReadOnlyCollection<MonitoredRepositoryId> postmortemRepositoryIds,
+        CancellationToken cancellationToken)
     {
-        List<MonitoredRepositoryId> queuedRepoIds = await db.Set<QueuedIssue>()
-            .Select(c => c.MonitoredRepositoryId)
-            .Distinct()
-            .ToListAsync(cancellationToken);
+        List<MonitoredRepositoryId> queuedRepoIds = (await db.Set<QueuedIssue>()
+                .Select(c => c.MonitoredRepositoryId)
+                .Distinct()
+                .ToListAsync(cancellationToken))
+            .Union(postmortemRepositoryIds)
+            .ToList();
 
         if (queuedRepoIds.Count == 0)
         {
@@ -68,7 +78,7 @@ internal abstract record DispatchableRepositoriesOutcome
     {
     }
 
-    /// <summary>No issue is queued.</summary>
+    /// <summary>No issue is queued and no post-mortem of the caller's waits.</summary>
     internal sealed record NothingQueued : DispatchableRepositoriesOutcome;
 
     /// <summary>Issues are queued, but none of their repositories is eligible.</summary>

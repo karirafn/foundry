@@ -748,17 +748,25 @@ Lowering the limit below the current in-flight count does not preempt running wo
 
 ## Dispatch Order
 
-The total order that governs which queued issue is claimed next and the order the dashboard list query serves queued issues in.
-The comparison primitive is the four-tuple `DispatchOrderKey` — `(TierRank, Position, IssueNumber, Id)`, evaluated in that precedence:
+The total order that governs which candidate gets a free [Worker Slot](#worker-slot) next — a queued issue or a waiting post-mortem — and the order the dashboard list query serves queued issues in ([ADR 0141](docs/adr/0141-started-work-takes-slots-first-post-mortems-included.md)).
+Started work takes slots first: an issue that has begun runs to the end before new work takes its slots.
+The comparison primitive is the five-tuple `DispatchOrderKey` — `(StartedAt, TierRank, Position, IssueNumber, Id)`, evaluated in that precedence:
 
-- **TierRank** — a property of the queued state variant that encodes dispatch-priority class: revision (0) < review (1) < continuation (2) < triage (3) < fresh (4) ([ADR 0113](docs/adr/0113-review-judges-the-verified-head-after-the-checks-gate-and-code-derives-its-outcome.md), replacing ADR 0097's order). A review sits behind revisions so it never overtakes a revision answering a person, and ahead of every other run because it only judges work already done. Lower rank is claimed first; this is the primary ordering criterion.
+- **StartedAt** — the issue's [`StartedAt`](#started), its first claim of any run kind. Every started candidate ranks before every unstarted one (null `StartedAt`), the earliest start first, whatever its run kind. This is the primary ordering criterion. A waiting post-mortem is started work: it ranks by its finished issue's `StartedAt`, or by its `PendingPostmortem.RequestedAt` when that issue has no recorded start.
+- **TierRank** — a property of the queued state variant that encodes dispatch-priority class: revision (0) < review (1) < continuation (2) < triage (3) < fresh (4) ([ADR 0113](docs/adr/0113-review-judges-the-verified-head-after-the-checks-gate-and-code-derives-its-outcome.md)); a waiting post-mortem ranks 5 (`DispatchOrderKey.PostmortemTierRank`), so it yields to an issue started at the same moment. It orders unstarted issues and breaks ties between equal starts. A revision answering a person can wait behind an earlier-started review: finishing started work first is the deliberate trade.
 - **Position** — the `EligibleRepository.Position` of the repository that owns the issue, supplied externally into the key. Lower position is preferred within a tier.
 - **IssueNumber** — the provider's issue number (the per-project `iid` on GitLab), lowest first within the same repository and tier, reflecting author intent rather than when Foundry noticed the issue (see [ADR 0025](docs/adr/0025-shared-dispatch-order.md)). `DetectedAt` is not a key component.
 - **Id** — guarantees a deterministic total order when all other fields are equal.
 
+Waiting post-mortems are candidates through `IPendingPostmortemQueries.GetWaitingPostmortemsAsync` (Workers Contracts), which lists every `PendingPostmortem` row and none while Self-improvement is off.
+The selector keeps one only when its issue's repository is dispatchable (eligible, not on a paused host, not held by a package-proxy pause); it counts against that repository's headroom like an issue and skips the claim-time blocker re-check, because its issue is finished.
+When one wins, the selector publishes `PostmortemSlotGranted`, and Workers' `PostmortemSlotGrantedHandler` starts the run in the same save that deletes the `PendingPostmortem` row and the reservation, or releases the reservation when the post-mortem cannot start; a missing row starts nothing, so a redelivered grant starts no second run.
+A post-mortem whose finished issue or repository is gone is granted only when no other candidate can take the slot, so Workers drops it.
+An audit (`PendingRetrospective`) takes only a slot that no issue and no post-mortem claimed (`ClaimSkippedHandler`).
+
 The single shared artifact consumed by both the dispatcher and the dashboard is a **capacity-aware ordering** over this key (`CapacityAwareDispatchOrder`): a multi-pass walk over the `DispatchOrderKey`-sorted sequence that carries each repository's remaining headroom.
-An issue whose repository has remaining headroom takes the next place and decrements the headroom; an issue whose repository is at its [Repository Worker Limit](#repository-worker-limit) defers to a subsequent pass.
-The selector (`DispatchCandidateSelector`) takes the claimable head of this sequence; the dashboard query renders the sequence and derives Queue Position by index.
+A candidate whose repository has remaining headroom takes the next place and decrements the headroom; a candidate whose repository is at its [Repository Worker Limit](#repository-worker-limit) defers to a subsequent pass.
+The selector (`DispatchCandidateSelector`) takes the claimable head of this sequence; the dashboard query walks the same candidates, waiting post-mortems included, renders the queued issues of the sequence (a post-mortem takes headroom but is not a queued row) and derives Queue Position by index.
 The two consumers feed the walk different headroom inputs via the `DispatchHeadroom` value object:
 
 - The selector uses **claim headroom** (`DispatchHeadroom.ForClaim`): `max(0, MaxConcurrentWorkers − inFlight)` — headroom as it actually is right now.
@@ -1027,7 +1035,8 @@ Created atomically with the `WorkerCapacityAvailable` outbox row inside `WorkerD
 
 - **Reserve** — `WorkerDispatchService` creates one `DispatchReservation` per `WorkerCapacityAvailable` event it publishes.
 - **Consume** — `IssueClaimedHandler` deletes the reservation for the claimed `WorkerRunId` in the same save as the new `StartingRun` row — one atomic transaction.
-- **Release on skip** — `ClaimSkippedHandler` deletes the reservation when the Issues module publishes `Claim Skipped` (no eligible candidate found).
+- **Release on skip** — `ClaimSkippedHandler` deletes the reservation when the Issues module publishes `Claim Skipped` (no eligible candidate found), unless a waiting audit takes the slot.
+- **Grant to a post-mortem** — `PostmortemSlotGrantedHandler` deletes the reservation when the Issues module publishes `PostmortemSlotGranted`, in the same save as the post-mortem's `StartingRun` row, or alone when the post-mortem cannot start ([ADR 0141](docs/adr/0141-started-work-takes-slots-first-post-mortems-included.md)).
 - **Release on sweep** — `StaleReservationService` deletes reservations whose `ReservedAt` is older than the stale threshold (2 minutes).
 
 The sweep runs independently of `StaleStartingRunService` and has no Docker dependency, so a Docker outage cannot prevent stale reservations from being cleared (see [ADR 0069](docs/adr/0069-dispatch-capacity-held-by-a-durable-slot-reservation.md)).
@@ -1036,7 +1045,7 @@ A reservation counts against [Worker Slot Occupancy](#worker-slot-occupancy) fro
 
 ## Claim Skipped
 
-An integration event published by the Issues module (`WorkerCapacityAvailableHandler`) when a `WorkerCapacityAvailable` event is delivered but no eligible candidate can be claimed.
+An integration event published by the Issues module (`WorkerCapacityAvailableHandler`) when a `WorkerCapacityAvailable` event is delivered but no eligible candidate can be claimed and no waiting post-mortem is granted the slot.
 Carries `WorkerRunId` — the same id that was reserved and is now free to reuse.
 
 Three non-`Selected` outcomes trigger `Claim Skipped`:
@@ -1045,7 +1054,7 @@ Three non-`Selected` outcomes trigger `Claim Skipped`:
 - `NoCandidates` — repositories are eligible but no queued issue exists among them.
 - `AllCandidatesUnresolvable` — every candidate's repository lacks resolvable dispatch info.
 
-`ClaimSkippedHandler` (Workers module) deletes the matching `DispatchReservation` on receipt, freeing the slot for the next dispatch tick.
+`ClaimSkippedHandler` (Workers module) starts the waiting audit (`PendingRetrospective`) under the reserved run unless its source host is paused; otherwise it deletes the matching `DispatchReservation` on receipt, freeing the slot for the next dispatch tick. It never starts a post-mortem: post-mortems rank in [Dispatch Order](#dispatch-order).
 Redelivery is idempotent — if the reservation was already deleted (by the sweep or a prior delivery), the handler is a no-op.
 
 ## Queued Issue
@@ -2124,7 +2133,7 @@ One run of the `retrospective` role over a Metrics Packet, owned by the Improvem
 At most one audit runs at a time: an audit runs until it ends (`EndedAt` null), and the unique filtered index `ix_audits_running` holds the rule.
 `RunRetrospective` opens one, builds its Metrics Packet and fixed input in the same save, and publishes `RetrospectiveRequested`; it is reached from `POST /api/retrospective/run` (Run audit now) and from `RetrospectiveScheduler`.
 The scheduler finds an audit due once 20 issues have finished since the last audit started and 7 days have passed since it (the first audit needs only the 20 issues); a due audit opens when the dispatch queue is quiet, or once it has waited 24 hours of running time, and waits while the Self-improvement switch is off.
-Workers records the request as a **pending retrospective** (table `pending_retrospectives`), which waits for a Worker Slot that no queued issue claims (`ClaimSkippedHandler`) and keeps waiting while the source repository's provider host is paused.
+Workers records the request as a **pending retrospective** (table `pending_retrospectives`), which waits for a Worker Slot that no queued issue and no waiting post-mortem claims (`ClaimSkippedHandler`) and keeps waiting while the source repository's provider host is paused.
 An audit has a status that moves forward only: `requested` (opened, waiting for a Worker Slot) → `claimed` (Workers gave its run a Worker Slot and publishes `RetrospectiveRunClaimed` in the same save that removes the pending retrospective and inserts the run; `ClaimedAt` and the run are recorded) → `running` (its container started, `RetrospectiveRunStarted`; `RunStartedAt` and its source are recorded) → `completed` with its counts — new, re-sighted, withdrawn, reverts, and dropped by the path check — and the verdict's `Summary` (at most 500 characters) and `Friction` (category and note per item, possibly none), stored in the same transaction as the counts, or `failed` with the run's failure category (`RetrospectiveRunFailed`) and `FailedDuring`, the status it failed in (`requested`, `claimed` or `running`; null for an audit that did not fail). `completed` and `failed` apply from any status that has not ended and set `EndedAt`; a transition to an earlier status, or out of an ended one, changes nothing, so a late or redelivered event is ignored. An audit waiting while the Self-improvement switch is off, or across a restart, stays `requested`. Audits recorded before statuses existed were backfilled from their result, and have no `ClaimedAt` or `RunStartedAt`. Audits ended before summaries were kept have a null summary, empty friction and a null `FailedDuring`.
 Every transition that applies pushes `AuditUpdated` on `/hubs/suggestions` with the **audit snapshot**: `status`, `result` (`running` for `requested`, `claimed` and `running`, else `completed` or `failed`), `startedAt`, `claimedAt`, `runStartedAt`, `endedAt`, `workerRunId`, `sourceHost` (the provider host of the input's source repository while it is eligible, else null), `sourceUnavailableReason` (the input's reason until the run starts, then the run's), `failureCategory`, `counts`, `summary` (null until completed), `friction` (empty until completed) and `failedDuring`. The summary and each friction note are model-written text that a client renders as text only. The push follows the commit, so a rolled-back change is never shown.
 `GET /api/retrospective/schedule` reports whether an audit runs, when the next is due, whether a due audit waits for a quiet queue, and the latest audit by start as `lastAudit`, in the same snapshot.

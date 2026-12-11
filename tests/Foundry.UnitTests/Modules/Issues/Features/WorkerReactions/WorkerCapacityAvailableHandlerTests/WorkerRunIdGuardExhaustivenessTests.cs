@@ -434,6 +434,7 @@ public sealed class WorkerRunIdGuardExhaustivenessTests : IAsyncDisposable
                 new StubIssueBlockerQueries(),
                 new NullDomainEventDispatcher()),
             new NullDispatchPauseQueries(),
+            new StubPendingPostmortemQueries(),
             NullLogger<DispatchCandidateSelector>.Instance);
 
         IssueClaimer claimer = new(

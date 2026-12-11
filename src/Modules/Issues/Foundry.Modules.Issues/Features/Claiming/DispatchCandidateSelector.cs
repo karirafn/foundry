@@ -1,3 +1,4 @@
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.ValueObjects;
@@ -12,15 +13,18 @@ using Microsoft.Extensions.Logging;
 namespace Foundry.Modules.Issues.Features.Claiming;
 
 /// <summary>
-/// Selects the best <see cref="DispatchCandidate"/> from all claimable issues across eligible
-/// repositories, applying capacity-aware ordering (ADR 0074) and per-repository dispatch-info
-/// memoization. Each fresh, triage, revision and continuation candidate is re-checked by
+/// Selects the best <see cref="DispatchCandidate"/> from all claimable issues and waiting post-mortems across eligible
+/// repositories, applying the started-first <see cref="DispatchOrderKey"/> (ADR 0141), capacity-aware ordering (ADR 0074)
+/// and per-repository dispatch-info memoization. A waiting post-mortem that ranks first wins the slot as
+/// <see cref="SelectionOutcome.PostmortemGranted"/>; it is not blocker-gated, because its issue is finished. Each fresh,
+/// triage, revision and continuation candidate is re-checked by
 /// <see cref="ClaimTimeRecheck"/> before it is selected; a candidate that gained a blocker, or a Fresh candidate whose
 /// branch already had work and was requeued as a Continuation, has left the queue, so the capacity-aware order is
 /// re-walked without it. Repositories on a paused provider host
 /// (<see cref="DispatchPauseState.PausedHosts"/>), and while the package proxy is paused
 /// (<see cref="DispatchPauseState.PackageProxyPause"/>) repositories that declare Package Sources, are dropped before any
-/// candidate is considered.
+/// candidate is considered. A waiting post-mortem whose finished issue or repository is gone is granted only when nothing
+/// else can take the slot, so the Workers module drops it.
 /// </summary>
 internal sealed class DispatchCandidateSelector(
     DbContext db,
@@ -29,6 +33,7 @@ internal sealed class DispatchCandidateSelector(
     InFlightWorkerCountQuery inFlightWorkerCountQuery,
     ClaimTimeRecheck claimTimeRecheck,
     IDispatchPauseQueries dispatchPauseQueries,
+    IPendingPostmortemQueries pendingPostmortemQueries,
     ILogger<DispatchCandidateSelector> logger)
 {
     private readonly DispatchableRepositories _dispatchableRepositories =
@@ -36,11 +41,15 @@ internal sealed class DispatchCandidateSelector(
 
     public async Task<SelectionOutcome> SelectAsync(CancellationToken cancellationToken)
     {
-        DispatchableRepositoriesOutcome dispatchable = await _dispatchableRepositories.ResolveAsync(cancellationToken);
+        WaitingPostmortems postmortems = await LoadWaitingPostmortemsAsync(cancellationToken);
+
+        DispatchableRepositoriesOutcome dispatchable = await _dispatchableRepositories.ResolveAsync(
+            postmortems.RepositoryIds,
+            cancellationToken);
 
         if (dispatchable is DispatchableRepositoriesOutcome.NoEligibleRepositories)
         {
-            return new SelectionOutcome.NoEligibleRepositories();
+            return await OrGoneAsync(new SelectionOutcome.NoEligibleRepositories(), postmortems, cancellationToken);
         }
 
         if (dispatchable is DispatchableRepositoriesOutcome.AllPaused paused)
@@ -49,12 +58,12 @@ internal sealed class DispatchCandidateSelector(
                 "Every repository with queued work is on a paused provider host ({PausedHosts}) or held by the package-proxy pause ({PackageProxyPaused}); nothing to claim.",
                 string.Join(", ", paused.PauseState.PausedHosts.Select(h => h.Host)),
                 paused.PauseState.PackageProxyPause is not null);
-            return new SelectionOutcome.NoCandidates();
+            return await OrGoneAsync(new SelectionOutcome.NoCandidates(), postmortems, cancellationToken);
         }
 
         if (dispatchable is not DispatchableRepositoriesOutcome.Dispatchable { Repositories: { } eligibleRepos })
         {
-            return new SelectionOutcome.NoCandidates();
+            return await OrGoneAsync(new SelectionOutcome.NoCandidates(), postmortems, cancellationToken);
         }
 
         List<MonitoredRepositoryId> eligibleIds = eligibleRepos
@@ -73,15 +82,19 @@ internal sealed class DispatchCandidateSelector(
         Dictionary<MonitoredRepositoryId, int> positionByRepo = eligibleRepos
             .ToDictionary(r => MonitoredRepositoryId.From(r.Id), r => r.Position);
 
-        List<(QueuedIssue Issue, DispatchOrderKey Key)> keyedCandidates = candidates
-            .Select(c => (c, DispatchOrderKey.For(c, positionByRepo[c.MonitoredRepositoryId])))
-            .ToList();
+        List<(IDispatchOrderCandidate Issue, DispatchOrderKey Key)> keyedCandidates =
+        [
+            .. candidates.Select(c => ((IDispatchOrderCandidate)c, DispatchOrderKey.For(c, positionByRepo[c.MonitoredRepositoryId]))),
+            .. postmortems.Candidates
+                .Where(p => positionByRepo.ContainsKey(p.MonitoredRepositoryId))
+                .Select(p => ((IDispatchOrderCandidate)p, p.KeyAt(positionByRepo[p.MonitoredRepositoryId]))),
+        ];
 
-        IReadOnlyList<QueuedIssue> ordered = CapacityAwareDispatchOrder.Order(keyedCandidates, headroom);
+        IReadOnlyList<IDispatchOrderCandidate> ordered = CapacityAwareDispatchOrder.Order(keyedCandidates, headroom);
 
         if (ordered.Count == 0)
         {
-            return new SelectionOutcome.AllRepositoriesSaturated();
+            return await OrGoneAsync(new SelectionOutcome.AllRepositoriesSaturated(), postmortems, cancellationToken);
         }
 
         Dictionary<MonitoredRepositoryId, RepositoryDispatchInfo?> dispatchInfoCache = [];
@@ -96,9 +109,14 @@ internal sealed class DispatchCandidateSelector(
         {
             reordered = false;
 
-            foreach (QueuedIssue candidate in ordered)
+            foreach (IDispatchOrderCandidate ranked in ordered)
             {
-                if (skippedCandidates.Contains(candidate))
+                if (ranked is WaitingPostmortemCandidate postmortem)
+                {
+                    return new SelectionOutcome.PostmortemGranted(postmortem.FinishedIssue.Id);
+                }
+
+                if (ranked is not QueuedIssue candidate || skippedCandidates.Contains(candidate))
                 {
                     continue;
                 }
@@ -166,9 +184,76 @@ internal sealed class DispatchCandidateSelector(
 
         if (blocked == 0 && readFailed == 0 && branchAdopted == 0)
         {
-            return new SelectionOutcome.AllCandidatesUnresolvable(unresolvable);
+            return await OrGoneAsync(new SelectionOutcome.AllCandidatesUnresolvable(unresolvable), postmortems, cancellationToken);
         }
 
-        return new SelectionOutcome.AllCandidatesSkipped(unresolvable, blocked, readFailed, branchAdopted);
+        return await OrGoneAsync(
+            new SelectionOutcome.AllCandidatesSkipped(unresolvable, blocked, readFailed, branchAdopted),
+            postmortems,
+            cancellationToken);
+    }
+
+    private async Task<WaitingPostmortems> LoadWaitingPostmortemsAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<WaitingPostmortem> waiting = await pendingPostmortemQueries.GetWaitingPostmortemsAsync(cancellationToken);
+
+        if (waiting.Count == 0)
+        {
+            return new WaitingPostmortems([], []);
+        }
+
+        List<IssueId> issueIds = waiting.Select(w => IssueId.From(w.IssueId)).Distinct().ToList();
+        Dictionary<IssueId, Issue> issues = await db.Set<Issue>()
+            .AsNoTracking()
+            .Where(i => issueIds.Contains(i.Id))
+            .ToDictionaryAsync(i => i.Id, cancellationToken);
+
+        List<WaitingPostmortemCandidate> candidates = [];
+        List<IssueId> goneIssueIds = [];
+
+        foreach (WaitingPostmortem post in waiting)
+        {
+            if (issues.TryGetValue(IssueId.From(post.IssueId), out Issue? issue))
+            {
+                candidates.Add(new WaitingPostmortemCandidate(issue, post.RequestedAt));
+            }
+            else
+            {
+                goneIssueIds.Add(IssueId.From(post.IssueId));
+            }
+        }
+
+        return new WaitingPostmortems(candidates, goneIssueIds);
+    }
+
+    // A post-mortem whose issue or repository is gone can never rank, so it takes only a slot nothing else claims: the
+    // grant lets the Workers module drop its waiting row. The repository is gone when its dispatch info no longer resolves.
+    private async Task<SelectionOutcome> OrGoneAsync(
+        SelectionOutcome nothingClaimable,
+        WaitingPostmortems postmortems,
+        CancellationToken cancellationToken)
+    {
+        if (postmortems.GoneIssueIds.Count > 0)
+        {
+            return new SelectionOutcome.PostmortemGranted(postmortems.GoneIssueIds[0]);
+        }
+
+        foreach (WaitingPostmortemCandidate candidate in postmortems.Candidates)
+        {
+            if (await repositoryDispatchQueries.GetDispatchInfoAsync(candidate.MonitoredRepositoryId, cancellationToken) is null)
+            {
+                return new SelectionOutcome.PostmortemGranted(candidate.FinishedIssue.Id);
+            }
+        }
+
+        return nothingClaimable;
+    }
+
+    private sealed record WaitingPostmortems(
+        IReadOnlyList<WaitingPostmortemCandidate> Candidates,
+        IReadOnlyList<IssueId> GoneIssueIds)
+    {
+        public IReadOnlyCollection<MonitoredRepositoryId> RepositoryIds =>
+            [.. Candidates.Select(c => c.MonitoredRepositoryId).Distinct()];
     }
 }

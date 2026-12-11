@@ -46,6 +46,7 @@ public sealed class GetActiveIssueSummariesAsync : IAsyncDisposable
             _mergeQueue,
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
     }
 

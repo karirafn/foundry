@@ -49,6 +49,7 @@ public sealed class GetIssueSummaryAsync_Lifecycle : IAsyncDisposable
             _mergeQueue,
             _settings,
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
     }
 

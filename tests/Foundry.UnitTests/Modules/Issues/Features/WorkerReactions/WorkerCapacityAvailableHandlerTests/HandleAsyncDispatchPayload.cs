@@ -65,6 +65,7 @@ public sealed class HandleAsyncDispatchPayload : IAsyncDisposable
                 new StubIssueBlockerQueries(),
                 new NullDomainEventDispatcher()),
             new NullDispatchPauseQueries(),
+            new StubPendingPostmortemQueries(),
             NullLogger<DispatchCandidateSelector>.Instance);
         IssueClaimer claimer = new(_dbContext, new RepositoryRemovalQueries(_dbContext), _dispatcher, new NullDomainEventDispatcher(), TimeProvider.System);
         _sut = new WorkerCapacityAvailableHandler(
