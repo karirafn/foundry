@@ -599,6 +599,10 @@ namespace Foundry.WebApi.Migrations
                         .HasDefaultValue(1)
                         .HasColumnName("round");
 
+                    b.Property<string>("StartedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("started_at");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(500)

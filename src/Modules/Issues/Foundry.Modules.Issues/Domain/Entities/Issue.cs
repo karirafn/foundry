@@ -95,6 +95,12 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     public DateTimeOffset DetectedAt { get; private set; }
 
     /// <summary>
+    /// When the issue's first worker run of any kind was claimed, or <see langword="null"/> before its first claim.
+    /// Carried through every transition with the shared properties, so a later claim, retry or failure keeps it.
+    /// </summary>
+    public DateTimeOffset? StartedAt { get; private set; }
+
+    /// <summary>
     /// When the issue entered its current state: the transition that created this state instance, or
     /// <see cref="DetectedAt"/> for the detected state. Never carried over from the state being left.
     /// </summary>
@@ -376,6 +382,7 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
         ChecksFixAttempts = source.ChecksFixAttempts;
         BaseMovedFixBudgetGranted = source.BaseMovedFixBudgetGranted;
         BeforeReadyRounds = source.BeforeReadyRounds;
+        StartedAt = source.StartedAt;
         DemandEscalated = source.DemandEscalated;
         DemandEscalatedAt = source.DemandEscalatedAt;
         DemandEscalationCause = source.DemandEscalationCause;
@@ -399,6 +406,12 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
 
         MarkedReadyPullRequestUrl = linked;
         return true;
+    }
+
+    /// <summary>A worker run is claimed: the first claim of any run kind starts the issue, later ones keep it.</summary>
+    private protected void RecordStarted(DateTimeOffset claimedAt)
+    {
+        StartedAt ??= claimedAt;
     }
 
     /// <summary>A revision trigger sends the issue back to implement: a new round starts.</summary>

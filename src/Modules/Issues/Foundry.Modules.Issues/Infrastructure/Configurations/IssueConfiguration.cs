@@ -295,6 +295,13 @@ public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
             .HasColumnType("TEXT")
             .HasColumnName("detected_at");
 
+        builder.Property(i => i.StartedAt)
+            .HasConversion(new ValueConverter<DateTimeOffset, string>(
+                dto => dto.UtcDateTime.ToString("O"),
+                s => DateTimeOffset.Parse(s, null, DateTimeStyles.RoundtripKind)))
+            .HasColumnType("TEXT")
+            .HasColumnName("started_at");
+
         builder.Property(i => i.EnteredStateAt)
             .HasConversion(
                 dto => dto.UtcDateTime.ToString("O"),
