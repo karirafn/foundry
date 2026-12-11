@@ -89,8 +89,12 @@ public static class MonitoringModule
                 client.MaxResponseContentBufferSize = MaxResponseContentBufferSize)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         // Package source requests follow redirects themselves so the credential only reaches the source origin.
+        // The proxy sends each request once under its own deadline, so the default resilience handler is cleared:
+        // NuGet in the worker is the one retry layer, and a client-wide circuit breaker would be shared by every
+        // source and every run, so one stalled feed would refuse all of them.
         services.AddHttpClient<PackageSourceUpstreamClient>()
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .ConfigureAdditionalHttpMessageHandlers(static (handlers, _) => handlers.Clear());
         // The check owns its 15 s deadline and sends each request once: the default resilience handler is cleared.
         // It still sends through PackageSourceUpstreamClient, which follows redirects and scopes the credential.
         services.AddHttpClient(PackageSourceProber.HttpClientName)
@@ -192,6 +196,7 @@ public static class MonitoringModule
             new IngressEntry(sp.GetRequiredService<IOptions<PackageSourceProxyOptions>>().Value.ProxyPort, PackageSourceProxyOptions.PathPrefix));
         services.AddSingleton<IPackageSourceProxyAddress, PackageSourceProxyAddress>();
         services.AddScoped<ProxyPackageSourceRequest.Handler>();
+        services.AddScoped<ProxyPackageSourceRequest.Forwarder>();
         services.TryAddSingleton<WebhookNudgeQueue>();
         services.AddScoped<WebhookIngress>();
         services.AddScoped<ReceiveGitHubWebhook.Handler>();

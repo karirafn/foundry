@@ -9,11 +9,22 @@ namespace Foundry.UnitTests.Modules.Monitoring.Features.PackageSources;
 /// </summary>
 internal sealed class FakeUpstream : HttpMessageHandler
 {
-    private readonly Dictionary<string, Func<HttpResponseMessage>> _routes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Func<CancellationToken, Task<HttpResponseMessage>>> _routes = new(StringComparer.Ordinal);
 
     private readonly HashSet<string> _hung = new(StringComparer.Ordinal);
 
-    public List<(Uri Url, HttpMethod Method, string? Authorization)> Requests { get; } = [];
+    private readonly List<(Uri Url, HttpMethod Method, string? Authorization)> _requests = [];
+
+    public IReadOnlyList<(Uri Url, HttpMethod Method, string? Authorization)> Requests
+    {
+        get
+        {
+            lock (_requests)
+            {
+                return _requests.ToArray();
+            }
+        }
+    }
 
     public FakeUpstream Json(string url, string body, HttpStatusCode status = HttpStatusCode.OK) =>
         Route(url, () => new HttpResponseMessage(status)
@@ -52,23 +63,30 @@ internal sealed class FakeUpstream : HttpMessageHandler
         }
         """;
 
-    private FakeUpstream Route(string url, Func<HttpResponseMessage> respond)
+    /// <summary>Answers <paramref name="url"/> with whatever <paramref name="respond"/> produces, whenever it does.</summary>
+    public FakeUpstream Answer(string url, Func<CancellationToken, Task<HttpResponseMessage>> respond)
     {
         _routes[new Uri(url).AbsoluteUri] = respond;
         return this;
     }
 
+    private FakeUpstream Route(string url, Func<HttpResponseMessage> respond) =>
+        Answer(url, _ => Task.FromResult(respond()));
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        Requests.Add((request.RequestUri!, request.Method, request.Headers.Authorization?.ToString()));
+        lock (_requests)
+        {
+            _requests.Add((request.RequestUri!, request.Method, request.Headers.Authorization?.ToString()));
+        }
 
         if (_hung.Contains(request.RequestUri!.AbsoluteUri))
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         }
 
-        HttpResponseMessage response = _routes.TryGetValue(request.RequestUri!.AbsoluteUri, out Func<HttpResponseMessage>? respond)
-            ? respond()
+        HttpResponseMessage response = _routes.TryGetValue(request.RequestUri!.AbsoluteUri, out Func<CancellationToken, Task<HttpResponseMessage>>? respond)
+            ? await respond(cancellationToken)
             : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent(string.Empty) };
 
         return response;

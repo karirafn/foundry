@@ -21,6 +21,13 @@ public sealed class PackageSourceProxyOptions
     /// <summary>The host name a worker container reaches the Foundry host by.</summary>
     public const string WorkerHostName = "host.docker.internal";
 
+    /// <summary>
+    /// The one deadline a proxied request's upstream sends and body reads share, up to the relayed response's headers.
+    /// It stays under NuGet's 100-second request timeout, and three NuGet tries fit inside the worker's 300-second
+    /// restore budget (<c>CSHARP_LSP_RESTORE_TIMEOUT_SECONDS</c> in <c>workers/entrypoint.sh</c>).
+    /// </summary>
+    internal static readonly TimeSpan UpstreamTimeout = TimeSpan.FromSeconds(30);
+
     public int ProxyPort { get; set; } = DefaultProxyPort;
 
     /// <summary>The proxy's base URL as a worker sees it.</summary>

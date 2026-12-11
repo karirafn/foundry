@@ -22,7 +22,7 @@ internal abstract record DownloadConfirmation
     /// <summary>The source answered 401 to Foundry's credential.</summary>
     internal sealed record CredentialRefused : DownloadConfirmation;
 
-    /// <summary>The source could not be reached, or answered with another non-success status.</summary>
+    /// <summary>The source could not be reached, its answer could not be read, or it answered with another non-success status.</summary>
     internal sealed record Unreadable(string Reason) : DownloadConfirmation;
 }
 
@@ -228,8 +228,18 @@ internal static class GroupFeedDownloadConfirmation
             return new Fetched.Settled(new DownloadConfirmation.Unreadable($"HTTP {(int)response.StatusCode} from {url}"));
         }
 
-        await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        (byte[] body, bool complete) = await ProxyPackageSourceRequest.ReadBoundedAsync(stream, cancellationToken);
+        byte[] body;
+        bool complete;
+        try
+        {
+            await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            (body, complete) = await ProxyPackageSourceRequest.ReadBoundedAsync(stream, cancellationToken);
+        }
+        catch (IOException ex)
+        {
+            return new Fetched.Settled(new DownloadConfirmation.Unreadable($"reading {url} failed: {ex.Message}"));
+        }
+
         if (!complete)
         {
             return new Fetched.Settled(new DownloadConfirmation.NotListed());

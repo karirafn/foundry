@@ -28,7 +28,7 @@ namespace Foundry.UnitTests.Modules.Monitoring;
 public sealed class MonitoringModuleTests
 {
     [Fact]
-    public void PackageSourceProbeClient_HasNoResilienceHandlerWhileTheProxyClientKeepsIt()
+    public void PackageSourceClients_HaveNoResilienceHandler()
     {
         // Arrange
         ServiceCollection services = new();
@@ -42,7 +42,7 @@ public sealed class MonitoringModuleTests
 
         // Assert
         probeHandlers.ShouldBe(0);
-        proxyHandlers.ShouldBeGreaterThan(0);
+        proxyHandlers.ShouldBe(0);
     }
 
     private static int AdditionalHandlerCount(IServiceProvider provider, string clientName)
