@@ -48,7 +48,7 @@ internal static class ProxyPackageSourceRequest
         DbContext dbContext,
         IRunSourceTokenQueries tokenQueries,
         ICredentialResolver credentialResolver,
-        PackageSourceUpstreamClient upstreamClient,
+        Forwarder forwarder,
         IOptions<PackageSourceProxyOptions> options,
         ILogger<Handler> logger)
     {
@@ -110,87 +110,14 @@ internal static class ProxyPackageSourceRequest
                 return;
             }
 
-            if (proxiedRequest is ProxiedRequest.GroupFeedDownload download
-                && !await ConfirmDownloadAsync(proxied, source.ServiceIndexUrl, download, credential, response, cancellationToken))
-            {
-                return;
-            }
-
-            Result<HttpResponseMessage> sent = await upstreamClient.SendAsync(
+            await forwarder.ForwardAsync(
+                response,
+                proxied,
                 source.ServiceIndexUrl,
                 upstreamMethod,
-                proxiedRequest.Url,
+                proxiedRequest,
                 credential,
                 cancellationToken);
-
-            if (sent is Result<HttpResponseMessage>.Failure failure)
-            {
-                logger.LogWarning(
-                    "Package source proxy could not reach {Url}: {Reason}",
-                    source.ServiceIndexUrl,
-                    failure.Error.Message);
-                await BadGatewayAsync(response, $"Foundry could not reach the package source {source.ServiceIndexUrl}.", cancellationToken);
-                return;
-            }
-
-            using HttpResponseMessage upstream = ((Result<HttpResponseMessage>.Success)sent).Value;
-
-            if (upstream.StatusCode == HttpStatusCode.Unauthorized)
-            {
-                // Passed through, an upstream 401 would read to NuGet as a challenge to the worker's own credentials.
-                logger.LogWarning("Package source {Url} refused Foundry's credential.", source.ServiceIndexUrl);
-                await BadGatewayAsync(response, $"The package source {source.ServiceIndexUrl} refused Foundry's credential.", cancellationToken);
-                return;
-            }
-
-            await RelayAsync(upstream, proxied, upstreamMethod, response, cancellationToken);
-        }
-
-        /// <summary>
-        /// Whether the group feed's registration index lists <paramref name="download"/>; when it does not, or cannot be
-        /// read, the refusal is already written to <paramref name="response"/>.
-        /// </summary>
-        private async Task<bool> ConfirmDownloadAsync(
-            ProxiedPackageSource proxied,
-            Uri serviceIndexUrl,
-            ProxiedRequest.GroupFeedDownload download,
-            UpstreamCredential? credential,
-            HttpResponse response,
-            CancellationToken cancellationToken)
-        {
-            DownloadConfirmation confirmation = await GroupFeedDownloadConfirmation.ConfirmAsync(
-                upstreamClient,
-                proxied,
-                serviceIndexUrl,
-                download,
-                credential,
-                cancellationToken);
-
-            switch (confirmation)
-            {
-                case DownloadConfirmation.Listed:
-                    return true;
-                case DownloadConfirmation.CredentialRefused:
-                    logger.LogWarning("Package source {Url} refused Foundry's credential.", serviceIndexUrl);
-                    await BadGatewayAsync(response, $"The package source {serviceIndexUrl} refused Foundry's credential.", cancellationToken);
-                    return false;
-                case DownloadConfirmation.Unreadable { Reason: var reason }:
-                    logger.LogWarning(
-                        "Package source proxy could not read the registration of {PackageId} from {Url}: {Reason}",
-                        download.PackageId,
-                        serviceIndexUrl,
-                        reason);
-                    await BadGatewayAsync(
-                        response,
-                        $"Foundry could not read the package source {serviceIndexUrl} to confirm a download of {download.PackageId}.",
-                        cancellationToken);
-                    return false;
-                case DownloadConfirmation.NotListed:
-                    response.StatusCode = StatusCodes.Status404NotFound;
-                    return false;
-                default:
-                    throw new System.Diagnostics.UnreachableException($"Unhandled download confirmation {confirmation}.");
-            }
         }
 
         /// <summary>The credential the probe uses for <paramref name="repository"/>: the registered one first, then its account.</summary>
@@ -211,44 +138,212 @@ internal static class ProxyPackageSourceRequest
                 ? PackageSourceAccess.Resolve(source, source.ServiceIndexUrl, repository.Host, account, usable.Token)
                 : new SourceReadCredential.Send(new ProbeCredential.Anonymous(), Version: 0, Upstream: null);
         }
+    }
 
-        private static async Task RelayAsync(
-            HttpResponseMessage upstream,
-            ProxiedPackageSource proxied,
-            UpstreamMethod method,
+    /// <summary>
+    /// Sends an allowed proxied request upstream and relays the answer. The upstream is sent each request once, with no
+    /// HTTP retries or circuit breaker: NuGet in the worker retries.
+    /// </summary>
+    internal sealed class Forwarder(
+        PackageSourceUpstreamClient upstreamClient,
+        TimeProvider timeProvider,
+        ILogger<Forwarder> logger)
+    {
+        /// <summary>
+        /// Every upstream send and body read up to the relayed response's headers shares one
+        /// <see cref="PackageSourceProxyOptions.UpstreamTimeout"/> deadline; once the headers are relayed, the body
+        /// streams under <paramref name="requestAborted"/> only.
+        /// </summary>
+        public async Task ForwardAsync(
             HttpResponse response,
-            CancellationToken cancellationToken)
+            ProxiedPackageSource proxied,
+            Uri serviceIndexUrl,
+            UpstreamMethod upstreamMethod,
+            ProxiedRequest proxiedRequest,
+            UpstreamCredential? credential,
+            CancellationToken requestAborted)
         {
-            response.StatusCode = (int)upstream.StatusCode;
-            CopyHeaders(upstream, response);
+            using CancellationTokenSource deadline = new(PackageSourceProxyOptions.UpstreamTimeout, timeProvider);
+            using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(requestAborted, deadline.Token);
 
-            if (method == UpstreamMethod.Head)
+            try
+            {
+                await ForwardCoreAsync(
+                    response,
+                    proxied,
+                    serviceIndexUrl,
+                    upstreamMethod,
+                    proxiedRequest,
+                    credential,
+                    linked.Token,
+                    requestAborted);
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested
+                && !requestAborted.IsCancellationRequested
+                && !response.HasStarted)
+            {
+                logger.LogWarning(
+                    "Package source proxy timed out after {Timeout} reading {Url}.",
+                    PackageSourceProxyOptions.UpstreamTimeout,
+                    serviceIndexUrl);
+                response.Clear();
+                await BadGatewayAsync(response, $"The package source {serviceIndexUrl} timed out.", requestAborted);
+            }
+        }
+
+        private async Task ForwardCoreAsync(
+            HttpResponse response,
+            ProxiedPackageSource proxied,
+            Uri serviceIndexUrl,
+            UpstreamMethod upstreamMethod,
+            ProxiedRequest proxiedRequest,
+            UpstreamCredential? credential,
+            CancellationToken deadline,
+            CancellationToken requestAborted)
+        {
+            if (proxiedRequest is ProxiedRequest.GroupFeedDownload download
+                && !await ConfirmDownloadAsync(proxied, serviceIndexUrl, download, credential, response, deadline, requestAborted))
             {
                 return;
             }
 
-            await using Stream stream = await upstream.Content.ReadAsStreamAsync(cancellationToken);
+            Result<HttpResponseMessage> sent = await upstreamClient.SendAsync(
+                serviceIndexUrl,
+                upstreamMethod,
+                proxiedRequest.Url,
+                credential,
+                deadline);
 
-            if (IsRewritableJson(upstream.Content.Headers))
+            if (sent is Result<HttpResponseMessage>.Failure failure)
             {
-                (byte[] head, bool complete) = await ReadBoundedAsync(stream, cancellationToken);
-                if (complete)
-                {
-                    byte[] rewritten = proxied.RewriteJson(head) ?? head;
-                    response.ContentLength = rewritten.Length;
-                    await response.Body.WriteAsync(rewritten, cancellationToken);
-                    return;
-                }
-
-                // Too large to rewrite: what was read goes out first, and the rest streams as it came.
-                await response.Body.WriteAsync(head, cancellationToken);
+                logger.LogWarning(
+                    "Package source proxy could not reach {Url}: {Reason}",
+                    serviceIndexUrl,
+                    failure.Error.Message);
+                await BadGatewayAsync(response, $"Foundry could not reach the package source {serviceIndexUrl}.", requestAborted);
+                return;
             }
 
-            await stream.CopyToAsync(response.Body, cancellationToken);
+            using HttpResponseMessage upstream = ((Result<HttpResponseMessage>.Success)sent).Value;
+
+            if (upstream.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                // Passed through, an upstream 401 would read to NuGet as a challenge to the worker's own credentials.
+                logger.LogWarning("Package source {Url} refused Foundry's credential.", serviceIndexUrl);
+                await BadGatewayAsync(response, $"The package source {serviceIndexUrl} refused Foundry's credential.", requestAborted);
+                return;
+            }
+
+            await RelayAsync(upstream, proxied, serviceIndexUrl, upstreamMethod, response, deadline, requestAborted);
         }
 
-        private static void CopyHeaders(HttpResponseMessage upstream, HttpResponse response)
+        /// <summary>
+        /// Whether the group feed's registration index lists <paramref name="download"/>; when it does not, or cannot be
+        /// read, the refusal is already written to <paramref name="response"/>.
+        /// </summary>
+        private async Task<bool> ConfirmDownloadAsync(
+            ProxiedPackageSource proxied,
+            Uri serviceIndexUrl,
+            ProxiedRequest.GroupFeedDownload download,
+            UpstreamCredential? credential,
+            HttpResponse response,
+            CancellationToken deadline,
+            CancellationToken requestAborted)
         {
+            DownloadConfirmation confirmation = await GroupFeedDownloadConfirmation.ConfirmAsync(
+                upstreamClient,
+                proxied,
+                serviceIndexUrl,
+                download,
+                credential,
+                deadline);
+
+            switch (confirmation)
+            {
+                case DownloadConfirmation.Listed:
+                    return true;
+                case DownloadConfirmation.CredentialRefused:
+                    logger.LogWarning("Package source {Url} refused Foundry's credential.", serviceIndexUrl);
+                    await BadGatewayAsync(response, $"The package source {serviceIndexUrl} refused Foundry's credential.", requestAborted);
+                    return false;
+                case DownloadConfirmation.Unreadable { Reason: var reason }:
+                    logger.LogWarning(
+                        "Package source proxy could not read the registration of {PackageId} from {Url}: {Reason}",
+                        download.PackageId,
+                        serviceIndexUrl,
+                        reason);
+                    await BadGatewayAsync(
+                        response,
+                        $"Foundry could not read the package source {serviceIndexUrl} to confirm a download of {download.PackageId}.",
+                        requestAborted);
+                    return false;
+                case DownloadConfirmation.NotListed:
+                    response.StatusCode = StatusCodes.Status404NotFound;
+                    return false;
+                default:
+                    throw new System.Diagnostics.UnreachableException($"Unhandled download confirmation {confirmation}.");
+            }
+        }
+
+        /// <summary>
+        /// Relays <paramref name="upstream"/>. A JSON body to rewrite is read under <paramref name="deadline"/> before the
+        /// response starts; everything written to <paramref name="response"/> runs under
+        /// <paramref name="requestAborted"/> only, so a body still streaming when the deadline passes is delivered.
+        /// </summary>
+        private async Task RelayAsync(
+            HttpResponseMessage upstream,
+            ProxiedPackageSource proxied,
+            Uri serviceIndexUrl,
+            UpstreamMethod method,
+            HttpResponse response,
+            CancellationToken deadline,
+            CancellationToken requestAborted)
+        {
+            if (method == UpstreamMethod.Head)
+            {
+                RelayStatusAndHeaders(upstream, response);
+                return;
+            }
+
+            await using Stream stream = await upstream.Content.ReadAsStreamAsync(deadline);
+
+            if (!IsRewritableJson(upstream.Content.Headers))
+            {
+                RelayStatusAndHeaders(upstream, response);
+                await stream.CopyToAsync(response.Body, requestAborted);
+                return;
+            }
+
+            byte[] head;
+            bool complete;
+            try
+            {
+                (head, complete) = await ReadBoundedAsync(stream, deadline);
+            }
+            catch (IOException ex)
+            {
+                logger.LogWarning("Package source proxy could not read a response from {Url}: {Reason}", serviceIndexUrl, ex.Message);
+                await BadGatewayAsync(response, $"Foundry could not reach the package source {serviceIndexUrl}.", requestAborted);
+                return;
+            }
+
+            RelayStatusAndHeaders(upstream, response);
+            if (complete)
+            {
+                byte[] rewritten = proxied.RewriteJson(head) ?? head;
+                response.ContentLength = rewritten.Length;
+                await response.Body.WriteAsync(rewritten, requestAborted);
+                return;
+            }
+
+            // Too large to rewrite: what was read goes out first, and the rest streams as it came.
+            await response.Body.WriteAsync(head, requestAborted);
+            await stream.CopyToAsync(response.Body, requestAborted);
+        }
+
+        private static void RelayStatusAndHeaders(HttpResponseMessage upstream, HttpResponse response)
+        {
+            response.StatusCode = (int)upstream.StatusCode;
             foreach (string name in ForwardedResponseHeaders)
             {
                 if (upstream.Headers.TryGetValues(name, out IEnumerable<string>? values)
@@ -264,13 +359,13 @@ internal static class ProxyPackageSourceRequest
                 response.ContentLength = length;
             }
         }
+    }
 
-        private static async Task BadGatewayAsync(HttpResponse response, string message, CancellationToken cancellationToken)
-        {
-            response.StatusCode = StatusCodes.Status502BadGateway;
-            response.ContentType = "text/plain; charset=utf-8";
-            await response.WriteAsync(message + "\n", cancellationToken);
-        }
+    private static async Task BadGatewayAsync(HttpResponse response, string message, CancellationToken cancellationToken)
+    {
+        response.StatusCode = StatusCodes.Status502BadGateway;
+        response.ContentType = "text/plain; charset=utf-8";
+        await response.WriteAsync(message + "\n", cancellationToken);
     }
 
     internal static class Endpoint
