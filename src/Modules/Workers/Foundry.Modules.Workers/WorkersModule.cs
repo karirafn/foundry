@@ -14,6 +14,7 @@ using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.DispatchPauses;
 using Foundry.Modules.Workers.Features.HostPauses;
+using Foundry.Modules.Workers.Features.HostSessions;
 using Foundry.Modules.Workers.Features.PackageProxyPauses;
 using Foundry.Modules.Workers.Features.DockerAvailability;
 using Foundry.Modules.Workers.Features.Health;
@@ -156,6 +157,7 @@ public static class WorkersModule
         services.AddHostedService<StaleReservationService>();
         services.AddHostedService<RunTranscriptRetentionService>();
         services.AddHostedService<DispatchPauseIntervalRetentionService>();
+        services.AddHostedService<HostSessionHeartbeatService>();
         services.AddHostedService<HostProbeService>();
         services.AddHostedService<PackageProxyProbeService>();
         services.AddHostedService(sp => sp.GetRequiredService<BranchRebaser>());

@@ -20,6 +20,17 @@ public interface IWorkerMetricsQueries
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The stretches Foundry was not running within the window, clipped to it, oldest first: the gaps between
+    /// consecutive Host Sessions, overlapping sessions merged. The latest session is the running process's own, so no
+    /// stretch after it is reported, and time before the first session is unknown, not downtime.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="to"/> is not after <paramref name="from"/>.</exception>
+    Task<DowntimeHistory> GetDowntimeIntervalsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The review approvals whose run completed in the window, oldest first, each with when its issue's next review
     /// run completed.
     /// </summary>

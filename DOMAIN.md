@@ -1952,6 +1952,16 @@ One stretch of time a [Dispatch Pause](#dispatch-pause) reason held dispatch, ke
 - **Close:** `ClearHostPause` closes that host's interval, `ClearPackageProxyPause` the package-proxy interval, and `ClearUsageLimitPause` the usage-limit interval (at auto-resume, not at the reset time, because dispatch is held until the field clears), each at the time of the call. The operator interval closes only through `ResumeAllDispatch`, which reads the time once and closes every open interval at that one instant. A clear with no open interval, such as a pause active before recording began, closes nothing.
 - **Recording start:** `DispatchPause.IntervalsRecordedSince` (column `intervals_recorded_since`) is when recording began: the migration time on a database that existed before, the row's creation time on a fresh one. A pause active at that moment has no interval, so a reader treats time before it as unknown.
 - **Retention:** `DispatchPauseIntervalRetentionService` deletes closed intervals whose `ended_at` is more than 180 days old, hourly, in batches of 200 (a full batch sweeps again on the next one-minute tick). An open interval is never deleted.
+- **Downtime:** time Foundry was not running is not a pause and has no interval; it is read from [Host Sessions](#host-session).
+
+## Host Session
+
+One run of the Foundry process, kept so wait figures can leave out the hours Foundry was off (it runs on a person's machine, not around the clock).
+- **State:** `HostSession` (Workers), table `host_sessions`: `id` (`HostSessionId`), `started_at` and `last_seen_at`, stored as ISO 8601 UTC text, indexed on `started_at`. A session has no end column: its end is `last_seen_at`.
+- **Heartbeat:** `HostSessionHeartbeatService` (a one-minute `PeriodicBackgroundService` on `TimeProvider`) opens a new session (`HostSession.Open`, `started_at` = `last_seen_at` = now) on its first tick at startup and holds its id in memory; each later tick sets that session's `last_seen_at` to now (`HostSession.Heartbeat`, which rejects a time before `started_at`), and stopping does one last heartbeat. A failed open or heartbeat is logged and retried on the next tick. Resolution is one minute: a crash ends its session at most about a minute late, and a host suspended while the process lives records no downtime until the next heartbeat moves `last_seen_at` on.
+- **Crash:** sessions of earlier processes are never touched, so a session left open by a crash keeps its last `last_seen_at` as its end; the next startup opens a new row.
+- **Downtime:** `IWorkerMetricsQueries.GetDowntimeIntervalsAsync(from, to)` returns a `DowntimeHistory`: `SessionsRecordedSince` (the earliest `started_at`, or `DateTimeOffset.MaxValue` with no session) and the downtime intervals, clipped to the half-open window, oldest first. Sessions are ordered by `started_at` and merged while the next one starts at or before the merged `last_seen_at` (a second instance overlaps), so a gap is never negative or zero-length; each gap runs from the merged `last_seen_at` to the next `started_at`. The latest session is the running process's own, so no stretch after it is reported. Time before the first recorded session is unknown, never downtime.
+- **Retention:** none; the table grows by about two rows a day.
 
 ## Credit Probe
 
