@@ -1209,6 +1209,41 @@ internal sealed partial class GitHubHttpClient(
         return Result<bool>.Ok(dto?.Permissions?.Push ?? false);
     }
 
+    /// <summary>
+    /// Tells whether the token itself reaches <paramref name="slug"/>, as opposed to the user behind it:
+    /// a fine-grained token reads every public repository, but listing collaborators needs only
+    /// <c>metadata=read</c> on a repository the token was granted, so GitHub answers 200 there and
+    /// 403 (or 404) elsewhere.
+    /// </summary>
+    public async Task<Result<bool>> ReachesRepositoryAsync(
+        Uri apiBaseUrl,
+        RepositorySlug slug,
+        string token,
+        CancellationToken cancellationToken)
+    {
+        if (apiBaseUrl.Scheme is not "https")
+        {
+            return Result<bool>.Fail(GitHubErrors.InvalidBaseUrl);
+        }
+
+        using HttpResponseMessage response = await SendGetAsync(
+            apiBaseUrl, slug, "collaborators?per_page=1", token, cancellationToken);
+
+        return response.StatusCode switch
+        {
+            HttpStatusCode.OK => ReachedRecordingHeadroom(response),
+            HttpStatusCode.NotFound => Result<bool>.Ok(false),
+            HttpStatusCode.Forbidden when !IsRateLimited(response) => Result<bool>.Ok(false),
+            _ => Result<bool>.Fail(ErrorFromNonSuccess(response)),
+        };
+    }
+
+    private Result<bool> ReachedRecordingHeadroom(HttpResponseMessage response)
+    {
+        RecordRestHeadroom(response);
+        return Result<bool>.Ok(true);
+    }
+
     public async Task<Result<IReadOnlyList<ProviderRepository>>> ListRepositoriesAsync(
         Uri apiBaseUrl,
         string token,
