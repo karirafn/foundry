@@ -36,7 +36,9 @@
               @if (item.issue.holdsSlot) {
                 <span class="sr-only">Holds a Worker Slot. </span>
               }
-              @if (item.runKind !== null) {
+              @if (isPostmortem(item)) {
+                <span class="started-group__tag"><span class="sr-only">Run: </span>post-mortem</span>
+              } @else if (item.runKind !== null) {
                 <fd-run-kind-tag [kind]="item.runKind" />
               }
             </span>
@@ -45,16 +47,6 @@
             }
             <span rowMarker [attr.title]="marker(item)">{{ marker(item) }}</span>
           </fd-board-row>
-        </li>
-      }
-      @for (run of roleRuns(); track 'run:' + run.workerRunId) {
-        <li class="started-group__item started-group__run">
-          <fd-role-run-row
-            [item]="run"
-            [issueNumber]="issueNumber(run.issueId)"
-            [now]="now()"
-            (open)="run.issueId !== null && open.emit({ id: run.issueId, invoker: $event })"
-          />
         </li>
       }
       @if (audit(); as audit) {

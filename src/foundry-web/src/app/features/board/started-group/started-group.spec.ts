@@ -133,17 +133,52 @@ function setup(
 }
 
 describe('StartedGroupComponent', () => {
-  it('shows a preparing row for a post-mortem that has logged no event yet', () => {
-    // Act
-    const el = setup([], [preparingPostmortem()]);
+  describe('a completed issue awaiting its post-mortem', () => {
+    function awaiting(steps: readonly LifecycleStep[]): ItemView<StartedItem> {
+      const base = started(1, false);
+      return {
+        ...base,
+        stage: null,
+        runKind: null,
+        issue: {
+          ...base.issue,
+          state: 'completed',
+          stage: 'done',
+          awaitsPostmortem: true,
+          lifecycle: steps,
+        },
+      };
+    }
+    const QUEUED: readonly LifecycleStep[] = [
+      { step: 'done', actor: 'code', status: 'done', phase: null },
+      { step: 'postmortem_queued', actor: 'code', status: 'current', phase: null },
+      { step: 'postmortem', actor: 'claude', status: 'upcoming', phase: null },
+    ];
+    const RUNNING: readonly LifecycleStep[] = [
+      { step: 'done', actor: 'code', status: 'done', phase: null },
+      { step: 'postmortem_queued', actor: 'code', status: 'done', phase: null },
+      { step: 'postmortem', actor: 'claude', status: 'current', phase: 'running' },
+    ];
 
-    // Assert
-    const rows = el.querySelectorAll('fd-role-run-row');
-    expect(rows).toHaveLength(1);
-    expect(rows[0].querySelector('button')?.textContent?.trim()).toBe('Post-mortem #123');
-    expect(rows[0].querySelector('.role-run-row__status')?.textContent?.trim()).toBe(
-      'Preparing · 47s',
-    );
+    it('shows the post-mortem tag and the wait reason while queued', () => {
+      // Act
+      const el = setup([awaiting(QUEUED)]);
+
+      // Assert
+      expect(el.querySelector('.started-group__tag')?.textContent).toContain('post-mortem');
+      expect(el.querySelector('fd-run-kind-tag')).toBeNull();
+      expect(el.querySelector('.board-row__marker')?.textContent?.trim()).toMatch(/^Waiting/);
+    });
+
+    it('shows the running marker with elapsed time from the live post-mortem run', () => {
+      // Act
+      const el = setup([awaiting(RUNNING)], [{ ...preparingPostmortem(), issueId: 's1' }]);
+
+      // Assert
+      expect(el.querySelector('.board-row__marker')?.textContent?.trim()).toBe(
+        'Running the post-mortem · 47s',
+      );
+    });
   });
 
   it('shows a claimed audit as one audit row marked Preparing source before any Agent Activity', () => {
@@ -157,7 +192,6 @@ describe('StartedGroupComponent', () => {
     expect(rows[0].querySelector('.board-row__marker')?.textContent?.trim()).toBe(
       'Preparing source · 47s',
     );
-    expect(el.querySelectorAll('fd-role-run-row')).toHaveLength(0);
   });
 
   it('places the audit row after the issue rows and names it for the glide', () => {

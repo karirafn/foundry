@@ -5,13 +5,11 @@ import {
   InputSignal,
   OutputEmitterRef,
   Signal,
-  WritableSignal,
-  computed,
+    computed,
   effect,
   inject,
   input,
   output,
-  signal,
   untracked,
 } from '@angular/core';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
@@ -19,7 +17,7 @@ import { DispatchCapacityService } from '../../../core/services/dispatch-capacit
 import { IssueService } from '../../issues/issue.service';
 import { BoardBandComponent } from '../board-band/board-band';
 import { AuditView, ItemView } from '../board-state.service';
-import { AuditStartedItem, CardOpened, StartedItem, rowMarker } from '../board.model';
+import { AuditStartedItem, CardOpened, StartedItem, awaitsPostmortem, rowMarker } from '../board.model';
 import { LifecycleBarComponent } from '../../../shared/components/lifecycle-bar/lifecycle-bar';
 import { RunKindTagComponent } from '../../../shared/components/run-kind-tag/run-kind-tag';
 import { AuditRowComponent } from '../audit-row/audit-row';
@@ -27,15 +25,18 @@ import { SlotPipComponent } from '../slot-pip/slot-pip';
 import { currentStep } from '../../issues/lifecycle.model';
 import { BoardRowComponent } from '../board-row/board-row';
 import { lastEventLine } from './worker-activity/worker-activity.model';
-import { RoleRunItem, roleRunItems } from './role-run-row/role-run.model';
-import { RoleRunRowComponent } from './role-run-row/role-run-row';
+import { improvementWaitReason } from '../../../core/models/improvement-wait-reason';
+import { DispatchService } from '../../../core/services/dispatch.service';
+import { SettingsService } from '../../../core/services/settings.service';
+import { formatElapsed } from '../../../shared/utils/agent-activity-format';
+import { postmortemState } from '../../issue-pane/pane-postmortem/postmortem-line';
 
 // Safety net for occupancy changes no live signal reports (reservations, lowered limits).
 const CAPACITY_REFRESH_MS = 30_000;
 
 /**
- * Every started issue that needs no person, in the order it started, then a row per post-mortem run
- * and the audit; a row that holds a Worker Slot is emphasized. The heading shows the slots in use.
+ * Every started issue that needs no person, in the order it started, then the audit; a finished issue
+ * awaiting its post-mortem stays here until it ends; a row that holds a Worker Slot is emphasized. The heading shows the slots in use.
  * Stays mounted while empty, so capacity keeps refreshing, but renders nothing then.
  */
 @Component({
@@ -45,7 +46,6 @@ const CAPACITY_REFRESH_MS = 30_000;
     BoardBandComponent,
     BoardRowComponent,
     LifecycleBarComponent,
-    RoleRunRowComponent,
     RunKindTagComponent,
     SlotPipComponent,
   ],
@@ -66,6 +66,8 @@ export class StartedGroupComponent {
   private readonly _capacityService = inject(DispatchCapacityService);
   private readonly _workerSignalR = inject(WorkerSignalRService);
   private readonly _issueService = inject(IssueService);
+  private readonly _settings = inject(SettingsService);
+  private readonly _dispatch = inject(DispatchService);
 
   protected readonly capacity = this._capacityService.capacity;
   protected readonly capacityError = this._capacityService.loadError;
@@ -79,31 +81,37 @@ export class StartedGroupComponent {
     return Array.from({ length: capacity.maxConcurrent }, (_, i) => i < capacity.occupiedSlots);
   });
 
-  /** The live post-mortem runs; each holds a slot, so each has a row. */
-  protected readonly roleRuns: Signal<readonly RoleRunItem[]> = computed(() =>
-    roleRunItems(this._workerSignalR.roleRuns()),
+    protected readonly empty: Signal<boolean> = computed(
+    () => this.items().length === 0 && this.audit() === null,
   );
 
-  protected readonly empty: Signal<boolean> = computed(
-    () => this.items().length === 0 && this.roleRuns().length === 0 && this.audit() === null,
-  );
-
-  // A post-mortem's issue is finished, so it is rarely in the live list; its number is fetched once per issue.
-  private readonly _fetchedIssueNumbers: WritableSignal<ReadonlyMap<string, number>> = signal(
-    new Map(),
-  );
-  private readonly _requestedIssueNumbers = new Set<string>();
-
-  protected issueNumber(issueId: string | null): number | null {
-    if (issueId === null) {
-      return null;
-    }
-    const live = this._issueService.issues().find((i) => i.id === issueId);
-    return live?.issueNumber ?? this._fetchedIssueNumbers().get(issueId) ?? null;
+  protected isPostmortem(item: ItemView<StartedItem>): boolean {
+    return awaitsPostmortem(item.issue);
   }
 
   protected marker(item: ItemView<StartedItem>): string {
-    return rowMarker(item, this.now());
+    if (!awaitsPostmortem(item.issue)) {
+      return rowMarker(item, this.now());
+    }
+    const state = postmortemState(item.issue);
+    if (state.kind === 'running') {
+      const run = this._workerSignalR
+        .roleRuns()
+        .find((r) => r.role === 'postmortem' && r.issueId === item.issue.id);
+      return run === undefined
+        ? 'Running the post-mortem'
+        : `Running the post-mortem · ${formatElapsed(this.now() - Date.parse(run.createdAt))}`;
+    }
+    const settings = this._settings.settings();
+    return improvementWaitReason({
+      selfImprovementEnabled: settings === null ? null : (settings.selfImprovementEnabled ?? false),
+      dispatchPaused: this._dispatch.isDispatchPaused(),
+      usageLimitResetsAt: this._dispatch.usageLimitResetsAt(),
+      pausedHosts: this._dispatch.pausedHosts(),
+      sourceHost: null,
+      waitingSince: item.issue.enteredStateAt,
+      now: this.now(),
+    });
   }
 
   /**
@@ -123,24 +131,6 @@ export class StartedGroupComponent {
   }
 
   constructor() {
-    effect(() => {
-      for (const run of this.roleRuns()) {
-        const issueId = run.issueId;
-        if (issueId === null || this._requestedIssueNumbers.has(issueId)) {
-          continue;
-        }
-        this._requestedIssueNumbers.add(issueId);
-        this._issueService.fetchIssueNumber(issueId).subscribe((issueNumber) => {
-          if (issueNumber === null) {
-            // Lets a later row ask again rather than keep "#…" for good.
-            this._requestedIssueNumbers.delete(issueId);
-            return;
-          }
-          this._fetchedIssueNumbers.update((m) => new Map(m).set(issueId, issueNumber));
-        });
-      }
-    });
-
     // Refetch capacity whenever a run starts or ends, so the pips and slot count stay current.
     effect(() => {
       void this._workerSignalR.activeAgentCount();

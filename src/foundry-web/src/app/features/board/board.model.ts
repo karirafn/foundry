@@ -314,6 +314,11 @@ export function needsReason(issue: IssueSummary): NeedsReason | null {
   return { label, tone };
 }
 
+/** A merged issue is not complete until its post-mortem ends, so its row stays on the board. */
+export function awaitsPostmortem(issue: IssueSummary): boolean {
+  return issue.state === 'completed' && issue.awaitsPostmortem === true;
+}
+
 export function isBoardStage(stage: IssueStage | null): stage is BoardStage {
   return stage !== null && stage !== 'done';
 }
@@ -327,6 +332,9 @@ export function groupFor(issue: IssueSummary): BoardGroup {
   // shows with the failures, as every other auto-retryable failed state does, rather than vanish.
   if (issue.needsAction || issue.state === 'review_failed') {
     return 'needs';
+  }
+  if (awaitsPostmortem(issue)) {
+    return 'started';
   }
   return issue.startedAt == null ? 'queue' : 'started';
 }
@@ -444,10 +452,12 @@ export function buildBoardGroups(
   const queue: QueueItem[] = [];
 
   for (const issue of issues) {
-    const stage = issue.stage;
-    if (stage === 'done') {
+    const awaiting = awaitsPostmortem(issue);
+    if (issue.stage === 'done' && !awaiting) {
       continue;
     }
+    // The done stage is not a board stage; an awaiting row shows its lifecycle bar instead.
+    const stage = issue.stage === 'done' ? null : issue.stage;
     const band = groupFor(issue);
     switch (band) {
       case 'needs': {

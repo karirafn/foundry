@@ -54,7 +54,7 @@ export class WorkerSignalRService {
   /** Number of runs holding a slot, from their claim — the "agents working" count. */
   readonly activeAgentCount: Signal<number> = computed(() => this._agentActivityByRunIdSignal().size);
 
-  /** The live runs of the improvement roles (post-mortems and audits), in arrival order. */
+  /** The live runs of the improvement roles (post-mortems and audits), in arrival order; the pane and audit strip read them, the board does not. */
   readonly roleRuns: Signal<readonly AgentActivity[]> = computed(() =>
     this.agentActivities().filter((a) => isImprovementRole(a.role)));
 

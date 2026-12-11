@@ -135,6 +135,18 @@ describe('buildBoardGroups', () => {
     expect(bands.started).toEqual([]);
   });
 
+  it('places a completed issue awaiting its post-mortem in Started, even when it needs no action and was not started', () => {
+    // Act
+    const bands = buildBoardGroups(
+      [buildIssue({ id: 'a', stage: 'done', state: 'completed', awaitsPostmortem: true, startedAt: null })],
+      [],
+      [],
+    );
+
+    // Assert
+    expect(ids(bands.started)).toEqual(['a']);
+  });
+
   it('still places an issue whose stage this dashboard does not know', () => {
     // Act
     const bands = buildBoardGroups(
