@@ -137,6 +137,48 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
             ]);
     }
 
+    public async Task<DowntimeHistory> GetDowntimeIntervalsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        if (to <= from)
+        {
+            throw new ArgumentException($"The window must end after it starts; it runs from {from:O} to {to:O}.", nameof(to));
+        }
+
+        // Every session is read: the table gains about two rows a day, and a session that started long before the
+        // window may still be merged into the stretch that ends inside it.
+        List<HostSession> sessions = await db.Set<HostSession>().AsNoTracking().ToListAsync(cancellationToken);
+
+        if (sessions.Count == 0)
+        {
+            return new DowntimeHistory(DateTimeOffset.MaxValue, []);
+        }
+
+        List<HostSession> ordered = [.. sessions.OrderBy(s => s.StartedAt)];
+        List<DowntimeInterval> intervals = [];
+        DateTimeOffset mergedEnd = ordered[0].LastSeenAt;
+
+        foreach (HostSession next in ordered.Skip(1))
+        {
+            DateTimeOffset gapStart = mergedEnd > from ? mergedEnd : from;
+            DateTimeOffset gapEnd = next.StartedAt < to ? next.StartedAt : to;
+
+            if (gapStart < gapEnd)
+            {
+                intervals.Add(new DowntimeInterval(gapStart, gapEnd));
+            }
+
+            if (next.LastSeenAt > mergedEnd)
+            {
+                mergedEnd = next.LastSeenAt;
+            }
+        }
+
+        return new DowntimeHistory(ordered[0].StartedAt, intervals);
+    }
+
     public async Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(
         DateTimeOffset from,
         DateTimeOffset to,

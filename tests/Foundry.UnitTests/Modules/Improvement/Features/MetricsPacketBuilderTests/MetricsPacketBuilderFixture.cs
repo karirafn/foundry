@@ -117,6 +117,12 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
 
         public List<ReviewApproval> Approvals { get; } = [];
 
+        public Task<DowntimeHistory> GetDowntimeIntervalsAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new DowntimeHistory(DateTimeOffset.MaxValue, []));
+
         public Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(
             DateTimeOffset from,
             DateTimeOffset to,

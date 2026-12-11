@@ -267,6 +267,12 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             CancellationToken cancellationToken) =>
             Task.FromResult(new DispatchPauseHistory(from, []));
 
+        public Task<DowntimeHistory> GetDowntimeIntervalsAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new DowntimeHistory(DateTimeOffset.MaxValue, []));
+
         public Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(
             DateTimeOffset from,
             DateTimeOffset to,
