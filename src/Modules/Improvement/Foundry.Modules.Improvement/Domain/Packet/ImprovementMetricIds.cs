@@ -8,8 +8,9 @@ namespace Foundry.Modules.Improvement.Domain.Packet;
 
 /// <summary>
 /// The ids and one-line definitions of the packet entries the Improvement module computes itself. Figures a source
-/// module computes keep the id and definition that module gives them (<c>workers.*</c>, <c>issues.*</c>). An id never
-/// changes meaning once a role has cited it; each definition starts with the number of its improvement metric group.
+/// module computes keep the id and definition that module gives them (<c>workers.*</c>, <c>issues.*</c>); a figure
+/// composed here that describes one module's subject keeps that module's prefix, so a moved figure keeps its id. An id
+/// never changes meaning once a role has cited it; each definition starts with the number of its improvement metric group.
 /// </summary>
 internal static class ImprovementMetricIds
 {
