@@ -90,6 +90,12 @@ export interface IssueSummary {
   postmortemSkippedReason?: PostmortemSkippedReason | null;
   /** The failure category token of the finished issue's failed post-mortem; null otherwise. */
   postmortemFailureCategory?: string | null;
+  /** True while the issue has a worker run holding a Worker Slot, a finished issue's post-mortem run included. */
+  holdsSlot?: boolean;
+  /** Whether a completed issue's pull request was merged; null for any other state. */
+  pullRequestMerged?: boolean | null;
+  /** The issue numbers blocking a blocked issue, the same the issue pane lists; empty otherwise. */
+  blockedBy?: readonly number[];
 }
 
 export interface EligibilityViolation {

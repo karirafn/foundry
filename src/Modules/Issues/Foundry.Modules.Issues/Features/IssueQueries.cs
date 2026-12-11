@@ -366,6 +366,8 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repositoryIds, cancellationToken);
         PostmortemStatuses postmortems = await GetPostmortemStatusesAsync(issueIds, cancellationToken);
+        IReadOnlySet<Guid> slotHolders =
+            await workerRunQueries.GetIssueIdsWithSlotHoldingRunAsync(issueIds, cancellationToken);
 
         return issues
             .Select(i => ToSummary(
@@ -376,7 +378,8 @@ internal sealed class IssueQueries(
                 runPhases,
                 catchUpWaiting,
                 lifecycleSettings,
-                postmortems))
+                postmortems,
+                slotHolders))
             .ToList();
     }
 
@@ -502,6 +505,8 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repoIds, cancellationToken);
         PostmortemStatuses postmortems = await GetPostmortemStatusesAsync([issue.Id.Value], cancellationToken);
+        IReadOnlySet<Guid> slotHolders =
+            await workerRunQueries.GetIssueIdsWithSlotHoldingRunAsync([issue.Id.Value], cancellationToken);
 
         return ToSummary(
             issue,
@@ -511,7 +516,8 @@ internal sealed class IssueQueries(
             runPhases,
             catchUpWaiting,
             lifecycleSettings,
-            postmortems);
+            postmortems,
+            slotHolders);
     }
 
     private static IssueSummary ToSummary(
@@ -522,7 +528,8 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases,
         IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting,
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings,
-        PostmortemStatuses postmortems)
+        PostmortemStatuses postmortems,
+        IReadOnlySet<Guid> slotHolders)
     {
         RebaseOutcome? rebaseOutcome = GetRebaseOutcome(issue);
         MergeOutcome? mergeOutcome = GetMergeOutcome(issue);
@@ -577,7 +584,10 @@ internal sealed class IssueQueries(
             QuestionCommentUrl: ((issue as AwaitingInputIssue)?.QuestionPost as QuestionPost.Posted)?.CommentUrl,
             PostmortemSkippedReason: postmortem?.SkippedReason,
             PostmortemFailureCategory: postmortem?.FailureCategory,
-            StartedAt: issue.StartedAt);
+            StartedAt: issue.StartedAt,
+            HoldsSlot: slotHolders.Contains(issue.Id.Value),
+            PullRequestMerged: (issue as CompletedIssue)?.PullRequestMerged,
+            BlockedBy: BlockersOf(issue)?.Select(blocker => blocker.IssueNumber).ToList() ?? []);
     }
 
     private static string? QuestionPostStatusName(Issue issue) =>
@@ -1050,8 +1060,15 @@ internal sealed class IssueQueries(
                 ReminderDueAt: null),
         };
 
-    private static List<BlockerDetails> BlockersOf(Issue issue)
+    // The one source of an issue's served blockers, for both the summary row and the detail pane: an issue lists them
+    // only in a state that waits on them.
+    private static List<BlockerDetails>? BlockersOf(Issue issue)
     {
+        if (issue is not (BlockedIssue or TriageBlockedIssue or RevisionBlockedIssue or ContinuationBlockedIssue))
+        {
+            return null;
+        }
+
         TriageVerdict.Blocked? verdict = issue.TriageVerdict as TriageVerdict.Blocked;
         return [.. issue.BlockedBy.Select(number => new BlockerDetails(number, verdict?.ReasonFor(number)))];
     }
@@ -1528,6 +1545,8 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repositoryIds, cancellationToken);
         PostmortemStatuses postmortems = await GetPostmortemStatusesAsync(issueIds, cancellationToken);
+        IReadOnlySet<Guid> slotHolders =
+            await workerRunQueries.GetIssueIdsWithSlotHoldingRunAsync(issueIds, cancellationToken);
 
         return orderedIssues
             .Select(i => ToSummary(
@@ -1538,7 +1557,8 @@ internal sealed class IssueQueries(
                 runPhases,
                 catchUpWaiting,
                 lifecycleSettings,
-                postmortems))
+                postmortems,
+                slotHolders))
             .ToList();
     }
 

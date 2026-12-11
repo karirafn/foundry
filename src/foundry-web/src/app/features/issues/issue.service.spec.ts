@@ -3003,6 +3003,41 @@ describe('IssueService board placement (#851)', () => {
     ]);
   });
 
+  it('maps whether the issue holds a slot, whether its pull request merged, and its blockers', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({
+      items: [{ ...placedItem, holdsSlot: true, pullRequestMerged: true, blockedBy: [1618, '1619'] }],
+      nextCursor: null,
+    });
+
+    // Assert
+    expect([svc.issues()[0].holdsSlot, svc.issues()[0].pullRequestMerged, svc.issues()[0].blockedBy]).toEqual([
+      true,
+      true,
+      [1618, 1619],
+    ]);
+  });
+
+  it('reads absent board facts as no slot, no merge value and no blockers', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [placedItem], nextCursor: null });
+
+    // Assert
+    expect([svc.issues()[0].holdsSlot, svc.issues()[0].pullRequestMerged, svc.issues()[0].blockedBy]).toEqual([
+      false,
+      null,
+      [],
+    ]);
+  });
+
   it.each([[undefined], [null], ['brand_new_reason']])('reads a post-mortem skipped reason of %j as none', (postmortemSkippedReason) => {
     // Arrange
     const { svc, http } = setup();

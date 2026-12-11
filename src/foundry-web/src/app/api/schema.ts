@@ -1858,6 +1858,10 @@ export interface components {
             postmortemFailureCategory?: null | string;
             /** Format: date-time */
             startedAt?: null | string;
+            /** @default false */
+            holdsSlot: boolean;
+            pullRequestMerged?: null | boolean;
+            blockedBy?: null | (number | string)[];
         };
         LanguageRuleEntry: {
             name: string;

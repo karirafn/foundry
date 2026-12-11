@@ -6451,6 +6451,30 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "holdsSlot": {
+            "type": "boolean",
+            "default": false
+          },
+          "pullRequestMerged": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "blockedBy": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
           }
         }
       },
