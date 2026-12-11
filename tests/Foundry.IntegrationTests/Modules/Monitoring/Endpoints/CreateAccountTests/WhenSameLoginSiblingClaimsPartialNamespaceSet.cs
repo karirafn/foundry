@@ -26,7 +26,8 @@ namespace Foundry.IntegrationTests.Modules.Monitoring.Endpoints.CreateAccountTes
 
 /// <summary>
 /// Verifies the never-steal semantics on the create path when a same-login sibling already
-/// claims some — but not all — of the incoming token's derived namespaces.
+/// claims an owner the incoming token's listing shows, but the token itself reaches another owner:
+/// a fine-grained token scoped to an organization still lists the user's public personal repositories.
 /// Criterion 1: account is created claiming only the unclaimed namespace.
 /// Criterion 2: the response is not a namespace-conflict for the same-login sibling's namespace.
 /// </summary>
@@ -36,7 +37,7 @@ public sealed class WhenSameLoginSiblingClaimsPartialNamespaceSet : IAsyncDispos
     private const string FirstToken = "ghp_first_token";
     private const string SecondToken = "ghp_second_token";
 
-    // First token derives only "octocat"; second token derives both "octocat" (sibling) and "octocat-org" (unclaimed).
+    // First token reaches only "octocat"; second token lists "octocat" (sibling) and "octocat-org" but reaches only "octocat-org".
     private static readonly Dictionary<string, string> TokenToListing = new()
     {
         [FirstToken] = """[{"full_name":"octocat/repo-a","private":false,"permissions":{"push":true}}]""",
@@ -66,7 +67,9 @@ public sealed class WhenSameLoginSiblingClaimsPartialNamespaceSet : IAsyncDispos
             services.RemoveAll<GitHubHttpClient>();
             services.AddSingleton(
                 new GitHubHttpClient(
-                    new HttpClient(new TokenKeyedListingFakeHandler(TokenToListing)),
+                    new HttpClient(new TokenKeyedListingFakeHandler(
+                        TokenToListing,
+                        new Dictionary<string, string> { [FirstToken] = "octocat", [SecondToken] = "octocat-org" })),
                     NullLogger<GitHubHttpClient>.Instance,
                     new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
                     new InMemoryProviderRateBudget(),
@@ -99,7 +102,7 @@ public sealed class WhenSameLoginSiblingClaimsPartialNamespaceSet : IAsyncDispos
 
         firstResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
 
-        // Act — second token resolves to same login and derives both "octocat" (sibling) and "octocat-org" (unclaimed).
+        // Act — second token resolves to same login, lists "octocat" (sibling) first and reaches only "octocat-org".
         object secondBody = new
         {
             providerType = "github",
@@ -112,7 +115,7 @@ public sealed class WhenSameLoginSiblingClaimsPartialNamespaceSet : IAsyncDispos
             secondBody,
             TestContext.Current.CancellationToken);
 
-        // Assert — criterion 1: created, claiming only "octocat-org" (never-steal subtracts "octocat")
+        // Assert — criterion 1: created, claiming only "octocat-org"; the sibling's "octocat" is never claimed
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
 
         CredentialCreationResult? result = await response.Content
@@ -140,7 +143,7 @@ public sealed class WhenSameLoginSiblingClaimsPartialNamespaceSet : IAsyncDispos
 
         firstResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
 
-        // Act — second token derives both "octocat" (sibling) and "octocat-org" (unclaimed).
+        // Act — second token lists "octocat" (sibling) first and reaches only "octocat-org".
         object secondBody = new
         {
             providerType = "github",

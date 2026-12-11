@@ -58,6 +58,12 @@ internal sealed class NamespaceDeriver(
             }
 
             IReadOnlyList<ProviderRepository> allRepos = listSuccess.Value;
+
+            if (!isGitLab)
+            {
+                return await DeriveFromFirstReachedRepositoryAsync(apiBaseUrl, token, allRepos, cancellationToken);
+            }
+
             IReadOnlyList<ProviderRepository> writableRepos = allRepos
                 .Where(r => r.CanPush)
                 .ToList();
@@ -73,5 +79,39 @@ internal sealed class NamespaceDeriver(
                 apiBaseUrl);
             return new NamespaceDerivationOutcome.Unavailable();
         }
+    }
+
+    // GitHub's listing reports the user's access, not the token's: a fine-grained token reads every public
+    // repository and is bound to one resource owner (ADR 0139), so only a repository the token reaches names it.
+    private async Task<NamespaceDerivationOutcome> DeriveFromFirstReachedRepositoryAsync(
+        Uri apiBaseUrl,
+        string token,
+        IReadOnlyList<ProviderRepository> repositories,
+        CancellationToken cancellationToken)
+    {
+        foreach (ProviderRepository repository in repositories.Where(r => r.CanPush))
+        {
+            if (RepositorySlug.Create(repository.Slug) is not Result<RepositorySlug>.Success { Value: RepositorySlug slug })
+            {
+                continue;
+            }
+
+            if (Namespace.Create(slug.Owner) is not Result<Namespace>.Success { Value: Namespace owner })
+            {
+                continue;
+            }
+
+            Result<bool> reach = await gitHubHttpClient.ReachesRepositoryAsync(apiBaseUrl, slug, token, cancellationToken);
+
+            switch (reach)
+            {
+                case Result<bool>.Failure:
+                    return new NamespaceDerivationOutcome.Unavailable();
+                case Result<bool>.Success { Value: true }:
+                    return new NamespaceDerivationOutcome.Derived([owner], [repository]);
+            }
+        }
+
+        return new NamespaceDerivationOutcome.Derived([], []);
     }
 }

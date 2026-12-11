@@ -56,9 +56,10 @@ internal static class CredentialErrors
 
     internal static readonly Error NoNamespaceRepositories =
         new(NoNamespaceRepositoriesCode,
-            "No repositories were found under the derived namespace. " +
-            "Either the token's resource owner does not cover the claimed namespace, " +
-            "or the namespace has no repositories.");
+            "The token reaches none of the repositories you can push to. " +
+            "Check its resource owner and repository selection. " +
+            "If the owner is an organization, an administrator may still need to approve the token, " +
+            "or the organization may not allow fine-grained tokens.");
 
     internal static readonly Error WriteAccessVerificationFailed =
         new(WriteAccessVerificationFailedCode,

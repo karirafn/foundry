@@ -174,19 +174,14 @@ internal static partial class CreateAccount
                 : GitHubCredential.Create(identity.Name, issuedToken, baseUrl);
 
             NamespaceDerivationOutcome derivationOutcome = await namespaceDeriver.DeriveAsync(credential, cancellationToken);
-            IReadOnlyCollection<Namespace> derivedNamespaces;
-            IReadOnlyList<ProviderRepository> writableRepositories;
 
-            if (derivationOutcome is NamespaceDerivationOutcome.Derived derivedOutcome)
+            if (derivationOutcome is not NamespaceDerivationOutcome.Derived derivedOutcome)
             {
-                derivedNamespaces = derivedOutcome.Namespaces;
-                writableRepositories = derivedOutcome.WritableRepositories;
+                return new Outcome.Failure(CredentialErrors.NamespaceDerivationUnavailable);
             }
-            else
-            {
-                derivedNamespaces = [];
-                writableRepositories = [];
-            }
+
+            IReadOnlyCollection<Namespace> derivedNamespaces = derivedOutcome.Namespaces;
+            IReadOnlyList<ProviderRepository> writableRepositories = derivedOutcome.WritableRepositories;
 
             if (!isGitLab)
             {

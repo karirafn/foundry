@@ -71,3 +71,4 @@ Same-login sibling namespaces are excluded from the conflicts list on create, so
 ## Revisions
 - 2026-08-29 — A different-login rotation whose owners are all claimed elsewhere is now rejected instead of stranding the account (#439, [ADR 0038](0038-explicit-create-time-namespace-takeover.md)).
 - 2026-08-31 — The create path adopted the same empty-retained-set duplicate predicate as the update path, so create and update share never-steal semantics (#501).
+- 2026-12-11 — GitHub derivation now claims only the owner of the first repository the token reaches, and [ADR 0115](0115-one-account-token-verified-against-every-permission-foundry-uses.md) refuses classic tokens, so the 'classic PAT spanning both owners' example no longer applies to GitHub; the empty-retained-set guard stays for GitLab and for partial overlaps (#1618, [ADR 0139](0139-github-namespace-claims-come-from-the-repositories-the-token-reaches.md)).

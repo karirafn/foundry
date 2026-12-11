@@ -54,9 +54,9 @@ public sealed class WhenDuplicateLoginIntersectsOwner : IAsyncDisposable
 
     // Note: CollidingToken and FirstToken both derive namespace "first-user" — that is the
     // point of the collision test. LegitimateToken derives "first-user-org" which does not
-    // intersect with account A's claim of "first-user". PartialOverlapToken derives both
-    // "first-user" (held by A) and "first-user-org" (held by no one), so after subtracting
-    // A's claim the retained set is ["first-user-org"], which is non-empty → 200.
+    // intersect with account A's claim of "first-user". PartialOverlapToken lists both
+    // "first-user" (held by A) and "first-user-org" (held by no one) but reaches only
+    // "first-user-org", so it never claims A's owner and the rotation succeeds → 200.
     private static readonly Dictionary<string, string> TokenToListing = new()
     {
         [FirstToken] = """[{"full_name":"first-user/repo","private":false,"permissions":{"push":true}}]""",
@@ -89,7 +89,9 @@ public sealed class WhenDuplicateLoginIntersectsOwner : IAsyncDisposable
             services.RemoveAll<GitHubHttpClient>();
             services.AddSingleton(
                 new GitHubHttpClient(
-                    new HttpClient(new TokenKeyedListingFakeHandler(TokenToListing)),
+                    new HttpClient(new TokenKeyedListingFakeHandler(
+                        TokenToListing,
+                        new Dictionary<string, string> { [PartialOverlapToken] = "first-user-org" })),
                     NullLogger<GitHubHttpClient>.Instance, new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))), new InMemoryProviderRateBudget(), TimeProvider.System));
         });
         _client = _factory.CreateClient();
@@ -197,9 +199,9 @@ public sealed class WhenDuplicateLoginIntersectsOwner : IAsyncDisposable
     public async Task WhenTokenDerivesPartialOverlapWithSibling_ReturnsOkAndSubtractsSiblingNamespace()
     {
         // Arrange — create account A (first-user / "first-user") and account B (second-user / "second-user").
-        // Update B with PartialOverlapToken: resolves to "first-user" (same login as A) and derives
-        // namespaces "first-user" (held by A) and "first-user-org" (held by no one).
-        // The handler must subtract A's claim and accept the rotation; B's retained namespace is "first-user-org".
+        // Update B with PartialOverlapToken: resolves to "first-user" (same login as A) and lists
+        // "first-user" (held by A) first, but the token reaches only "first-user-org".
+        // The rotation is accepted and B claims only "first-user-org"; A's claim is never touched.
         (_, Guid secondId) = await SeedTwoAccountsAsync();
 
         object updateBody = new

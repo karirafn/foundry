@@ -113,7 +113,7 @@ public sealed class HandleAsync : IAsyncDisposable
         // Arrange
         DateTimeOffset expiresAt = DateTimeOffset.UtcNow.AddDays(10);
         CreateAccount.Handler handler = BuildHandler(
-            new StubNamespaceDeriver(new NamespaceDerivationOutcome.Unavailable()),
+            new StubNamespaceDeriver(new NamespaceDerivationOutcome.Derived([], [])),
             validateToken: new ExpiringValidateTokenHandler(new TokenExpiry.On(expiresAt)));
         CreateAccount.Command command = new("gitlab", "https://gitlab.com", "glpat_test");
 
@@ -130,11 +130,38 @@ public sealed class HandleAsync : IAsyncDisposable
             () => stored.ShouldNotBeNull().TokenExpiry.ShouldBe(new TokenExpiry.On(expiresAt)));
     }
 
-    [Fact]
-    public async Task WhenGitLabDeriverReturnsUnavailable_SetsEmptyNamespaces()
+    [Theory]
+    [InlineData("github", "https://github.com", "ghp_test")]
+    [InlineData("gitlab", "https://gitlab.com", "glpat_test")]
+    public async Task WhenDeriverReturnsUnavailable_RejectsBeforeProbingAndCreatesNoAccount(
+        string providerType,
+        string baseUrl,
+        string token)
     {
-        // Arrange — GitLab skips the write probe entirely; unavailable derivation still creates the credential
-        NamespaceDerivationOutcome outcome = new NamespaceDerivationOutcome.Unavailable();
+        // Arrange
+        NeverCalledWriteProber neverCalledProber = new();
+        CreateAccount.Handler handler = BuildHandler(
+            new StubNamespaceDeriver(new NamespaceDerivationOutcome.Unavailable()),
+            writeProber: neverCalledProber);
+        CreateAccount.Command command = new(providerType, baseUrl, token);
+
+        // Act
+        CreateAccount.Outcome result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
+
+        // Assert
+        CreateAccount.Outcome.Failure failure = result.ShouldBeOfType<CreateAccount.Outcome.Failure>();
+        int credentialCount = await _dbContext.Set<Credential>().CountAsync(TestContext.Current.CancellationToken);
+        failure.ShouldSatisfyAllConditions(
+            () => failure.Error.Code.ShouldBe("Credential.NamespaceDerivationUnavailable"),
+            () => neverCalledProber.WasCalled.ShouldBeFalse(),
+            () => credentialCount.ShouldBe(0));
+    }
+
+    [Fact]
+    public async Task WhenGitLabDeriverReturnsNoNamespaces_SetsEmptyNamespaces()
+    {
+        // Arrange — GitLab skips the write probe entirely; an empty derivation still creates the credential
+        NamespaceDerivationOutcome outcome = new NamespaceDerivationOutcome.Derived([], []);
         CreateAccount.Handler handler = BuildHandler(new StubNamespaceDeriver(outcome));
         CreateAccount.Command command = new("gitlab", "https://gitlab.com", "glpat_test");
 
@@ -406,11 +433,11 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WhenGitLabTakeoverRequested_AndDerivationUnavailable_AllRequestedNamespacesAreInvalid()
+    public async Task WhenGitLabTakeoverRequested_AndNothingDerived_AllRequestedNamespacesAreInvalid()
     {
-        // Arrange — GitLab skips the probe; unavailable derivation means empty derived set;
-        // all requested takeover namespaces are therefore outside the derived set.
-        NamespaceDerivationOutcome outcome = new NamespaceDerivationOutcome.Unavailable();
+        // Arrange — GitLab skips the probe; an empty derived set leaves
+        // every requested takeover namespace outside it.
+        NamespaceDerivationOutcome outcome = new NamespaceDerivationOutcome.Derived([], []);
         CreateAccount.Handler handler = BuildHandler(new StubNamespaceDeriver(outcome));
         CreateAccount.Command command = new(
             "gitlab",

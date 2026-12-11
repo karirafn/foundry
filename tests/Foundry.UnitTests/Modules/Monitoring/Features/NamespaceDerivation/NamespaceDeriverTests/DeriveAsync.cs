@@ -64,6 +64,132 @@ public sealed class DeriveAsync
         derived.Namespaces.ShouldContain(ns => ns.Value == "octocat");
     }
 
+    private const string MixedOwnerListingJson = """
+        [
+          { "full_name": "octocat/dotfiles", "private": false, "permissions": { "push": true } },
+          { "full_name": "octocat/blog", "private": false, "permissions": { "push": true } },
+          { "full_name": "acme/readonly", "private": true, "permissions": { "push": false } },
+          { "full_name": "acme/unselected", "private": true, "permissions": { "push": true } },
+          { "full_name": "acme/app", "private": true, "permissions": { "push": true } },
+          { "full_name": "acme/later", "private": true, "permissions": { "push": true } }
+        ]
+        """;
+
+    private static Infrastructure.FakeHandler MixedOwnerHandler() =>
+        new Infrastructure.FakeHandler(HttpStatusCode.Forbidden, "{}")
+            .WithRoute("/user/repos", HttpStatusCode.OK, MixedOwnerListingJson)
+            .WithRoute("/repos/acme/app/collaborators", HttpStatusCode.OK, "[]")
+            .WithRoute("/repos/acme/later/collaborators", HttpStatusCode.OK, "[]");
+
+    private static Task<NamespaceDerivationOutcome> DeriveGitHubAsync(NamespaceDeriver sut) =>
+        sut.DeriveAsync(new Uri("https://api.github.com/"), token: "github-token", isGitLab: false, CancellationToken.None);
+
+    [Fact]
+    public async Task GitHub_WhenOrganizationTokenListsPublicPersonalReposFirst_ClaimsOnlyTheFirstReachedRepositorysOwner()
+    {
+        // Arrange
+        NamespaceDeriver sut = BuildSut(new HttpClient(MixedOwnerHandler()));
+
+        // Act
+        NamespaceDerivationOutcome outcome = await DeriveGitHubAsync(sut);
+
+        // Assert
+        NamespaceDerivationOutcome.Derived derived = outcome.ShouldBeOfType<NamespaceDerivationOutcome.Derived>();
+        derived.Namespaces.Select(ns => ns.Value).ShouldBe(["acme"]);
+        derived.WritableRepositories.Select(r => r.Slug).ShouldBe(["acme/app"]);
+    }
+
+    [Fact]
+    public async Task GitHub_ChecksPushableRepositoriesInListingOrderAndStopsAtTheFirstReachedOne()
+    {
+        // Arrange
+        Infrastructure.FakeHandler handler = MixedOwnerHandler();
+        NamespaceDeriver sut = BuildSut(new HttpClient(handler));
+
+        // Act
+        await DeriveGitHubAsync(sut);
+
+        // Assert
+        handler.AllRequests
+            .Select(r => r.RequestUri!.PathAndQuery)
+            .Where(path => path.Contains("/collaborators", StringComparison.Ordinal))
+            .ShouldBe([
+                "/repos/octocat/dotfiles/collaborators?per_page=1",
+                "/repos/octocat/blog/collaborators?per_page=1",
+                "/repos/acme/unselected/collaborators?per_page=1",
+                "/repos/acme/app/collaborators?per_page=1",
+            ]);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task GitHub_WhenNoListedRepositoryIsReached_ReturnsDerivedWithNothing(HttpStatusCode refusal)
+    {
+        // Arrange
+        Infrastructure.FakeHandler handler = new Infrastructure.FakeHandler(refusal, "{}")
+            .WithRoute("/user/repos", HttpStatusCode.OK, MixedOwnerListingJson);
+        NamespaceDeriver sut = BuildSut(new HttpClient(handler));
+
+        // Act
+        NamespaceDerivationOutcome outcome = await DeriveGitHubAsync(sut);
+
+        // Assert
+        NamespaceDerivationOutcome.Derived derived = outcome.ShouldBeOfType<NamespaceDerivationOutcome.Derived>();
+        derived.Namespaces.ShouldBeEmpty();
+        derived.WritableRepositories.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task GitHub_WhenAReachCheckIsRateLimited_ReturnsUnavailable()
+    {
+        // Arrange
+        Infrastructure.FakeHandler handler = MixedOwnerHandler();
+        handler.ResponseHeaders["X-RateLimit-Remaining"] = "0";
+        NamespaceDeriver sut = BuildSut(new HttpClient(handler));
+
+        // Act
+        NamespaceDerivationOutcome outcome = await DeriveGitHubAsync(sut);
+
+        // Assert
+        outcome.ShouldBeOfType<NamespaceDerivationOutcome.Unavailable>();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task GitHub_WhenAReachCheckAnswersAnUnexpectedStatus_ReturnsUnavailable(HttpStatusCode statusCode)
+    {
+        // Arrange
+        Infrastructure.FakeHandler handler = new Infrastructure.FakeHandler(HttpStatusCode.OK, "[]")
+            .WithRoute("/user/repos", HttpStatusCode.OK, MixedOwnerListingJson)
+            .WithRoute("/repos/octocat/blog/collaborators", statusCode, "{}")
+            .WithRoute("/repos/octocat/dotfiles/collaborators", HttpStatusCode.Forbidden, "{}");
+        NamespaceDeriver sut = BuildSut(new HttpClient(handler));
+
+        // Act
+        NamespaceDerivationOutcome outcome = await DeriveGitHubAsync(sut);
+
+        // Assert
+        outcome.ShouldBeOfType<NamespaceDerivationOutcome.Unavailable>();
+    }
+
+    [Fact]
+    public async Task GitHub_WhenAReachCheckRequestFails_ReturnsUnavailable()
+    {
+        // Arrange
+        Infrastructure.FakeHandler handler = MixedOwnerHandler()
+            .WithThrowingRoute("/collaborators", () => new HttpRequestException("connection reset"));
+        NamespaceDeriver sut = BuildSut(new HttpClient(handler));
+
+        // Act
+        NamespaceDerivationOutcome outcome = await DeriveGitHubAsync(sut);
+
+        // Assert
+        outcome.ShouldBeOfType<NamespaceDerivationOutcome.Unavailable>();
+    }
+
     private const string GitLabSelfJson = """
         { "scopes": ["granular"], "expires_at": null, "granular_scopes": [
           { "access": "selected_memberships", "permissions": ["read_project"], "project_id": 5, "group_id": null } ] }

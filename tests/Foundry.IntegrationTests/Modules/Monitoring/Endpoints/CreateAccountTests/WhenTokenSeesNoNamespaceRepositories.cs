@@ -24,8 +24,8 @@ using Xunit;
 namespace Foundry.IntegrationTests.Modules.Monitoring.Endpoints.CreateAccountTests;
 
 /// <summary>
-/// Verifies that when the token sees no repositories in the derived namespace, the
-/// create-account endpoint rejects the request with 400 and includes the dual-cause message.
+/// Verifies that when the token reaches none of the repositories the user can push to, the
+/// create-account endpoint rejects the request with 400 and says so.
 /// </summary>
 public sealed class WhenTokenSeesNoNamespaceRepositories : IAsyncDisposable
 {
@@ -72,7 +72,7 @@ public sealed class WhenTokenSeesNoNamespaceRepositories : IAsyncDisposable
     }
 
     [Fact]
-    public async Task ReturnsBadRequestAsProblemDetailsWithDualCauseMessage()
+    public async Task ReturnsBadRequestAsProblemDetailsSayingTheTokenReachesNoRepository()
     {
         // Arrange
         object body = new
@@ -88,7 +88,7 @@ public sealed class WhenTokenSeesNoNamespaceRepositories : IAsyncDisposable
             body,
             TestContext.Current.CancellationToken);
 
-        // Assert — 400 because no repos were found under the derived namespace
+        // Assert — 400 because the token reaches no repository
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
         ProblemDetails problem = (await response.Content
@@ -99,7 +99,7 @@ public sealed class WhenTokenSeesNoNamespaceRepositories : IAsyncDisposable
             () => problem.Status.ShouldBe(BadRequestStatus),
             () => problem.Type.ShouldEndWith("Credential.NoNamespaceRepositories"),
             () => detail.ShouldNotBeNullOrEmpty());
-        detail.ShouldContain("namespace");
+        detail.ShouldContain("reaches none of the repositories");
     }
 
     private sealed class StubValidateTokenHandler(Result<ValidateToken.Response> result)

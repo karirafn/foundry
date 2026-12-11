@@ -316,7 +316,7 @@ An [Invalid Token](#invalid-token), unreadable or absent token shows no expiry: 
 ## Namespace Claim
 
 The exclusive association between an Account and an owner namespace on a host — stored in `credential_namespaces` with a unique `(host, namespace)` constraint, so each namespace is served by exactly one account.
-Claims are derived from the token's writable-repository listing (every distinct owner of a repo the token can push to) at account creation, token rotation, and repository recheck.
+Claims are derived at account creation, token rotation, and repository recheck. GitLab claims come from every distinct owner of a writable repository; a GitHub claim is the owner of the first listed push-able repository the token reaches (checked with `collaborators`), so a fine-grained token claims one owner ([ADR 0139](docs/adr/0139-github-namespace-claims-come-from-the-repositories-the-token-reaches.md)).
 A Monitored Repository carries no account reference; on each eligibility evaluation the covering account is resolved by matching the repository's owner against claims (`ICredentialResolver`). A repository whose owner no account claims evaluates as Ineligible (`no-credential:<namespace>`). Token rotation and repository recheck re-evaluate the repositories whose claims they drop; the poll records a repository no account covers as Ineligible (`no-credential:<namespace>`) and skips it. A repository no account covers is an [Unclaimed Repository](#monitored-repository), listed apart from every account-scoped repository listing.
 
 ## Global Settings

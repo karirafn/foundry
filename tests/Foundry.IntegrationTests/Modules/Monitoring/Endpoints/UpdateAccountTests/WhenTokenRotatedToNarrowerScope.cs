@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Foundry.IntegrationTests.Modules.Monitoring.Endpoints.CreateAccountTests;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
@@ -27,12 +28,12 @@ using Xunit;
 namespace Foundry.IntegrationTests.Modules.Monitoring.Endpoints.UpdateAccountTests;
 
 /// <summary>
-/// Verifies that rotating a credential to a narrower token shrinks the namespace set,
+/// Verifies that rotating a credential to a token reaching a different owner drops the old owner's claim,
 /// re-evaluates affected repositories, and reports the changed repos in the response (AC2, AC4).
 /// </summary>
 public sealed class WhenTokenRotatedToNarrowerScope : IAsyncDisposable
 {
-    // Original token sees two writable namespaces; new (narrower) token sees only one.
+    // Both tokens list alice and bob; the original token reaches bob, the new one only alice.
     private const string OriginalToken = "ghp_original";
     private const string NarrowerToken = "ghp_narrower";
 
@@ -70,7 +71,7 @@ public sealed class WhenTokenRotatedToNarrowerScope : IAsyncDisposable
             services.RemoveAll<GitHubHttpClient>();
             // The HttpClient takes ownership of the handler, so no separate disposal needed here.
             services.AddSingleton(
-                new GitHubHttpClient(new HttpClient(new TokenKeyedListingFakeHandler(tokenToListing)), NullLogger<GitHubHttpClient>.Instance, new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))), new InMemoryProviderRateBudget(), TimeProvider.System));
+                new GitHubHttpClient(new HttpClient(new TokenKeyedListingFakeHandler(tokenToListing, new Dictionary<string, string> { [OriginalToken] = "bob", [NarrowerToken] = "alice" })), NullLogger<GitHubHttpClient>.Instance, new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))), new InMemoryProviderRateBudget(), TimeProvider.System));
 
             // The real RepositoryEligibilityEvaluator resolves the credential via ICredentialResolver.
             // After dropping bob's namespace, bob/repo-b has no credential → ineligible (no-credential).
@@ -96,9 +97,9 @@ public sealed class WhenTokenRotatedToNarrowerScope : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WhenRotatedToNarrowerToken_NamespaceSetShrinks()
+    public async Task WhenRotatedToNarrowerToken_DropsTheOwnerItNoLongerReaches()
     {
-        // Arrange — create with broad token (alice + bob namespaces)
+        // Arrange — create with the original token (claims bob)
         object createBody = new
         {
             providerType = "github",
@@ -117,7 +118,7 @@ public sealed class WhenTokenRotatedToNarrowerScope : IAsyncDisposable
         createdResult.ShouldNotBeNull();
         CredentialSummary created = createdResult.Credential;
 
-        // Confirm broad listing seeded both namespaces
+        // Confirm the original token claimed only the owner it reaches
         using IServiceScope scope = _factory.Services.CreateScope();
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
         Credential? credentialBefore = await dbContext.Set<Credential>()
@@ -126,7 +127,7 @@ public sealed class WhenTokenRotatedToNarrowerScope : IAsyncDisposable
                 c => c.Id == CredentialId.From(created.Id),
                 TestContext.Current.CancellationToken);
         credentialBefore.ShouldNotBeNull();
-        credentialBefore.Namespaces.Count.ShouldBe(2);
+        credentialBefore.Namespaces.Select(ns => ns.Value).ShouldBe(["bob"]);
 
         // Act — rotate to narrower token (alice only)
         object updateBody = new
@@ -159,7 +160,7 @@ public sealed class WhenTokenRotatedToNarrowerScope : IAsyncDisposable
     [Fact]
     public async Task WhenRotatedToNarrowerToken_DroppedOwnerRepoBecomesIneligibleAndAppearsInAffectedList()
     {
-        // Arrange — create with broad token (alice + bob namespaces)
+        // Arrange — create with the original token (claims bob)
         object createBody = new
         {
             providerType = "github",
@@ -220,7 +221,9 @@ public sealed class WhenTokenRotatedToNarrowerScope : IAsyncDisposable
             () => bobResult.PreviousStatus.ShouldBe("eligible"),
             () => bobResult.NewStatus.ShouldBe("ineligible"));
 
-        // alice/repo-a stays eligible — not in affected list
-        result.AffectedRepositories.ShouldNotContain(r => r.Slug == "alice/repo-a");
+        // alice/repo-a gains the claim, so it may be re-evaluated, but it stays eligible
+        result.AffectedRepositories
+            .Where(r => r.Slug == "alice/repo-a")
+            .ShouldAllBe(r => r.NewStatus == "eligible");
     }
 }

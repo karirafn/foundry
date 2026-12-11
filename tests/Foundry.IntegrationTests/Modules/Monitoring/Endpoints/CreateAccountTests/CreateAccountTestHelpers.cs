@@ -131,8 +131,13 @@ internal sealed class StaticListingFakeHandler(HttpStatusCode statusCode, string
 /// Returns a listing JSON keyed by the Bearer token in the Authorization header.
 /// Returns 422 (Granted) for probe POSTs, 404 (Granted) for the Actions probe and 200 for the read probes.
 /// Falls back to "[]" for unknown tokens on listing requests.
+/// When <paramref name="tokenToReachedOwner"/> names a token's owner, the repository reach check answers 200 only
+/// for that owner's repositories and 403 elsewhere, as GitHub does for a fine-grained token; otherwise every
+/// repository is reached.
 /// </summary>
-internal sealed class TokenKeyedListingFakeHandler(Dictionary<string, string> tokenToListing) : DelegatingHandler
+internal sealed class TokenKeyedListingFakeHandler(
+    Dictionary<string, string> tokenToListing,
+    Dictionary<string, string>? tokenToReachedOwner = null) : DelegatingHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
@@ -155,6 +160,19 @@ internal sealed class TokenKeyedListingFakeHandler(Dictionary<string, string> to
             token = bearer.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
                 ? bearer["Bearer ".Length..]
                 : string.Empty;
+        }
+
+        string[] segments = (request.RequestUri?.AbsolutePath ?? string.Empty).Trim('/').Split('/');
+        if (segments is ["repos", string owner, _, "collaborators"]
+            && tokenToReachedOwner?.TryGetValue(token, out string? reachedOwner) == true)
+        {
+            HttpStatusCode reach = string.Equals(owner, reachedOwner, StringComparison.Ordinal)
+                ? HttpStatusCode.OK
+                : HttpStatusCode.Forbidden;
+            return Task.FromResult(new HttpResponseMessage(reach)
+            {
+                Content = new StringContent("[]", Encoding.UTF8, "application/json"),
+            });
         }
 
         string json = tokenToListing.TryGetValue(token, out string? listing) ? listing : "[]";
