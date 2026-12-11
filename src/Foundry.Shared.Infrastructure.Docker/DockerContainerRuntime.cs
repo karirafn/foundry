@@ -128,6 +128,10 @@ internal sealed class DockerContainerRuntime(
             {
                 DataStream = new MemoryStream(Encoding.UTF8.GetBytes(regular.Content)),
             },
+            ContainerFile.Bytes binary => new PaxTarEntry(TarEntryType.RegularFile, name)
+            {
+                DataStream = new MemoryStream(binary.Content.ToArray()),
+            },
             _ => throw new UnreachableException($"Unknown container file kind: {file.GetType().Name}"),
         };
 

@@ -8,6 +8,7 @@ using ProviderChecks = Foundry.Modules.Monitoring.Features.Providers.Checks.Chec
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.Providers.IssueFiling;
 using Foundry.Modules.Monitoring.Features.Providers.Merge;
+using Foundry.Modules.Monitoring.Features.Providers.ReviewImages;
 using Foundry.Modules.Monitoring.Features.Providers.RootDirectory;
 using Foundry.Modules.Monitoring.Features.Providers.TrackerReads;
 using Foundry.Shared;
@@ -492,6 +493,13 @@ internal interface IIssueProvider
         IReadOnlyList<FailingCheck> checks,
         CancellationToken cancellationToken)
         => Task.FromResult<CiTestReport>(new CiTestReport.NotApplicable());
+
+    /// <summary>
+    /// How this provider fetches <paramref name="link"/>, an image link in a review comment, when it is an upload on this
+    /// repository's provider; <see langword="null"/> for any other link, which is never fetched with the token.
+    /// </summary>
+    /// <remarks>Providers without uploads keep this default, so no link is fetched.</remarks>
+    ReviewImageRequest? ResolveReviewImage(RepositorySlug slug, string link) => null;
 
     /// <summary>
     /// Retries the CI job <paramref name="jobId"/> on the commit it ran on. Any answer other than a success fails

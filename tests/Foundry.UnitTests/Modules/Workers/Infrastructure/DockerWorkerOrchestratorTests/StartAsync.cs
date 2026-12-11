@@ -11,6 +11,7 @@ using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Infrastructure;
 using Foundry.Shared;
+using Foundry.Shared.Infrastructure.Docker;
 using Foundry.UnitTests.Fakes.Workers;
 
 using Shouldly;
@@ -77,6 +78,21 @@ public sealed class StartAsync
         // Assert
         CreateContainerParameters captured = runtime.LastCreateAndStartParameters.ShouldNotBeNull();
         captured.HostConfig.Memory.ShouldBe(768 * BytesPerMegabyte);
+    }
+
+    [Fact]
+    public async Task WhenTheSpecCarriesFiles_UploadsThemWithTheContainer()
+    {
+        // Arrange
+        FakeDockerContainerRuntime runtime = new();
+        DockerWorkerOrchestrator sut = BuildSut(runtime);
+        ContainerFile file = new ContainerFile.Bytes("/handoff/in/images/1.png", new byte[] { 1, 2 }, 1000, 1000, 0b110_100_100);
+
+        // Act
+        await sut.StartAsync(MinimalSpec() with { Files = [file] }, CancellationToken.None);
+
+        // Assert
+        runtime.LastCreateAndStartFiles.ShouldNotBeNull().ShouldHaveSingleItem().ShouldBe(file);
     }
 
     [Fact]

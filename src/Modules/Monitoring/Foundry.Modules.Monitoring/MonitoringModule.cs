@@ -23,6 +23,7 @@ using Foundry.Modules.Monitoring.Features.Polling;
 using Foundry.Modules.Monitoring.Features.Merge;
 using Foundry.Modules.Monitoring.Features.Rebase;
 using Foundry.Modules.Monitoring.Features.Providers;
+using Foundry.Modules.Monitoring.Features.Providers.ReviewImages;
 using Foundry.Modules.Monitoring.Features.Providers.BlockerLinks;
 using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
@@ -88,6 +89,11 @@ public static class MonitoringModule
         services.AddHttpClient<GitHubJobLogClient>(client =>
                 client.MaxResponseContentBufferSize = MaxResponseContentBufferSize)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        // Review images follow redirects themselves so the token only reaches the provider host. Each download is one
+        // attempt under the downloader's own deadline, so the default resilience handler is cleared.
+        services.AddHttpClient<ReviewImageDownloader>()
+            .ConfigurePrimaryHttpMessageHandler(static () => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .ConfigureAdditionalHttpMessageHandlers(static (handlers, _) => handlers.Clear());
         // Package source requests follow redirects themselves so the credential only reaches the source origin.
         // The proxy sends each request once under its own deadline, so the default resilience handler is cleared:
         // NuGet in the worker is the one retry layer, and a client-wide circuit breaker would be shared by every
@@ -153,6 +159,7 @@ public static class MonitoringModule
         services.AddScoped<IFailingJobLogQueries, PostExitProviderQueries>();
         services.AddScoped<IIssueContentQueries, PostExitProviderQueries>();
         services.AddScoped<ICommitAncestryQueries, PostExitProviderQueries>();
+        services.AddScoped<IReviewImageQueries, ReviewImageQueries>();
         services.AddScoped<ITrackerContextQueries, TrackerContextReader>();
         services.AddScoped<IRunPublishingCommands, RunPublishingCommands>();
         services.AddScoped<BlockerLinkWriter>();

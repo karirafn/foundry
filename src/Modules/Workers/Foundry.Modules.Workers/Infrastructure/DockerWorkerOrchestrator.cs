@@ -176,7 +176,7 @@ internal sealed class DockerWorkerOrchestrator(IDockerContainerRuntime runtime) 
         {
             await EnsureDataRootVolumeAsync(spec, cancellationToken);
 
-            string containerId = await runtime.CreateAndStartAsync(ToCreateParameters(spec), cancellationToken);
+            string containerId = await runtime.CreateAndStartAsync(ToCreateParameters(spec), cancellationToken, spec.Files);
             return Result<ContainerId>.Ok(ContainerId.From(containerId));
         }
         catch (DockerApiException ex)
