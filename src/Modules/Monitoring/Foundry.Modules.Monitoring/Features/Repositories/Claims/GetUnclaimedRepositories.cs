@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 
-namespace Foundry.Modules.Monitoring.Features.Repositories;
+namespace Foundry.Modules.Monitoring.Features.Repositories.Claims;
 
 internal static class GetUnclaimedRepositories
 {

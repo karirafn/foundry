@@ -5,6 +5,7 @@ using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Eligibility;
 using Foundry.Modules.Monitoring.Features.NamespaceDerivation;
 using Foundry.Modules.Monitoring.Features.Repositories;
+using Foundry.Modules.Monitoring.Features.Repositories.Claims;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.WebApi.Persistence;
@@ -19,7 +20,7 @@ using Shouldly;
 
 using Xunit;
 
-namespace Foundry.UnitTests.Modules.Monitoring.Features.Repositories.UnclaimedRepositoryReclaimServiceTests;
+namespace Foundry.UnitTests.Modules.Monitoring.Features.Repositories.Claims.UnclaimedRepositoryReclaimServiceTests;
 
 public sealed class ReclaimAsync : IAsyncDisposable
 {

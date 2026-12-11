@@ -30,6 +30,7 @@ using Foundry.Modules.Monitoring.Features.Providers.Publishing;
 using Foundry.Modules.Monitoring.Features.Providers.TrackerReads;
 using Foundry.Modules.Monitoring.Features.RateBudget;
 using Foundry.Modules.Monitoring.Features.Repositories;
+using Foundry.Modules.Monitoring.Features.Repositories.Claims;
 using Foundry.Modules.Monitoring.Features.SpecRewrite;
 using Foundry.Modules.Monitoring.Features.TriageFailed;
 using Foundry.Modules.Monitoring.Features.Webhooks;

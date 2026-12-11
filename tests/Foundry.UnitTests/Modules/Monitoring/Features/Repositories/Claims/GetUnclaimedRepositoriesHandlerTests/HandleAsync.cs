@@ -3,6 +3,7 @@ using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Repositories;
+using Foundry.Modules.Monitoring.Features.Repositories.Claims;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.WebApi.Persistence;
@@ -15,7 +16,7 @@ using Shouldly;
 
 using Xunit;
 
-namespace Foundry.UnitTests.Modules.Monitoring.Features.Repositories.GetUnclaimedRepositoriesHandlerTests;
+namespace Foundry.UnitTests.Modules.Monitoring.Features.Repositories.Claims.GetUnclaimedRepositoriesHandlerTests;
 
 public sealed class HandleAsync : IAsyncDisposable
 {

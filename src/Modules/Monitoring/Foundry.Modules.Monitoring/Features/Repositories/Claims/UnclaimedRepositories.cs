@@ -3,7 +3,7 @@ using Foundry.Modules.Monitoring.Features.CredentialResolution;
 
 using Microsoft.EntityFrameworkCore;
 
-namespace Foundry.Modules.Monitoring.Features.Repositories;
+namespace Foundry.Modules.Monitoring.Features.Repositories.Claims;
 
 /// <summary>
 /// Finds the Unclaimed Repositories: membership is resolved live from the Namespace Claims, never from stored
