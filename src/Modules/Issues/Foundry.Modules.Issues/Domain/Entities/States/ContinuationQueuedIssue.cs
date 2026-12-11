@@ -162,6 +162,7 @@ public sealed class ContinuationQueuedIssue : QueuedIssue
 
     public override InProgressIssue Claim(WorkerRunId workerRunId, DateTimeOffset claimedAt)
     {
+        RecordStarted(claimedAt);
         InProgressIssue inProgress = InProgressIssue.FromContinuationQueued(this, workerRunId, claimedAt);
         AddDomainEvent(new Events.IssueInProgress(Id, MonitoredRepositoryId));
         return inProgress;

@@ -21,7 +21,6 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
     /// <summary>The longest reply, after trimming, that still counts as a bare reply to a question round.</summary>
     private const int BareReplyMaxLength = 10;
 
-    private const string TriageInProgressState = "triage_in_progress";
     private const string FreshRunKind = "fresh";
     private const string ReviewQueuedState = "review_queued";
     private const string ReviewState = "review";
@@ -99,11 +98,6 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
         ];
         HashSet<long> roundStartSequences = [.. roundStarts];
 
-        List<IssueStepTransition> firstTriageClaims = await RowsInWindow(from, to)
-            .Where(t => t.State == TriageInProgressState)
-            .Where(t => !db.Set<IssueStepTransition>()
-                .Any(earlier => earlier.IssueId == t.IssueId && earlier.State == TriageInProgressState && earlier.Sequence < t.Sequence))
-            .ToListAsync(cancellationToken);
         List<DateTimeOffset> firstTransition = await db.Set<IssueStepTransition>()
             .OrderBy(t => t.Sequence)
             .Select(t => t.EnteredAt)
@@ -132,7 +126,7 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
             .. TimeInStep(logs),
             .. Interventions(rows),
             .. Scoped(logs, FlakyChecks),
-            .. DetectionToClaim(firstTriageClaims, issuesById, firstTransition.Count == 0 ? null : firstTransition[0]),
+            .. DetectionToClaim(issues, from, to, firstTransition.Count == 0 ? null : firstTransition[0]),
             .. ChecksPass(pushes),
             .. OutsideCommits(pushedLogRows, pushedIssueIds, issuesById, from),
         ];
@@ -682,23 +676,34 @@ internal sealed class IssueMetricsQueries(DbContext db, IWorkerRunQueries worker
     private static bool IsAfterRun(IssueStepTransition row) =>
         row.State == DeclaredTransitionCauses.ChecksPendingState && row.Cause == ChecksPendingReason.AfterRunDiscriminator;
 
+    /// <summary>
+    /// Measures each issue started in the window from its detection to its <see cref="Issue.StartedAt"/>. An issue
+    /// detected before the log began is unknown: its start may be the detection time standing in for a claim made
+    /// before the log, which would read as zero.
+    /// </summary>
     private static IEnumerable<IssueMetric> DetectionToClaim(
-        IReadOnlyList<IssueStepTransition> firstClaims,
-        Dictionary<IssueId, Issue> issuesById,
+        IReadOnlyList<Issue> issues,
+        DateTimeOffset from,
+        DateTimeOffset to,
         DateTimeOffset? logStart)
     {
         List<(IssueId IssueId, DateTimeOffset At, decimal Seconds)> counted = [];
         int unknown = 0;
 
-        foreach (IssueStepTransition claim in firstClaims)
+        foreach (Issue issue in issues)
         {
-            if (!issuesById.TryGetValue(claim.IssueId, out Issue? issue) || logStart is null || issue.DetectedAt < logStart)
+            if (issue.StartedAt is not { } startedAt || startedAt < from || startedAt >= to)
+            {
+                continue;
+            }
+
+            if (logStart is null || issue.DetectedAt < logStart)
             {
                 unknown++;
                 continue;
             }
 
-            counted.Add((claim.IssueId, claim.EnteredAt, (decimal)(claim.EnteredAt - issue.DetectedAt).TotalSeconds));
+            counted.Add((issue.Id, startedAt, (decimal)(startedAt - issue.DetectedAt).TotalSeconds));
         }
 
         List<decimal> seconds = [.. counted.Select(entry => entry.Seconds).Order()];

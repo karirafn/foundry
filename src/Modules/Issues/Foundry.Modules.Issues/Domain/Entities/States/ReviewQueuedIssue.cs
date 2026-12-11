@@ -147,6 +147,7 @@ public sealed class ReviewQueuedIssue : QueuedIssue, IReviewStepState
 
     public override ReviewInProgressIssue Claim(WorkerRunId workerRunId, DateTimeOffset claimedAt)
     {
+        RecordStarted(claimedAt);
         ReviewInProgressIssue inProgress = ReviewInProgressIssue.FromReviewQueued(this, workerRunId, claimedAt);
         AddDomainEvent(new Events.IssueReviewInProgress(Id, MonitoredRepositoryId));
         return inProgress;

@@ -47,6 +47,10 @@ namespace Foundry.Modules.Issues.Contracts;
 /// failure category token of its failed post-mortem; each is <see langword="null"/> otherwise. The Improvement
 /// module's postmortem record of the issue's current terminal entry supplies both.
 /// </para>
+/// <para>
+/// <paramref name="StartedAt"/> is when the issue's first worker run of any kind was claimed, kept through every later
+/// state, and <see langword="null"/> before its first claim.
+/// </para>
 /// </summary>
 public sealed record IssueSummary(
     Guid Id,
@@ -82,7 +86,8 @@ public sealed record IssueSummary(
     string? QuestionPostStatus = null,
     string? QuestionCommentUrl = null,
     string? PostmortemSkippedReason = null,
-    string? PostmortemFailureCategory = null)
+    string? PostmortemFailureCategory = null,
+    DateTimeOffset? StartedAt = null)
 {
     public const string QuestionPostPending = "pending";
     public const string QuestionPostPosted = "posted";

@@ -301,6 +301,7 @@ public sealed class RevisionQueuedIssue : QueuedIssue
 
     public override RevisionInProgressIssue Claim(WorkerRunId workerRunId, DateTimeOffset claimedAt)
     {
+        RecordStarted(claimedAt);
         RevisionInProgressIssue revisionInProgress = RevisionInProgressIssue.FromRevisionQueued(
             this,
             workerRunId,

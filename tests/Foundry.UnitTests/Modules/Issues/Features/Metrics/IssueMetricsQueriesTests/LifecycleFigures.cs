@@ -55,6 +55,54 @@ public sealed class LifecycleFigures : IssueMetricsQueriesFixture
     }
 
     [Fact]
+    public async Task AnIssueWithNoClaimRowInTheLogIsMeasuredToItsRecordedStart()
+    {
+        // Arrange
+        await AddAsync(NewIssue(_repository, WindowStart).Detected());
+        await AddAsync(NewIssue(_repository, T0).WithTransitionedAt(T0.AddSeconds(30)).FreshQueued());
+
+        // Act
+        IssueLifecycleMetrics metrics = await MetricsAsync();
+
+        // Assert
+        IssueMetric p50 = Metric(metrics, IssueMetricIds.DetectionToClaimP50);
+        (p50.Value, p50.Denominator, p50.UnknownCount).ShouldBe((30m, 1, 0));
+    }
+
+    [Fact]
+    public async Task AnIssueClaimedAgainKeepsItsFirstClaimAsItsStart()
+    {
+        // Arrange
+        TriageQueuedIssue queued = await AddAsync(NewIssue(_repository, T0).TriageQueued());
+        TriageInProgressIssue triaging = await StepAsync(queued, queued.Claim(WorkerRunId.New(), T0.AddSeconds(4)));
+        FreshQueuedIssue ready = await StepAsync(
+            triaging,
+            (FreshQueuedIssue)triaging.MarkReady(new TriageVerdict.Ready(IssueKind.Feature, T0), [], T0.AddMinutes(1)));
+        await StepAsync(ready, ready.Claim(WorkerRunId.New(), T0.AddMinutes(2)));
+
+        // Act
+        IssueLifecycleMetrics metrics = await MetricsAsync();
+
+        // Assert
+        IssueMetric p50 = Metric(metrics, IssueMetricIds.DetectionToClaimP50);
+        (p50.Value, p50.Denominator, p50.UnknownCount).ShouldBe((4m, 1, 0));
+    }
+
+    [Fact]
+    public async Task AnUnclaimedIssueIsNeitherCountedNorUnknown()
+    {
+        // Arrange
+        await AddAsync(NewIssue(_repository, T0).TriageQueued());
+
+        // Act
+        IssueLifecycleMetrics metrics = await MetricsAsync();
+
+        // Assert
+        IssueMetric p50 = Metric(metrics, IssueMetricIds.DetectionToClaimP50);
+        (p50.Value, p50.Denominator, p50.UnknownCount).ShouldBe((null, 0, 0));
+    }
+
+    [Fact]
     public async Task ChecksThatPassAfterAPushCountAsAPassForItsRunKind()
     {
         // Arrange

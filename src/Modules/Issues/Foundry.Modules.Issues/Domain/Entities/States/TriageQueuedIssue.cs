@@ -93,6 +93,7 @@ public sealed class TriageQueuedIssue : QueuedIssue
 
     public override TriageInProgressIssue Claim(WorkerRunId workerRunId, DateTimeOffset claimedAt)
     {
+        RecordStarted(claimedAt);
         TriageInProgressIssue inProgress = TriageInProgressIssue.FromTriageQueued(this, workerRunId, claimedAt);
         AddDomainEvent(new Events.IssueTriageInProgress(Id, MonitoredRepositoryId));
         return inProgress;

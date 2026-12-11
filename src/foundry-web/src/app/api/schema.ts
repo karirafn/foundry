@@ -1856,6 +1856,8 @@ export interface components {
             questionCommentUrl?: null | string;
             postmortemSkippedReason?: null | string;
             postmortemFailureCategory?: null | string;
+            /** Format: date-time */
+            startedAt?: null | string;
         };
         LanguageRuleEntry: {
             name: string;

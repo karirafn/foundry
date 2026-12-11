@@ -576,7 +576,8 @@ internal sealed class IssueQueries(
             QuestionPostStatus: QuestionPostStatusName(issue),
             QuestionCommentUrl: ((issue as AwaitingInputIssue)?.QuestionPost as QuestionPost.Posted)?.CommentUrl,
             PostmortemSkippedReason: postmortem?.SkippedReason,
-            PostmortemFailureCategory: postmortem?.FailureCategory);
+            PostmortemFailureCategory: postmortem?.FailureCategory,
+            StartedAt: issue.StartedAt);
     }
 
     private static string? QuestionPostStatusName(Issue issue) =>

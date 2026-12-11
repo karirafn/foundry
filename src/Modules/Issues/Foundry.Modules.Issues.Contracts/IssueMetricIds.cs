@@ -90,15 +90,15 @@ public static class IssueMetricIds
 
     public static IssueMetricDefinition DetectionToClaimP50 { get; } = new(
         "issues.detection_to_claim.p50",
-        "(18) Median seconds from an issue's detection to its first triage claim (first triage_in_progress row), nearest "
-        + "rank over issues first claimed in the window; unknown: issues detected before the transition log began; "
+        "(18) Median seconds from an issue's detection to its start (its first worker run claim of any kind), nearest "
+        + "rank over issues started in the window; unknown: issues detected before the transition log began; "
         + "denominator: the issues counted.",
         MetricDirection.LowerIsBetter);
 
     public static IssueMetricDefinition DetectionToClaimP90 { get; } = new(
         "issues.detection_to_claim.p90",
-        "(18) 90th percentile seconds from an issue's detection to its first triage claim (first triage_in_progress row), "
-        + "nearest rank over issues first claimed in the window; unknown: issues detected before the transition log "
+        "(18) 90th percentile seconds from an issue's detection to its start (its first worker run claim of any kind), "
+        + "nearest rank over issues started in the window; unknown: issues detected before the transition log "
         + "began; denominator: the issues counted.",
         MetricDirection.LowerIsBetter);
 

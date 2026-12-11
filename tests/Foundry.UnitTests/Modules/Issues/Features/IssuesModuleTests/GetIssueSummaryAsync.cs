@@ -339,6 +339,39 @@ public sealed class GetIssueSummaryAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenClaimedThroughTheDatabase_SummaryCarriesTheFirstClaimTime()
+    {
+        // Arrange
+        DateTimeOffset claimedAt = new(2026, 11, 10, 13, 0, 0, 250, TimeSpan.Zero);
+        TriageQueuedIssue queued = new IssueBuilder().TriageQueued();
+        _dbContext.Set<Issue>().Add(queued);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        TriageInProgressIssue triaging = queued.Claim(WorkerRunId.New(), claimedAt);
+        await _dbContext.TransitionAsync(queued, triaging, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        IssueSummary? result = await _sut.GetIssueSummaryAsync(triaging.Id, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldNotBeNull().StartedAt.ShouldBe(claimedAt);
+    }
+
+    [Fact]
+    public async Task WhenNeverClaimed_SummaryHasNoStartTime()
+    {
+        // Arrange
+        DetectedIssue detected = await CreateAndPersistDetectedIssueAsync(MonitoredRepositoryId.New());
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        IssueSummary? result = await _sut.GetIssueSummaryAsync(detected.Id, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldNotBeNull().StartedAt.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task WhenTransitionedThroughTheDatabase_SummaryCarriesTheNewStateEntryTime()
     {
         // Arrange
