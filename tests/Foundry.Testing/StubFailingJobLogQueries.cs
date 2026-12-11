@@ -6,12 +6,14 @@ namespace Foundry.Testing;
 
 /// <summary>
 /// <see cref="IFailingJobLogQueries"/> stub that answers <see cref="CiJobLog.NotACiJob"/> unless a per-check result
-/// is configured, and records each check it was asked about.
+/// is configured, and records each check it was asked about. Its test report is
+/// <see cref="CiTestReport.NotApplicable"/> unless one is configured.
 /// </summary>
 public sealed class StubFailingJobLogQueries : IFailingJobLogQueries
 {
     private readonly Dictionary<string, Func<Result<CiJobLog>>> _resultsByCheckName = new(StringComparer.Ordinal);
     private readonly List<FailingCheck> _requestedChecks = [];
+    private Func<Result<CiTestReport>> _testReport = () => Result<CiTestReport>.Ok(new CiTestReport.NotApplicable());
 
     public IReadOnlyList<FailingCheck> RequestedChecks => _requestedChecks;
 
@@ -38,6 +40,30 @@ public sealed class StubFailingJobLogQueries : IFailingJobLogQueries
         _resultsByCheckName[checkName] = () => throw new HttpRequestException($"Connection reset reading {checkName}.");
         return this;
     }
+
+    public StubFailingJobLogQueries WithTestReport(CiTestReport report)
+    {
+        _testReport = () => Result<CiTestReport>.Ok(report);
+        return this;
+    }
+
+    public StubFailingJobLogQueries WithTestReportFailure()
+    {
+        _testReport = () => Result<CiTestReport>.Fail(new Error("Stub.TestReportReadFailed", "Test report read failed."));
+        return this;
+    }
+
+    public StubFailingJobLogQueries WithTestReportException()
+    {
+        _testReport = () => throw new HttpRequestException("Connection reset reading the test report.");
+        return this;
+    }
+
+    public Task<Result<CiTestReport>> GetFailingTestReportAsync(
+        MonitoredRepositoryId repositoryId,
+        IReadOnlyList<FailingCheck> checks,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(_testReport());
 
     public Task<Result<CiJobLog>> GetFailingJobLogAsync(
         MonitoredRepositoryId repositoryId,

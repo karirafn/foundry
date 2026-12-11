@@ -14,4 +14,14 @@ internal sealed record FailingJobLog(
     string Text,
     long Length,
     IReadOnlyList<JobLogLine> FailureExcerpt,
-    IReadOnlyList<FailedTest> FailedTests);
+    IReadOnlyList<FailedTest> FailedTests)
+{
+    /// <summary>
+    /// The log with its failed tests taken from <paramref name="testReport"/> when the report names failed tests for
+    /// this job: the report's tests are structured and carry stack traces. Otherwise the log's own tests stay.
+    /// </summary>
+    public FailingJobLog WithTestsFrom(CiTestReport testReport) =>
+        testReport is CiTestReport.Available available && available.FailedTestsOf(Name) is { Count: > 0 } reportTests
+            ? this with { FailedTests = reportTests }
+            : this;
+}

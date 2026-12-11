@@ -801,16 +801,72 @@ internal sealed class WorkerRunStart(
     }
 
     // Logs are read at dispatch rather than stored with the trigger, so log text never reaches the database. A log
-    // that cannot be read leaves its check listed without one: a missing log never blocks a revision.
-    private async Task<IReadOnlyList<FailingJobLog>> ReadFailingJobLogsAsync(
+    // that cannot be read leaves its check listed without one: a missing log never blocks a revision. The pipeline's
+    // test report replaces a job's log-scanned tests when it names failed tests for that job.
+    private async Task<(IReadOnlyList<FailingJobLog> Logs, CiTestReport TestReport)> ReadFailingJobEvidenceAsync(
         ClaimedIssueDispatch claimed,
         CancellationToken cancellationToken)
     {
         if (claimed.Context is not DispatchContext.Revision { Trigger: RevisionTrigger.FailedChecks failedChecks })
         {
-            return [];
+            return ([], new CiTestReport.NotApplicable());
         }
 
+        IReadOnlyList<FailingJobLog> logs = await ReadFailingJobLogsAsync(claimed, failedChecks, cancellationToken);
+        CiTestReport testReport = await ReadFailingTestReportAsync(claimed, failedChecks, cancellationToken);
+        return ([.. logs.Select(log => log.WithTestsFrom(testReport))], testReport);
+    }
+
+    // A report that cannot be read is logged and the revision proceeds on the log-scanned tests. A failure to reach
+    // the provider at all leaves the provider unknown, so it answers NotApplicable and the prompt says nothing.
+    private async Task<CiTestReport> ReadFailingTestReportAsync(
+        ClaimedIssueDispatch claimed,
+        RevisionTrigger.FailedChecks failedChecks,
+        CancellationToken cancellationToken)
+    {
+        Result<CiTestReport> result;
+        try
+        {
+            result = await failingJobLogQueries.GetFailingTestReportAsync(
+                claimed.MonitoredRepositoryId,
+                failedChecks.FailingChecks,
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                ex,
+                "Reading the test report for issue #{IssueNumber} threw; listing the failed tests the job logs name.",
+                claimed.IssueNumber);
+            return new CiTestReport.NotApplicable();
+        }
+
+        switch (result)
+        {
+            case Result<CiTestReport>.Failure failure:
+                logger.LogWarning(
+                    "Could not read the test report for issue #{IssueNumber}; listing the failed tests the job logs name: {Error}",
+                    claimed.IssueNumber,
+                    failure.Error.Message);
+                return new CiTestReport.NotApplicable();
+            case Result<CiTestReport>.Success { Value: CiTestReport.Unreadable unreadable }:
+                logger.LogWarning(
+                    "Could not read the test report for issue #{IssueNumber}; listing the failed tests the job logs name: {Reason}",
+                    claimed.IssueNumber,
+                    unreadable.Reason);
+                return unreadable;
+            case Result<CiTestReport>.Success success:
+                return success.Value;
+            default:
+                throw new UnreachableException();
+        }
+    }
+
+    private async Task<IReadOnlyList<FailingJobLog>> ReadFailingJobLogsAsync(
+        ClaimedIssueDispatch claimed,
+        RevisionTrigger.FailedChecks failedChecks,
+        CancellationToken cancellationToken)
+    {
         List<FailingJobLog> logs = [];
         foreach (FailingCheck check in failedChecks.FailingChecks)
         {
@@ -1010,7 +1066,9 @@ internal sealed class WorkerRunStart(
         string imageTag = await settingsQueries.GetWorkerImageTagAsync(cancellationToken);
         ClaudeCodeSettingsSnapshot claudeCode = await settingsQueries.GetClaudeCodeSettingsAsync(cancellationToken);
         WorkerResourceLimitsSnapshot limits = await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken);
-        IReadOnlyList<FailingJobLog> failingJobLogs = subject.Claim is null ? [] : await ReadFailingJobLogsAsync(subject.Claim, cancellationToken);
+        (IReadOnlyList<FailingJobLog> failingJobLogs, CiTestReport testReport) = subject.Claim is null
+            ? ([], new CiTestReport.NotApplicable())
+            : await ReadFailingJobEvidenceAsync(subject.Claim, cancellationToken);
 
         bool restricted = role.Capability == WorkerCapability.Restricted;
 
@@ -1044,7 +1102,8 @@ internal sealed class WorkerRunStart(
                 subject.Clarifications,
                 trackerContext: trackerContext,
                 decisionRule: content.DecisionRuleFor(role.Role),
-                screenshots: screenshots);
+                screenshots: screenshots,
+                testReport: testReport);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {

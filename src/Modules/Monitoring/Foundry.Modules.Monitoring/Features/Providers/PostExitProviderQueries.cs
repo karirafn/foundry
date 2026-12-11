@@ -153,6 +153,24 @@ internal sealed class PostExitProviderQueries(
         };
     }
 
+    public async Task<Result<CiTestReport>> GetFailingTestReportAsync(
+        MonitoredRepositoryId repositoryId,
+        IReadOnlyList<FailingCheck> checks,
+        CancellationToken cancellationToken)
+    {
+        Result<(IIssueProvider Provider, MonitoredRepository Repo)> resolved =
+            await ResolveAsync(repositoryId, cancellationToken);
+
+        if (resolved is not Result<(IIssueProvider, MonitoredRepository)>.Success resolvedSuccess)
+        {
+            Error error = ((Result<(IIssueProvider, MonitoredRepository)>.Failure)resolved).Error;
+            return Result<CiTestReport>.Fail(error);
+        }
+
+        (IIssueProvider provider, MonitoredRepository repo) = resolvedSuccess.Value;
+        return Result<CiTestReport>.Ok(await provider.GetFailingTestReportAsync(repo.Slug, checks, cancellationToken));
+    }
+
     public async Task<Result<IssueContent>> GetIssueContentAsync(
         MonitoredRepositoryId repositoryId,
         int issueNumber,
