@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Subscription, forkJoin, of } from 'rxjs';
 import { KpiTileComponent } from '../kpi-tile/kpi-tile';
 import { buildKpis } from '../kpi.model';
 import { RangeFilterComponent } from '../range-filter/range-filter';
+import { buildFlowCards } from '../flow.model';
+import { FlowSectionComponent } from '../flow-section/flow-section';
 import { buildSpendCards } from '../spend.model';
 import { SpendSectionComponent } from '../spend-section/spend-section';
 import {
@@ -13,12 +15,15 @@ import {
   planRange,
   rangeCaption,
   trimLeadingEmpty,
+  weeklyRange,
 } from '../statistics.model';
 import { StatisticsService } from '../statistics.service';
 
 interface Loaded {
   readonly plan: RangePlan;
   readonly set: SeriesSet;
+  /** The percentile figures at weekly buckets; the page's own set when it already buckets by week. */
+  readonly weekly: SeriesSet;
 }
 
 /**
@@ -27,7 +32,7 @@ interface Loaded {
  */
 @Component({
   selector: 'fd-statistics-page',
-  imports: [RangeFilterComponent, KpiTileComponent, SpendSectionComponent],
+  imports: [RangeFilterComponent, KpiTileComponent, SpendSectionComponent, FlowSectionComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './statistics-page.html',
   styleUrl: './statistics-page.scss',
@@ -48,12 +53,16 @@ export class StatisticsPageComponent implements OnInit {
     if (loaded === null) {
       return null;
     }
-    const { plan, set } = loaded;
+    const { plan, set, weekly } = loaded;
     const range = plan.previous === null ? trimLeadingEmpty(set.series, plan.range) : plan.range;
     return {
       comparison: plan.previous !== null,
       kpis: buildKpis(set, plan, range),
       spend: buildSpendCards(set, range, plan.bucket),
+      flow: buildFlowCards(set, range, plan.bucket, {
+        set: weekly,
+        range: plan.bucket === 'week' ? range : weeklyRange(range),
+      }),
     };
   });
 
@@ -78,9 +87,12 @@ export class StatisticsPageComponent implements OnInit {
     const plan = planRange(this.range(), new Date());
     this.loading.set(true);
     this.failed.set(false);
-    this._request = this._service.series(plan).subscribe({
-      next: (set) => {
-        this._loaded.set({ plan, set });
+    this._request = forkJoin({
+      set: this._service.series(plan),
+      weekly: plan.bucket === 'week' ? of(null) : this._service.weeklySeries(plan),
+    }).subscribe({
+      next: ({ set, weekly }) => {
+        this._loaded.set({ plan, set, weekly: weekly ?? set });
         this.loading.set(false);
       },
       error: () => {
