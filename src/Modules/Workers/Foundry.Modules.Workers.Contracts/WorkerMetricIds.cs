@@ -54,6 +54,9 @@ public static class WorkerMetricIds
     /// <summary>The model key of a run whose managed settings named no model, so the account default applied.</summary>
     public const string DefaultModelKey = "default";
 
+    /// <summary>The key of <see cref="RunsWithFailedCall"/> over every tool: a run counts once whichever tools failed.</summary>
+    public const string AllToolsKey = "all";
+
     /// <summary>
     /// When runs began recording their container start and end (<c>started_at</c>, <c>exited_at</c>): a figure that
     /// needs either has no data over a window that ends at or before it.
@@ -147,7 +150,8 @@ public static class WorkerMetricIds
     public static WorkerMetricDefinition RunsWithFailedCall(string tool) => WorkerMetricDefinition.Keyed(
         "workers.tool_errors.runs_with_failed_call",
         tool,
-        $"(7) Runs in the window with at least one failed {Key} tool call; unknown: runs with no captured transcript; "
+        $"(7) Runs in the window with at least one failed {Key} tool call (all: any tool, each run counted once); unknown: "
+        + "runs with no captured transcript; "
         + "denominator: runs with a captured transcript.",
         MetricDirection.LowerIsBetter);
 

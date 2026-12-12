@@ -44,6 +44,18 @@ function response() {
       series('workers.phases.claim.p50', weeks.map((start) => ({ start, value: 20, denominator: 2 }))),
       series('workers.phases.agent.p50.implement', weeks.map((start) => ({ start, value: 1800, denominator: 2 }))),
       series('workers.failure_rate', weeks.map((start, i) => ({ start, value: i % 3, denominator: 10 }))),
+      ...['verdict_invalid', 'worker_bootstrap_failed_after_a_very_long_category_token', 'non_zero_exit', 'container_error',
+        'package_restore_failed', 'provider_error', 'credits_exhausted', 'eighth_category'].map((category, c) =>
+        series(`workers.failures.implement.${category}`, [{ start: plan.range[0], value: 9 - c, denominator: 60 }]),
+      ),
+      ...ROLES.slice(0, 5).map((role) =>
+        series(`workers.verdicts.${role}.done`, weeks.map((start) => ({ start, value: 5, denominator: 6 }))),
+      ),
+      ...['operator', 'usage_limit', 'host', 'package_proxy'].map((reason, r) =>
+        series(`workers.dispatch_paused_hours.by_reason.${reason}`, weeks.map((start, i) => ({ start, value: (i % 4) * (r + 1) }))),
+      ),
+      series('workers.tool_errors.runs_with_failed_call.all', weeks.map((start, i) => ({ start, value: i % 5, denominator: 20 }))),
+      series('improvement.outbox_dead_letters', [{ start: plan.range[11], value: 12345, live: true }]),
     ],
   };
 }
@@ -114,6 +126,19 @@ describe('statistics page layout', () => {
     const cards = Array.from(host.querySelectorAll<HTMLElement>('fd-flow-section fd-chart-card'));
     expect(cards).toHaveLength(5);
     expect(columns(cards)).toBe(3);
+    expect(host.scrollWidth).toBe(host.clientWidth);
+    expect(overflowing(host)).toEqual([]);
+  });
+
+  it.each([1366, 360])('lays the Reliability cards and the dead-letters tile out at %ipx without overflow', async (width) => {
+    // Act
+    const host = await render(width);
+
+    // Assert
+    const cells = Array.from(host.querySelectorAll<HTMLElement>('fd-reliability-section .statistics-section__grid > *'));
+    expect(cells).toHaveLength(6);
+    expect(columns(cells)).toBe(width >= 1200 ? 3 : 1);
+    expect(host.querySelectorAll('fd-reliability-section .ranked-bar-chart__row').length).toBeGreaterThanOrEqual(9);
     expect(host.scrollWidth).toBe(host.clientWidth);
     expect(overflowing(host)).toEqual([]);
   });
