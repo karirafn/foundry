@@ -10,23 +10,3 @@ export function formatReviewSkippedReason(reason: string | null | undefined): st
   }
   return getFailureCategoryDisplay(reason)?.label.toLowerCase() ?? reason;
 }
-
-export interface ReviewOutcomeBadge {
-  readonly label: string;
-  readonly cssClass: string;
-}
-
-/** Card badge: a skipped review is the only review outcome a summary carries. */
-export function reviewOutcomeBadge(
-  outcome: string | null | undefined,
-  skippedReason?: string | null,
-): ReviewOutcomeBadge | null {
-  if (outcome !== 'skipped') {
-    return null;
-  }
-  const reason = formatReviewSkippedReason(skippedReason);
-  return {
-    label: reason !== null ? `Review skipped: ${reason}` : 'Review skipped',
-    cssClass: 'issue-card__checks-badge--warning',
-  };
-}

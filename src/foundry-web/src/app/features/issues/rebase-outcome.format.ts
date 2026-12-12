@@ -41,26 +41,3 @@ export function rebaseOutcomeLabel(
   }
   return label;
 }
-
-export interface RebaseOutcomeBadge {
-  readonly label: string;
-  readonly cssClass: string;
-}
-
-/** Card badge — only the outcomes an operator should notice (skipped, conflict). */
-export function rebaseOutcomeBadge(
-  outcome: string | null | undefined,
-  skippedReason?: string | null,
-): RebaseOutcomeBadge | null {
-  if (outcome === 'conflict') {
-    return { label: 'Rebase conflict', cssClass: 'issue-card__checks-badge--error' };
-  }
-  if (outcome === 'skipped') {
-    const reason = formatRebaseSkippedReason(skippedReason);
-    return {
-      label: reason !== null ? `Rebase skipped: ${reason}` : 'Rebase skipped',
-      cssClass: 'issue-card__checks-badge--warning',
-    };
-  }
-  return null;
-}

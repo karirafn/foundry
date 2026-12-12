@@ -221,7 +221,7 @@ describe('HistoryPageComponent', () => {
       expect(wrapper.getAttribute('role')).toBe('status');
       expect(wrapper.getAttribute('aria-busy')).toBe('true');
       expect(wrapper.querySelector('.sr-only')?.textContent?.trim()).toBe('Loading resolved issues…');
-      expect(wrapper.querySelectorAll('fd-issue-card-skeleton').length).toBe(4);
+      expect(wrapper.querySelectorAll('.history-page__skeleton').length).toBe(4);
       expect(announcer(el)).toBe('Loading resolved issues…');
 
       expectResolvedPage(httpMock).flush({ items: [], nextCursor: null });
@@ -248,7 +248,7 @@ describe('HistoryPageComponent', () => {
       // Assert
       const ids = Array.from(el.querySelectorAll('.history-page__item')).map((i) => i.getAttribute('data-issue-id'));
       expect(ids).toEqual(['abc123', 'older']);
-      expect(el.querySelectorAll('fd-issue-card').length).toBe(2);
+      expect(el.querySelectorAll('fd-board-row').length).toBe(2);
     });
 
     it('announces how many resolved issues loaded', async () => {
@@ -326,7 +326,7 @@ describe('HistoryPageComponent', () => {
       expect(document.activeElement).toBe(el.querySelector('#resolved-heading'));
       expectResolvedPage(httpMock).flush({ items: [completed], nextCursor: null });
       await render(fixture);
-      expect(el.querySelectorAll('fd-issue-card').length).toBe(1);
+      expect(el.querySelectorAll('fd-board-row').length).toBe(1);
       expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/issues?states=completed' }));
     });
   });
@@ -365,7 +365,7 @@ describe('HistoryPageComponent', () => {
         .expectOne((r) => isResolvedPage(r) && r.params.get('cursor') === 'cursor-1')
         .flush({ items: [{ ...completed, id: 'p2a' }, { ...completed, id: 'p2b' }], nextCursor: null });
       await render(fixture);
-      expect(el.querySelectorAll('fd-issue-card').length).toBe(3);
+      expect(el.querySelectorAll('fd-board-row').length).toBe(3);
       expect(announcer(el)).toBe('Loaded 2 more resolved issues (3 total)');
     });
 
@@ -382,7 +382,7 @@ describe('HistoryPageComponent', () => {
       // Act
       const row = el.querySelector('.history-page__load-more-error')!;
       expect(row.getAttribute('role')).toBe('alert');
-      expect(el.querySelectorAll('fd-issue-card').length).toBe(1);
+      expect(el.querySelectorAll('fd-board-row').length).toBe(1);
       row.querySelector<HTMLButtonElement>('button')!.click();
       await render(fixture);
 
@@ -395,13 +395,54 @@ describe('HistoryPageComponent', () => {
     });
   });
 
+  describe('row', () => {
+    const lifecycle = (post: 'skipped' | 'failed' | 'done') => [
+      { step: 'merge', actor: 'code', status: 'done', phase: null },
+      { step: 'done', actor: 'code', status: 'done', phase: null },
+      { step: 'postmortem', actor: 'claude', status: post === 'done' ? 'done' : post === 'skipped' ? 'skipped' : 'current', phase: post === 'failed' ? 'failed' : null },
+    ] as IssueSummary['lifecycle'];
+
+    it('leads with Merged in the ready tone for a merged pull request', async () => {
+      const { el } = await openWith([{ ...completed, pullRequestMerged: true, lifecycle: lifecycle('done') }]);
+      const lead = el.querySelector('.history-page__lead-tag')!;
+      expect(lead.textContent?.trim()).toBe('Merged');
+      expect(lead.getAttribute('data-tone')).toBe('ready');
+      expect(el.querySelector('fd-lifecycle-bar')).not.toBeNull();
+      expect(el.querySelector('.board-row__why')?.textContent?.trim()).toBe('');
+    });
+
+    it.each([false, null])('leads with Closed in the neutral tone when pullRequestMerged is %s', async (merged) => {
+      const { el } = await openWith([{ ...completed, pullRequestMerged: merged }]);
+      const lead = el.querySelector('.history-page__lead-tag')!;
+      expect(lead.textContent?.trim()).toBe('Closed');
+      expect(lead.getAttribute('data-tone')).toBe('neutral');
+    });
+
+    it('shows line 2 only when the post-mortem failed', async () => {
+      const { el } = await openWith([
+        { ...completed, postmortemFailureCategory: 'infrastructure', lifecycle: lifecycle('failed') },
+      ]);
+      expect(el.querySelector('.history-page__failure')?.textContent).toContain('Post-mortem failed: ');
+    });
+
+    it('shows no line 2 for a skipped post-mortem', async () => {
+      const { el } = await openWith([{ ...completed, lifecycle: lifecycle('skipped') }]);
+      expect(el.querySelector('.history-page__failure')).toBeNull();
+    });
+
+    it('has no pull request or issue links', async () => {
+      const { el } = await openWith([completed]);
+      expect(el.querySelector('.history-page__item a[href*="github.com"]')).toBeNull();
+    });
+  });
+
   describe('issue pane', () => {
     it('opens the shared pane for a resolved card, with the issue in the URL', async () => {
       // Arrange
       const { fixture, httpMock, el } = await openWith([completed]);
 
       // Act
-      const toggle = el.querySelector<HTMLButtonElement>('[data-issue-id="abc123"] .issue-card__toggle')!;
+      const toggle = el.querySelector<HTMLButtonElement>('[data-issue-id="abc123"] .board-row__title')!;
       expect(toggle.getAttribute('aria-haspopup')).toBe('dialog');
       toggle.click();
       await render(fixture);

@@ -45,13 +45,36 @@
 .history-page__grid,
 .history-page__skeletons {
   display: grid;
-  gap: 1rem;
+  gap: var(--fd-spacing-sm);
   grid-template-columns: 1fr;
 }
 
+.history-page__skeleton {
+  animation: fd-skeleton-shimmer 1.5s ease-in-out infinite;
+  background: var(--fd-bg-card);
+  border-radius: var(--fd-radius-md);
+  height: 3rem;
+}
+
+.history-page__lead-tag {
+  color: var(--fd-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+
+  &[data-tone='ready'] {
+    color: var(--fd-text-success);
+  }
+}
+
+.history-page__failure {
+  color: var(--fd-text-error);
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .history-page__item {
-  display: flex;
-  flex-direction: column;
+  display: block;
 }
 
 .history-page__item--enter {

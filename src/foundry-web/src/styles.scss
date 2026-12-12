@@ -171,7 +171,7 @@ body {
   border: 0;
 }
 
-/* Global utility keyframe — shared by skeleton components (issue-card-skeleton, run-stats-bar, etc.) */
+/* Global utility keyframe — shared by skeleton components (board page, history page, run-stats-bar, etc.) */
 @keyframes fd-skeleton-shimmer {
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }

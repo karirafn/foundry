@@ -1,108 +1,10 @@
-import { STATE_ARIA_LABELS, STATE_CSS_CLASSES, STATE_LABELS, cardAccentFor, resolveStateDisplay } from './state-display';
+import { STATE_ARIA_LABELS, STATE_CSS_CLASSES, STATE_LABELS, resolveStateDisplay } from './state-display';
 import { REVISION_STATES, RETRIAGEABLE_STATES, RETRYABLE_STATES, WORKING_STATES } from './issue-state';
 import type { IssueState } from './issue-state';
 import type { RevisionTriggerKind } from './revision-trigger-kind';
 import type { LifecycleStep } from '../../features/issues/lifecycle.model';
 
 const CATCH_UP_WAIT: LifecycleStep = { step: 'merge', actor: 'code', status: 'current', phase: 'waiting' };
-
-describe('cardAccentFor', () => {
-  // Working states → 'working'
-  it('should return "working" for in_progress', () => {
-    // Arrange
-    const state: IssueState = 'in_progress';
-
-    // Act
-    const result = cardAccentFor(state);
-
-    // Assert
-    expect(result).toBe('working');
-  });
-
-  it('should return "working" for revision_in_progress', () => {
-    // Arrange
-    const state: IssueState = 'revision_in_progress';
-
-    // Act
-    const result = cardAccentFor(state);
-
-    // Assert
-    expect(result).toBe('working');
-  });
-
-  // Ready state → 'ready'
-  it('should return "ready" for review', () => {
-    // Arrange
-    const state: IssueState = 'review';
-
-    // Act
-    const result = cardAccentFor(state);
-
-    // Assert
-    expect(result).toBe('ready');
-  });
-
-  // All other 10 states → null
-  it('should return null for detected', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('detected')).toBeNull();
-  });
-
-  it('should return null for queued', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('queued')).toBeNull();
-  });
-
-  it('should return null for blocked', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('blocked')).toBeNull();
-  });
-
-  it('should return null for unchanged', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('unchanged')).toBeNull();
-  });
-
-  it('should return null for failed', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('failed')).toBeNull();
-  });
-
-  it('should return null for continuable_failed', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('continuable_failed')).toBeNull();
-  });
-
-  it('should return null for continuation_queued', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('continuation_queued')).toBeNull();
-  });
-
-  it('should return null for completed', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('completed')).toBeNull();
-  });
-
-  it('should return null for revision_queued', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('revision_queued')).toBeNull();
-  });
-
-  it('should return null for revision_failed', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('revision_failed')).toBeNull();
-  });
-
-  it('should return null for checks_pending', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('checks_pending')).toBeNull();
-  });
-
-  it('should return null for rebase_pending', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('rebase_pending')).toBeNull();
-  });
-});
 
 describe('triage state display', () => {
   it('should give the three triage states their labels, aria labels and badge classes', () => {
@@ -118,16 +20,7 @@ describe('triage state display', () => {
     expect(STATE_CSS_CLASSES.triage_failed).toBe('badge--triage-failed');
   });
 
-  it('should return "working" for triage_in_progress', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('triage_in_progress')).toBe('working');
-  });
 
-  it('should return null for triage_queued and triage_failed', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('triage_queued')).toBeNull();
-    expect(cardAccentFor('triage_failed')).toBeNull();
-  });
 });
 
 describe('review step state display', () => {
@@ -144,17 +37,7 @@ describe('review step state display', () => {
     expect(STATE_CSS_CLASSES.review_failed).toBe('badge--review-failed');
   });
 
-  it('should treat review_in_progress as a working state with the working accent', () => {
-    // Arrange / Act / Assert
-    expect(WORKING_STATES.has('review_in_progress')).toBe(true);
-    expect(cardAccentFor('review_in_progress')).toBe('working');
-  });
 
-  it('should give review_queued and review_failed no card accent', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('review_queued')).toBeNull();
-    expect(cardAccentFor('review_failed')).toBeNull();
-  });
 });
 
 describe('triage state sets', () => {
@@ -199,11 +82,6 @@ describe('publish state display (#787)', () => {
     expect(RETRYABLE_STATES.has('publish_failed')).toBe(false);
   });
 
-  it('should give neither publish state a card accent', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('publish_failed')).toBeNull();
-    expect(cardAccentFor('branch_diverged')).toBeNull();
-  });
 });
 
 describe('secret-blocked state display (#788)', () => {
@@ -231,10 +109,6 @@ describe('secret-blocked state display (#788)', () => {
     expect(RETRYABLE_STATES.has('publish_blocked')).toBe(false);
   });
 
-  it('should give publish_blocked no card accent', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('publish_blocked')).toBeNull();
-  });
 
   it('should show RUN DISCARDED for a failed issue whose run was discarded', () => {
     // Arrange / Act
@@ -405,10 +279,6 @@ describe('triage_blocked display (ADR 0102)', () => {
     expect(STATE_CSS_CLASSES.triage_blocked).toBe('badge--triage-blocked');
   });
 
-  it('should give triage_blocked no card accent', () => {
-    // Arrange / Act / Assert
-    expect(cardAccentFor('triage_blocked')).toBeNull();
-  });
 
   it('should offer no operator action set for triage_blocked', () => {
     // Arrange / Act / Assert
@@ -436,11 +306,6 @@ describe('revision_blocked and continuation_blocked display', () => {
 
       // Assert
       expect(display).toEqual({ label: c.label, ariaLabel: c.aria, cssClass: c.cssClass });
-    });
-
-    it(`should give ${c.state} no card accent`, () => {
-      // Arrange / Act / Assert
-      expect(cardAccentFor(c.state)).toBeNull();
     });
 
     it(`should leave ${c.state} out of the working, retryable, revision and re-triage sets`, () => {

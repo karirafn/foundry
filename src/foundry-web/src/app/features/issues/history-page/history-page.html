@@ -17,7 +17,7 @@
       <div class="history-page__skeletons" role="status" aria-busy="true">
         <span class="sr-only">Loading resolved issues…</span>
         @for (placeholder of skeletonPlaceholders; track placeholder) {
-          <fd-issue-card-skeleton />
+          <div class="history-page__skeleton" aria-hidden="true"></div>
         }
       </div>
     } @else if (issueService.resolvedError()) {
@@ -35,7 +35,27 @@
             animate.enter="history-page__item--enter"
             [attr.data-issue-id]="issue.id"
           >
-            <fd-issue-card [issue]="issue" (open)="selection.open(issue.id, $event)" />
+            <fd-board-row [issue]="issue" (open)="selection.open(issue.id, $event)">
+              <span
+                rowLead
+                class="history-page__lead-tag"
+                [attr.data-tone]="issue.pullRequestMerged === true ? 'ready' : 'neutral'"
+                >{{ issue.pullRequestMerged === true ? 'Merged' : 'Closed' }}</span
+              >
+              @if (issue.lifecycle; as lifecycle) {
+                <fd-lifecycle-bar rowBar [lifecycle]="lifecycle" />
+              }
+              <time
+                rowMarker
+                class="history-page__marker"
+                [attr.datetime]="issue.enteredStateAt"
+                [attr.title]="issue.enteredStateAt | date: 'medium'"
+                >{{ marker(issue) }}</time
+              >
+              @if (failureLine(issue); as line) {
+                <span rowExplanation class="history-page__failure">{{ line }}</span>
+              }
+            </fd-board-row>
           </div>
         }
       </div>
