@@ -50,3 +50,29 @@ export function formatBucket(start: number, bucket: BucketKind): string {
 export function withUnknown(text: string, unknown: number): string {
   return unknown > 0 ? `${text} · ${COUNT.format(unknown)} unknown` : text;
 }
+
+/** Seconds as the two largest units that are not zero: 45s, 12m, 3h 20m, 2d 4h. */
+export function formatDuration(seconds: number | null): string {
+  if (seconds === null) {
+    return NO_DATA_TEXT;
+  }
+  const total = Math.round(seconds);
+  if (total < 60) {
+    return `${total}s`;
+  }
+  const units: readonly [string, number][] = [
+    ['d', 86_400],
+    ['h', 3_600],
+    ['m', 60],
+  ];
+  const parts: string[] = [];
+  let rest = total;
+  for (const [name, size] of units) {
+    const count = Math.floor(rest / size);
+    rest -= count * size;
+    if (count > 0 && parts.length < 2) {
+      parts.push(`${count}${name}`);
+    }
+  }
+  return parts.join(' ');
+}

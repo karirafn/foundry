@@ -20,8 +20,8 @@ function setup() {
   return { fixture, httpMock, el: fixture.nativeElement as HTMLElement };
 }
 
-function expectSeries(httpMock: HttpTestingController): TestRequest {
-  return httpMock.expectOne((r) => r.url === '/api/statistics/series');
+function expectSeries(httpMock: HttpTestingController, bucket = 'week'): TestRequest {
+  return httpMock.expectOne((r) => r.url === '/api/statistics/series' && r.params.get('bucket') === bucket);
 }
 
 function weekly() {
@@ -96,7 +96,8 @@ describe('StatisticsPageComponent', () => {
 
     // Assert
     expect(el.querySelector('.range-filter__caption')?.textContent?.trim()).toBe('Daily · vs the 4 weeks before');
-    expectSeries(httpMock).flush({ bucket: 'day', series: [] });
+    expectSeries(httpMock, 'day').flush({ bucket: 'day', series: [] });
+    expectSeries(httpMock, 'week').flush({ bucket: 'week', series: [] });
   });
 
   it('keeps the previous charts, dimmed, while a range reloads', async () => {

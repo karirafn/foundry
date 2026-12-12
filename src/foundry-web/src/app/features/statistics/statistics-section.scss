@@ -21,3 +21,10 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+.statistics-section__caption {
+  color: var(--fd-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  margin-left: var(--fd-spacing-sm);
+}
