@@ -1,0 +1,125 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { page } from 'vitest/browser';
+import { StatisticsPageComponent } from './statistics-page/statistics-page';
+import { planRange } from './statistics.model';
+import { series } from './testing/series.fixture';
+
+const ROLES = ['triage', 'implement', 'review', 'postmortem', 'retrospective', 'unknown'];
+const LONG_SLUG = `acme-corporation-with-a-long-name/${'very-long-repository-name-'.repeat(3)}api`;
+
+function response() {
+  const plan = planRange('12w', new Date());
+  const weeks = [...plan.previous!, ...plan.range];
+  return {
+    bucket: 'week',
+    series: [
+      ...ROLES.map((role, r) =>
+        series(
+          `workers.cost.by_role.${role}`,
+          weeks.map((start, i) => ({ start, value: i === 3 ? null : (r + 1) * 12.5 + i, live: i === weeks.length - 1 })),
+        ),
+      ),
+      series('improvement.cost_per_completed_issue', weeks.map((start, i) => ({ start, value: 40 + i, denominator: 2 }))),
+      ...['issue', 'revision', 'continuation', 'none'].map((kind, k) =>
+        series(`workers.cost.by_kind.${kind}`, [{ start: plan.range[0], value: 100 - k * 20 }]),
+      ),
+      series('workers.cost.by_repository.r1', [{ start: plan.range[0], value: 1234.5 }], {
+        repositoryId: 'r1',
+        repositorySlug: LONG_SLUG,
+      }),
+      series('workers.cost.by_repository.r2', [{ start: plan.range[0], value: 10 }], {
+        repositoryId: 'r2',
+        repositorySlug: 'acme/api',
+      }),
+      series('issues.completed.by_outcome.merged', weeks.map((start, i) => ({ start, value: i })), { direction: 'higher' }),
+      series('workers.failure_rate', weeks.map((start, i) => ({ start, value: i % 3, denominator: 10 }))),
+    ],
+  };
+}
+
+function overflowing(host: HTMLElement): string[] {
+  const box = host.getBoundingClientRect();
+  return Array.from(host.querySelectorAll<HTMLElement>('*'))
+    .filter((el) => el.getClientRects().length > 0)
+    .filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5);
+    })
+    .map((el) => String(el.className || el.tagName));
+}
+
+function columns(cards: HTMLElement[]): number {
+  return new Set(cards.map((card) => Math.round(card.getBoundingClientRect().left))).size;
+}
+
+// Runs in a real browser (test-layout target); jsdom would measure every box as 0.
+describe('statistics page layout', () => {
+  let original: { width: number; height: number };
+
+  beforeEach(() => {
+    original = { width: window.innerWidth, height: window.innerHeight };
+  });
+
+  afterEach(async () => page.viewport(original.width, original.height));
+
+  async function render(width: number): Promise<HTMLElement> {
+    await page.viewport(width, 900);
+    TestBed.configureTestingModule({
+      imports: [StatisticsPageComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(StatisticsPageComponent);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url === '/api/statistics/series')
+      .flush(response());
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.display = 'block';
+    host.style.width = `${width}px`;
+    return host;
+  }
+
+  it('lays the filter row, KPI row and Spend cards out at 1366px without horizontal overflow', async () => {
+    // Act
+    const host = await render(1366);
+
+    // Assert
+    const cards = Array.from(host.querySelectorAll<HTMLElement>('fd-spend-section fd-chart-card'));
+    const tiles = Array.from(host.querySelectorAll<HTMLElement>('fd-kpi-tile'));
+    expect(cards).toHaveLength(4);
+    expect(columns(cards)).toBe(3);
+    expect(columns(tiles)).toBe(4);
+    expect(host.querySelector('fd-range-filter')!.getBoundingClientRect().height).toBeLessThan(60);
+    expect(host.scrollWidth).toBe(host.clientWidth);
+    expect(overflowing(host)).toEqual([]);
+  });
+
+  it.each([
+    [900, 2],
+    [360, 1],
+  ])('collapses the cards to fewer columns at %ipx without overflow', async (width, expected) => {
+    // Act
+    const host = await render(width);
+
+    // Assert
+    const cards = Array.from(host.querySelectorAll<HTMLElement>('fd-spend-section fd-chart-card'));
+    expect(columns(cards)).toBe(expected);
+    expect(host.scrollWidth).toBe(host.clientWidth);
+    expect(overflowing(host)).toEqual([]);
+  });
+
+  it('keeps a long repository slug inside its bar row', async () => {
+    // Act
+    const host = await render(1366);
+
+    // Assert
+    const row = host.querySelector<HTMLElement>('fd-spend-section fd-chart-card:nth-child(4) .ranked-bar-chart__row')!;
+    const label = row.querySelector<HTMLElement>('.ranked-bar-chart__label')!;
+    expect(label.textContent?.trim()).toBe(LONG_SLUG);
+    expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(row.getBoundingClientRect().right);
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+  });
+});

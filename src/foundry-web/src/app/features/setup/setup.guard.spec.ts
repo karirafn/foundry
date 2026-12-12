@@ -178,4 +178,17 @@ describe('app routes', () => {
     expect(rootRoute?.canActivate).toContain(setupGuard);
     expect(children[0].title).toBe('Board');
   });
+
+  it('lazy-loads the Statistics page at /statistics behind setupGuard', async () => {
+    // Arrange
+    const route = routes.find((r) => r.path === 'statistics');
+
+    // Act
+    const children = (await route?.loadChildren?.()) as { title?: string; loadComponent?: () => Promise<unknown> }[];
+
+    // Assert
+    expect(route?.canActivate).toContain(setupGuard);
+    expect(children[0].title).toBe('Statistics');
+    expect(await children[0].loadComponent?.()).toBeDefined();
+  });
 });

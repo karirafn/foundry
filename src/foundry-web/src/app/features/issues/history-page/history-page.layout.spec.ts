@@ -95,18 +95,19 @@ class RowsHostComponent {
 
 // Runs in a real browser (test-layout target); jsdom would measure every box as 0.
 describe('history page layout', () => {
-  it.each([390, 1440])('aligns the header with the stats bar at %ipx', async (width) => {
+  it.each([390, 1440])('aligns the header with the completed issues list at %ipx', async (width) => {
     // Arrange
     const host = await render(width);
 
     // Act
     const header = host.querySelector('.history-page__header')!.getBoundingClientRect();
-    const stats = host.querySelector('.history-page__stats')!.getBoundingClientRect();
+    const resolved = host.querySelector('.history-page__resolved')!.getBoundingClientRect();
 
     // Assert
     expect(header.width).toBeGreaterThan(0);
-    expect(header.left).toBeCloseTo(stats.left, 0);
-    expect(header.width).toBeCloseTo(stats.width, 0);
+    expect(header.left).toBeCloseTo(resolved.left, 0);
+    expect(header.width).toBeCloseTo(resolved.width, 0);
+    expect(resolved.top).toBeGreaterThan(header.bottom);
   });
 });
 

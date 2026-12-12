@@ -35,6 +35,8 @@ import { TooltipLine } from '../chart.model';
       display: block;
       font-size: 0.75rem;
       max-width: 16rem;
+      /* Absolutely positioned inside a narrow chart: without this it shrinks to the space left of its anchor. */
+      width: max-content;
       padding: var(--fd-spacing-sm) var(--fd-spacing-md);
       pointer-events: none;
     }
@@ -67,7 +69,8 @@ import { TooltipLine } from '../chart.model';
     }
     .chart-tooltip__name {
       color: var(--fd-text-secondary);
-      overflow-wrap: anywhere;
+      min-width: 0;
+      overflow-wrap: break-word;
     }
     .chart-tooltip__note {
       color: var(--fd-text-secondary);
