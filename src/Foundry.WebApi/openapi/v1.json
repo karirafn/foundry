@@ -473,6 +473,72 @@
         }
       }
     },
+    "/api/statistics/series": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "Returns the stored daily or weekly Metric Snapshots of the selected entries or families over a range, and the open bucket computed live",
+        "operationId": "GetMetricSeries",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMetricSeriesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/credentials": {
       "get": {
         "tags": [
@@ -5010,6 +5076,119 @@
           },
           "body": {
             "type": "string"
+          }
+        }
+      },
+      "GetMetricSeriesPointResponse": {
+        "required": [
+          "bucketStart",
+          "value",
+          "denominator",
+          "unknownCount",
+          "noData",
+          "live",
+          "definition"
+        ],
+        "type": "object",
+        "properties": {
+          "bucketStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "denominator": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "unknownCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "noData": {
+            "type": "boolean"
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "definition": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "GetMetricSeriesResponse": {
+        "required": [
+          "bucket",
+          "series"
+        ],
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GetMetricSeriesSeriesResponse"
+            }
+          }
+        }
+      },
+      "GetMetricSeriesSeriesResponse": {
+        "required": [
+          "id",
+          "key",
+          "repositoryId",
+          "direction",
+          "definition",
+          "points"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "repositoryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GetMetricSeriesPointResponse"
+            }
           }
         }
       },
@@ -10024,6 +10203,9 @@
     },
     {
       "name": "Suggestions"
+    },
+    {
+      "name": "Statistics"
     },
     {
       "name": "Credentials"

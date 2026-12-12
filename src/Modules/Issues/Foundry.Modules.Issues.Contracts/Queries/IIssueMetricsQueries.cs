@@ -65,4 +65,10 @@ public interface IIssueMetricsQueries
         DateTimeOffset from,
         DateTimeOffset to,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// When the earliest step transition row was entered: how far back the lifecycle figures reach.
+    /// <see langword="null"/> when the transition log is empty.
+    /// </summary>
+    Task<DateTimeOffset?> GetFirstTransitionAtAsync(CancellationToken cancellationToken);
 }

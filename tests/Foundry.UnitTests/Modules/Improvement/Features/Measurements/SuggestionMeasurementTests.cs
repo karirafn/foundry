@@ -289,6 +289,9 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
             IReadOnlyCollection<Guid> issueIds,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReviewedChange>>([]);
+
+        public Task<DateTimeOffset?> GetFirstRunCreatedAtAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Measurement reads no first run.");
     }
 
     private sealed class StubRunCommits : IRunCommitQueries
@@ -315,6 +318,9 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
 
         public Task<int> CountFinishedIssuesAsync(DateTimeOffset? since, CancellationToken cancellationToken) =>
             throw new NotSupportedException("Measurement counts no finished issues.");
+
+        public Task<DateTimeOffset?> GetFirstTransitionAtAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Measurement reads no first transition.");
 
         public Task<IReadOnlyList<ReadyStay>> GetReadyStaysAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReadyStay>>([]);

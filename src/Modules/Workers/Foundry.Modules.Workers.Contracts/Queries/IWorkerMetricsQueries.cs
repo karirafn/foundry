@@ -58,4 +58,10 @@ public interface IWorkerMetricsQueries
     Task<IReadOnlyList<ReviewedChange>> GetLatestReviewedChangesAsync(
         IReadOnlyCollection<Guid> issueIds,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// When the earliest worker run of any role and state was created: how far back the run figures reach.
+    /// <see langword="null"/> when no run exists.
+    /// </summary>
+    Task<DateTimeOffset?> GetFirstRunCreatedAtAsync(CancellationToken cancellationToken);
 }

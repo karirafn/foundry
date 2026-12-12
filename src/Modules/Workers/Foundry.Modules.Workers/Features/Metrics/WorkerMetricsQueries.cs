@@ -191,6 +191,17 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         return new DowntimeHistory(ordered[0].StartedAt, intervals);
     }
 
+    public async Task<DateTimeOffset?> GetFirstRunCreatedAtAsync(CancellationToken cancellationToken)
+    {
+        // SQLite cannot order a DateTimeOffset column, so the creation times are compared here.
+        List<DateTimeOffset> created = await db.Set<WorkerRun>()
+            .AsNoTracking()
+            .Select(r => r.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        return created.Count == 0 ? null : created.Min();
+    }
+
     public async Task<SlotSpanHistory> GetSlotSpansAsync(
         DateTimeOffset from,
         DateTimeOffset to,

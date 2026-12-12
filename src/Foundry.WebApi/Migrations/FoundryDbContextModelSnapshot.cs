@@ -486,6 +486,110 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("retrospective_schedule", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Improvement.Domain.Snapshots.MetricObservation", b =>
+                {
+                    b.Property<string>("EntryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entry_id");
+
+                    b.Property<string>("ObservedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("observed_at");
+
+                    b.Property<string>("Definition")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("definition");
+
+                    b.Property<decimal?>("Denominator")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("denominator");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("key");
+
+                    b.Property<bool>("NoData")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("no_data");
+
+                    b.Property<int?>("UnknownCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("unknown_count");
+
+                    b.Property<decimal?>("Value")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("value");
+
+                    b.HasKey("EntryId", "ObservedAt");
+
+                    b.HasIndex("ObservedAt");
+
+                    b.ToTable("metric_observations", (string)null);
+                });
+
+            modelBuilder.Entity("Foundry.Modules.Improvement.Domain.Snapshots.MetricSnapshot", b =>
+                {
+                    b.Property<string>("BucketKind")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("bucket_kind");
+
+                    b.Property<string>("BucketStart")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("bucket_start");
+
+                    b.Property<string>("EntryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entry_id");
+
+                    b.Property<string>("Definition")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("definition");
+
+                    b.Property<decimal?>("Denominator")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("denominator");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("key");
+
+                    b.Property<bool>("NoData")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("no_data");
+
+                    b.Property<Guid?>("RepositoryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("repository_id");
+
+                    b.Property<int?>("UnknownCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("unknown_count");
+
+                    b.Property<decimal?>("Value")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("value");
+
+                    b.HasKey("BucketKind", "BucketStart", "EntryId");
+
+                    b.HasIndex("BucketKind", "EntryId", "BucketStart");
+
+                    b.ToTable("metric_snapshots", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Issues.Domain.Entities.Issue", b =>
                 {
                     b.Property<Guid>("Id")
