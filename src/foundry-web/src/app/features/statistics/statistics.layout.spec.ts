@@ -34,6 +34,15 @@ function response() {
         repositorySlug: 'acme/api',
       }),
       series('issues.completed.by_outcome.merged', weeks.map((start, i) => ({ start, value: i })), { direction: 'higher' }),
+      series('issues.completed.by_outcome.closed', weeks.map((start, i) => ({ start, value: i })), { direction: 'higher' }),
+      series('issues.start_to_finish.p50', weeks.map((start, i) => ({ start, value: 3600 + i * 600, denominator: 3 }))),
+      series('issues.start_to_finish.p90', weeks.map((start, i) => ({ start, value: 9000 + i * 600, denominator: 3 }))),
+      ...['triage', 'implement', 'review'].map((q, i) =>
+        series(`improvement.ready_wait.unpaused.p90.${q}`, weeks.map((start) => ({ start, value: 300 * (i + 1), denominator: 2 }))),
+      ),
+      series('workers.slot_use', weeks.map((start, i) => ({ start, value: 0.3 + i / 100, denominator: 1 }))),
+      series('workers.phases.claim.p50', weeks.map((start) => ({ start, value: 20, denominator: 2 }))),
+      series('workers.phases.agent.p50.implement', weeks.map((start) => ({ start, value: 1800, denominator: 2 }))),
       series('workers.failure_rate', weeks.map((start, i) => ({ start, value: i % 3, denominator: 10 }))),
     ],
   };
@@ -93,6 +102,18 @@ describe('statistics page layout', () => {
     expect(columns(cards)).toBe(3);
     expect(columns(tiles)).toBe(4);
     expect(host.querySelector('fd-range-filter')!.getBoundingClientRect().height).toBeLessThan(60);
+    expect(host.scrollWidth).toBe(host.clientWidth);
+    expect(overflowing(host)).toEqual([]);
+  });
+
+  it('lays the Flow cards out in three columns at 1366px without overflow', async () => {
+    // Act
+    const host = await render(1366);
+
+    // Assert
+    const cards = Array.from(host.querySelectorAll<HTMLElement>('fd-flow-section fd-chart-card'));
+    expect(cards).toHaveLength(5);
+    expect(columns(cards)).toBe(3);
     expect(host.scrollWidth).toBe(host.clientWidth);
     expect(overflowing(host)).toEqual([]);
   });

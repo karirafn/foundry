@@ -17,8 +17,14 @@ export const RANGE_PRESETS: readonly { readonly value: RangePreset; readonly lab
 
 export const DEFAULT_RANGE: RangePreset = '12w';
 
-/** Every figure the page reads, in one request per range. */
-export const SERIES_IDS: readonly string[] = [
+/** The figures the Flow percentile cards read from weekly snapshots, since a percentile is never combined across buckets. */
+export const WEEKLY_SERIES_IDS: readonly string[] = [
+  'issues.start_to_finish.*',
+  'improvement.ready_wait.unpaused.p90.*',
+  'workers.phases.*',
+];
+
+const PAGE_SERIES_IDS: readonly string[] = [
   'workers.cost.by_role.*',
   'workers.cost.by_kind.*',
   'workers.cost.by_repository.*',
@@ -28,7 +34,13 @@ export const SERIES_IDS: readonly string[] = [
   'issues.checks_pass.first_push',
   'workers.failure_rate',
   'improvement.cost_per_completed_issue',
+  'workers.slot_use',
 ];
+
+/** Every figure the page reads at its own bucket; at daily buckets the percentile figures come from a weekly request. */
+export function seriesIds(bucket: BucketKind): readonly string[] {
+  return bucket === 'week' ? [...PAGE_SERIES_IDS, ...WEEKLY_SERIES_IDS] : PAGE_SERIES_IDS;
+}
 
 const DAY_MS = 86_400_000;
 const WEEK_MS = 7 * DAY_MS;
@@ -244,4 +256,28 @@ export function shareOver(series: MetricSeries | null, starts: readonly number[]
 export function trimLeadingEmpty(series: readonly MetricSeries[], starts: readonly number[]): readonly number[] {
   const first = starts.findIndex((start) => series.some((s) => !pointAt(s, start).noData));
   return first <= 0 ? starts : starts.slice(first);
+}
+
+/** The ISO weeks a daily range touches, oldest first; a weekly range is its own weeks. */
+export function weeklyRange(range: readonly number[]): readonly number[] {
+  if (range.length === 0) {
+    return range;
+  }
+  const first = startOfIsoWeek(range[0]);
+  const last = startOfIsoWeek(range[range.length - 1]);
+  return steps(last, (last - first) / WEEK_MS + 1, WEEK_MS);
+}
+
+/**
+ * The latest finished week with data: the newest point of `starts` that is neither the open bucket nor no data, with
+ * a denominator that is not 0. A percentile is read from one week, never combined across weeks.
+ */
+export function latestFinishedPoint(series: MetricSeries, starts: readonly number[]): SeriesPoint | null {
+  for (let i = starts.length - 1; i >= 0; i--) {
+    const point = pointAt(series, starts[i]);
+    if (!point.live && !point.noData && point.value !== null && point.denominator !== 0) {
+      return point;
+    }
+  }
+  return null;
 }

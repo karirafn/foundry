@@ -20,8 +20,8 @@ function setup() {
   return { fixture, httpMock, el: fixture.nativeElement as HTMLElement };
 }
 
-function expectSeries(httpMock: HttpTestingController): TestRequest {
-  return httpMock.expectOne((r) => r.url === '/api/statistics/series');
+function expectSeries(httpMock: HttpTestingController, bucket = 'week'): TestRequest {
+  return httpMock.expectOne((r) => r.url === '/api/statistics/series' && r.params.get('bucket') === bucket);
 }
 
 function weekly() {
@@ -96,7 +96,32 @@ describe('StatisticsPageComponent', () => {
 
     // Assert
     expect(el.querySelector('.range-filter__caption')?.textContent?.trim()).toBe('Daily · vs the 4 weeks before');
-    expectSeries(httpMock).flush({ bucket: 'day', series: [] });
+    expectSeries(httpMock, 'day').flush({ bucket: 'day', series: [] });
+    expectSeries(httpMock, 'week').flush({ bucket: 'week', series: [] });
+  });
+
+  it('reads the percentile figures only at weekly buckets for the daily range', async () => {
+    // Arrange
+    const { fixture, httpMock, el } = setup();
+    expectSeries(httpMock).flush(weekly());
+    await fixture.whenStable();
+
+    // Act
+    (el.querySelector('input[value="4w"]') as HTMLInputElement).click();
+    await fixture.whenStable();
+
+    // Assert
+    const daily = expectSeries(httpMock, 'day');
+    const weeklyRequest = expectSeries(httpMock, 'week');
+    expect(daily.request.params.get('ids')!.split(',')).not.toContain('issues.start_to_finish.*');
+    expect(daily.request.params.get('ids')!.split(',')).toContain('workers.slot_use');
+    expect(weeklyRequest.request.params.get('ids')!.split(',')).toEqual([
+      'issues.start_to_finish.*',
+      'improvement.ready_wait.unpaused.p90.*',
+      'workers.phases.*',
+    ]);
+    daily.flush({ bucket: 'day', series: [] });
+    weeklyRequest.flush({ bucket: 'week', series: [] });
   });
 
   it('keeps the previous charts, dimmed, while a range reloads', async () => {
