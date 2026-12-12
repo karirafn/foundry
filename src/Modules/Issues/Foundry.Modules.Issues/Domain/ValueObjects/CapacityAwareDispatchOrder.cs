@@ -1,12 +1,10 @@
-using Foundry.Modules.Issues.Contracts;
-using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Monitoring.Contracts;
 
 namespace Foundry.Modules.Issues.Domain.ValueObjects;
 
 /// <summary>
 /// Pure ordering helper that produces the capacity-aware dispatch sequence from a
-/// key-ordered set of queued issues.
+/// key-ordered set of dispatch candidates: queued issues and waiting post-mortems (ADR 0141).
 /// </summary>
 /// <remarks>
 /// A stable multi-pass walk over <see cref="DispatchOrderKey"/> order:
@@ -40,10 +38,10 @@ namespace Foundry.Modules.Issues.Domain.ValueObjects;
 internal static class CapacityAwareDispatchOrder
 {
     /// <summary>
-    /// Returns the capacity-aware dispatch sequence for the given issues.
+    /// Returns the capacity-aware dispatch sequence for the given candidates.
     /// </summary>
     /// <param name="keyedIssues">
-    /// Issues paired with their pre-computed <see cref="DispatchOrderKey"/>, already sorted
+    /// Candidates paired with their pre-computed <see cref="DispatchOrderKey"/>, already sorted
     /// or in any order — the walk re-sorts them internally.
     /// </param>
     /// <param name="headroom">
@@ -54,11 +52,12 @@ internal static class CapacityAwareDispatchOrder
     /// multiple calls without carrying decremented state.
     /// </param>
     /// <returns>
-    /// Issues in placement order. Issues whose repository is saturated everywhere are excluded.
+    /// Candidates in placement order. Candidates whose repository is saturated everywhere are excluded.
     /// </returns>
-    internal static IReadOnlyList<QueuedIssue> Order(
-        IReadOnlyList<(QueuedIssue Issue, DispatchOrderKey Key)> keyedIssues,
+    internal static IReadOnlyList<T> Order<T>(
+        IReadOnlyList<(T Issue, DispatchOrderKey Key)> keyedIssues,
         DispatchHeadroom headroom)
+        where T : IDispatchOrderCandidate
     {
         if (keyedIssues.Count == 0)
         {
@@ -66,23 +65,23 @@ internal static class CapacityAwareDispatchOrder
         }
 
         // Sort all issues by their dispatch-order key (ascending = dispatched first).
-        List<(QueuedIssue Issue, DispatchOrderKey Key)> sorted = [..keyedIssues];
+        List<(T Issue, DispatchOrderKey Key)> sorted = [..keyedIssues];
         sorted.Sort(static (a, b) => a.Key.CompareTo(b.Key));
 
         // Working copy of headroom — decremented as issues are placed.
         // Seeded from a fresh copy of the immutable snapshot so the value object is never mutated.
         Dictionary<MonitoredRepositoryId, int> remaining = new(headroom.Snapshot);
 
-        List<QueuedIssue> placed = new(sorted.Count);
-        List<(QueuedIssue Issue, DispatchOrderKey Key)> deferred = new(sorted.Count);
+        List<T> placed = new(sorted.Count);
+        List<(T Issue, DispatchOrderKey Key)> deferred = new(sorted.Count);
 
-        List<(QueuedIssue Issue, DispatchOrderKey Key)> pending = sorted;
+        List<(T Issue, DispatchOrderKey Key)> pending = sorted;
 
         while (pending.Count > 0)
         {
             deferred.Clear();
 
-            foreach ((QueuedIssue issue, DispatchOrderKey key) in pending)
+            foreach ((T issue, DispatchOrderKey key) in pending)
             {
                 MonitoredRepositoryId repoId = issue.MonitoredRepositoryId;
 

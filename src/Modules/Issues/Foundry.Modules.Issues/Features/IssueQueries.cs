@@ -28,6 +28,7 @@ internal sealed class IssueQueries(
     IMergeQueueQueries mergeQueueQueries,
     IRepositoryLifecycleSettingsQueries lifecycleSettingsQueries,
     IPostmortemStatusQueries postmortemStatusQueries,
+    IPendingPostmortemQueries pendingPostmortemQueries,
     TimeProvider timeProvider) : IIssueQueries
 {
     public async Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(
@@ -383,6 +384,34 @@ internal sealed class IssueQueries(
                 postmortems,
                 slotHolders))
             .ToList();
+    }
+
+    // The post-mortems waiting for a slot in the listed eligible repositories, with their finished issues, so the
+    // dashboard ranks them as DispatchCandidateSelector does. One whose issue is gone never ranks there either.
+    private async Task<IReadOnlyList<WaitingPostmortemCandidate>> GetWaitingPostmortemsAsync(
+        Dictionary<Guid, int> positionByRepo,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<WaitingPostmortem> waiting = await pendingPostmortemQueries.GetWaitingPostmortemsAsync(cancellationToken);
+
+        if (waiting.Count == 0)
+        {
+            return [];
+        }
+
+        List<IssueId> issueIds = waiting.Select(w => IssueId.From(w.IssueId)).Distinct().ToList();
+        Dictionary<IssueId, Issue> issues = await db.Set<Issue>()
+            .AsNoTracking()
+            .Where(i => issueIds.Contains(i.Id))
+            .ToDictionaryAsync(i => i.Id, cancellationToken);
+
+        return
+        [
+            .. waiting
+                .Where(w => issues.TryGetValue(IssueId.From(w.IssueId), out Issue? issue)
+                    && positionByRepo.ContainsKey(issue.MonitoredRepositoryId.Value))
+                .Select(w => new WaitingPostmortemCandidate(issues[IssueId.From(w.IssueId)], w.RequestedAt)),
+        ];
     }
 
     // The Self-improvement setting is global, so one read serves every issue in the list, and one clock reading decides
@@ -1560,9 +1589,11 @@ internal sealed class IssueQueries(
         DispatchHeadroom headroom = DispatchHeadroom.ForForecast(eligibleRepositories, inFlightCounts, globalMax);
 
         // Eligible-repo queued issues: capacity-aware order via the shared helper so the
-        // dashboard sequence matches the dispatcher exactly (ADR 0074, 0025, 0067).
-        // The walk places issues whose repo has remaining headroom first, deferring saturated
-        // repos to later passes. Issues that never fit (all remaining repos saturated after
+        // dashboard sequence matches the dispatcher exactly (ADR 0074, 0025, 0067, 0141).
+        // The walk places candidates whose repo has remaining headroom first, deferring saturated
+        // repos to later passes. Waiting post-mortems are walked with the queued issues, as the
+        // selector walks them, so they take headroom ahead of later-ranked issues; they are not
+        // rendered as queued rows. Issues that never fit (all remaining repos saturated after
         // every pass) are appended in key order after the placed issues so that they still
         // render in the dispatchable array and receive a Queue Position (ADR 0067, 0074).
         List<(QueuedIssue Issue, DispatchOrderKey Key)> eligibleKeyedIssues = queuedWithPosition
@@ -1570,7 +1601,20 @@ internal sealed class IssueQueries(
             .Select(t => (t.Issue, DispatchOrderKey.For(t.Issue, t.Position)))
             .ToList();
 
-        IReadOnlyList<QueuedIssue> placed = CapacityAwareDispatchOrder.Order(eligibleKeyedIssues, headroom);
+        IReadOnlyList<WaitingPostmortemCandidate> waitingPostmortems =
+            await GetWaitingPostmortemsAsync(positionByRepo, cancellationToken);
+
+        List<(IDispatchOrderCandidate Candidate, DispatchOrderKey Key)> keyedCandidates =
+        [
+            .. eligibleKeyedIssues.Select(t => ((IDispatchOrderCandidate)t.Issue, t.Key)),
+            .. waitingPostmortems.Select(p => (
+                (IDispatchOrderCandidate)p,
+                p.KeyAt(positionByRepo[p.MonitoredRepositoryId.Value]))),
+        ];
+
+        List<QueuedIssue> placed = CapacityAwareDispatchOrder.Order(keyedCandidates, headroom)
+            .OfType<QueuedIssue>()
+            .ToList();
 
         HashSet<IssueId> placedIds = placed
             .Select(i => i.Id)

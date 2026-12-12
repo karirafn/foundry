@@ -46,6 +46,7 @@ public sealed class GetUntrackableIssueNumbersAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
     }
 

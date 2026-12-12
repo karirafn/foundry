@@ -43,6 +43,7 @@ public sealed class GetRebasePendingIssuesAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
     }
 

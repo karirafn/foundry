@@ -27,6 +27,9 @@ namespace Foundry.IntegrationTests.Modules.Issues.Endpoints.GetIssuesTests;
 /// </summary>
 public sealed class WhenQueuedIssuesRequested_OrderedByDispatchOrder : IAsyncDisposable
 {
+    // Every seeded issue starts at the same moment, so the order falls to TierRank, Position and IssueNumber.
+    private static readonly DateTimeOffset StartedTogether = new(2026, 6, 1, 8, 0, 0, TimeSpan.Zero);
+
     private readonly FoundryWebAppFactory _factory;
     private readonly HttpClient _client;
 
@@ -101,6 +104,7 @@ public sealed class WhenQueuedIssuesRequested_OrderedByDispatchOrder : IAsyncDis
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
 
         FreshQueuedIssue queued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -123,6 +127,7 @@ public sealed class WhenQueuedIssuesRequested_OrderedByDispatchOrder : IAsyncDis
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
 
         RevisionQueuedIssue revisionQueued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -149,6 +154,7 @@ public sealed class WhenQueuedIssuesRequested_OrderedByDispatchOrder : IAsyncDis
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
 
         ContinuableFailedIssue continuableFailed = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -173,6 +179,7 @@ public sealed class WhenQueuedIssuesRequested_OrderedByDispatchOrder : IAsyncDis
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
 
         DetectedIssue detected = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")

@@ -4,7 +4,7 @@ namespace Foundry.Modules.Workers.Domain.Entities;
 
 /// <summary>
 /// A postmortem waiting for a free Worker Slot. Keyed by the terminal entry it was requested for, so a redelivered
-/// request adds nothing. A pending postmortem starts only when no queued issue claims the slot.
+/// request adds nothing. It ranks with queued issues by its issue's start (ADR 0141) and starts once granted a slot.
 /// </summary>
 public sealed class PendingPostmortem
 {

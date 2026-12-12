@@ -55,6 +55,7 @@ public sealed class HandleAsync : IAsyncDisposable
                 new NullMergeQueueQueries(),
                 new NullRepositoryLifecycleSettingsQueries(),
                 new StubPostmortemStatusQueries(),
+                new StubPendingPostmortemQueries(),
                 TimeProvider.System),
             _dispatcher,
             TimeProvider.System,

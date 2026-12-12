@@ -108,6 +108,7 @@ public sealed class OutboxHarvestHandleAsync : IAsyncDisposable
                 new StubIssueBlockerQueries(),
                 new NullDomainEventDispatcher()),
             new NullDispatchPauseQueries(),
+            new StubPendingPostmortemQueries(),
             NullLogger<DispatchCandidateSelector>.Instance);
         IssueClaimer claimer = new(dbContext, new RepositoryRemovalQueries(dbContext), integrationEventDispatcher, new CapturingDomainEventDispatcher(), TimeProvider.System);
         WorkerCapacityAvailableHandler sut = new(
@@ -165,6 +166,7 @@ public sealed class OutboxHarvestHandleAsync : IAsyncDisposable
                 new StubIssueBlockerQueries(),
                 new NullDomainEventDispatcher()),
             new NullDispatchPauseQueries(),
+            new StubPendingPostmortemQueries(),
             NullLogger<DispatchCandidateSelector>.Instance);
         IssueClaimer claimer = new(dbContext, new RepositoryRemovalQueries(dbContext), integrationEventDispatcher, new CapturingDomainEventDispatcher(), TimeProvider.System);
         WorkerCapacityAvailableHandler sut = new(
@@ -222,6 +224,7 @@ public sealed class OutboxHarvestHandleAsync : IAsyncDisposable
                 new StubIssueBlockerQueries(),
                 new NullDomainEventDispatcher()),
             new NullDispatchPauseQueries(),
+            new StubPendingPostmortemQueries(),
             NullLogger<DispatchCandidateSelector>.Instance);
         IssueClaimer claimer = new(dbContext, new RepositoryRemovalQueries(dbContext), integrationEventDispatcher, new CapturingDomainEventDispatcher(), TimeProvider.System);
         WorkerCapacityAvailableHandler sut = new(
@@ -275,6 +278,7 @@ public sealed class OutboxHarvestHandleAsync : IAsyncDisposable
                 new StubIssueBlockerQueries(),
                 new NullDomainEventDispatcher()),
             new NullDispatchPauseQueries(),
+            new StubPendingPostmortemQueries(),
             NullLogger<DispatchCandidateSelector>.Instance);
         IssueClaimer claimer = new(dbContext, new RepositoryRemovalQueries(dbContext), integrationEventDispatcher, new CapturingDomainEventDispatcher(), TimeProvider.System);
         WorkerCapacityAvailableHandler sut = new(

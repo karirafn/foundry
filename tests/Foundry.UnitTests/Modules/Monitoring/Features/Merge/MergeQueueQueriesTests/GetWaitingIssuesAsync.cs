@@ -60,6 +60,7 @@ public sealed class GetWaitingIssuesAsync : IAsyncDisposable
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
             TimeProvider.System);
         _sut = new MergeQueueQueries(_dbContext, () => issueQueries);
     }

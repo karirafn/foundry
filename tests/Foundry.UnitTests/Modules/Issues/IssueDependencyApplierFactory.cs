@@ -27,6 +27,7 @@ internal static class IssueDependencyApplierFactory
                 new NullMergeQueueQueries(),
                 new NullRepositoryLifecycleSettingsQueries(),
                 new StubPostmortemStatusQueries(),
+                new StubPendingPostmortemQueries(),
                 TimeProvider.System),
             dispatcher, TimeProvider.System);
 }

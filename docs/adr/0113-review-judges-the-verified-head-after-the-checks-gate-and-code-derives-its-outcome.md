@@ -76,3 +76,4 @@ The review run happens after the checks gate, on the head the gate verified, and
 - 2026-11-20 — The outcome derivation counts a `covered_by_checks` criterion as `met` when the checks gate passed ([ADR 0119](0119-review-criteria-can-be-covered-by-the-checks-gate-and-the-reviewer-reads-the-pull-request-description.md)).
 - 2026-11-30 — A verdict that breaks a consistency rule is adjusted instead of rejected, and an adjusted verdict never derives Approved (#1404)
 - 2026-12-04 — The reviewer answers each dimension `checked | not_applicable`; code derives the recorded `clear | findings | not_applicable` status from the findings, so a dimension can no longer disagree with them (#1518)
+- 2026-12-11 — Dispatch order amended by [ADR 0141](0141-started-work-takes-slots-first-post-mortems-included.md): started work ranks first by `StartedAt`, post-mortems included, and the run-kind order applies to unstarted issues and equal starts (#1628)

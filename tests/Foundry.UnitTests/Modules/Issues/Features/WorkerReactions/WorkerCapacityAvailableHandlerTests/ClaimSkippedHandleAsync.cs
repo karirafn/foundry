@@ -31,6 +31,7 @@ public sealed class ClaimSkippedHandleAsync : IAsyncDisposable
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
     private readonly CapturingDomainEventDispatcher _domainEventDispatcher;
+    private readonly StubPendingPostmortemQueries _pendingPostmortems = new();
 
     public ClaimSkippedHandleAsync()
     {
@@ -73,6 +74,7 @@ public sealed class ClaimSkippedHandleAsync : IAsyncDisposable
                 new StubIssueBlockerQueries(),
                 new NullDomainEventDispatcher()),
             new NullDispatchPauseQueries(),
+            _pendingPostmortems,
             NullLogger<DispatchCandidateSelector>.Instance);
 
         IssueClaimer claimer = new(
@@ -99,6 +101,27 @@ public sealed class ClaimSkippedHandleAsync : IAsyncDisposable
         _dbContext.Set<Issue>().Add(queued);
         await _dbContext.SaveChangesAsync(CancellationToken.None);
         _dbContext.ChangeTracker.Clear();
+    }
+
+    [Fact]
+    public async Task WhenAWaitingPostmortemRanksFirst_PublishesItsGrantInsteadOfClaimSkipped()
+    {
+        // Arrange
+        CompletedIssue finished = new IssueBuilder().WithMonitoredRepositoryId(MonitoredRepositoryId.New()).Completed();
+        _dbContext.Set<Issue>().Add(finished);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
+        _dbContext.ChangeTracker.Clear();
+        _pendingPostmortems.Wait(finished.Id.Value, DateTimeOffset.UtcNow);
+
+        CapturingIntegrationEventDispatcher capturingDispatcher = new();
+        WorkerCapacityAvailableHandler sut = BuildHandler(integrationEventDispatcher: capturingDispatcher);
+        WorkerRunId workerRunId = WorkerRunId.New();
+
+        // Act
+        await sut.HandleAsync(new WorkerCapacityAvailable(workerRunId), TestContext.Current.CancellationToken);
+
+        // Assert
+        capturingDispatcher.DispatchedEvents.ShouldBe([new PostmortemSlotGranted(workerRunId, finished.Id.Value)]);
     }
 
     [Fact]

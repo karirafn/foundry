@@ -27,8 +27,12 @@ namespace Foundry.UnitTests.Modules.Issues.Features.IssuesModuleTests;
 /// </summary>
 public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposable
 {
+    // Every seeded issue starts at the same moment, so the order falls to TierRank, Position and IssueNumber.
+    private static readonly DateTimeOffset StartedTogether = new(2026, 6, 1, 8, 0, 0, TimeSpan.Zero);
+
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
+    private readonly StubPendingPostmortemQueries _pendingPostmortems = new();
 
     private static readonly DateTimeOffset Now = new(2026, 6, 26, 12, 0, 0, TimeSpan.Zero);
 
@@ -74,6 +78,7 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
             new NullMergeQueueQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
+            _pendingPostmortems,
             TimeProvider.System);
 
     private FreshQueuedIssue SeedQueuedIssue(
@@ -82,6 +87,7 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
         DateTimeOffset? detectedAt = null)
     {
         FreshQueuedIssue queued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -99,6 +105,7 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
         DateTimeOffset? detectedAt = null)
     {
         RevisionQueuedIssue revisionQueued = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -120,6 +127,7 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
         DateTimeOffset? detectedAt = null)
     {
         ContinuableFailedIssue continuableFailed = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -142,6 +150,7 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
         DateTimeOffset? detectedAt = null)
     {
         DetectedIssue detected = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(issueNumber)
             .WithTitle($"Issue {issueNumber}")
@@ -181,6 +190,64 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
         result[0].State.ShouldBe("revision_queued");
         result[1].State.ShouldBe("continuation_queued");
         result[2].State.ShouldBe("queued");
+    }
+
+    [Fact]
+    public async Task WhenAStartedIssueAndAnUnstartedTriageAreQueued_TheStartedIssueComesFirst()
+    {
+        // Arrange — the triage ranks before fresh work by tier, but it has not started
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        _dbContext.Set<Issue>().Add(new IssueBuilder().WithMonitoredRepositoryId(repositoryId).WithIssueNumber(1).TriageQueued());
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        SeedQueuedIssue(repositoryId, issueNumber: 9);
+
+        IIssueQueries sut = BuildSut(new StubEligibilityQuery(
+            [new EligibleRepository(repositoryId.Value, Position: 0, MaxConcurrentWorkers: 5, Host: "github.com")],
+            new Dictionary<Guid, string>()));
+
+        // Act
+        IReadOnlyList<IssueSummary> result = await sut.GetActiveIssueSummariesAsync(
+            repositoryId: null,
+            states: null,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Select(r => r.IssueNumber).ShouldBe([9, 1]);
+    }
+
+    [Fact]
+    public async Task WhenAnEarlierStartedPostmortemWaits_ItTakesItsRepositorysSlotAheadOfTheQueuedIssue()
+    {
+        // Arrange — repository A (position 0, one worker) has a waiting post-mortem started before its queued issue,
+        // so its only slot goes to the post-mortem and repository B's issue is placed first.
+        MonitoredRepositoryId repositoryA = MonitoredRepositoryId.New();
+        MonitoredRepositoryId repositoryB = MonitoredRepositoryId.New();
+        CompletedIssue finished = new IssueBuilder()
+            .WithMonitoredRepositoryId(repositoryA)
+            .WithIssueNumber(30)
+            .WithTransitionedAt(StartedTogether.AddHours(-1))
+            .Completed();
+        _dbContext.Set<Issue>().Add(finished);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _pendingPostmortems.Wait(finished.Id.Value, Now);
+        SeedQueuedIssue(repositoryA, issueNumber: 1);
+        SeedQueuedIssue(repositoryB, issueNumber: 2);
+
+        IIssueQueries sut = BuildSut(new StubEligibilityQuery(
+            [
+                new EligibleRepository(repositoryA.Value, Position: 0, MaxConcurrentWorkers: 1, Host: "github.com"),
+                new EligibleRepository(repositoryB.Value, Position: 1, MaxConcurrentWorkers: 1, Host: "github.com"),
+            ],
+            new Dictionary<Guid, string>()));
+
+        // Act
+        IReadOnlyList<IssueSummary> result = await sut.GetActiveIssueSummariesAsync(
+            repositoryId: null,
+            states: ["queued"],
+            TestContext.Current.CancellationToken);
+
+        // Assert — the post-mortem is not a queued row
+        result.Select(r => r.IssueNumber).ShouldBe([2, 1]);
     }
 
     [Fact]
@@ -472,6 +539,7 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
         MonitoredRepositoryId repoR = MonitoredRepositoryId.New();
 
         InProgressIssue inFlight = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repoR)
             .WithIssueNumber(99)
             .InProgress();
@@ -514,6 +582,7 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
 
         // Seed in-flight for repo R.
         InProgressIssue inFlight = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repoR)
             .WithIssueNumber(99)
             .InProgress();
@@ -561,6 +630,7 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
 
         // Seed in-flight for repo R.
         InProgressIssue inFlight = new IssueBuilder()
+            .WithTransitionedAt(StartedTogether)
             .WithMonitoredRepositoryId(repoR)
             .WithIssueNumber(99)
             .InProgress();

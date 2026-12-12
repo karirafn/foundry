@@ -83,10 +83,12 @@ public sealed class FactoryTests
         FreshQueuedIssue issue50 = new IssueBuilder()
             .WithIssueNumber(50)
             .WithDetectedAt(baseTime)
+            .WithTransitionedAt(baseTime.AddHours(2))
             .FreshQueued();
         FreshQueuedIssue issue12 = new IssueBuilder()
             .WithIssueNumber(12)
             .WithDetectedAt(baseTime.AddHours(1))
+            .WithTransitionedAt(baseTime.AddHours(2))
             .FreshQueued();
 
         // Act
@@ -95,5 +97,65 @@ public sealed class FactoryTests
 
         // Assert
         (key12 < key50).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WhenQueuedIssueStarted_KeyCarriesItsStartedAt()
+    {
+        // Arrange
+        DateTimeOffset claimedAt = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        FreshQueuedIssue started = new IssueBuilder().WithTransitionedAt(claimedAt).FreshQueued();
+
+        // Act
+        DispatchOrderKey key = DispatchOrderKey.For(started, position: 0);
+
+        // Assert
+        key.StartedAt.ShouldBe(claimedAt);
+    }
+
+    [Fact]
+    public void WhenTriageQueuedAndNeverClaimed_KeyHasNoStartedAt()
+    {
+        // Arrange
+        TriageQueuedIssue unstarted = new IssueBuilder().TriageQueued();
+
+        // Act
+        DispatchOrderKey key = DispatchOrderKey.For(unstarted, position: 0);
+
+        // Assert
+        key.StartedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public void WhenPostmortemIssueStarted_KeyRanksByStartedAtAfterEveryIssueTier()
+    {
+        // Arrange
+        DateTimeOffset claimedAt = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        CompletedIssue finished = new IssueBuilder().WithIssueNumber(7).WithTransitionedAt(claimedAt).Completed();
+
+        // Act
+        DispatchOrderKey key = DispatchOrderKey.ForPostmortem(finished, requestedAt: claimedAt.AddDays(1), position: 2);
+
+        // Assert
+        key.ShouldSatisfyAllConditions(
+            () => key.StartedAt.ShouldBe(claimedAt),
+            () => key.TierRank.ShouldBe(5),
+            () => key.Position.ShouldBe(2),
+            () => key.IssueNumber.ShouldBe(7),
+            () => key.Id.ShouldBe(finished.Id));
+    }
+
+    [Fact]
+    public void WhenPostmortemIssueHasNoStartedAt_KeyRanksByRequestedAt()
+    {
+        // Arrange
+        DateTimeOffset requestedAt = new(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
+        TriageQueuedIssue neverClaimed = new IssueBuilder().TriageQueued();
+
+        // Act
+        DispatchOrderKey key = DispatchOrderKey.ForPostmortem(neverClaimed, requestedAt, position: 0);
+
+        // Assert
+        key.StartedAt.ShouldBe(requestedAt);
     }
 }

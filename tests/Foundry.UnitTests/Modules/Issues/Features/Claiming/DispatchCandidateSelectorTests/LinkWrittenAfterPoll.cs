@@ -87,6 +87,7 @@ public sealed class LinkWrittenAfterPoll : IAsyncDisposable
                 new StubIssueBlockerQueries().WithBlockers(IssueNumber, BlockerNumber),
                 _domainEventDispatcher),
             new NullDispatchPauseQueries(),
+            new StubPendingPostmortemQueries(),
             NullLogger<DispatchCandidateSelector>.Instance);
 
         // Act

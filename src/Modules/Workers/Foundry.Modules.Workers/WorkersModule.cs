@@ -56,6 +56,7 @@ public static class WorkersModule
     {
         services.AddScoped<IWorkerRunQueries, WorkerRunQueries>();
         services.AddScoped<IRunCommitQueries, RunCommitQueries>();
+        services.AddScoped<IPendingPostmortemQueries, PendingPostmortemQueries>();
         services.AddScoped<IWorkerMetricsQueries, WorkerMetricsQueries>();
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddScoped<IRunSourceTokenQueries, RunSourceTokenQueries>();
@@ -111,6 +112,7 @@ public static class WorkersModule
 
         services.AddIntegrationEventHandler<IssueClaimed, IssueClaimedHandler>();
         services.AddIntegrationEventHandler<ClaimSkipped, ClaimSkippedHandler>();
+        services.AddIntegrationEventHandler<PostmortemSlotGranted, PostmortemSlotGrantedHandler>();
         services.AddIntegrationEventHandler<PostmortemRequested, PostmortemRequestedHandler>();
         services.AddIntegrationEventHandler<RetrospectiveRequested, RetrospectiveRequestedHandler>();
         services.AddIntegrationEventHandler<IssueClosedWithUnpublishedRun, IssueClosedWithUnpublishedRunHandler>();

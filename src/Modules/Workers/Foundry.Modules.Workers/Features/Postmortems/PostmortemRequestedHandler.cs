@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Foundry.Modules.Workers.Features.Postmortems;
 
 /// <summary>
-/// Stores a requested postmortem until a Worker Slot is free (<see cref="Dispatch.ClaimSkippedHandler"/>). A request for
+/// Stores a requested postmortem until the dispatch order grants it a Worker Slot (<see cref="Dispatch.PostmortemSlotGrantedHandler"/>). A request for
 /// a terminal entry already waiting is a no-op.
 /// </summary>
 [IntegrationEventHandlerIdentity("Workers.PostmortemRequested")]

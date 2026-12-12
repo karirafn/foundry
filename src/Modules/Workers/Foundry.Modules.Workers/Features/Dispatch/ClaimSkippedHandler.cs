@@ -19,15 +19,14 @@ namespace Foundry.Modules.Workers.Features.Dispatch;
 
 /// <summary>
 /// Handles an authorization that produced no claim (the Issues module published <see cref="ClaimSkipped"/>): the slot
-/// goes to the waiting <see cref="PendingRetrospective"/>, then to the oldest <see cref="PendingPostmortem"/>, so
-/// customer work keeps priority and a quiet queue drains them. A request whose repository a dispatch gate holds keeps
+/// goes to the waiting <see cref="PendingRetrospective"/>, so an audit takes only a slot no issue and no post-mortem
+/// claimed (post-mortems are ranked by the Issues dispatch order, ADR 0141). An audit whose source host is paused keeps
 /// waiting. With none startable, the <see cref="DispatchReservation"/> is released. Idempotent: when no reservation
 /// exists the handler is a no-op, covering redelivery and the case where the sweep already released it.
 /// </summary>
 [IntegrationEventHandlerIdentity("Workers.ClaimSkipped")]
 internal sealed class ClaimSkippedHandler(
     DbContext dbContext,
-    IFinishedIssueQueries finishedIssueQueries,
     IGlobalSettingsQueries settingsQueries,
     IDispatchPauseQueries dispatchPauseQueries,
     IRepositoryEligibilityQuery repositoryEligibilityQuery,
@@ -54,19 +53,16 @@ internal sealed class ClaimSkippedHandler(
 
         dbContext.Set<DispatchReservation>().Remove(reservation);
 
-        // With the switch off, waiting requests stay queued and start once the operator turns it back on.
-        // SQLite cannot order by a DateTimeOffset column; the waiting list is short, so it is ordered here.
+        // With the switch off, a waiting request stays queued and starts once the operator turns it back on.
         bool selfImprovementEnabled = await settingsQueries.GetSelfImprovementEnabledAsync(cancellationToken);
-        DispatchPauseState? pauseState = null;
 
-        // An audit runs before waiting postmortems: at most one is open, and it ends its audit either way.
         PendingRetrospective? retrospective = selfImprovementEnabled
             ? await dbContext.Set<PendingRetrospective>().OrderBy(p => p.AuditId).FirstOrDefaultAsync(cancellationToken)
             : null;
 
         if (retrospective is not null)
         {
-            pauseState = await dispatchPauseQueries.GetDispatchPauseStateAsync(cancellationToken);
+            DispatchPauseState pauseState = await dispatchPauseQueries.GetDispatchPauseStateAsync(cancellationToken);
 
             if (!await IsSourceHostPausedAsync(retrospective.AuditId, pauseState, cancellationToken))
             {
@@ -93,86 +89,11 @@ internal sealed class ClaimSkippedHandler(
                 retrospective.AuditId);
         }
 
-        List<PendingPostmortem> pending = selfImprovementEnabled
-            ? await dbContext.Set<PendingPostmortem>().ToListAsync(cancellationToken)
-            : [];
-
-        while (pending.Count > 0)
-        {
-            PendingPostmortem oldest = pending.MinBy(p => p.RequestedAt)!;
-            pending.Remove(oldest);
-
-            if (await finishedIssueQueries.GetFinishedIssueAsync(oldest.IssueId, cancellationToken) is not { } finished)
-            {
-                dbContext.Set<PendingPostmortem>().Remove(oldest);
-
-                // Enqueued now, so it commits in the same save as the removal.
-                await integrationEventDispatcher.DispatchAsync(
-                    [new PostmortemRequestDropped(oldest.IssueId.Value, oldest.TransitionId, timeProvider.GetUtcNow())],
-                    cancellationToken);
-
-                logger.LogInformation(
-                    "Dropped the postmortem for issue {IssueId}: the issue or its repository no longer exists.",
-                    oldest.IssueId.Value);
-                continue;
-            }
-
-            pauseState ??= await dispatchPauseQueries.GetDispatchPauseStateAsync(cancellationToken);
-
-            if (await IsHeldAsync(finished.MonitoredRepositoryId, pauseState, cancellationToken))
-            {
-                logger.LogDebug(
-                    "Postmortem for issue {IssueId} keeps waiting: its repository is not eligible or is held by a dispatch pause.",
-                    oldest.IssueId.Value);
-                continue;
-            }
-
-            dbContext.Set<PendingPostmortem>().Remove(oldest);
-
-            // The reservation delete, the pending row delete, the run insert and its claim event commit in one save.
-            dbContext.Set<WorkerRun>().Add(await BeginPostmortemAsync(finished, @event.WorkerRunId, cancellationToken));
-            await integrationEventDispatcher.DispatchAsync(
-                [new PostmortemRunClaimed(finished.IssueId.Value, oldest.TransitionId, @event.WorkerRunId, timeProvider.GetUtcNow())],
-                cancellationToken);
-            await dbContext.SaveChangesAsync(cancellationToken);
-            startSignal.Signal();
-            activitySignal.Signal();
-
-            logger.LogInformation(
-                "Started postmortem run {WorkerRunId} for finished issue #{IssueNumber}.",
-                @event.WorkerRunId,
-                finished.IssueNumber);
-            return;
-        }
-
         await dbContext.SaveChangesAsync(cancellationToken);
 
         logger.LogDebug(
             "Released dispatch reservation for worker run {WorkerRunId} after ClaimSkipped.",
             @event.WorkerRunId);
-    }
-
-    // The same repository gates Issues applies to queued work (DispatchCandidateSelector): an ineligible repository, a
-    // paused provider host, or a package-proxy pause for a repository that declares Package Sources holds the run, which
-    // would otherwise fail Prepare after its waiting request was already spent.
-    private async Task<bool> IsHeldAsync(
-        MonitoredRepositoryId repositoryId,
-        DispatchPauseState pauseState,
-        CancellationToken cancellationToken)
-    {
-        IReadOnlyList<EligibleRepository> eligible = await repositoryEligibilityQuery.GetEligibleRepositoriesAsync(
-            [repositoryId.Value],
-            cancellationToken);
-
-        if (eligible is not [EligibleRepository repository])
-        {
-            return true;
-        }
-
-        bool onPausedHost = pauseState.PausedHosts.Any(
-            paused => string.Equals(paused.Host, repository.Host, StringComparison.OrdinalIgnoreCase));
-
-        return onPausedHost || (pauseState.PackageProxyPause is not null && repository.DeclaresPackageSources);
     }
 
     // Only a paused provider host holds an audit: its Publisher fetch would fail and spend the audit. An ineligible or
@@ -225,21 +146,5 @@ internal sealed class ClaimSkippedHandler(
             .FirstOrDefaultAsync(candidate => candidate.Role == role, cancellationToken);
 
         return new RunModel(demand: null, settings?.Model ?? string.Empty, string.Empty);
-    }
-
-    private async Task<StartingRun> BeginPostmortemAsync(
-        FinishedIssueDispatch finished,
-        Contracts.WorkerRunId workerRunId,
-        CancellationToken cancellationToken)
-    {
-        WorkerRole role = WorkerRole.Postmortem;
-
-        return StartingRun.BeginForFinishedIssue(
-            finished,
-            workerRunId,
-            role,
-            await ImageAsync(cancellationToken),
-            await RoleModelAsync(role, cancellationToken),
-            FoundryCommit.Value);
     }
 }
