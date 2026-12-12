@@ -34,6 +34,27 @@ public sealed class LiveSize : MetricsPacketBuilderFixture
         packet.ToJson().Length.ShouldBeLessThan(160 * 1024);
     }
 
+    [Fact]
+    public async Task WhenEveryEntryWithADirectionOfALiveShapedPacketHasATrend_TheGroupCutKeepsItsJsonUnder160KB()
+    {
+        // Arrange: the latest finished week and the eight before it, each with every entry's value.
+        AddWorkerFamilies();
+        AddIssueFamilies();
+        AddNeverUsedLists();
+        DateTimeOffset latestWeek = new(2026, 11, 23, 0, 0, 0, TimeSpan.Zero);
+        for (int week = 0; week <= 8; week++)
+        {
+            await StoreWeekSnapshotAsync(latestWeek.AddDays(-7 * week));
+        }
+
+        // Act
+        MetricsPacket packet = await BuildAsync();
+
+        // Assert
+        packet.ToJson().Length.ShouldBeLessThan(160 * 1024);
+        packet.Entries.Count(e => e.Trend is not null).ShouldBeGreaterThanOrEqualTo(200);
+    }
+
     private void AddWorkerFamilies()
     {
         WorkerRunDimension[] splitDimensions =

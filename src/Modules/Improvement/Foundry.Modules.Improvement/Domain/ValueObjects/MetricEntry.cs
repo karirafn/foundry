@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Domain.Packet;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 
@@ -29,7 +30,8 @@ internal sealed record MetricEntry
         bool noData,
         IReadOnlyList<string> items,
         bool isNew,
-        MetricDirection direction)
+        MetricDirection direction,
+        MetricTrend? trend)
     {
         Id = id;
         Definition = definition;
@@ -44,6 +46,7 @@ internal sealed record MetricEntry
         Items = items;
         IsNew = isNew;
         Direction = direction;
+        Trend = trend;
     }
 
     public MetricEntryId Id { get; }
@@ -75,6 +78,9 @@ internal sealed record MetricEntry
     /// <summary>Which way the figure improves, as its definition declares; a stored packet entry reads as none.</summary>
     public MetricDirection Direction { get; }
 
+    /// <summary>How the latest finished week compares with the weeks before it; <see langword="null"/> when there is no trend.</summary>
+    public MetricTrend? Trend { get; }
+
     public static Result<MetricEntry> Create(
         MetricEntryId id,
         string definition,
@@ -88,7 +94,8 @@ internal sealed record MetricEntry
         IReadOnlyList<string>? items = null,
         bool isNew = false,
         MetricDirection direction = MetricDirection.None,
-        EntryFamily? family = null)
+        EntryFamily? family = null,
+        MetricTrend? trend = null)
     {
         IReadOnlyList<Guid> issues = issueIds ?? [];
         EntryFamily entryFamily = family ?? EntryFamily.Single(id.Value, definition);
@@ -132,15 +139,20 @@ internal sealed record MetricEntry
             noData,
             items ?? [],
             isNew,
-            direction));
+            direction,
+            trend));
     }
 
     public MetricEntry MarkedNew() =>
         new(Id, Definition, Family, Value, Denominator, RunIds, RepositoryId, IssueIds, UnknownCount, NoData, Items,
-            isNew: true, Direction);
+            isNew: true, Direction, Trend);
 
     /// <summary>The entry with only its first, newest, <paramref name="maxIds"/> run ids and issue ids.</summary>
     public MetricEntry WithNewestIds(int maxIds) =>
         new(Id, Definition, Family, Value, Denominator, [.. RunIds.Take(maxIds)], RepositoryId,
-            [.. IssueIds.Take(maxIds)], UnknownCount, NoData, Items, IsNew, Direction);
+            [.. IssueIds.Take(maxIds)], UnknownCount, NoData, Items, IsNew, Direction, Trend);
+
+    public MetricEntry WithTrend(MetricTrend? trend) =>
+        new(Id, Definition, Family, Value, Denominator, RunIds, RepositoryId, IssueIds, UnknownCount, NoData, Items, IsNew,
+            Direction, trend);
 }
