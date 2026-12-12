@@ -1,0 +1,28 @@
+<section class="statistics-page" aria-labelledby="statistics-heading">
+  <header class="statistics-page__header">
+    <h1 id="statistics-heading" class="statistics-page__heading">Statistics</h1>
+    <p class="statistics-page__lead">How Foundry is doing across every repository.</p>
+  </header>
+
+  <fd-range-filter class="statistics-page__filter" [value]="range()" [caption]="caption()" (changed)="select($event)" />
+
+  @if (failed()) {
+    <div class="statistics-page__error" role="alert">
+      <span>Statistics could not be loaded.</span>
+      <button type="button" class="statistics-page__retry" (click)="load()">Retry</button>
+    </div>
+  }
+
+  @if (view(); as view) {
+    <div class="statistics-page__body" [class.statistics-page__body--stale]="loading()" [attr.aria-busy]="loading()">
+      <ul class="statistics-page__kpis" aria-label="Headline figures">
+        @for (kpi of view.kpis; track kpi.label) {
+          <li class="statistics-page__kpi"><fd-kpi-tile [kpi]="kpi" [comparison]="view.comparison" /></li>
+        }
+      </ul>
+      <fd-spend-section [cards]="view.spend" />
+    </div>
+  } @else if (loading()) {
+    <p class="statistics-page__loading" role="status">Loading statistics…</p>
+  }
+</section>

@@ -1,0 +1,23 @@
+@use '../../../styles/breakpoints' as *;
+
+// Shared by every Statistics section: one column below $compact-breakpoint, two up to 1199px, three from 1200px.
+.statistics-section__heading {
+  color: var(--fd-text-primary);
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 var(--fd-spacing-md);
+}
+
+.statistics-section__grid {
+  display: grid;
+  gap: var(--fd-spacing-lg);
+  grid-template-columns: minmax(0, 1fr);
+
+  @media (min-width: $compact-breakpoint) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (min-width: 1200px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
