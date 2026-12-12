@@ -242,7 +242,7 @@ describe('PanePostmortemComponent post-mortem step', () => {
   });
 
   it.each([
-    ['no_friction', 'No post-mortem: the runs had no friction to judge.'],
+    ['no_friction', 'No post-mortem: nothing in the runs needed a judgment. Reported friction goes to the weekly audit.'],
     ['switched_off', 'No post-mortem: Self-improvement was off.'],
     ['untracked', 'No post-mortem: finished before post-mortems were recorded.'],
   ] as const)('shows a skipped post-mortem with reason %s as its line', (reason, line) => {

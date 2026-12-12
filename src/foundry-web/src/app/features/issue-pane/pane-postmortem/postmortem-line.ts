@@ -35,7 +35,7 @@ export function postmortemState(summary: IssueSummary | null): PostmortemState {
 }
 
 const SKIPPED_LINES: Readonly<Record<PostmortemSkippedReason, string>> = {
-  no_friction: 'No post-mortem: the runs had no friction to judge.',
+  no_friction: 'No post-mortem: nothing in the runs needed a judgment. Reported friction goes to the weekly audit.',
   switched_off: 'No post-mortem: Self-improvement was off.',
   untracked: 'No post-mortem: finished before post-mortems were recorded.',
   issue_removed: 'No post-mortem: the issue stopped being tracked.',
