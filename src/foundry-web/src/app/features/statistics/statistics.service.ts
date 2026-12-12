@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import type { components } from '../../api/schema';
-import { BucketKind, RangePlan, SERIES_IDS, WEEKLY_SERIES_IDS, SeriesSet } from './statistics.model';
+import { BucketKind, RangePlan, WEEKLY_SERIES_IDS, SeriesSet, seriesIds } from './statistics.model';
 
 type SeriesResponse = components['schemas']['GetMetricSeriesResponse'];
 
@@ -12,7 +12,7 @@ export class StatisticsService {
   private readonly _http = inject(HttpClient);
 
   series(plan: RangePlan): Observable<SeriesSet> {
-    return this.fetch(SERIES_IDS, plan, plan.bucket);
+    return this.fetch(seriesIds(plan.bucket), plan, plan.bucket);
   }
 
   /** The percentile figures at weekly buckets over the same range; used when the page buckets by day. */

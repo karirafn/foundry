@@ -1,5 +1,5 @@
 import { buildFlowCards } from './flow.model';
-import { formatDuration } from './statistics.format';
+import { formatBucketShort, formatDuration } from './statistics.format';
 import { SeriesSet, planRange, weeklyRange } from './statistics.model';
 import { series } from './testing/series.fixture';
 
@@ -10,7 +10,8 @@ const last = plan.range[11];
 const beforeLast = plan.range[10];
 
 function cards(wire: ReturnType<typeof series>[]) {
-  return buildFlowCards(SeriesSet.fromResponse({ bucket: 'week', series: wire }), plan.range, 'week');
+  const set = SeriesSet.fromResponse({ bucket: 'week', series: wire });
+  return buildFlowCards(set, plan.range, 'week', { set, range: plan.range });
 }
 
 describe('buildFlowCards', () => {
@@ -53,7 +54,7 @@ describe('buildFlowCards', () => {
       ['Implement', 300],
       ['Triage', 60],
     ]);
-    expect(waitByQueueSubtitle).toContain('Week of');
+    expect(waitByQueueSubtitle).toBe(`p90 in the latest finished week with data (${formatBucketShort(beforeLast)})`);
   });
 
   it('omits a phase whose denominator is 0 and labels agent bars by role', () => {
@@ -82,13 +83,16 @@ describe('buildFlowCards', () => {
     expect(waitByQueue.bars.map((b) => b.value)).toEqual([42]);
   });
 
-  it('draws slot use as a share with gaps', () => {
-    const { slotUse, slotUseTable } = cards([series('workers.slot_use', [{ start: second, value: 0.5, denominator: 10 }])]);
+  it('draws slot use as slot-hours held over available slot-hours, with gaps', () => {
+    // workers.slot_use carries the hours held as its value and MaxConcurrent x running hours as its denominator.
+    const { slotUse, slotUseTable } = cards([
+      series('workers.slot_use', [{ start: second, value: 12, denominator: 40 }]),
+    ]);
 
     expect(slotUse.points[0].values).toEqual([null]);
-    expect(slotUse.points[1].values).toEqual([0.5]);
+    expect(slotUse.points[1].values).toEqual([0.3]);
     expect(slotUseTable.rows[0].cells).toEqual(['no data']);
-    expect(slotUseTable.rows[1].cells).toEqual(['50.0%']);
+    expect(slotUseTable.rows[1].cells).toEqual(['30.0%']);
   });
 });
 

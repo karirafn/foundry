@@ -100,6 +100,30 @@ describe('StatisticsPageComponent', () => {
     expectSeries(httpMock, 'week').flush({ bucket: 'week', series: [] });
   });
 
+  it('reads the percentile figures only at weekly buckets for the daily range', async () => {
+    // Arrange
+    const { fixture, httpMock, el } = setup();
+    expectSeries(httpMock).flush(weekly());
+    await fixture.whenStable();
+
+    // Act
+    (el.querySelector('input[value="4w"]') as HTMLInputElement).click();
+    await fixture.whenStable();
+
+    // Assert
+    const daily = expectSeries(httpMock, 'day');
+    const weeklyRequest = expectSeries(httpMock, 'week');
+    expect(daily.request.params.get('ids')!.split(',')).not.toContain('issues.start_to_finish.*');
+    expect(daily.request.params.get('ids')!.split(',')).toContain('workers.slot_use');
+    expect(weeklyRequest.request.params.get('ids')!.split(',')).toEqual([
+      'issues.start_to_finish.*',
+      'improvement.ready_wait.unpaused.p90.*',
+      'workers.phases.*',
+    ]);
+    daily.flush({ bucket: 'day', series: [] });
+    weeklyRequest.flush({ bucket: 'week', series: [] });
+  });
+
   it('keeps the previous charts, dimmed, while a range reloads', async () => {
     // Arrange
     const { fixture, httpMock, el } = setup();

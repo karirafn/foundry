@@ -17,8 +17,14 @@ export const RANGE_PRESETS: readonly { readonly value: RangePreset; readonly lab
 
 export const DEFAULT_RANGE: RangePreset = '12w';
 
-/** Every figure the page reads, in one request per range. */
-export const SERIES_IDS: readonly string[] = [
+/** The figures the Flow percentile cards read from weekly snapshots, since a percentile is never combined across buckets. */
+export const WEEKLY_SERIES_IDS: readonly string[] = [
+  'issues.start_to_finish.*',
+  'improvement.ready_wait.unpaused.p90.*',
+  'workers.phases.*',
+];
+
+const PAGE_SERIES_IDS: readonly string[] = [
   'workers.cost.by_role.*',
   'workers.cost.by_kind.*',
   'workers.cost.by_repository.*',
@@ -28,18 +34,13 @@ export const SERIES_IDS: readonly string[] = [
   'issues.checks_pass.first_push',
   'workers.failure_rate',
   'improvement.cost_per_completed_issue',
-  'issues.start_to_finish.*',
-  'improvement.ready_wait.unpaused.p90.*',
   'workers.slot_use',
-  'workers.phases.*',
 ];
 
-/** The figures the Flow percentile cards read from weekly snapshots, since a percentile is never combined across buckets. */
-export const WEEKLY_SERIES_IDS: readonly string[] = [
-  'issues.start_to_finish.*',
-  'improvement.ready_wait.unpaused.p90.*',
-  'workers.phases.*',
-];
+/** Every figure the page reads at its own bucket; at daily buckets the percentile figures come from a weekly request. */
+export function seriesIds(bucket: BucketKind): readonly string[] {
+  return bucket === 'week' ? [...PAGE_SERIES_IDS, ...WEEKLY_SERIES_IDS] : PAGE_SERIES_IDS;
+}
 
 const DAY_MS = 86_400_000;
 const WEEK_MS = 7 * DAY_MS;

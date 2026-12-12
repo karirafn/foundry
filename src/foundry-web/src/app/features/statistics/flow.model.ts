@@ -3,6 +3,7 @@ import { ROLES, kindLabel } from './spend.model';
 import {
   NO_DATA_TEXT,
   formatBucket,
+  formatBucketShort,
   formatCount,
   formatDuration,
   formatShare,
@@ -14,9 +15,9 @@ import {
   SeriesSet,
   latestFinishedPoint,
   pointAt,
+  shareOver,
   sumOver,
   unknownOver,
-  weeklyRange,
 } from './statistics.model';
 
 /** The weekly snapshots the percentile cards read, and the weeks they cover. */
@@ -88,7 +89,7 @@ function finished(set: SeriesSet, range: readonly number[], bucket: BucketKind):
   return [chart, table];
 }
 
-function startToFinish(set: SeriesSet, weekly: WeeklyInput): [TimeChartData, TableData] {
+function startToFinish(weekly: WeeklyInput): [TimeChartData, TableData] {
   const range = weekly.range;
   const last = range[range.length - 1];
   const p50 = weekly.set.get('issues.start_to_finish.p50');
@@ -132,10 +133,8 @@ function startToFinish(set: SeriesSet, weekly: WeeklyInput): [TimeChartData, Tab
 function slotUse(set: SeriesSet, range: readonly number[], bucket: BucketKind): [TimeChartData, TableData] {
   const last = range[range.length - 1];
   const series = set.get('workers.slot_use');
-  const value = (start: number): number | null => {
-    const point = series === null ? null : pointAt(series, start);
-    return point === null || point.noData ? null : point.value;
-  };
+  // The entry stores slot-hours held over available slot-hours (MaxConcurrent x running hours), not the ratio.
+  const value = (start: number): number | null => shareOver(series, [start]);
   const unknown = (start: number): number => (series === null ? 0 : pointAt(series, start).unknownCount);
   const chart: TimeChartData = {
     bucket,
@@ -191,7 +190,7 @@ function latestWeekBars(
 }
 
 function weekSubtitle(prefix: string, latest: number | null): string {
-  return latest === null ? prefix : `${prefix}; latest week ${formatBucket(latest, 'week')}`;
+  return latest === null ? prefix : `${prefix} (${formatBucketShort(latest)})`;
 }
 
 const QUEUES = ['triage', 'implement', 'review'];
@@ -230,16 +229,16 @@ function runPhases(weekly: WeeklyInput): [RankedChartData, TableData, string] {
 
 /**
  * The Flow section's cards. Percentile cards read `weekly` (a percentile is never combined across buckets); when the
- * page buckets by week that is the page's own response.
+ * page buckets by week the caller passes the page's own response.
  */
 export function buildFlowCards(
   set: SeriesSet,
   range: readonly number[],
   bucket: BucketKind,
-  weekly: WeeklyInput = { set, range: bucket === 'week' ? range : weeklyRange(range) },
+  weekly: WeeklyInput,
 ): FlowCards {
   const [finishedChart, finishedTable] = finished(set, range, bucket);
-  const [startToFinishChart, startToFinishTable] = startToFinish(set, weekly);
+  const [startToFinishChart, startToFinishTable] = startToFinish(weekly);
   const [waitChart, waitTable, waitSubtitle] = waitByQueue(weekly);
   const [slotChart, slotTable] = slotUse(set, range, bucket);
   const [phasesChart, phasesTable, phasesSubtitle] = runPhases(weekly);
