@@ -21,11 +21,6 @@ internal static class WorkerEndpoints
         RequestRunDiscard.Endpoint.Map(runsGroup);
         RequestFalsePositiveConfirmation.Endpoint.Map(runsGroup);
 
-        RouteGroupBuilder runTotalsGroup = routes.MapGroup("/api/workers/run-totals")
-            .WithTags("Workers");
-
-        GetRunTotals.Endpoint.Map(runTotalsGroup);
-
         RouteGroupBuilder capacityGroup = routes.MapGroup("/api/workers/capacity")
             .WithTags("Workers");
 

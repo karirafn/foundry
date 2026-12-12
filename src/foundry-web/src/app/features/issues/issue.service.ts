@@ -13,9 +13,9 @@ import {
   PostmortemSkippedReason,
   QuestionPostStatus,
   RunKind,
+  TokenTotal,
 } from './issue.model';
 import { RUN_KIND_LABELS } from '../../shared/utils/run-kind';
-import type { TokenTotal } from '../workers/run-totals.model';
 import { RESOLVED_STATES, isKnownState, isResolvedState } from './issue-lifecycle.model';
 import { toLifecycleStep } from './lifecycle.model';
 import { components } from '../../api/schema';

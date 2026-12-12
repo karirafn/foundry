@@ -1,6 +1,7 @@
 using Foundry.Modules.Improvement.Domain.Snapshots;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Packet;
+using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure.Http;
 
@@ -28,12 +29,14 @@ internal static class GetMetricSeries
 
     /// <summary>
     /// One entry's series. <see cref="Definition"/> and <see cref="Direction"/> are the newest point's; a point stored
-    /// under another definition carries its own.
+    /// under another definition carries its own. <see cref="RepositorySlug"/> is resolved at read time, removed
+    /// repositories included, and is <see langword="null"/> when the repository is no longer known.
     /// </summary>
     internal sealed record SeriesResponse(
         string Id,
         string Key,
         Guid? RepositoryId,
+        string? RepositorySlug,
         string Direction,
         string Definition,
         IReadOnlyList<PointResponse> Points);
@@ -100,6 +103,7 @@ internal static class GetMetricSeries
         Request request,
         DbContext dbContext,
         MetricsPacketBuilder builder,
+        IMonitoredRepositoryListQueries repositoryListQueries,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -139,14 +143,24 @@ internal static class GetMetricSeries
             .. await LiveAsync(request, builder, now, cancellationToken),
         ];
 
-        return new Response(
-            BucketKindTokens.Table.ToToken(request.Kind),
-            [
-                .. points
-                    .GroupBy(p => p.EntryId, StringComparer.Ordinal)
-                    .OrderBy(g => g.Key, StringComparer.Ordinal)
-                    .Select(ToSeries),
-            ]);
+        List<SeriesResponse> series =
+        [
+            .. points
+                .GroupBy(p => p.EntryId, StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(ToSeries),
+        ];
+
+        if (series.Any(s => s.RepositoryId is not null))
+        {
+            Dictionary<Guid, string> slugs = (await repositoryListQueries.GetRepositoriesIncludingRemovedAsync(cancellationToken))
+                .ToDictionary(r => r.Id.Value, r => r.Slug);
+            series = [.. series.Select(s => s.RepositoryId is { } id && slugs.TryGetValue(id, out string? slug)
+                ? s with { RepositorySlug = slug }
+                : s)];
+        }
+
+        return new Response(BucketKindTokens.Table.ToToken(request.Kind), series);
     }
 
     private static async Task<IEnumerable<Point>> LiveAsync(
@@ -189,6 +203,7 @@ internal static class GetMetricSeries
             entry.Key,
             newest.Key,
             newest.RepositoryId,
+            null,
             DirectionToken(newest.Direction),
             newest.Definition,
             [
@@ -231,6 +246,7 @@ internal static class GetMetricSeries
                 [FromQuery(Name = "to")] DateTimeOffset? to,
                 DbContext dbContext,
                 MetricsPacketBuilder builder,
+                IMonitoredRepositoryListQueries repositoryListQueries,
                 TimeProvider timeProvider,
                 CancellationToken cancellationToken) =>
             {
@@ -246,6 +262,7 @@ internal static class GetMetricSeries
                     request,
                     dbContext,
                     builder,
+                    repositoryListQueries,
                     timeProvider.GetUtcNow(),
                     cancellationToken));
             })

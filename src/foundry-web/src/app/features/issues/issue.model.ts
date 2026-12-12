@@ -3,8 +3,18 @@ export type { IssueState } from '../../shared/utils/issue-state';
 import { WORKING_STATES } from '../../shared/utils/issue-state';
 import type { RevisionTriggerKind } from '../../shared/utils/revision-trigger-kind';
 import type { RunKind } from '../../shared/utils/run-kind';
-import type { TokenTotal } from '../workers/run-totals.model';
 import type { LifecycleStep } from './lifecycle.model';
+
+/**
+ * A token metric summed across runs. `total` sums only the runs whose figure is known, so it is
+ * exact when `unknownRunCount` is 0 and a lower bound otherwise. When `knownRunCount` is 0 and
+ * `unknownRunCount` is positive, no figure is known and the total must render as unknown.
+ */
+export interface TokenTotal {
+  readonly total: number;
+  readonly knownRunCount: number;
+  readonly unknownRunCount: number;
+}
 
 export interface RunStats {
   runCount: number;

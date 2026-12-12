@@ -3032,55 +3032,6 @@
         }
       }
     },
-    "/api/workers/run-totals": {
-      "get": {
-        "tags": [
-          "Workers"
-        ],
-        "summary": "Gets aggregated worker-run totals across all issues for a time window",
-        "operationId": "GetRunTotals",
-        "parameters": [
-          {
-            "name": "from",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RunTotals"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/workers/capacity": {
       "get": {
         "tags": [
@@ -5159,6 +5110,7 @@
           "id",
           "key",
           "repositoryId",
+          "repositorySlug",
           "direction",
           "definition",
           "points"
@@ -5177,6 +5129,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "repositorySlug": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "direction": {
             "type": "string"
@@ -8125,57 +8083,6 @@
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
               "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "inputTokens": {
-            "$ref": "#/components/schemas/TokenTotal"
-          },
-          "outputTokens": {
-            "$ref": "#/components/schemas/TokenTotal"
-          }
-        }
-      },
-      "RunTotals": {
-        "required": [
-          "runCount",
-          "durationMs",
-          "numTurns",
-          "totalCostUsd",
-          "inputTokens",
-          "outputTokens"
-        ],
-        "type": "object",
-        "properties": {
-          "runCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "durationMs": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "numTurns": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "totalCostUsd": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
               "number",
               "string"
             ],

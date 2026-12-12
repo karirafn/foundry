@@ -16,11 +16,6 @@ public interface IWorkerRunQueries
         IReadOnlyCollection<Guid> issueIds,
         CancellationToken cancellationToken);
 
-    Task<RunTotals> GetRunTotalsAsync(
-        DateTimeOffset from,
-        DateTimeOffset to,
-        CancellationToken cancellationToken);
-
     /// <summary>
     /// The issue's newest consecutive failed runs whose category is auto-retryable (of any such
     /// <see cref="FailureCategory"/>), up to <paramref name="maxAttempts"/> + 1; the streak breaks on the first run that is not.

@@ -6,8 +6,6 @@ import { LifecycleBarComponent } from '../../../shared/components/lifecycle-bar/
 import { postmortemLine, postmortemState } from '../../issue-pane/pane-postmortem/postmortem-line';
 import { IssueSummary } from '../issue.model';
 import { formatHistoryMarker } from './history-marker.format';
-import { RunStatsBarComponent } from '../run-stats-bar/run-stats-bar';
-import { WorkerRunTotalsService } from '../../workers/run-totals.service';
 import { SideSheetComponent } from '../../../shared/components/side-sheet/side-sheet';
 import { IssuePaneComponent, ISSUE_PANE_TITLE_ID } from '../../issue-pane/issue-pane';
 import { IssueSelection, provideIssueSelection } from '../../issue-pane/issue-selection';
@@ -15,11 +13,10 @@ import { IssueSelection, provideIssueSelection } from '../../issue-pane/issue-se
 const SKELETON_COUNT = 4;
 const EMPTY_MESSAGE = 'No resolved issues yet. Completed issues appear here.';
 
-/** Resolved history: completed issues, newest first, each as the board's row, above the run statistics of past runs. */
+/** Resolved history: completed issues, newest first, each as the board's row. */
 @Component({
   selector: 'fd-history-page',
   imports: [
-    RunStatsBarComponent,
     BoardRowComponent,
     LifecycleBarComponent,
     DatePipe,
@@ -34,7 +31,6 @@ const EMPTY_MESSAGE = 'No resolved issues yet. Completed issues appear here.';
 export class HistoryPageComponent implements OnInit {
   protected readonly issueService = inject(IssueService);
   protected readonly selection = inject(IssueSelection);
-  private readonly _runTotalsService = inject(WorkerRunTotalsService);
   private readonly _resolvedHeading = viewChild.required<ElementRef<HTMLHeadingElement>>('resolvedHeading');
 
   protected readonly skeletonPlaceholders = Array.from({ length: SKELETON_COUNT }, (_, i) => i);
@@ -64,7 +60,6 @@ export class HistoryPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.issueService.loadResolved();
-    this._runTotalsService.fetch();
   }
 
   protected marker(issue: IssueSummary): string {

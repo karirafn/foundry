@@ -79,6 +79,14 @@
   --fd-stat-input:    #79c0ff;  /* light: #0550ae */
   --fd-stat-output:   #ffa657;  /* light: #bc4c00 */
 
+  /* Statistics categorical series, assigned to an entity in this fixed order. Each is >= 3:1 on --fd-bg-card and every
+     pair stays apart under protanopia, deuteranopia and tritanopia (styles.contrast.spec.ts). */
+  --fd-series-1: #3b8dff;  /* light: #0969da */
+  --fd-series-2: #2fbfa0;  /* light: #1a7f64 */
+  --fd-series-3: #df6515;  /* light: #bc4c00 */
+  --fd-series-4: #c970ab;  /* light: #a8357f */
+  --fd-series-5: #e3b341;  /* light: #9a6700 */
+
   /* Usage meter fill — severity-keyed; distinct role from state-badge backgrounds (see #611) */
   --fd-usage-normal:   #3fb950;  /* meter-fill role; brighter than --fd-state-completed for recessed rail */
   --fd-usage-warning:  #e0a526;  /* aligns with --fd-text-warning */
@@ -171,7 +179,7 @@ body {
   border: 0;
 }
 
-/* Global utility keyframe — shared by skeleton components (board page, history page, run-stats-bar, etc.) */
+/* Global utility keyframe — shared by skeleton components (board page, history page, etc.) */
 @keyframes fd-skeleton-shimmer {
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }

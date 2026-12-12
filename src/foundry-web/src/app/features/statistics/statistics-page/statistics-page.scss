@@ -1,0 +1,84 @@
+@use '../../../../styles/breakpoints' as *;
+@use '../../../../styles/controls' as *;
+
+.statistics-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-spacing-lg);
+  margin: 0 auto;
+  max-width: 1440px;
+  padding: var(--fd-spacing-xl);
+
+  @media (max-width: $compact-breakpoint - 1px) {
+    padding: var(--fd-spacing-lg);
+  }
+}
+
+.statistics-page__heading {
+  color: var(--fd-text-primary);
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.statistics-page__lead {
+  color: var(--fd-text-secondary);
+  font-size: 0.875rem;
+  margin: var(--fd-spacing-xs) 0 0;
+}
+
+.statistics-page__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-spacing-xl);
+  transition: opacity 150ms ease;
+}
+
+// A range reload keeps the previous render in place, dimmed, so nothing shifts while it loads.
+.statistics-page__body--stale {
+  opacity: 0.5;
+}
+
+.statistics-page__kpis {
+  display: grid;
+  gap: var(--fd-spacing-lg);
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  @media (min-width: $compact-breakpoint) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (min-width: 1200px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.statistics-page__kpi {
+  display: flex;
+  min-width: 0;
+
+  > fd-kpi-tile {
+    flex: 1;
+  }
+}
+
+.statistics-page__loading {
+  color: var(--fd-text-secondary);
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.statistics-page__error {
+  @include tone-callout(var(--fd-bg-error-subtle), var(--fd-text-error), var(--fd-spacing-sm) var(--fd-spacing-md));
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fd-spacing-md);
+}
+
+.statistics-page__retry {
+  @include action-button(nowrap);
+}

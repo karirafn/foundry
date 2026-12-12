@@ -22,6 +22,12 @@ export const routes: Routes = [
       import('./features/suggestions/suggestion.routes').then((m) => m.SUGGESTION_ROUTES),
   },
   {
+    path: 'statistics',
+    canActivate: [setupGuard],
+    loadChildren: () =>
+      import('./features/statistics/statistics.routes').then((m) => m.STATISTICS_ROUTES),
+  },
+  {
     path: 'settings',
     canActivate: [setupGuard],
     loadChildren: () =>
