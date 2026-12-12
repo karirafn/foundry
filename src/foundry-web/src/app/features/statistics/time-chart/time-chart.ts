@@ -286,7 +286,9 @@ export class TimeChartComponent {
     if (this.kind() === 'stacked-bar') {
       lines.reverse();
     }
-    const notes = [point.live ? 'So far' : null, point.unknown > 0 ? `${point.unknown} unknown` : null].filter(Boolean);
+    const notes = [point.live ? 'So far' : null, point.unknown > 0 ? `${point.unknown} unknown` : null,
+      point.smallSample ? 'Small sample' : null,
+    ].filter(Boolean);
     const fraction = (index + 0.5) / points.length;
     const center = ((LEFT + (index + 0.5) * this.slot()) / WIDTH) * 100;
     return {

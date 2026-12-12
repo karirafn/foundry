@@ -3,6 +3,8 @@ import { Subscription, forkJoin, of } from 'rxjs';
 import { KpiTileComponent } from '../kpi-tile/kpi-tile';
 import { buildKpis } from '../kpi.model';
 import { RangeFilterComponent } from '../range-filter/range-filter';
+import { buildQualityCards } from '../quality.model';
+import { QualitySectionComponent } from '../quality-section/quality-section';
 import { buildFlowCards } from '../flow.model';
 import { FlowSectionComponent } from '../flow-section/flow-section';
 import { buildSpendCards } from '../spend.model';
@@ -32,7 +34,7 @@ interface Loaded {
  */
 @Component({
   selector: 'fd-statistics-page',
-  imports: [RangeFilterComponent, KpiTileComponent, SpendSectionComponent, FlowSectionComponent],
+  imports: [RangeFilterComponent, KpiTileComponent, SpendSectionComponent, FlowSectionComponent, QualitySectionComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './statistics-page.html',
   styleUrl: './statistics-page.scss',
@@ -60,6 +62,10 @@ export class StatisticsPageComponent implements OnInit {
       kpis: buildKpis(set, plan, range),
       spend: buildSpendCards(set, range, plan.bucket),
       flow: buildFlowCards(set, range, plan.bucket, {
+        set: weekly,
+        range: plan.bucket === 'week' ? range : weeklyRange(range),
+      }),
+      quality: buildQualityCards(set, range, plan.bucket, {
         set: weekly,
         range: plan.bucket === 'week' ? range : weeklyRange(range),
       }),

@@ -119,6 +119,8 @@ describe('StatisticsPageComponent', () => {
       'issues.start_to_finish.*',
       'improvement.ready_wait.unpaused.p90.*',
       'workers.phases.*',
+      'improvement.pull_request_size.p50',
+      'improvement.pull_request_size.p90',
     ]);
     daily.flush({ bucket: 'day', series: [] });
     weeklyRequest.flush({ bucket: 'week', series: [] });

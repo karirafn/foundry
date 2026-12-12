@@ -22,6 +22,8 @@ export const WEEKLY_SERIES_IDS: readonly string[] = [
   'issues.start_to_finish.*',
   'improvement.ready_wait.unpaused.p90.*',
   'workers.phases.*',
+  'improvement.pull_request_size.p50',
+  'improvement.pull_request_size.p90',
 ];
 
 const PAGE_SERIES_IDS: readonly string[] = [
@@ -32,6 +34,10 @@ const PAGE_SERIES_IDS: readonly string[] = [
   'workers.turns.*',
   'issues.completed.by_outcome.*',
   'issues.checks_pass.first_push',
+  'issues.checks_pass.first_push.*',
+  'improvement.feedback_after_approval.all',
+  'improvement.bug_fix_follow_up.all',
+  'improvement.no_test_lines.*',
   'workers.failure_rate',
   'improvement.cost_per_completed_issue',
   'workers.slot_use',

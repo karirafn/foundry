@@ -15,6 +15,8 @@ export interface TimePoint {
   readonly unknown: number;
   /** The open bucket: its figures run up to now. */
   readonly live: boolean;
+  /** The bucket's denominator is too small for its share to mean much; the point is still drawn. */
+  readonly smallSample?: boolean;
 }
 
 export interface TimeChartData {
@@ -30,6 +32,7 @@ export interface RankedBar {
   readonly label: string;
   readonly value: number;
   readonly unknown: number;
+  readonly smallSample?: boolean;
 }
 
 export interface RankedChartData {
