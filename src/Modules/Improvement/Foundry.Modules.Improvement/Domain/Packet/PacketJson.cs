@@ -70,7 +70,8 @@ internal static class PacketJson
             entry.RunIds.Count == 0 ? null : [.. entry.RunIds],
             entry.IssueIds.Count == 0 ? null : [.. entry.IssueIds],
             entry.RepositoryId?.Value,
-            entry.Items.Count == 0 ? null : [.. entry.Items]);
+            entry.Items.Count == 0 ? null : [.. entry.Items],
+            ToJson(entry.Trend));
 
     private static StoredEntry ToStored(MetricEntry entry) =>
         new(
@@ -87,7 +88,20 @@ internal static class PacketJson
             [.. entry.RunIds],
             [.. entry.IssueIds],
             entry.RepositoryId?.Value,
-            [.. entry.Items]);
+            [.. entry.Items],
+            ToJson(entry.Trend));
+
+    private static TrendJson? ToJson(MetricTrend? trend) =>
+        trend is null ? null : new TrendJson(trend.Median, trend.Value, TrendMarkTokens.Table.ToToken(trend.Mark));
+
+    private static MetricTrend? FromJson(TrendJson? trend) =>
+        trend is null
+            ? null
+            : new MetricTrend(
+                trend.Median,
+                trend.Value,
+                TrendMarkTokens.Table.FromToken(trend.Mark)
+                    ?? throw new InvalidOperationException($"A stored metric entry has an unknown trend mark '{trend.Mark}'."));
 
     private static StoredTruncation ToStored(TruncatedList list) => new(list.Prefix, Truncated: true, list.DroppedCount);
 
@@ -111,7 +125,8 @@ internal static class PacketJson
                 stored.IsNew,
                 family: stored.Family is { } family
                     ? new EntryFamily(family, stored.Key ?? string.Empty, stored.Template ?? stored.Definition)
-                    : null)
+                    : null,
+                trend: FromJson(stored.Trend))
             .Match(
                 onSuccess: v => v,
                 onFailure: e => throw new InvalidOperationException($"A stored metric entry is invalid: {e.Message}"));
@@ -141,9 +156,13 @@ internal static class PacketJson
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Guid>? RunIds,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Guid>? IssueIds,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? RepositoryId,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Items);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Items,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TrendJson? Trend);
 
-    /// <summary>A stored entry; one built before families existed has no family, key or template.</summary>
+    /// <summary>
+    /// A stored entry; one built before families existed has no family, key or template, and one built before trends
+    /// existed, or with no trend, has no trend.
+    /// </summary>
     private sealed record StoredEntry(
         string Id,
         string Definition,
@@ -158,7 +177,10 @@ internal static class PacketJson
         List<Guid> RunIds,
         List<Guid> IssueIds,
         Guid? RepositoryId,
-        List<string> Items);
+        List<string> Items,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TrendJson? Trend);
+
+    private sealed record TrendJson(decimal Median, decimal Value, string Mark);
 
     private sealed record StoredTruncation(string Prefix, bool Truncated, int DroppedCount);
 }

@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Domain.Packet;
+using Foundry.Modules.Improvement.Domain.Snapshots;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Packet;
 using Foundry.Modules.Issues.Contracts;
@@ -74,6 +75,21 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
         await using FoundryDbContext dbContext = CreateDbContext();
         MetricEntryId entryId = MetricEntryId.Create(id).ShouldBeOfType<Foundry.Shared.Result<MetricEntryId>.Success>().Value;
         return await Builder(dbContext).RecomputeAsync(entryId, from, to, Ct);
+    }
+
+    /// <summary>
+    /// Stores the snapshot of the ISO week starting <paramref name="weekStart"/>, recomputed from the sources as set now,
+    /// as the snapshot filler stores it.
+    /// </summary>
+    private protected async Task StoreWeekSnapshotAsync(DateTimeOffset weekStart)
+    {
+        SnapshotBucket bucket = SnapshotBucket.Containing(BucketKind.Week, weekStart);
+
+        await using FoundryDbContext db = CreateDbContext();
+        IReadOnlyList<MetricEntry> entries = (await Builder(db).RecomputeAsync(bucket.Start, bucket.End, Ct))
+            .ShouldBeOfType<Foundry.Shared.Result<IReadOnlyList<MetricEntry>>.Success>().Value;
+        db.Set<MetricSnapshot>().AddRange(entries.Select(e => MetricSnapshot.Computed(bucket, e)));
+        await db.SaveChangesAsync(Ct);
     }
 
     private protected static MetricEntry Entry(MetricsPacket packet, string id) => packet.Entries.Single(e => e.Id.Value == id);

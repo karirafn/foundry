@@ -1,6 +1,7 @@
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.Packet;
+using Foundry.Modules.Improvement.Domain.Snapshots;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Packet.FeedbackAfterApproval;
 using Foundry.Modules.Improvement.Features.Packet.Flow;
@@ -47,13 +48,14 @@ internal sealed class MetricsPacketBuilder(
 
         IReadOnlyList<MetricEntry> entries = await ComputeAsync(from, now, cancellationToken);
         IReadOnlyList<MetricEntry> marked = await MarkNewAsync(entries, previousAuditStartedAt, now, cancellationToken);
+        IReadOnlyList<MetricEntry> trended = await WithTrendsAsync(marked, now, cancellationToken);
 
         // Marked before the trim, so a new run or issue beyond the newest ids still marks its entry new.
         MetricsPacket packet = MetricsPacket.Assemble(
             auditId,
             from,
             now,
-            [.. marked.Select(e => e.WithNewestIds(MetricsPacket.MaxIdsPerEntry))],
+            [.. trended.Select(e => e.WithNewestIds(MetricsPacket.MaxIdsPerEntry))],
             now);
 
         dbContext.Set<MetricsPacket>().Add(packet);
@@ -354,6 +356,54 @@ internal sealed class MetricsPacketBuilder(
             PacketEntryDefinition definition = ImprovementMetricIds.EmptyFamily(family);
             yield return Entry(definition.Id, definition.Family, 0, 0, noData: true);
         }
+    }
+
+    /// <summary>
+    /// Gives each entry the <see cref="TrendRule"/> trend of its latest finished week's snapshot against up to
+    /// <see cref="TrendRule.WindowWeeks"/> finished weeks before it, reading only weeks stored under the entry's current
+    /// definition with a value.
+    /// </summary>
+    private async Task<IReadOnlyList<MetricEntry>> WithTrendsAsync(
+        IReadOnlyList<MetricEntry> entries,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        DateTimeOffset latest = SnapshotBucket.Containing(BucketKind.Week, now).Start.AddDays(-7);
+        DateTimeOffset earliest = latest.AddDays(-7 * TrendRule.WindowWeeks);
+
+        List<MetricSnapshot> weeks = await dbContext.Set<MetricSnapshot>()
+            .AsNoTracking()
+            .Where(s => s.BucketKind == BucketKind.Week
+                && s.BucketStart >= earliest
+                && s.BucketStart <= latest
+                && !s.NoData
+                && s.Value != null)
+            .ToListAsync(cancellationToken);
+        ILookup<string, MetricSnapshot> byEntry = weeks.ToLookup(s => s.EntryId, StringComparer.Ordinal);
+
+        return [.. entries.Select(e => e.WithTrend(TrendOf(e, byEntry[e.Id.Value], latest)))];
+    }
+
+    private static MetricTrend? TrendOf(MetricEntry entry, IEnumerable<MetricSnapshot> weeks, DateTimeOffset latest)
+    {
+        if (entry.NoData)
+        {
+            return null;
+        }
+
+        List<MetricSnapshot> sameDefinition =
+            [.. weeks.Where(w => string.Equals(w.Definition, entry.Definition, StringComparison.Ordinal))];
+
+        if (sameDefinition.FirstOrDefault(w => w.BucketStart == latest) is not { Value: { } value } current)
+        {
+            return null;
+        }
+
+        return TrendRule.Of(
+            [.. sameDefinition.Where(w => w.BucketStart < latest).Select(w => w.Value).OfType<decimal>()],
+            value,
+            current.Denominator,
+            entry.Direction);
     }
 
     private async Task<IReadOnlyList<MetricEntry>> MarkNewAsync(
