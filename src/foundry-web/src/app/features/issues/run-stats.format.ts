@@ -1,4 +1,4 @@
-import type { TokenTotal } from '../workers/run-totals.model';
+import type { TokenTotal } from './issue.model';
 
 const SUB_CENT_THRESHOLD = 0.005;
 

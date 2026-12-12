@@ -674,12 +674,6 @@ public sealed class TickAsync : IAsyncDisposable
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyDictionary<Guid, RunAggregate>>(new Dictionary<Guid, RunAggregate>());
 
-        public Task<RunTotals> GetRunTotalsAsync(
-            DateTimeOffset from,
-            DateTimeOffset to,
-            CancellationToken cancellationToken)
-            => Task.FromResult(new RunTotals(0, 0L, 0, 0m, TokenTotal.None, TokenTotal.None));
-
         public Task<IReadOnlyDictionary<Guid, DateTimeOffset>> GetRunEndTimesAsync(
             IReadOnlyCollection<Guid> workerRunIds,
             CancellationToken cancellationToken)

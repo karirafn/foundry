@@ -546,87 +546,6 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
         return count;
     }
 
-    public async Task<RunTotals> GetRunTotalsAsync(
-        DateTimeOffset from,
-        DateTimeOffset to,
-        CancellationToken cancellationToken)
-    {
-        // The SQLite provider stores DateTimeOffset as ISO 8601 TEXT. EF Core 10 cannot translate
-        // DateTimeOffset comparison operators (>=, <) in server-side LINQ for this mapping — attempting
-        // to push the CreatedAt window filter into a WHERE clause throws InvalidOperationException at
-        // query compilation time. The CreatedAt-to-SQL pre-filter path was considered and is not viable
-        // on the SQLite provider. This matches the sibling GetRunAggregatesForIssuesAsync in-memory
-        // pattern and is acceptable at the current POC scale (issue management, not analytics).
-        //
-        // The telemetry columns live on the RunResultSummary owned entity, configured via
-        // OwnsOne on CompletedRun and FailedRun only. Query each typed set separately so EF
-        // can project the owned navigation, then apply the window filter in memory.
-        List<DateFilteredTelemetryRow> allCompleted = await db.Set<CompletedRun>()
-            .AsNoTracking()
-            .Select(r => new DateFilteredTelemetryRow(
-                CreatedAt: r.CreatedAt,
-                DurationMs: r.ResultSummary != null ? (long?)r.ResultSummary.DurationMs : null,
-                NumTurns: r.ResultSummary != null ? (int?)r.ResultSummary.NumTurns : null,
-                TotalCostUsd: r.ResultSummary != null ? r.ResultSummary.TotalCostUsd : null,
-                HasSummary: r.ResultSummary != null,
-                InputTokens: r.ResultSummary != null ? r.ResultSummary.InputTokens : null,
-                CacheReadInputTokens: r.ResultSummary != null ? r.ResultSummary.CacheReadInputTokens : null,
-                CacheCreationInputTokens: r.ResultSummary != null ? r.ResultSummary.CacheCreationInputTokens : null,
-                OutputTokens: r.ResultSummary != null ? r.ResultSummary.OutputTokens : null))
-            .ToListAsync(cancellationToken);
-
-        List<DateFilteredTelemetryRow> allFailed = await db.Set<FailedRun>()
-            .AsNoTracking()
-            .Select(r => new DateFilteredTelemetryRow(
-                CreatedAt: r.CreatedAt,
-                DurationMs: r.ResultSummary != null ? (long?)r.ResultSummary.DurationMs : null,
-                NumTurns: r.ResultSummary != null ? (int?)r.ResultSummary.NumTurns : null,
-                TotalCostUsd: r.ResultSummary != null ? r.ResultSummary.TotalCostUsd : null,
-                HasSummary: r.ResultSummary != null,
-                InputTokens: r.ResultSummary != null ? r.ResultSummary.InputTokens : null,
-                CacheReadInputTokens: r.ResultSummary != null ? r.ResultSummary.CacheReadInputTokens : null,
-                CacheCreationInputTokens: r.ResultSummary != null ? r.ResultSummary.CacheCreationInputTokens : null,
-                OutputTokens: r.ResultSummary != null ? r.ResultSummary.OutputTokens : null))
-            .ToListAsync(cancellationToken);
-
-        // StartingRun and ActiveRun contribute to RunCount but have no telemetry.
-        List<DateTimeOffset> inProgressDates = await db.Set<WorkerRun>()
-            .AsNoTracking()
-            .Where(r => r is StartingRun || r is ActiveRun)
-            .Select(r => r.CreatedAt)
-            .ToListAsync(cancellationToken);
-
-        List<TelemetryRow> inWindowRows = [
-            ..allCompleted
-                .Where(r => r.CreatedAt >= from)
-                .Where(r => r.CreatedAt < to)
-                .Select(r => new TelemetryRow(r.DurationMs, r.NumTurns, r.TotalCostUsd, r.Tokens)),
-            ..allFailed
-                .Where(r => r.CreatedAt >= from)
-                .Where(r => r.CreatedAt < to)
-                .Select(r => new TelemetryRow(r.DurationMs, r.NumTurns, r.TotalCostUsd, r.Tokens)),
-        ];
-
-        int inProgressCount = inProgressDates
-            .Count(d => d >= from && d < to);
-
-        int runCount = inWindowRows.Count + inProgressCount;
-
-        List<TokenUsage> inWindowTokens = [..inWindowRows
-            .Select(r => r.Tokens)
-            .OfType<TokenUsage>()];
-
-        return new RunTotals(
-            RunCount: runCount,
-            DurationMs: inWindowRows.Sum(r => r.DurationMs) ?? 0L,
-            NumTurns: inWindowRows.Sum(r => r.NumTurns) ?? 0,
-            TotalCostUsd: inWindowRows.Sum(r => r.TotalCostUsd) ?? 0m,
-            // Partial sums: unknown runs are counted rather than summed, so a window containing a
-            // run with unknown tokens reports a lower bound with its untracked-run count.
-            InputTokens: TokenUsage.Sum(inWindowTokens.Select(t => t.BillableInputTokens)),
-            OutputTokens: TokenUsage.Sum(inWindowTokens.Select(t => t.OutputTokens)));
-    }
-
     // Fetches one row per worker run for the specified issues. Server-side filtering (WHERE issue_id IN ...)
     // is applied to keep the result set small; per-row telemetry is extracted from the typed subtypes
     // because EF cannot project OwnsOne navigation properties from the base Set<WorkerRun>() in TPH.
@@ -701,31 +620,6 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             ? new TokenUsage(InputTokens, CacheReadInputTokens, CacheCreationInputTokens, OutputTokens)
             : null;
     }
-
-    // Per-row projection for GetRunTotalsAsync — no IssueId needed since this is a cross-issue aggregate.
-    // Includes CreatedAt for in-memory window filtering (SQLite cannot translate DateTimeOffset >= in LINQ).
-    private sealed record DateFilteredTelemetryRow(
-        DateTimeOffset CreatedAt,
-        long? DurationMs,
-        int? NumTurns,
-        decimal? TotalCostUsd,
-        bool HasSummary,
-        int? InputTokens,
-        int? CacheReadInputTokens,
-        int? CacheCreationInputTokens,
-        int? OutputTokens)
-    {
-        public TokenUsage? Tokens => HasSummary
-            ? new TokenUsage(InputTokens, CacheReadInputTokens, CacheCreationInputTokens, OutputTokens)
-            : null;
-    }
-
-    // Post-filter projection after window filtering has been applied.
-    private sealed record TelemetryRow(
-        long? DurationMs,
-        int? NumTurns,
-        decimal? TotalCostUsd,
-        TokenUsage? Tokens);
 
     // Minimal projection for CountConsecutiveTransientRunsAsync.
     // CategoryToken is null for non-FailedRun rows (starting, active, completed);

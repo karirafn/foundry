@@ -1,7 +1,10 @@
 using Foundry.Modules.Improvement.Domain.Packet;
 using Foundry.Modules.Improvement.Domain.Snapshots;
 using Foundry.Modules.Improvement.Features.Statistics;
+using Foundry.Modules.Monitoring.Contracts;
+using Foundry.Modules.Monitoring.Contracts.Queries;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.UnitTests.Modules.Improvement.Features.Suggestions;
 using Foundry.Shared;
 using Foundry.WebApi.Persistence;
 
@@ -14,6 +17,8 @@ namespace Foundry.UnitTests.Modules.Improvement.Features.SnapshotTests;
 public sealed class Series : SnapshotFixture
 {
     private static readonly string CostPerIssue = ImprovementMetricIds.CostPerCompletedIssue.Id;
+
+    private IReadOnlyList<MonitoredRepositoryListing> Listed { get; set; } = [];
 
     [Theory]
     [InlineData(null, "day")]
@@ -123,6 +128,46 @@ public sealed class Series : SnapshotFixture
         response.Series.ShouldHaveSingleItem().Direction.ShouldBe("none");
     }
 
+    [Fact]
+    public async Task ARepositorySeriesNamesItsRepositoryBySlugEvenAfterItsRemoval()
+    {
+        // Arrange
+        MonitoredRepositoryId removed = MonitoredRepositoryId.New();
+        MonitoredRepositoryId unresolved = MonitoredRepositoryId.New();
+        Workers.FirstRunCreatedAt = LastWeek;
+        Workers.Metrics.Add(new WorkerMetric(
+            WorkerMetricIds.Cost(WorkerRunDimension.Repository, removed.Value.ToString()), 3m, null, [], repositoryId: removed));
+        Workers.Metrics.Add(new WorkerMetric(
+            WorkerMetricIds.Cost(WorkerRunDimension.Repository, unresolved.Value.ToString()), 1m, null, [], repositoryId: unresolved));
+        await Service().TickForTest(Ct);
+        Listed = [new MonitoredRepositoryListing(removed, "acme/gone")];
+
+        // Act
+        GetMetricSeries.Response response = await ReadAsync(
+            Parsed(["workers.cost.by_repository.*"], "week", LastWeek, LastWeek.AddDays(7)));
+
+        // Assert
+        response.Series.Select(s => (s.RepositoryId, s.RepositorySlug)).OrderBy(s => s.RepositorySlug).ShouldBe(
+        [
+            (unresolved.Value, null),
+            (removed.Value, "acme/gone"),
+        ]);
+    }
+
+    [Fact]
+    public async Task ASeriesWithNoRepositoryHasNoSlug()
+    {
+        // Arrange
+        Workers.FirstRunCreatedAt = LastWeek;
+        await Service().TickForTest(Ct);
+
+        // Act
+        GetMetricSeries.Response response = await ReadAsync(Parsed([CostPerIssue], "week", LastWeek, LastWeek.AddDays(7)));
+
+        // Assert
+        response.Series.ShouldHaveSingleItem().RepositorySlug.ShouldBeNull();
+    }
+
     private static GetMetricSeries.Request Parsed(string[] ids, string bucket, DateTimeOffset? from = null, DateTimeOffset? to = null) =>
         GetMetricSeries.Parse(ids, bucket, from ?? LastWeek, to ?? Wednesday)
             .ShouldBeOfType<Result<GetMetricSeries.Request>.Success>().Value;
@@ -130,6 +175,12 @@ public sealed class Series : SnapshotFixture
     private async Task<GetMetricSeries.Response> ReadAsync(GetMetricSeries.Request request)
     {
         await using FoundryDbContext db = CreateDbContext();
-        return await GetMetricSeries.ReadAsync(request, db, Builder(db), Clock.Now, Ct);
+        return await GetMetricSeries.ReadAsync(
+            request,
+            db,
+            Builder(db),
+            new RecordingSuggestionBroadcaster.StubRepositoryList(Listed),
+            Clock.Now,
+            Ct);
     }
 }

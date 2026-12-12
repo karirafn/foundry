@@ -928,23 +928,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workers/run-totals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Gets aggregated worker-run totals across all issues for a time window */
-        get: operations["GetRunTotals"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/workers/capacity": {
         parameters: {
             query?: never;
@@ -1584,6 +1567,7 @@ export interface components {
             key: string;
             /** Format: uuid */
             repositoryId: null | string;
+            repositorySlug: null | string;
             direction: string;
             definition: string;
             points: components["schemas"]["GetMetricSeriesPointResponse"][];
@@ -2257,18 +2241,6 @@ export interface components {
             numTurns: null | number | string;
             /** Format: double */
             totalCostUsd: null | number | string;
-            inputTokens: components["schemas"]["TokenTotal"];
-            outputTokens: components["schemas"]["TokenTotal"];
-        };
-        RunTotals: {
-            /** Format: int32 */
-            runCount: number | string;
-            /** Format: int64 */
-            durationMs: number | string;
-            /** Format: int32 */
-            numTurns: number | string;
-            /** Format: double */
-            totalCostUsd: number | string;
             inputTokens: components["schemas"]["TokenTotal"];
             outputTokens: components["schemas"]["TokenTotal"];
         };
@@ -5014,38 +4986,6 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    GetRunTotals: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunTotals"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
                 headers: {
                     [name: string]: unknown;
                 };

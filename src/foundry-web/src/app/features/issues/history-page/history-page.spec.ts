@@ -47,15 +47,6 @@ const completed: IssueSummary = {
   round: 1,
 };
 
-const mockRunTotals = {
-  runCount: 0,
-  durationMs: 0,
-  numTurns: 0,
-  totalCostUsd: 0,
-  inputTokens: { total: 0, knownRunCount: 0, unknownRunCount: 0 },
-  outputTokens: { total: 0, knownRunCount: 0, unknownRunCount: 0 },
-};
-
 const mockDetail = {
   ...completed,
   body: null,
@@ -102,10 +93,6 @@ function expectResolvedPage(httpMock: HttpTestingController): TestRequest {
   return httpMock.expectOne((r) => isResolvedPage(r) && !r.params.has('cursor'));
 }
 
-function flushRunTotals(httpMock: HttpTestingController): void {
-  httpMock.expectOne((r) => r.url === '/api/workers/run-totals').flush(mockRunTotals);
-}
-
 async function render(fixture: { detectChanges: () => void; whenStable: () => Promise<unknown> }): Promise<void> {
   fixture.detectChanges();
   await fixture.whenStable();
@@ -117,7 +104,6 @@ async function openWith(items: IssueSummary[], nextCursor: string | null = null)
   const ctx = setup();
   ctx.fixture.detectChanges();
   expectResolvedPage(ctx.httpMock).flush({ items, nextCursor });
-  flushRunTotals(ctx.httpMock);
   await render(ctx.fixture);
   return ctx;
 }
@@ -166,13 +152,13 @@ describe('HistoryPageComponent', () => {
       expect(header?.querySelector('a')).toBeNull();
     });
 
-    it('shows the run statistics with their time range', async () => {
+    it('leaves run totals to the Statistics page and reads none', async () => {
       // Act
-      const { el } = await openWith([]);
+      const { el, httpMock } = await openWith([]);
 
       // Assert
-      expect(el.querySelector('fd-run-stats-bar')).not.toBeNull();
-      expect(el.querySelector('fd-run-stats-bar [role="radiogroup"][aria-label="Time range"]')).not.toBeNull();
+      expect(el.querySelector('fd-run-stats-bar')).toBeNull();
+      httpMock.expectNone((r) => r.url === '/api/workers/run-totals');
     });
 
     it('heads the resolved list with an h2 below the h1', async () => {
@@ -195,7 +181,7 @@ describe('HistoryPageComponent', () => {
       expect(el.querySelector('fd-issue-group-filter')).toBeNull();
       expect(el.querySelector('fd-dispatch-controls')).toBeNull();
       expect(el.querySelector('[data-group]')).toBeNull();
-      expect(el.querySelectorAll('h2').length).toBe(2); // Completed issues + Run statistics
+      expect(el.querySelectorAll('h2').length).toBe(1);
     });
 
     it('does not load the active issues', async () => {
@@ -225,7 +211,6 @@ describe('HistoryPageComponent', () => {
       expect(announcer(el)).toBe('Loading resolved issues…');
 
       expectResolvedPage(httpMock).flush({ items: [], nextCursor: null });
-      flushRunTotals(httpMock);
     });
 
     it('removes the skeletons once the first page arrives', async () => {
@@ -292,7 +277,6 @@ describe('HistoryPageComponent', () => {
       const ctx = setup();
       ctx.fixture.detectChanges();
       expectResolvedPage(ctx.httpMock).flush('boom', { status: 500, statusText: 'Server Error' });
-      flushRunTotals(ctx.httpMock);
       await render(ctx.fixture);
       return ctx;
     }
@@ -467,7 +451,6 @@ describe('HistoryPageComponent', () => {
       // Act
       fixture.detectChanges();
       expectResolvedPage(httpMock).flush({ items: [completed], nextCursor: null });
-      flushRunTotals(httpMock);
       await render(fixture);
       httpMock.expectOne('/api/issues/abc123').flush(mockDetail);
       await render(fixture);
@@ -490,7 +473,6 @@ describe('HistoryPageComponent', () => {
       // Act
       fixture.detectChanges();
       expectResolvedPage(httpMock).flush({ items: [], nextCursor: null });
-      flushRunTotals(httpMock);
       httpMock.expectOne('/api/issues/gone').flush('Not Found', { status: 404, statusText: 'Not Found' });
       await render(fixture);
 

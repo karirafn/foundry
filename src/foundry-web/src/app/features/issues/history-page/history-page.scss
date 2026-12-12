@@ -23,9 +23,8 @@
   margin: var(--fd-spacing-xs) 0 0;
 }
 
-.history-page__stats {
-  display: block;
-  margin-block: var(--fd-spacing-lg) var(--fd-spacing-xl);
+.history-page__header {
+  margin-block-end: var(--fd-spacing-xl);
 }
 
 // --fd-text-secondary (#8b949e) is 6.14:1 on the page background — WCAG AA.
