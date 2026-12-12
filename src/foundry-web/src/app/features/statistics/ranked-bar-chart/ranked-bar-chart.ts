@@ -120,7 +120,8 @@ export class RankedBarChartComponent {
       return null;
     }
     const lines: TooltipLine[] = [{ value: this.data().format(bar.value), name: this.label(), color: null }];
-    return { title: bar.label, lines, note: bar.unknown > 0 ? `${bar.unknown} unknown` : null };
+    const notes = [bar.unknown > 0 ? `${bar.unknown} unknown` : null, bar.smallSample ? 'Small sample' : null].filter(Boolean);
+    return { title: bar.label, lines, note: notes.length > 0 ? notes.join(' · ') : null };
   });
 
   protected width(value: number): number {
