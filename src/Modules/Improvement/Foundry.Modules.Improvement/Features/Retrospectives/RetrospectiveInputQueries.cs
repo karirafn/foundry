@@ -43,6 +43,7 @@ internal sealed class RetrospectiveInputQueries(DbContext dbContext) : IRetrospe
             input.SuggestionsJson,
             input.RepositoriesJson,
             input.TrackRecordJson,
+            input.FrictionJson,
             source);
     }
 }

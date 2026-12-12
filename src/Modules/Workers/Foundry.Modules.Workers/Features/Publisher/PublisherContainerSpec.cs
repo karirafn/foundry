@@ -94,6 +94,11 @@ internal static class PublisherContainerSpec
             files.Add(AuditFile(auditDirectory, "track-record.json", trackRecord));
         }
 
+        if (request.FrictionJson is { } friction)
+        {
+            files.Add(AuditFile(auditDirectory, "friction.json", friction));
+        }
+
         return files;
     }
 

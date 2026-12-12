@@ -321,6 +321,7 @@ public sealed class HandleAsync : IAsyncDisposable
             "{}",
             "[]",
             TrackRecordJson: null,
+            FrictionJson: null,
             new RetrospectiveSource.Repository(Guid.NewGuid())));
 
     private async Task SeedAsync(WorkerRunId workerRunId, params PendingPostmortem[] pending)

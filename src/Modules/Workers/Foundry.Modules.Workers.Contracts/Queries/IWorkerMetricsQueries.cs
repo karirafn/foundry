@@ -10,6 +10,17 @@ public interface IWorkerMetricsQueries
     Task<WorkerRunMetrics> GetRunMetricsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
 
     /// <summary>
+    /// One note per friction item of every run <see cref="GetRunMetricsAsync"/> counts for the same window, newest run
+    /// first, so grouped by category they number as the <c>workers.friction</c> figures. A run with no recorded friction
+    /// yields none.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="to"/> is not after <paramref name="from"/>.</exception>
+    Task<IReadOnlyList<FrictionNote>> GetFrictionNotesAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Every dispatch pause interval that overlaps the window, open intervals included, oldest first, and when interval
     /// recording began.
     /// </summary>

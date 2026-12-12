@@ -55,7 +55,7 @@ internal static class RunRetrospective
             DateTimeOffset now = timeProvider.GetUtcNow();
             AuditId auditId = AuditId.New();
             MetricsPacket packet = await packetBuilder.BuildAsync(auditId.Value, previousStartedAt, now, cancellationToken);
-            AuditInput input = await inputBuilder.BuildAsync(cancellationToken);
+            AuditInput input = await inputBuilder.BuildAsync(now, cancellationToken);
 
             Audit audit = Audit.Open(auditId, packet.Id, input, now);
             dbContext.Set<Audit>().Add(audit);

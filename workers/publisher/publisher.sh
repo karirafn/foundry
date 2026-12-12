@@ -444,7 +444,7 @@ source_attempt() {
 }
 
 # audit — the input files of a run with no issue are already in <handoff>/in/audit/ (packet.json, suggestions.json,
-# repositories.json and, optionally, track-record.json): Foundry uploads them, owned by this uid, before the container
+# repositories.json and, optionally, track-record.json and friction.json): Foundry uploads them, owned by this uid, before the container
 # starts (ADR 0138), so this mode reads no input from the environment. With SOURCE_COMMIT (40 lowercase hex; needs
 # CLONE_URL and GIT_PAT) it fetches that commit into a fresh repository, with Prepare's token handling, retries and
 # failure sentinels, writes <handoff>/in/source.bundle holding it as refs/foundry/source, and prints one stdout line

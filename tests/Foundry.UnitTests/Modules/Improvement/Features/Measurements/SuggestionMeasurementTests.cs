@@ -292,6 +292,12 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
 
         public Task<DateTimeOffset?> GetFirstRunCreatedAtAsync(CancellationToken cancellationToken) =>
             throw new NotSupportedException("Measurement reads no first run.");
+
+        public Task<IReadOnlyList<FrictionNote>> GetFrictionNotesAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Measurement reads no friction notes.");
     }
 
     private sealed class StubRunCommits : IRunCommitQueries

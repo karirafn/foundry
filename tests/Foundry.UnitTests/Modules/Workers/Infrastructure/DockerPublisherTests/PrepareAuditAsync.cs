@@ -36,6 +36,7 @@ public sealed class PrepareAuditAsync
             "[]",
             "[{\"name\":\"owner/repo\"}]",
             "{\"accepted\":3}",
+            FrictionJson: null,
             Source: null,
             new WorkerResourceLimitsSnapshot(MemoryLimitMb: 2048, CpuLimit: 1.5, PidsLimit: 512));
         FakeDockerContainerRuntime runtime = new FakeDockerContainerRuntime()

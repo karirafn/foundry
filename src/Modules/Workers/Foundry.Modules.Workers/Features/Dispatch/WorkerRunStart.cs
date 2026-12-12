@@ -467,6 +467,7 @@ internal sealed class WorkerRunStart(
                 input.SuggestionsJson,
                 input.RepositoriesJson,
                 input.TrackRecordJson,
+                input.FrictionJson,
                 sourceRequest,
                 limits),
             cancellationToken);

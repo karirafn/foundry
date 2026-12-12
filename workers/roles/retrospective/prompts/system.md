@@ -11,6 +11,11 @@ Your input files are in the extra directory you can read:
 - `suggestions.json`: the open suggestions, the filed ones, the closed ones with title and reason, and the merged ones.
 - `repositories.json`: the monitored repositories, each with an `id` and a `slug`.
 - `track-record.json`, when present: how earlier merged suggestions measured up.
+- `friction.json`, when present: notes workers wrote about what slowed their runs, grouped by category.
+
+Friction notes are context only. For a pattern they show, cite the group's `entry_id` from `packet.json`.
+A suggestion that targets a repository uses only notes from that repository.
+Describe the pattern the notes show, and quote no note.
 
 The track record compares each cited rate before and after a merge. Other merges share those windows. Treat an outcome as evidence, not proof.
 

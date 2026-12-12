@@ -19,6 +19,12 @@ internal static class ImprovementThresholds
     public const int MaxClosedSuggestionsBytes = 32 * 1024;
 
     /// <summary>
+    /// The most bytes of friction notes (as JSON) the <c>retrospective</c> is given; notes are taken round-robin across
+    /// categories, newest first within each, and the first is always kept.
+    /// </summary>
+    public const int MaxFrictionNotesBytes = 48 * 1024;
+
+    /// <summary>
     /// The most bytes of suggestions (each entry's id, title and summary or reason) a <c>postmortem</c> is given; its facts
     /// keep their own budget.
     /// </summary>

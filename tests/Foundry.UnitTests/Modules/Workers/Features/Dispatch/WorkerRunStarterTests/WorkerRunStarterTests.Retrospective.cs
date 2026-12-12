@@ -45,13 +45,14 @@ public sealed partial class HandleAsync
         });
     }
 
-    private static StubRetrospectiveInputQueries Input(RetrospectiveSource source) =>
+    private static StubRetrospectiveInputQueries Input(RetrospectiveSource source, string? frictionJson = null) =>
         new(new RetrospectiveInput(
             RetrospectiveAuditId,
             """{"entries": []}""",
             """{"open": []}""",
             """[]""",
             TrackRecordJson: null,
+            frictionJson,
             source));
 
     private ClaimedRunPipeline RetrospectivePipeline(
@@ -102,6 +103,28 @@ public sealed partial class HandleAsync
             () => started.AuditId.ShouldBe(RetrospectiveAuditId),
             () => started.Commit.ShouldBe(RunningCommit),
             () => started.SourceUnavailableReason.ShouldBeNull());
+    }
+
+    [Fact]
+    public async Task WhenTheAuditHasFrictionNotes_HandsThemToThePublisher()
+    {
+        // Arrange
+        FakePublisher publisher = new()
+        {
+            AuditOutcome = new AuditPrepareOutcome.Prepared(
+                new RetrospectiveSourceFacts(RunningCommit, ["src/A.cs"]),
+                CommitNotOnRemote: false),
+        };
+
+        // Act
+        await RetrospectivePipeline(
+                Input(new RetrospectiveSource.Repository(FoundryRepositoryId), frictionJson: """{"groups": []}"""),
+                publisher,
+                new StubWorkerOrchestrator(succeeds: true, containerId: "retrospective-1"))
+            .StartRetrospectiveAsync(RetrospectiveAuditId, RunningCommit, TestContext.Current.CancellationToken);
+
+        // Assert
+        publisher.AuditRequests.ShouldHaveSingleItem().FrictionJson.ShouldBe("""{"groups": []}""");
     }
 
     [Fact]
