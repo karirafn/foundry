@@ -168,6 +168,12 @@ public abstract class MetricsPacketBuilderFixture : IAsyncDisposable
 
         public Task<DateTimeOffset?> GetFirstRunCreatedAtAsync(CancellationToken cancellationToken) =>
             Task.FromResult(FirstRunCreatedAt);
+
+        public Task<IReadOnlyList<FrictionNote>> GetFrictionNotesAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The packet reads no friction notes.");
     }
 
     protected sealed class StubIssueMetrics : IIssueMetricsQueries

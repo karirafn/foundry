@@ -24,7 +24,7 @@ public sealed class Lifecycle
         Audit.Open(
             AuditId.New(),
             MetricsPacketId.New(),
-            new AuditInput("{}", "[]", null, [], [], null, SourceUnavailableReasons.RepositoryUnset),
+            new AuditInput("{}", "[]", null, null, [], [], null, SourceUnavailableReasons.RepositoryUnset),
             OpenedAt);
 
     private static Audit Claimed()

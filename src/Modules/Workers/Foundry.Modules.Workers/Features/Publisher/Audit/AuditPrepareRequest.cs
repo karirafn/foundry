@@ -14,6 +14,7 @@ internal sealed record AuditPrepareRequest(
     string SuggestionsJson,
     string RepositoriesJson,
     string? TrackRecordJson,
+    string? FrictionJson,
     AuditSourceRequest? Source,
     WorkerResourceLimitsSnapshot Limits);
 

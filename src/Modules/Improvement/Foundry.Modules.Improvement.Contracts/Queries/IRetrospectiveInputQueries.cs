@@ -12,6 +12,7 @@ public interface IRetrospectiveInputQueries
 /// <summary>
 /// What a retrospective reads. Each JSON document is written to the run's Hand-off volume unchanged.
 /// <paramref name="TrackRecordJson"/> is <see langword="null"/> while no suggestion has a track record.
+/// <paramref name="FrictionJson"/> is <see langword="null"/> when no run in the packet's window reported friction.
 /// <paramref name="Source"/> names the Foundry repository whose source the run reads, or why it has none.
 /// </summary>
 public sealed record RetrospectiveInput(
@@ -20,6 +21,7 @@ public sealed record RetrospectiveInput(
     string SuggestionsJson,
     string RepositoriesJson,
     string? TrackRecordJson,
+    string? FrictionJson,
     RetrospectiveSource Source);
 
 /// <summary>Where a retrospective's source comes from.</summary>

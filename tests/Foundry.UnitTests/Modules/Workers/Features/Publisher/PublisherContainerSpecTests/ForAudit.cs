@@ -59,6 +59,27 @@ public sealed class ForAudit
     }
 
     [Fact]
+    public void AnAuditWithFrictionNotes_AlsoDeclaresTheFrictionFile()
+    {
+        // Arrange
+        AuditPrepareRequest request = Request(trackRecordJson: null, frictionJson: "{\"groups\":[]}");
+
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForAudit(request);
+
+        // Assert
+        spec.Files.ShouldBe(
+        [
+            new ContainerFile.Directory("/handoff/in", 10001, 10001, DirectoryMode),
+            new ContainerFile.Directory("/handoff/in/audit", 10001, 10001, DirectoryMode),
+            new ContainerFile.Regular("/handoff/in/audit/packet.json", "{\"packet\":1}", 10001, 10001, FileMode),
+            new ContainerFile.Regular("/handoff/in/audit/suggestions.json", "[\"s\"]", 10001, 10001, FileMode),
+            new ContainerFile.Regular("/handoff/in/audit/repositories.json", "[\"r\"]", 10001, 10001, FileMode),
+            new ContainerFile.Regular("/handoff/in/audit/friction.json", "{\"groups\":[]}", 10001, 10001, FileMode),
+        ]);
+    }
+
+    [Fact]
     public void AnAudit_SetsNoAuditInputEnvironmentVariable()
     {
         // Act
@@ -87,13 +108,14 @@ public sealed class ForAudit
             () => spec.Command.ShouldBe(["audit"]));
     }
 
-    private static AuditPrepareRequest Request(string? trackRecordJson) =>
+    private static AuditPrepareRequest Request(string? trackRecordJson, string? frictionJson = null) =>
         new(
             WorkerRunId.New(),
             "{\"packet\":1}",
             "[\"s\"]",
             "[\"r\"]",
             trackRecordJson,
+            frictionJson,
             Source: null,
             new WorkerResourceLimitsSnapshot(2048, 2, 512));
 }

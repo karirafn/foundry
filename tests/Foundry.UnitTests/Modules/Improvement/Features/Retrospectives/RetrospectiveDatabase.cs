@@ -55,6 +55,7 @@ public abstract class RetrospectiveDatabase : IAsyncDisposable
                 "{\"open\":[]}",
                 "[]",
                 null,
+                null,
                 suggestionIds ?? [],
                 repositoryIds ?? [],
                 sourceRepositoryId,

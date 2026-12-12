@@ -13,7 +13,7 @@ namespace Foundry.UnitTests.Modules.Improvement.Features.Retrospectives.Retrospe
 public sealed class Map
 {
     private static readonly Guid RepositoryId = Guid.NewGuid();
-    private static readonly AuditInput Input = new("{}", "[]", null, [], [RepositoryId], null, "repository_unset");
+    private static readonly AuditInput Input = new("{}", "[]", null, null, [], [RepositoryId], null, "repository_unset");
 
     [Fact]
     public void WhenTheTargetIsFoundry_ProposesWithNoRepository()

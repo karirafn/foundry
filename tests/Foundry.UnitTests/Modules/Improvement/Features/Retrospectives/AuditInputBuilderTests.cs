@@ -6,7 +6,10 @@ using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Retrospectives;
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
+using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
@@ -22,6 +25,10 @@ public sealed class AuditInputBuilderTests : RetrospectiveDatabase
 {
     private static readonly MetricEntry E1 = Entry("e1");
 
+    private static readonly DateTimeOffset Now = RaisedAt.AddDays(10);
+
+    private readonly StubFrictionNotes _friction = new();
+
     private sealed class NoRepositories : IMonitoredRepositoryListQueries
     {
         public Task<IReadOnlyList<MonitoredRepositoryListing>> GetMonitoredRepositoriesAsync(CancellationToken cancellationToken) =>
@@ -34,8 +41,70 @@ public sealed class AuditInputBuilderTests : RetrospectiveDatabase
     private async Task<(AuditInput Input, JsonElement Suggestions)> BuildAsync()
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        AuditInput input = await new AuditInputBuilder(dbContext, new NoRepositories(), new NullGlobalSettingsQueries()).BuildAsync(Ct);
+        AuditInput input = await new AuditInputBuilder(dbContext, new NoRepositories(), new NullGlobalSettingsQueries(), _friction)
+            .BuildAsync(Now, Ct);
         return (input, JsonElement.Parse(input.SuggestionsJson));
+    }
+
+    private async Task<List<FrictionGroup>> BuildFrictionAsync()
+    {
+        (AuditInput input, _) = await BuildAsync();
+        JsonElement document = JsonElement.Parse(input.FrictionJson.ShouldNotBeNull());
+        return [.. document.GetProperty("groups").EnumerateArray().Select(group => new FrictionGroup(
+            group.GetProperty("category").GetString()!,
+            group.GetProperty("entry_id").GetString()!,
+            [.. group.GetProperty("notes").EnumerateArray().Select(note => note.GetProperty("run_id").GetGuid())]))];
+    }
+
+    private static FrictionNote Note(string category, DateTimeOffset endedAt, string? text = null) =>
+        new(
+            WorkerRunId.New(),
+            "implement",
+            Guid.NewGuid(),
+            MonitoredRepositoryId.New(),
+            category,
+            text ?? new string('n', 180),
+            endedAt);
+
+    private sealed record FrictionGroup(string Category, string EntryId, IReadOnlyList<Guid> RunIds);
+
+    private sealed class StubFrictionNotes : IWorkerMetricsQueries
+    {
+        public List<FrictionNote> Notes { get; } = [];
+
+        public (DateTimeOffset From, DateTimeOffset To)? Window { get; private set; }
+
+        public Task<IReadOnlyList<FrictionNote>> GetFrictionNotesAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken)
+        {
+            Window = (from, to);
+            return Task.FromResult<IReadOnlyList<FrictionNote>>(Notes);
+        }
+
+        public Task<WorkerRunMetrics> GetRunMetricsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<DispatchPauseHistory> GetDispatchPauseIntervalsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<DowntimeHistory> GetDowntimeIntervalsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<SlotSpanHistory> GetSlotSpansAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ReviewApproval>> GetReviewApprovalsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ReviewedChange>> GetLatestReviewedChangesAsync(
+            IReadOnlyCollection<Guid> issueIds,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<DateTimeOffset?> GetFirstRunCreatedAtAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private static Suggestion Dismissed(string reason, DateTimeOffset at)
@@ -138,5 +207,115 @@ public sealed class AuditInputBuilderTests : RetrospectiveDatabase
 
         // Assert
         document.GetProperty("closed").GetArrayLength().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task WhenNoFrictionNoteIsInTheWindow_GivesNoFrictionDocument()
+    {
+        // Act
+        (AuditInput input, _) = await BuildAsync();
+
+        // Assert
+        input.FrictionJson.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ReadsTheNotesOfThePacketsThirtyDayWindow()
+    {
+        // Act
+        await BuildAsync();
+
+        // Assert
+        _friction.Window.ShouldBe((Now.AddDays(-30), Now));
+    }
+
+    [Fact]
+    public async Task GroupsNotesByCategoryNamingTheirEntryIdNewestFirst()
+    {
+        // Arrange
+        FrictionNote olderTool = Note("missing_tool", Now.AddDays(-3));
+        FrictionNote newerTool = Note("missing_tool", Now.AddDays(-1));
+        FrictionNote slow = Note("slow_feedback", Now.AddDays(-2));
+        _friction.Notes.AddRange([olderTool, slow, newerTool]);
+
+        // Act
+        List<FrictionGroup> groups = await BuildFrictionAsync();
+
+        // Assert
+        groups.Select(g => (g.Category, g.EntryId, string.Join(",", g.RunIds))).ShouldBe([
+            ("missing_tool", WorkerMetricIds.Friction("missing_tool").Id, $"{newerTool.RunId.Value},{olderTool.RunId.Value}"),
+            ("slow_feedback", WorkerMetricIds.Friction("slow_feedback").Id, $"{slow.RunId.Value}"),
+        ]);
+    }
+
+    [Fact]
+    public async Task ANoteCarriesItsRunRoleIssueRepositoryTextAndTime()
+    {
+        // Arrange
+        FrictionNote note = Note("environment", Now.AddDays(-1), "The container had no network.");
+        _friction.Notes.Add(note);
+
+        // Act
+        (AuditInput input, _) = await BuildAsync();
+
+        // Assert
+        JsonElement entry = JsonElement.Parse(input.FrictionJson.ShouldNotBeNull())
+            .GetProperty("groups")[0].GetProperty("notes").EnumerateArray().ShouldHaveSingleItem();
+        entry.ShouldSatisfyAllConditions(
+            () => entry.GetProperty("run_id").GetGuid().ShouldBe(note.RunId.Value),
+            () => entry.GetProperty("role").GetString().ShouldBe("implement"),
+            () => entry.GetProperty("issue_id").GetGuid().ShouldBe(note.IssueId!.Value),
+            () => entry.GetProperty("repository_id").GetGuid().ShouldBe(note.RepositoryId!.Value.Value),
+            () => entry.GetProperty("note").GetString().ShouldBe("The container had no network."),
+            () => entry.GetProperty("ended_at").GetDateTimeOffset().ShouldBe(note.EndedAt));
+    }
+
+    [Fact]
+    public async Task WhenOneCategoryHoldsEveryNote_ItFillsTheBudgetAloneNewestFirst()
+    {
+        // Arrange
+        FrictionNote[] notes = [.. Enumerable.Range(0, 1000).Select(i => Note("environment", Now.AddDays(-20).AddMinutes(i)))];
+        _friction.Notes.AddRange(notes);
+
+        // Act
+        (AuditInput input, _) = await BuildAsync();
+
+        // Assert
+        JsonElement kept = JsonElement.Parse(input.FrictionJson.ShouldNotBeNull()).GetProperty("groups")[0].GetProperty("notes");
+        List<Guid> runIds = [.. kept.EnumerateArray().Select(note => note.GetProperty("run_id").GetGuid())];
+        runIds.ShouldSatisfyAllConditions(
+            () => runIds.ShouldBe([.. notes.Reverse().Take(runIds.Count).Select(note => note.RunId.Value)]),
+            () => System.Text.Encoding.UTF8.GetByteCount(kept.GetRawText())
+                .ShouldBeInRange(ImprovementThresholds.MaxFrictionNotesBytes - 512, ImprovementThresholds.MaxFrictionNotesBytes + runIds.Count));
+    }
+
+    [Fact]
+    public async Task WhenACategoryHasOneOldNote_ItIsKeptBesideAFullCategory()
+    {
+        // Arrange
+        _friction.Notes.AddRange(Enumerable.Range(0, 1000).Select(i => Note("environment", Now.AddDays(-20).AddMinutes(i))));
+        FrictionNote lone = Note("unclear_spec", Now.AddDays(-29));
+        _friction.Notes.Add(lone);
+
+        // Act
+        List<FrictionGroup> groups = await BuildFrictionAsync();
+
+        // Assert
+        groups.Single(g => g.Category == "unclear_spec").RunIds.ShouldBe([lone.RunId.Value]);
+    }
+
+    [Fact]
+    public async Task WhenOneNoteAloneExceedsTheBudget_KeepsIt()
+    {
+        // Arrange
+        FrictionNote large = Note("other", Now.AddDays(-1), new string('x', ImprovementThresholds.MaxFrictionNotesBytes + 1));
+        FrictionNote older = Note("other", Now.AddDays(-2));
+        _friction.Notes.AddRange([large, older]);
+
+        // Act
+        List<FrictionGroup> groups = await BuildFrictionAsync();
+
+        // Assert
+        groups.ShouldHaveSingleItem().RunIds.ShouldBe([large.RunId.Value]);
     }
 }

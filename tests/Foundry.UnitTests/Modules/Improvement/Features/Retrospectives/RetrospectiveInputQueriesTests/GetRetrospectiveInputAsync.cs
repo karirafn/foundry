@@ -5,6 +5,8 @@ using Foundry.Modules.Improvement.Domain.Audits;
 using Foundry.Modules.Improvement.Features.Retrospectives;
 using Foundry.WebApi.Persistence;
 
+using Microsoft.EntityFrameworkCore;
+
 using Shouldly;
 
 using Xunit;
@@ -40,6 +42,29 @@ public sealed class GetRetrospectiveInputAsync : RetrospectiveDatabase
             () => input.RepositoriesJson.ShouldBe("[]"),
             () => input.TrackRecordJson.ShouldBeNull(),
             () => input.Source.ShouldBe(new RetrospectiveSource.Unavailable(SourceUnavailableReasons.RepositoryUnset)));
+    }
+
+    [Fact]
+    public async Task WhenTheAuditWasStoredBeforeFrictionNotes_LoadsWithNoFrictionDocument()
+    {
+        // Arrange
+        Audit audit = await OpenAuditAsync();
+        await using (FoundryDbContext dbContext = CreateDbContext())
+        {
+            const string StoredBeforeFriction =
+                "{\"suggestions_json\":\"{\\\"open\\\":[]}\",\"repositories_json\":\"[]\",\"track_record_json\":\"{}\","
+                + "\"suggestion_ids\":[],\"repository_ids\":[],\"source_repository_id\":null,"
+                + "\"source_unavailable_reason\":\"repository_unset\"}";
+            await dbContext.Database.ExecuteSqlAsync($"UPDATE audits SET input = {StoredBeforeFriction}", Ct);
+        }
+
+        // Act
+        RetrospectiveInput? input = await GetAsync(audit.Id.Value);
+
+        // Assert
+        input.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            () => input.TrackRecordJson.ShouldBe("{}"),
+            () => input.FrictionJson.ShouldBeNull());
     }
 
     [Fact]

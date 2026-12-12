@@ -119,6 +119,30 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
         return new WorkerRunMetrics(from, to, metrics, neverUsed);
     }
 
+    public async Task<IReadOnlyList<FrictionNote>> GetFrictionNotesAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        if (to <= from)
+        {
+            throw new ArgumentException($"The window must end after it starts; it runs from {from:O} to {to:O}.", nameof(to));
+        }
+
+        List<RunRow> rows = await RowsInWindowAsync(from, to, cancellationToken);
+        return
+        [
+            .. rows.SelectMany(row => (row.Friction ?? []).Select(item => new FrictionNote(
+                row.Id,
+                row.Role.Name,
+                row.IssueId?.Value,
+                row.PreparedRepositoryId,
+                FrictionCategoryTokens.ToToken(item.Category),
+                item.Note,
+                row.EndedAt))),
+        ];
+    }
+
     public async Task<DispatchPauseHistory> GetDispatchPauseIntervalsAsync(
         DateTimeOffset from,
         DateTimeOffset to,

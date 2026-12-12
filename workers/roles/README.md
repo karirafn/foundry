@@ -192,7 +192,7 @@ needs no issue, no clone URL and no base bundle, and its task prompt carries no 
 `audit` mode writes its input to `in/audit/` on the Hand-off volume, which the entrypoint passes to `claude` with
 `--add-dir`, and nothing else of the volume: `packet.json` (the Metrics Packet; each entry's `id` is citable evidence),
 `suggestions.json` (open, closed and merged suggestions), `repositories.json` (the monitored repositories' ids and
-slugs) and, when present, `track-record.json`. When the Publisher could fetch Foundry's source commit, the workspace
+slugs) and, when present, `track-record.json` and `friction.json` (worker-reported friction notes, context only). When the Publisher could fetch Foundry's source commit, the workspace
 holds a read-only checkout of it (`SOURCE_COMMIT`, from `in/source.bundle`); otherwise the workspace is empty. It
 carries no principle sections and no decision rule. Its verdict holds a `summary`, the shared `friction`, at most 5
 new `suggestions`, `sightings` of existing suggestions, `withdrawals` (`resolved` or `superseded`) and at most 5
