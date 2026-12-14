@@ -91,9 +91,6 @@ public sealed record PipelineJob
 /// <summary>What a run is given of a pipeline job's log.</summary>
 public abstract partial record PipelineJobLog
 {
-    /// <summary>The most job logs read per pipeline; failed jobs are read first.</summary>
-    public const int MaxExcerptsPerPipeline = 20;
-
     private PipelineJobLog()
     {
     }
@@ -113,7 +110,10 @@ public abstract partial record PipelineJobLog
         public string Text { get; }
     }
 
-    /// <summary>The log was not read because <see cref="MaxExcerptsPerPipeline"/> other jobs' logs were.</summary>
+    /// <summary>
+    /// The log was not read because <see cref="Foundry.Modules.Monitoring.Contracts.PipelineJobLogResult.MaxExcerptsPerPipeline"/>
+    /// other jobs' logs were.
+    /// </summary>
     public sealed record OmittedByCap : PipelineJobLog;
 
     /// <summary>The provider did not return the log.</summary>

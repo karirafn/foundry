@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Shared.Infrastructure.Docker;
 
@@ -23,7 +24,7 @@ internal sealed class PipelineInput
     public const string ManifestFileName = "pipeline.json";
 
     internal static readonly string OmittedByCapNote =
-        $"omitted: cap of {PipelineJobLog.MaxExcerptsPerPipeline.ToString(CultureInfo.InvariantCulture)} reached";
+        $"omitted: cap of {PipelineJobLogResult.MaxExcerptsPerPipeline.ToString(CultureInfo.InvariantCulture)} reached";
 
     internal const string UnreadableLogNote = "could not be read";
 

@@ -69,9 +69,14 @@ internal sealed partial class GitHubHttpClient
             return Result<ProviderPipeline>.Fail(((Result<GitHubWorkflowRunsDto>.Failure)runs).Error);
         }
 
+        if (runsDto.WorkflowRuns is not { Count: > 0 } workflowRuns)
+        {
+            return Result<ProviderPipeline>.Fail(PipelineErrors.NoPipeline());
+        }
+
         List<ProviderPipelineJob> jobs = [];
 
-        foreach (GitHubWorkflowRunDto run in (runsDto.WorkflowRuns ?? []).OrderBy(run => run.Id))
+        foreach (GitHubWorkflowRunDto run in workflowRuns.OrderBy(run => run.Id))
         {
             Result<IReadOnlyList<WorkflowRunJob>> listed =
                 await ListWorkflowRunJobsAsync(apiBaseUrl, slug, run.Id, token, cancellationToken);
