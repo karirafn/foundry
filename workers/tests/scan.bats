@@ -507,6 +507,22 @@ FOUNDRY_SCAN_STATUS npm head scanned" ]
     [ "$(cat "$HOME/.foundry/nuget.config")" = "<configuration />" ]
 }
 
+@test "scan: with FOUNDRY_NUGET_CONFIG set, restore gets --configfile and list package gets --config" {
+    make_scan_bundle clean -- clean
+    export FOUNDRY_NUGET_CONFIG
+    FOUNDRY_NUGET_CONFIG="$(printf '<configuration />' | base64 -w0)"
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    local root
+    root="$(cd "$FOUNDRY_SCAN_DIR" && pwd -P)"
+    [ "$(cat "$BATS_TEST_TMPDIR/dotnet_calls")" = "restore $root/Fixture.slnx --configfile $HOME/.foundry/nuget.config
+list $root/Fixture.slnx package --vulnerable --include-transitive --format json --config $HOME/.foundry/nuget.config
+restore $root/Fixture.slnx --configfile $HOME/.foundry/nuget.config
+list $root/Fixture.slnx package --vulnerable --include-transitive --format json --config $HOME/.foundry/nuget.config" ]
+}
+
 @test "scan: credentials in the environment never reach dotnet" {
     make_scan_bundle clean -- clean
     export GIT_PAT=pat GH_TOKEN=gh GITLAB_TOKEN=gl ANTHROPIC_API_KEY=key ANTHROPIC_BASE_URL=http://x
