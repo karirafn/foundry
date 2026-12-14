@@ -705,7 +705,29 @@ internal sealed class WorkerMetricsQueries(DbContext db) : IWorkerMetricsQueries
 
         return Count(counts => counts.MissingBinaries, WorkerMetricIds.MissingBinaries, WorkerMetricIds.RunsWithMissingBinary)
             .Concat(Count(counts => counts.FailedToolCalls, WorkerMetricIds.FailedToolCalls, WorkerMetricIds.RunsWithFailedCall))
+            .Concat(RunsWithAnyFailedCall(known.Select(entry => entry.Row), known.Count, unknown))
             .Concat(StructuredOutputViolations(rows));
+    }
+
+    /// <remarks>
+    /// The per-tool entries cannot be summed into this figure, since a run with failed calls of two tools is in both.
+    /// Emitted whenever the window has runs, so a window with no failed call reads 0 rather than no data.
+    /// </remarks>
+    private static IEnumerable<WorkerMetric> RunsWithAnyFailedCall(IEnumerable<RunRow> known, int knownCount, int unknown)
+    {
+        if (knownCount + unknown == 0)
+        {
+            yield break;
+        }
+
+        List<RunRow> affected = [.. known.Where(row => row.ToolErrors!.FailedToolCalls.Values.Any(count => count > 0))];
+        decimal? value = knownCount == 0 ? null : affected.Count;
+        yield return new WorkerMetric(
+            WorkerMetricIds.RunsWithFailedCall(WorkerMetricIds.AllToolsKey),
+            value,
+            knownCount,
+            RunIds(affected),
+            unknownCount: unknown);
     }
 
     private static IEnumerable<WorkerMetric> StructuredOutputViolations(IReadOnlyList<RunRow> rows)

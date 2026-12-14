@@ -7,6 +7,8 @@ import { buildQualityCards } from '../quality.model';
 import { QualitySectionComponent } from '../quality-section/quality-section';
 import { buildFlowCards } from '../flow.model';
 import { FlowSectionComponent } from '../flow-section/flow-section';
+import { buildReliabilityCards } from '../reliability.model';
+import { ReliabilitySectionComponent } from '../reliability-section/reliability-section';
 import { buildSpendCards } from '../spend.model';
 import { SpendSectionComponent } from '../spend-section/spend-section';
 import {
@@ -34,7 +36,14 @@ interface Loaded {
  */
 @Component({
   selector: 'fd-statistics-page',
-  imports: [RangeFilterComponent, KpiTileComponent, SpendSectionComponent, FlowSectionComponent, QualitySectionComponent],
+  imports: [
+    RangeFilterComponent,
+    KpiTileComponent,
+    SpendSectionComponent,
+    FlowSectionComponent,
+    QualitySectionComponent,
+    ReliabilitySectionComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './statistics-page.html',
   styleUrl: './statistics-page.scss',
@@ -69,6 +78,7 @@ export class StatisticsPageComponent implements OnInit {
         set: weekly,
         range: plan.bucket === 'week' ? range : weeklyRange(range),
       }),
+      reliability: buildReliabilityCards(set, range, plan.bucket),
     };
   });
 

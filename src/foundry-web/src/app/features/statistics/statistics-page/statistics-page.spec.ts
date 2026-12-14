@@ -235,4 +235,95 @@ describe('StatisticsPageComponent', () => {
     const lastRow = Array.from(card.querySelectorAll('tbody tr')).at(-1)!;
     expect(lastRow.querySelector('th')?.textContent?.trim()).toBe('Week of Dec 7 (so far)');
   });
+  it('places the Reliability section after Quality with five chart cards and the dead-letters tile', async () => {
+    // Arrange
+    const { fixture, httpMock, el } = setup();
+
+    // Act
+    expectSeries(httpMock).flush({ bucket: 'week', series: [] });
+    await fixture.whenStable();
+
+    // Assert
+    const headings = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim().split(/\s/)[0]);
+    expect(headings).toEqual(['Spend', 'Flow', 'Quality', 'Reliability']);
+    const section = el.querySelector('fd-reliability-section')!;
+    expect(Array.from(section.querySelectorAll('.chart-card__title')).map((t) => t.textContent?.trim())).toEqual([
+      'Run failure rate',
+      'Failures by category',
+      'Failures by role',
+      'Dispatch paused time by reason',
+      'Runs with a failed tool call',
+    ]);
+    expect(section.querySelector('fd-dead-letters-tile .dead-letters-tile__label')?.textContent?.trim()).toBe(
+      'Outbox dead letters',
+    );
+  });
+
+  it('requests the Reliability figures with the page', () => {
+    // Arrange
+    const { httpMock } = setup();
+
+    // Act
+    const request = expectSeries(httpMock);
+
+    // Assert
+    expect(request.request.params.get('ids')!.split(',')).toEqual(
+      expect.arrayContaining([
+        'workers.failure_rate',
+        'workers.failures.*',
+        'workers.verdicts.*',
+        'workers.dispatch_paused_hours.by_reason.*',
+        'workers.tool_errors.runs_with_failed_call.all',
+        'improvement.outbox_dead_letters',
+      ]),
+    );
+    request.flush({ bucket: 'week', series: [] });
+  });
+
+  it('shows an empty state in the category and role cards when no run failed in the range', async () => {
+    // Arrange
+    const { fixture, httpMock, el } = setup();
+
+    // Act
+    expectSeries(httpMock).flush({ bucket: 'week', series: [] });
+    await fixture.whenStable();
+
+    // Assert
+    const empty = Array.from(el.querySelectorAll('fd-reliability-section .ranked-bar-chart__empty')).map((e) =>
+      e.textContent?.trim(),
+    );
+    expect(empty).toEqual(['No failed runs in this range', 'No failed runs in this range']);
+  });
+
+  async function deadLettersTile(count: number): Promise<Element> {
+    const plan = planRange('12w', NOW);
+    const { fixture, httpMock, el } = setup();
+    expectSeries(httpMock).flush({
+      bucket: 'week',
+      series: [series('improvement.outbox_dead_letters', [{ start: plan.range[11], value: count, live: true }])],
+    });
+    await fixture.whenStable();
+    return el.querySelector('fd-dead-letters-tile')!;
+  }
+
+  it('shows dead letters above 0 in the warning tone with an icon and a label', async () => {
+    // Act
+    const tile = await deadLettersTile(3);
+
+    // Assert
+    expect(tile.querySelector('.dead-letters-tile__value')?.textContent?.trim()).toBe('3');
+    const status = tile.querySelector('.dead-letters-tile__status--warning')!;
+    expect(status.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe('⚠');
+    expect(status.textContent).toContain('dead letters');
+  });
+
+  it('shows no dead letters without a direction colour', async () => {
+    // Act
+    const tile = await deadLettersTile(0);
+
+    // Assert
+    expect(tile.querySelector('.dead-letters-tile__value')?.textContent?.trim()).toBe('0');
+    expect(tile.querySelector('.dead-letters-tile__status--warning')).toBeNull();
+    expect(tile.querySelector('.dead-letters-tile__status--neutral')?.textContent?.trim()).toBe('No dead letters');
+  });
 });

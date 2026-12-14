@@ -39,6 +39,11 @@ const PAGE_SERIES_IDS: readonly string[] = [
   'improvement.bug_fix_follow_up.all',
   'improvement.no_test_lines.*',
   'workers.failure_rate',
+  'workers.failures.*',
+  'workers.verdicts.*',
+  'workers.dispatch_paused_hours.by_reason.*',
+  'workers.tool_errors.runs_with_failed_call.all',
+  'improvement.outbox_dead_letters',
   'improvement.cost_per_completed_issue',
   'workers.slot_use',
 ];
@@ -206,6 +211,22 @@ export class SeriesSet {
   family(family: string): MetricSeries[] {
     const prefix = `${family}.`;
     return this.series.filter((s) => s.id.startsWith(prefix) && !s.id.slice(prefix.length).includes('.'));
+  }
+
+  /**
+   * Every series of a two-level family (`<family>.<group>.<key>`), such as `workers.failures.<role>.<category>`: the
+   * group is the first segment after the family and the key the rest.
+   */
+  grouped(family: string): { readonly group: string; readonly key: string; readonly series: MetricSeries }[] {
+    const prefix = `${family}.`;
+    return this.series.flatMap((s) => {
+      if (!s.id.startsWith(prefix)) {
+        return [];
+      }
+      const rest = s.id.slice(prefix.length);
+      const dot = rest.indexOf('.');
+      return dot <= 0 || dot === rest.length - 1 ? [] : [{ group: rest.slice(0, dot), key: rest.slice(dot + 1), series: s }];
+    });
   }
 }
 

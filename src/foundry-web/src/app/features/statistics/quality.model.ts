@@ -43,7 +43,8 @@ function bucketDenominator(series: MetricSeries | null, start: number): number |
   return point.noData ? null : point.denominator;
 }
 
-function shareLine(
+/** One share line: each bucket's value over its denominator, marked a small sample under 5. */
+export function shareLine(
   set: SeriesSet,
   id: string,
   label: string,

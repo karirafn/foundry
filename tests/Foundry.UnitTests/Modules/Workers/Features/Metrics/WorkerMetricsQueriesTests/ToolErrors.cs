@@ -30,6 +30,62 @@ public sealed class ToolErrors : WorkerMetricsQueriesFixture
     }
 
     [Fact]
+    public async Task RunsWithAFailedCallOfAnyToolAreCountedOnceUnderTheAllKey()
+    {
+        // Arrange
+        await CompleteAsync(Active(toolErrors: Counts(failed: new() { ["Bash"] = 2 })), T0);
+        await FailAsync(Active(toolErrors: Counts(failed: new() { ["Bash"] = 1, ["Edit"] = 1 })), T0);
+        await CompleteAsync(Active(toolErrors: ToolErrorCounts.None), T0);
+        await CompleteAsync(Active(), T0);
+
+        // Act
+        WorkerRunMetrics metrics = await MetricsAsync();
+
+        // Assert
+        WorkerMetric all = Metric(metrics, WorkerMetricIds.RunsWithFailedCall(WorkerMetricIds.AllToolsKey));
+        (all.Value, all.Denominator, all.UnknownCount, all.RunIds.Count).ShouldBe((2m, 3, 1, 2));
+    }
+
+    [Fact]
+    public async Task WhenNoCapturedRunHadAFailedCall_TheAllKeyIsZero()
+    {
+        // Arrange
+        await CompleteAsync(Active(toolErrors: ToolErrorCounts.None), T0);
+        await CompleteAsync(Active(), T0);
+
+        // Act
+        WorkerRunMetrics metrics = await MetricsAsync();
+
+        // Assert
+        WorkerMetric all = Metric(metrics, WorkerMetricIds.RunsWithFailedCall(WorkerMetricIds.AllToolsKey));
+        (all.Value, all.Denominator, all.UnknownCount).ShouldBe((0m, 1, 1));
+    }
+
+    [Fact]
+    public async Task WhenNoRunHasACapturedTranscript_TheAllKeyIsUnknown()
+    {
+        // Arrange
+        await CompleteAsync(Active(), T0);
+
+        // Act
+        WorkerRunMetrics metrics = await MetricsAsync();
+
+        // Assert
+        WorkerMetric all = Metric(metrics, WorkerMetricIds.RunsWithFailedCall(WorkerMetricIds.AllToolsKey));
+        (all.Value, all.Denominator, all.UnknownCount).ShouldBe((null, 0, 1));
+    }
+
+    [Fact]
+    public async Task WhenTheWindowHasNoRuns_TheAllKeyIsNotEmitted()
+    {
+        // Act
+        WorkerRunMetrics metrics = await MetricsAsync();
+
+        // Assert
+        metrics.Metrics.ShouldNotContain(metric => metric.Id == WorkerMetricIds.RunsWithFailedCall(WorkerMetricIds.AllToolsKey).Id);
+    }
+
+    [Fact]
     public async Task MissingBinariesAreSummedByBinary()
     {
         // Arrange
