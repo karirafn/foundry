@@ -1074,7 +1074,8 @@ public sealed class RepositoryRoles
         framing.ShouldSatisfyAllConditions(
             () => framing.ShouldContain("Private package sources restore through Foundry"),
             () => framing.ShouldContain("never edit `nuget.config` to fix a restore failure"),
-            () => framing.ShouldContain("`dotnet tool restore` from a private package source is not supported in this worker"));
+            () => framing.ShouldContain("`dotnet tool restore` from a private package source is not supported in this worker"),
+            () => framing.ShouldContain("--config \"$RestoreConfigFile\""));
     }
 
     [Fact]

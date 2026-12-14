@@ -222,6 +222,14 @@ scan_dotnet() {
     local findings="$work_dir/dotnet-$label.findings"
     : > "$findings"
 
+    # `dotnet list package` fetches vulnerability data through the NuGet client, which ignores
+    # the RestoreConfigFile MSBuild property, so both commands get the generated config explicitly.
+    local -a restore_config=() list_config=()
+    if [[ -n "${RestoreConfigFile:-}" ]]; then
+        restore_config=(--configfile "$RestoreConfigFile")
+        list_config=(--config "$RestoreConfigFile")
+    fi
+
     local deadline=$(( SECONDS + SCAN_RESTORE_TIMEOUT_SECONDS ))
     local target relative remaining limit rc
     for target in "${targets[@]}"; do
@@ -234,7 +242,7 @@ scan_dotnet() {
         fi
         echo "Scan: restoring $relative" >&2
         rc=0
-        timeout --kill-after=10 "$remaining" dotnet restore "$target" > "$log" 2>&1 || rc=$?
+        timeout --kill-after=10 "$remaining" dotnet restore "$target" "${restore_config[@]}" > "$log" 2>&1 || rc=$?
         cat "$log" >&2
         if (( rc != 0 )); then
             echo "Scan: dotnet restore failed for $relative with exit code $rc" >&2
@@ -254,7 +262,7 @@ scan_dotnet() {
         echo "Scan: listing vulnerable packages of $relative" >&2
         rc=0
         timeout --kill-after=10 "$limit" \
-            dotnet list "$target" package --vulnerable --include-transitive --format json > "$listing" 2> "$log" || rc=$?
+            dotnet list "$target" package --vulnerable --include-transitive --format json "${list_config[@]}" > "$listing" 2> "$log" || rc=$?
         cat "$log" >&2
         if (( rc != 0 )); then
             cat "$listing" >&2
