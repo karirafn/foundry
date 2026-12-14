@@ -60,6 +60,9 @@ internal sealed partial record ReviewVerdict(
     internal const string ReasonProperty = "reason";
     internal const string CoveringTestsProperty = "coveringTests";
 
+    internal const string PipelineEvidenceProperty = "pipelineEvidence";
+    internal const string JobProperty = "job";
+
     internal const string CriterionIdPattern = "^AC[0-9]+$";
     internal const string ScanFindingIdPattern = "^SF[0-9]+$";
 
@@ -69,6 +72,10 @@ internal sealed partial record ReviewVerdict(
 
     /// <summary>The evidence a supplied criterion the reviewer did not answer is recorded with.</summary>
     internal const string NotAnsweredEvidence = "Not answered by the reviewer; recorded not_verifiable by code.";
+
+    /// <summary>The evidence a <c>met</c> answer is recorded with when its quoted job log line is not in the supplied excerpt.</summary>
+    internal const string PipelineQuoteNotFoundEvidence =
+        "The quoted job log line is not in that job's supplied log excerpt; recorded not_verifiable by code.";
 
     internal static readonly string[] TopLevelProperties =
         [
@@ -88,7 +95,11 @@ internal sealed partial record ReviewVerdict(
 
     internal static readonly string[] DimensionProperties = [StatusProperty, NoteProperty];
 
-    internal static readonly string[] CriterionProperties = [IdProperty, StatusProperty, EvidenceProperty];
+    internal static readonly string[] CriterionProperties = [IdProperty, StatusProperty, EvidenceProperty, PipelineEvidenceProperty];
+
+    internal static readonly string[] CriterionRequiredProperties = [IdProperty, StatusProperty, EvidenceProperty];
+
+    internal static readonly string[] PipelineEvidenceProperties = [JobProperty, QuoteProperty];
 
     internal static readonly string[] ScanFindingProperties = [IdProperty, DispositionProperty, EvidenceProperty];
 
@@ -289,6 +300,7 @@ internal sealed partial record ReviewVerdict(
             adjusted = WithScanFindingsAdjusted(adjusted, facts, adjustments);
             adjusted = WithTestsAdjusted(adjusted, facts, adjustments);
             adjusted = WithUnsupportedDelegationsDowngraded(adjusted, facts, adjustments);
+            adjusted = WithUnfoundPipelineQuotesDowngraded(adjusted, facts, adjustments);
 
             return new Valid(adjusted, facts, adjustments, DeriveOutcome(adjusted, facts, wasAdjusted: adjustments.Count > 0));
         }
@@ -318,6 +330,36 @@ internal sealed partial record ReviewVerdict(
                     : answer)],
             };
         }
+
+        // A met answer resting on a job log line the supplied excerpt does not hold is recorded not_verifiable (ADR 0143):
+        // code, not the reviewer's reading, confirms the log says what the answer claims.
+        private static ReviewVerdict WithUnfoundPipelineQuotesDowngraded(
+            ReviewVerdict verdict,
+            SuppliedReviewFacts facts,
+            List<ReviewVerdictAdjustment> adjustments)
+        {
+            string[] unfound =
+                [.. verdict.Criteria.Where(answer => IsUnfoundPipelineQuote(answer, facts.Pipeline)).Select(answer => answer.Id)];
+
+            if (unfound.Length == 0)
+            {
+                return verdict;
+            }
+
+            adjustments.Add(Adjustment(
+                $"Review verdict answers criteria {string.Join(", ", unfound)} met from a quoted job log line that is not in the supplied excerpt of that job; they are recorded not_verifiable"));
+
+            return verdict with
+            {
+                Criteria = [.. verdict.Criteria.Select(answer => IsUnfoundPipelineQuote(answer, facts.Pipeline)
+                    ? answer with { Status = ReviewCriterionStatus.NotVerifiable, Evidence = PipelineQuoteNotFoundEvidence }
+                    : answer)],
+            };
+        }
+
+        private static bool IsUnfoundPipelineQuote(ReviewCriterionAnswer answer, PipelineFacts? pipeline) =>
+            answer is { Status: ReviewCriterionStatus.Met, PipelineEvidence: { } cited }
+            && !(pipeline is PipelineFacts.Read read && read.HasQuote(cited.Job, cited.Quote));
 
         // Code, never the model, decides the outcome (ADR 0113): anything that blocks requests changes, and a criterion
         // nobody could verify, or an issue with none, leaves the approval to a person. A criterion covered by checks
@@ -746,19 +788,42 @@ internal sealed partial record ReviewVerdict(
         foreach (JsonNode? entry in array)
         {
             if (ReadObject(entry) is not { } answer
-                || !HasExactly(answer, CriterionProperties, CriterionProperties)
+                || !HasExactly(answer, CriterionProperties, CriterionRequiredProperties)
                 || VerdictQuestionsReader.ReadString(answer[IdProperty]) is not { } id
                 || !CriterionId().IsMatch(id)
                 || !TryReadToken(answer[StatusProperty], CriterionStatusTokens, out ReviewCriterionStatus status)
-                || VerdictQuestionsReader.ReadString(answer[EvidenceProperty]) is not { } evidence)
+                || VerdictQuestionsReader.ReadString(answer[EvidenceProperty]) is not { } evidence
+                || !TryReadPipelineEvidence(answer[PipelineEvidenceProperty], out ReviewPipelineEvidence? pipelineEvidence))
             {
                 return null;
             }
 
-            answers.Add(new ReviewCriterionAnswer(id, status, evidence));
+            answers.Add(new ReviewCriterionAnswer(id, status, evidence, pipelineEvidence));
         }
 
         return answers;
+    }
+
+    // The property is optional: absent reads as no evidence, and anything present must be a whole job-and-quote object.
+    private static bool TryReadPipelineEvidence(JsonNode? node, out ReviewPipelineEvidence? evidence)
+    {
+        evidence = null;
+
+        if (node is null)
+        {
+            return true;
+        }
+
+        if (ReadObject(node) is not { } cited
+            || !HasExactly(cited, PipelineEvidenceProperties, PipelineEvidenceProperties)
+            || VerdictQuestionsReader.ReadString(cited[JobProperty]) is not { } job
+            || VerdictQuestionsReader.ReadString(cited[QuoteProperty]) is not { } quote)
+        {
+            return false;
+        }
+
+        evidence = new ReviewPipelineEvidence(job, quote);
+        return true;
     }
 
     private static List<ReviewScanFindingAnswer>? ReadScanFindings(JsonNode? node)

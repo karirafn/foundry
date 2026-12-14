@@ -110,6 +110,26 @@
             "type": "string",
             "maxLength": 200,
             "pattern": "^[^\\r\\n]+$"
+          },
+          "pipelineEvidence": {
+            "description": "Only for a met answer that rests on a CI job's log: the job by its name as the review facts list it, and one line quoted verbatim from that job's supplied log excerpt. Foundry records the criterion not_verifiable when the quote is not in that excerpt.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["job", "quote"],
+            "properties": {
+              "job": {
+                "description": "The job's name exactly as the review facts' CI pipeline table lists it.",
+                "type": "string",
+                "minLength": 1
+              },
+              "quote": {
+                "description": "One line copied verbatim from the job's log excerpt file.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "^[^\\r\\n]+$"
+              }
+            }
           }
         }
       }

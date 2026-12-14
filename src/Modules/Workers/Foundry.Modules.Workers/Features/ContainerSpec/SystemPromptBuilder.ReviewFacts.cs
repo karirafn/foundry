@@ -41,7 +41,7 @@ internal static partial class SystemPromptBuilder
     /// <summary>
     /// Renders the facts code computed for a review run (ADR 0114): each acceptance criterion as <c>AC&lt;n&gt;: text</c>,
     /// the pull request description read at dispatch (ADR 0119) capped at <see cref="MaxPullRequestDescriptionChars"/>,
-    /// the checks gate's result, the production-without-tests flag, the Dependency Scan when it ran, and a table of the
+    /// the checks gate's result, the CI pipeline read at dispatch (ADR 0143), the production-without-tests flag, the Dependency Scan when it ran, and a table of the
     /// classified changed paths capped at <see cref="MaxReviewPathRows"/> rows behind an omission note. Criterion text and
     /// paths come from the issue and the repository, and the description from whoever last edited it, so they are
     /// XML-encoded like the issue content.
@@ -83,6 +83,11 @@ internal static partial class SystemPromptBuilder
         sb.Append(facts.ChecksPassed
             ? "Passed: every check on the reviewed commit passed. " + CoveredByChecksAvailableText + "\n\n"
             : "No checks ran on this pull request. " + CoveredByChecksUnavailableText + "\n\n");
+
+        if (facts.Pipeline is { } pipeline)
+        {
+            sb.Append(RenderPipeline(PipelineInput.From(pipeline, PipelineInput.ReviewDirectory), "### CI pipeline", ReviewPipelineUseText));
+        }
 
         sb.Append("### Tests\n\n");
         sb.Append(facts.ProductionChangedWithoutTests

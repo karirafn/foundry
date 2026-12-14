@@ -2179,6 +2179,7 @@ export interface components {
             id: string;
             status: components["schemas"]["ReviewCriterionStatus"];
             evidence: string;
+            pipelineEvidence?: null | components["schemas"]["ReviewPipelineEvidence"];
         };
         /** @enum {unknown} */
         ReviewCriterionStatus: "Met" | "Unmet" | "NotVerifiable" | "CoveredByChecks";
@@ -2197,6 +2198,10 @@ export interface components {
             category: components["schemas"]["ReviewCategory"];
             rule: null | components["schemas"]["ReviewRule"];
             body: string;
+        };
+        ReviewPipelineEvidence: {
+            job: string;
+            quote: string;
         };
         ReviewRule: {
             principle: null | string;

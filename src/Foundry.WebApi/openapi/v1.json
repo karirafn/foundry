@@ -7823,6 +7823,16 @@
           },
           "evidence": {
             "type": "string"
+          },
+          "pipelineEvidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReviewPipelineEvidence"
+              }
+            ]
           }
         }
       },
@@ -7900,6 +7910,21 @@
             ]
           },
           "body": {
+            "type": "string"
+          }
+        }
+      },
+      "ReviewPipelineEvidence": {
+        "required": [
+          "job",
+          "quote"
+        ],
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string"
+          },
+          "quote": {
             "type": "string"
           }
         }

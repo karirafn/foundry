@@ -26,6 +26,7 @@ using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
+using Foundry.Shared.Infrastructure.Docker;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -58,6 +59,7 @@ internal sealed class WorkerRunStart(
     ISystemNotificationBroadcaster broadcaster,
     IWorkerHostEntryResolver hostEntryResolver,
     IDependencyScanner dependencyScanner,
+    IPipelineResultQueries pipelineResultQueries,
     ILogger<WorkerRunStart> logger)
 {
     private const string NuGetConfigVariable = "FOUNDRY_NUGET_CONFIG";
@@ -232,6 +234,14 @@ internal sealed class WorkerRunStart(
         {
             reviewFacts = reviewFacts.WithDependencyScan(
                 await ScanDependenciesAsync(startingRun, claimed, prepared, reviewFacts, sourceToken, cancellationToken));
+        }
+
+        // Read after the carried-approval check, which supplies no pipeline. Only a passed checks gate has a finished
+        // pipeline whose job results a criterion can rest on (ADR 0143).
+        if (reviewFacts is not null && review!.ChecksPassed)
+        {
+            reviewFacts = reviewFacts.WithPipeline(
+                await ReadPipelineAsync(startingRun, claimed, reviewFacts.PullRequestUrl.Value, reviewFacts.ReviewedCommit, cancellationToken));
         }
 
         // Read after the carried-approval check, so a carried review makes no provider call for it.
@@ -1012,6 +1022,82 @@ internal sealed class WorkerRunStart(
         }
     }
 
+    // A revision on failed checks already reads the failing jobs' logs, so only the other revisions read the pipeline
+    // again, at the pull request's current head (ADR 0143).
+    private async Task<PipelineInput?> ReadRevisionPipelineAsync(
+        StartingRun startingRun,
+        ClaimedIssueDispatch? claimed,
+        CancellationToken cancellationToken)
+    {
+        if (claimed?.Context is not DispatchContext.Revision { Trigger: not RevisionTrigger.FailedChecks } revision)
+        {
+            return null;
+        }
+
+        PipelineFacts pipeline = await ReadPipelineAsync(startingRun, claimed, revision.PullRequestUrl, headCommit: null, cancellationToken);
+        return PipelineInput.From(pipeline, PipelineInput.RevisionDirectory);
+    }
+
+    private static IReadOnlyList<ContainerFile> PipelineFilesOf(ReviewPromptInput? reviewPrompt, PipelineInput? revisionPipeline) =>
+        reviewPrompt?.Facts.Pipeline is { } reviewPipeline
+            ? PipelineInput.From(reviewPipeline, PipelineInput.ReviewDirectory).Files
+            : revisionPipeline?.Files ?? [];
+
+    // A run needs the pipeline only for criteria about it, so a failed read is stated in its input and the run proceeds
+    // rather than failing (ADR 0143).
+    private async Task<PipelineFacts> ReadPipelineAsync(
+        StartingRun startingRun,
+        ClaimedIssueDispatch claimed,
+        string pullRequestUrl,
+        CommitSha? headCommit,
+        CancellationToken cancellationToken)
+    {
+        Result<PipelineResults> result;
+        try
+        {
+            result = await pipelineResultQueries.GetPipelineResultsAsync(
+                claimed.MonitoredRepositoryId,
+                pullRequestUrl,
+                headCommit?.Value,
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                ex,
+                "Worker run {WorkerRunId} for issue #{IssueNumber} could not read the CI pipeline; the run proceeds without it.",
+                startingRun.Id,
+                claimed.IssueNumber);
+            return new PipelineFacts.Unreadable("the provider could not be reached");
+        }
+
+        if (result is Result<PipelineResults>.Failure failure)
+        {
+            logger.LogWarning(
+                "Worker run {WorkerRunId} for issue #{IssueNumber} could not read the CI pipeline; the run proceeds without it: {Error}",
+                startingRun.Id,
+                claimed.IssueNumber,
+                failure.Error.Message);
+            return new PipelineFacts.Unreadable(failure.Error.Message);
+        }
+
+        PipelineResults pipeline = ((Result<PipelineResults>.Success)result).Value;
+
+        return CommitSha.TryFrom(pipeline.CommitSha, out CommitSha commit)
+            ? new PipelineFacts.Read(
+                pipeline.Url,
+                commit,
+                [.. pipeline.Jobs.Select(job => new PipelineJob(job.Name, job.Status, job.Url, JobLogOf(job.Log)))])
+            : new PipelineFacts.Unreadable($"the provider named the pipeline's commit '{pipeline.CommitSha}', which is not a commit SHA");
+    }
+
+    private static PipelineJobLog JobLogOf(PipelineJobLogResult log) => log switch
+    {
+        PipelineJobLogResult.Excerpt excerpt => new PipelineJobLog.Excerpt(excerpt.Text),
+        PipelineJobLogResult.OmittedByCap => new PipelineJobLog.OmittedByCap(),
+        _ => new PipelineJobLog.Unreadable(),
+    };
+
     // Most reviews need no description, so a failed read leaves the review running with the description marked
     // unreadable rather than failing it.
     private async Task<LivePullRequestBody> ReadPullRequestDescriptionAsync(
@@ -1127,6 +1213,7 @@ internal sealed class WorkerRunStart(
         (IReadOnlyList<FailingJobLog> failingJobLogs, CiTestReport testReport) = subject.Claim is null
             ? ([], new CiTestReport.NotApplicable())
             : await ReadFailingJobEvidenceAsync(subject.Claim, cancellationToken);
+        PipelineInput? revisionPipeline = await ReadRevisionPipelineAsync(startingRun, subject.Claim, cancellationToken);
 
         bool restricted = role.Capability == WorkerCapability.Restricted;
 
@@ -1163,7 +1250,8 @@ internal sealed class WorkerRunStart(
                 decisionRule: content.DecisionRuleFor(role.Role),
                 screenshots: screenshots,
                 testReport: testReport,
-                commentImages: commentImages);
+                commentImages: commentImages,
+                pipeline: revisionPipeline);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {
@@ -1290,7 +1378,7 @@ internal sealed class WorkerRunStart(
             CpuLimit = limits.CpuLimit,
             PidsLimit = limits.PidsLimit,
             VolumeMounts = volumeMounts,
-            Files = commentImages.Files,
+            Files = [.. commentImages.Files, .. PipelineFilesOf(reviewPrompt, revisionPipeline)],
             // The worker reaches the Package Source Proxy at host.docker.internal. Docker Desktop maps that name to its own
             // Windows-host address (192.168.65.254 and an IPv6 twin), not to the WSL2 distro Foundry may run in, so the
             // resolver picks the entry per dispatch instead of always using host-gateway.

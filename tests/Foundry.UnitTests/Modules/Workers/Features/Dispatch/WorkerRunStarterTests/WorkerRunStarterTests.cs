@@ -92,7 +92,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         IDependencyScanner? dependencyScanner = null,
         IRetrospectiveInputQueries? retrospectiveInputQueries = null,
         IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
-        IReviewImageQueries? reviewImageQueries = null)
+        IReviewImageQueries? reviewImageQueries = null,
+        IPipelineResultQueries? pipelineResultQueries = null)
     {
         return new ClaimedRunPipeline(
             _dbContext,
@@ -114,7 +115,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             dependencyScanner,
             retrospectiveInputQueries,
             postmortemSuggestionQueries,
-            reviewImageQueries);
+            reviewImageQueries,
+            pipelineResultQueries);
     }
 
     private static IssueClaimed BuildEvent(

@@ -76,6 +76,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<ISystemNotificationBroadcaster>(new CapturingSystemNotificationBroadcaster());
         services.AddSingleton<IWorkerHostEntryResolver>(new StubWorkerHostEntryResolver());
         services.AddSingleton<IDependencyScanner>(new FakeDependencyScanner());
+        services.AddSingleton<IPipelineResultQueries>(new StubPipelineResultQueries());
         services.AddSingleton<ILogger<WorkerRunStart>>(NullLogger<WorkerRunStart>.Instance);
         services.AddSingleton<WorkerRunStartSignal>();
         services.AddSingleton<StartingRunOwnership>();

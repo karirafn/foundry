@@ -18,7 +18,8 @@ public sealed record SuppliedReviewFacts
         IReadOnlyList<AcceptanceCriterion> criteria,
         IReadOnlyList<AddedLineRange>? addedLines = null,
         bool checksPassed = false,
-        DependencyScanFacts? dependencyScan = null)
+        DependencyScanFacts? dependencyScan = null,
+        PipelineFacts? pipeline = null)
     {
         ArgumentNullException.ThrowIfNull(classifiedPaths);
         ArgumentNullException.ThrowIfNull(criteria);
@@ -46,6 +47,7 @@ public sealed record SuppliedReviewFacts
         AddedLines = [.. addedLines ?? []];
         ChecksPassed = checksPassed;
         DependencyScan = dependencyScan;
+        Pipeline = pipeline;
     }
 
     /// <summary>
@@ -98,6 +100,13 @@ public sealed record SuppliedReviewFacts
     /// </summary>
     public DependencyScanFacts? DependencyScan { get; }
 
+    /// <summary>
+    /// The reviewed commit's CI pipeline read at dispatch (ADR 0143), against which a criterion answered from a quoted job
+    /// log line is checked; <see langword="null"/> when checks did not pass, for a carried approval, and for facts
+    /// recorded before pipelines were supplied.
+    /// </summary>
+    public PipelineFacts? Pipeline { get; }
+
     /// <summary>These facts with the Dependency Scan the scan step derived.</summary>
     public SuppliedReviewFacts WithDependencyScan(DependencyScanFacts dependencyScan)
     {
@@ -111,7 +120,25 @@ public sealed record SuppliedReviewFacts
             Criteria,
             AddedLines,
             ChecksPassed,
-            dependencyScan);
+            dependencyScan,
+            Pipeline);
+    }
+
+    /// <summary>These facts with the reviewed commit's CI pipeline read at dispatch.</summary>
+    public SuppliedReviewFacts WithPipeline(PipelineFacts pipeline)
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+
+        return new SuppliedReviewFacts(
+            PullRequestUrl,
+            ReviewedCommit,
+            PatchId,
+            ClassifiedPaths,
+            Criteria,
+            AddedLines,
+            ChecksPassed,
+            DependencyScan,
+            pipeline);
     }
 
     /// <summary>Whether the reviewed diff adds <paramref name="line"/> of <paramref name="path"/>, so a comment can sit on it.</summary>
@@ -134,7 +161,8 @@ public sealed record SuppliedReviewFacts
         && Criteria.SequenceEqual(other.Criteria)
         && AddedLines.SequenceEqual(other.AddedLines)
         && ChecksPassed == other.ChecksPassed
-        && Equals(DependencyScan, other.DependencyScan);
+        && Equals(DependencyScan, other.DependencyScan)
+        && Equals(Pipeline, other.Pipeline);
 
     public override int GetHashCode() =>
         HashCode.Combine(PullRequestUrl, ReviewedCommit, PatchId, ClassifiedPaths.Count, Criteria.Count, ChecksPassed);

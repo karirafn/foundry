@@ -482,6 +482,20 @@ internal interface IIssueProvider
         => Task.FromResult(Result<CiJobLog.Available>.Fail(JobLogErrors.NotSupported()));
 
     /// <summary>
+    /// Lists the pipeline of the pull request at <paramref name="pullRequestUrl"/> on <paramref name="headCommit"/>, or on its
+    /// current head when <see langword="null"/>: its page, its commit, and every job (ADR 0143). No pipeline on that commit
+    /// fails with <see cref="PipelineErrors.NoPipelineCode"/> or <see cref="PipelineErrors.OtherCommitCode"/>.
+    /// </summary>
+    /// <remarks>Providers without pipelines keep this default, which fails with
+    /// <see cref="PipelineErrors.NotSupportedCode"/> without any provider call.</remarks>
+    Task<Result<ProviderPipeline>> GetPipelineAsync(
+        RepositorySlug slug,
+        string pullRequestUrl,
+        string? headCommit,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<ProviderPipeline>.Fail(PipelineErrors.NotSupported()));
+
+    /// <summary>
     /// Reads the JUnit test report of the pipeline the first of <paramref name="checks"/> that is a CI job ran in.
     /// No check being a CI job answers <see cref="CiTestReport.NotApplicable"/>; a read that fails answers
     /// <see cref="CiTestReport.Unreadable"/>.
