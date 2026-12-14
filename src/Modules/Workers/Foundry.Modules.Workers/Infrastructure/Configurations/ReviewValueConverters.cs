@@ -24,6 +24,9 @@ internal static class ReviewValueConverters
         DefaultIgnoreCondition = JsonIgnoreCondition.Never,
     };
 
+    private const string PipelineReadToken = "read";
+    private const string PipelineUnreadableToken = "unreadable";
+
     // EF stores null without calling the converter, so the lambdas never see null.
     internal static readonly ValueConverter<SuppliedReviewFacts?, string> SuppliedFactsConverter = new(
         facts => SerializeFacts(facts!),
@@ -53,7 +56,8 @@ internal static class ReviewValueConverters
                 [.. facts.Criteria.Select(criterion => new StoredCriterion(criterion.Number, criterion.Text))],
                 [.. facts.AddedLines.Select(range => new StoredLineRange(range.Path, range.Start, range.End))],
                 facts.ChecksPassed,
-                facts.DependencyScan is null ? null : StoreScan(facts.DependencyScan)),
+                facts.DependencyScan is null ? null : StoreScan(facts.DependencyScan),
+                facts.Pipeline is null ? null : StorePipeline(facts.Pipeline)),
             JsonOptions);
 
     internal static SuppliedReviewFacts DeserializeFacts(string json)
@@ -69,8 +73,53 @@ internal static class ReviewValueConverters
             [.. stored.Criteria.Select(criterion => new AcceptanceCriterion(criterion.Number, criterion.Text))],
             [.. (stored.AddedLines ?? []).Select(range => new AddedLineRange(range.Path, range.Start, range.End))],
             stored.ChecksPassed ?? false,
-            stored.DependencyScan is null ? null : ReadScan(stored.DependencyScan));
+            stored.DependencyScan is null ? null : ReadScan(stored.DependencyScan),
+            stored.Pipeline is null ? null : ReadPipeline(stored.Pipeline));
     }
+
+    private static StoredPipeline StorePipeline(PipelineFacts pipeline) => pipeline switch
+    {
+        PipelineFacts.Read read => new StoredPipeline(
+            PipelineReadToken,
+            read.Url,
+            read.Commit.Value,
+            [.. read.Jobs.Select(job => new StoredPipelineJob(
+                job.Name,
+                job.Status,
+                job.Url,
+                JobLogToken(job.Log),
+                (job.Log as PipelineJobLog.Excerpt)?.Text))],
+            null),
+        PipelineFacts.Unreadable unreadable => new StoredPipeline(PipelineUnreadableToken, null, null, null, unreadable.Reason),
+        _ => throw new ArgumentOutOfRangeException(nameof(pipeline), pipeline, "Unknown pipeline facts."),
+    };
+
+    private static PipelineFacts ReadPipeline(StoredPipeline stored) => stored.Outcome switch
+    {
+        PipelineReadToken => new PipelineFacts.Read(
+            stored.Url ?? throw new InvalidOperationException("Stored pipeline facts carry no URL."),
+            CommitSha.From(stored.Commit ?? throw new InvalidOperationException("Stored pipeline facts carry no commit.")),
+            [.. (stored.Jobs ?? []).Select(job => new PipelineJob(job.Name, job.Status, job.Url, ReadJobLog(job)))]),
+        PipelineUnreadableToken => new PipelineFacts.Unreadable(
+            stored.Reason ?? throw new InvalidOperationException("Stored unreadable pipeline facts carry no reason.")),
+        _ => throw new InvalidOperationException($"Unknown stored pipeline outcome '{stored.Outcome}'."),
+    };
+
+    private static string JobLogToken(PipelineJobLog log) => log switch
+    {
+        PipelineJobLog.Excerpt => "excerpt",
+        PipelineJobLog.OmittedByCap => "omitted",
+        PipelineJobLog.Unreadable => "unreadable",
+        _ => throw new ArgumentOutOfRangeException(nameof(log), log, "Unknown pipeline job log."),
+    };
+
+    private static PipelineJobLog ReadJobLog(StoredPipelineJob job) => (job.Log, job.Excerpt) switch
+    {
+        ("excerpt", { } text) => new PipelineJobLog.Excerpt(text),
+        ("omitted", null) => new PipelineJobLog.OmittedByCap(),
+        ("unreadable", null) => new PipelineJobLog.Unreadable(),
+        _ => throw new InvalidOperationException($"Unknown stored pipeline job log '{job.Log}'."),
+    };
 
     private static StoredDependencyScan StoreScan(DependencyScanFacts scan) =>
         new(
@@ -137,7 +186,17 @@ internal static class ReviewValueConverters
         IReadOnlyList<StoredCriterion> Criteria,
         IReadOnlyList<StoredLineRange>? AddedLines,
         bool? ChecksPassed,
-        StoredDependencyScan? DependencyScan);
+        StoredDependencyScan? DependencyScan,
+        StoredPipeline? Pipeline = null);
+
+    private sealed record StoredPipeline(
+        string Outcome,
+        string? Url,
+        string? Commit,
+        IReadOnlyList<StoredPipelineJob>? Jobs,
+        string? Reason);
+
+    private sealed record StoredPipelineJob(string Name, string Status, string? Url, string Log, string? Excerpt);
 
     private sealed record StoredDependencyScan(
         IReadOnlyList<StoredToolScan> Tools,

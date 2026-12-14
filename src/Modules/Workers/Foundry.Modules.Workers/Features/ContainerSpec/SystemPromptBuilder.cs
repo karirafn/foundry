@@ -142,7 +142,8 @@ internal static partial class SystemPromptBuilder
         string decisionRule = "",
         ScreenshotRequirement screenshots = ScreenshotRequirement.None,
         CiTestReport? testReport = null,
-        CommentImages? commentImages = null)
+        CommentImages? commentImages = null,
+        PipelineInput? pipeline = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -160,6 +161,9 @@ internal static partial class SystemPromptBuilder
             : string.Empty;
         CommentImages images = commentImages ?? CommentImages.None;
         IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], images);
+        string pipelineSection = context is DispatchContext.Revision && pipeline is not null
+            ? "\n\n" + RenderPipeline(pipeline, "## CI pipeline", RevisionPipelineUseText).TrimEnd('\n')
+            : string.Empty;
 
         // Line endings are normalised to \n so bytes measured == bytes delivered, regardless of whether AppendLine
         // used \r\n on the host.
@@ -183,7 +187,7 @@ internal static partial class SystemPromptBuilder
 
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
                 + "\n\n" + TaskListInstruction
-                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes)
+                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes) + pipelineSection
                 + clarificationSection;
 
             // A revision section budgets its own feedback against the prompt it extends, so it returns the full prompt.

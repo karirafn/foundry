@@ -49,7 +49,7 @@ internal sealed partial class GitHubHttpClient
         List<WorkflowRunJob> jobs = [];
         foreach (GitHubWorkflowRunJobDto job in dto?.Jobs ?? [])
         {
-            jobs.Add(new WorkflowRunJob(job.Id, job.Name ?? string.Empty, job.HtmlUrl));
+            jobs.Add(new WorkflowRunJob(job.Id, job.Name ?? string.Empty, job.HtmlUrl, job.Status, job.Conclusion));
         }
 
         return Result<IReadOnlyList<WorkflowRunJob>>.Ok(jobs);
@@ -90,5 +90,5 @@ internal sealed partial class GitHubHttpClient
 
     private sealed record GitHubWorkflowRunJobsDto(IReadOnlyList<GitHubWorkflowRunJobDto>? Jobs);
 
-    private sealed record GitHubWorkflowRunJobDto(long Id, string? Name, string? HtmlUrl);
+    private sealed record GitHubWorkflowRunJobDto(long Id, string? Name, string? HtmlUrl, string? Status, string? Conclusion);
 }

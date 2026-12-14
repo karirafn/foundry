@@ -97,8 +97,18 @@ public sealed record ReviewFinding(
 /// <summary>A reviewer's answer for one dimension.</summary>
 public sealed record ReviewDimension(ReviewCategory Category, ReviewDimensionStatus Status, string Note);
 
-/// <summary>A reviewer's answer for one supplied acceptance criterion, by its id (<c>AC1</c>…).</summary>
-public sealed record ReviewCriterionAnswer(string Id, ReviewCriterionStatus Status, string Evidence);
+/// <summary>
+/// A reviewer's answer for one supplied acceptance criterion, by its id (<c>AC1</c>…). <paramref name="PipelineEvidence"/> names the CI job and the quoted line of
+/// its supplied log a <c>met</c> answer rests on (ADR 0143); code checks the quote against the supplied excerpt.
+/// </summary>
+public sealed record ReviewCriterionAnswer(
+    string Id,
+    ReviewCriterionStatus Status,
+    string Evidence,
+    ReviewPipelineEvidence? PipelineEvidence = null);
+
+/// <summary>A CI job, by its name as the review facts list it, and one line quoted verbatim from its supplied log excerpt.</summary>
+public sealed record ReviewPipelineEvidence(string Job, string Quote);
 
 /// <summary>A reviewer's answer for one introduced dependency finding, by its id (<c>SF1</c>…).</summary>
 public sealed record ReviewScanFindingAnswer(string Id, ScanFindingDisposition Disposition, string Evidence);

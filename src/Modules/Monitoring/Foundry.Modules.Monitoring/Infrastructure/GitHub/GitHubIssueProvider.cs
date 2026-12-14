@@ -538,6 +538,15 @@ internal sealed partial class GitHubIssueProvider(
         return httpClient.RerunJobAsync(apiBaseUrl, slug, jobId, token, cancellationToken);
     }
 
+    public Task<Result<ProviderPipeline>> GetPipelineAsync(
+        RepositorySlug slug,
+        string pullRequestUrl,
+        string? headCommit,
+        CancellationToken cancellationToken)
+    {
+        return httpClient.GetPipelineAsync(apiBaseUrl, slug, pullRequestUrl, headCommit, token, cancellationToken);
+    }
+
     public Task<Result<CiJobLog.Available>> GetJobLogAsync(
         RepositorySlug slug,
         long jobId,

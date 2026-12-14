@@ -61,7 +61,8 @@ internal sealed class ClaimedRunPipeline
         IDependencyScanner? dependencyScanner = null,
         IRetrospectiveInputQueries? retrospectiveInputQueries = null,
         IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
-        IReviewImageQueries? reviewImageQueries = null)
+        IReviewImageQueries? reviewImageQueries = null,
+        IPipelineResultQueries? pipelineResultQueries = null)
     {
         _dbContext = dbContext;
         _settingsQueries = settingsQueries;
@@ -86,6 +87,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(broadcaster);
         services.AddSingleton(hostEntryResolver);
         services.AddSingleton(dependencyScanner ?? new FakeDependencyScanner());
+        services.AddSingleton(pipelineResultQueries ?? new StubPipelineResultQueries());
         services.AddSingleton(logger);
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddSingleton(retrospectiveInputQueries ?? new NullRetrospectiveInputQueries());
