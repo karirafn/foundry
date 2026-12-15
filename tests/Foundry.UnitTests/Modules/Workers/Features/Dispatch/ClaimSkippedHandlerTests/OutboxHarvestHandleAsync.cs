@@ -81,6 +81,7 @@ public sealed class OutboxHarvestHandleAsync : IAsyncDisposable
             new NullDispatchPauseQueries(),
             new EveryRepositoryEligibleQuery(),
             new NullRetrospectiveInputQueries(),
+            new StubVettingInputQueries(),
             StubWorkerRoleCatalogStore.Empty(),
             new WorkerRunStartSignal(),
             new AgentActivityReconcileSignal(),
