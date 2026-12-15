@@ -1729,6 +1729,35 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("pending_retrospectives", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.PendingVetting", b =>
+                {
+                    b.Property<Guid>("SuggestionId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("suggestion_id");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("round");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("requested_at");
+
+                    b.Property<Guid>("VettingId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("vetting_id");
+
+                    b.Property<Guid?>("WorkerRunId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("worker_run_id");
+
+                    b.HasKey("SuggestionId", "Round");
+
+                    b.HasIndex("WorkerRunId");
+
+                    b.ToTable("pending_vettings", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.WorkerImageToolchain", b =>
                 {
                     b.Property<string>("ImageId")
@@ -1981,6 +2010,14 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("subject_kind");
 
+                    b.Property<Guid?>("SuggestionId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("suggestion_id");
+
+                    b.Property<string>("SuppliedEvidenceIds")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("supplied_evidence_ids");
+
                     b.Property<string>("SuppliedOpenIssueNumbers")
                         .HasMaxLength(2147483647)
                         .HasColumnType("TEXT")
@@ -2009,6 +2046,11 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("supplied_spec_hash");
 
+                    b.Property<string>("TargetUnavailableReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("target_unavailable_reason");
+
                     b.Property<string>("ToolErrors")
                         .HasColumnType("TEXT")
                         .HasColumnName("tool_errors");
@@ -2027,6 +2069,10 @@ namespace Foundry.WebApi.Migrations
                         .IsUnicode(false)
                         .HasColumnType("TEXT")
                         .HasColumnName("verdict_status");
+
+                    b.Property<Guid?>("VettingId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("vetting_id");
 
                     b.Property<string>("state")
                         .IsConcurrencyToken()

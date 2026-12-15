@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "reason", "files", "friction"],
+  "properties": {
+    "verdict": {
+      "description": "holds: the suggestion stands as written; rework: only part of it holds, rewritten in reworked; dismiss: its premise is false, already implemented, forbidden by a decision record or rejected by a dismissal.",
+      "type": "string",
+      "enum": ["holds", "rework", "dismiss"]
+    },
+    "reason": {
+      "description": "What was traced and what it showed, in at most 300 characters.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "files": {
+      "description": "Repository-relative paths read that decided the verdict; a path in the target checkout starts with target/.",
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "friction": {
+      "$ref": "#/$defs/friction"
+    },
+    "reworked": {
+      "description": "The supported part of the suggestion, rewritten. Required for rework, and only then.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "summary", "change", "acceptanceCriteria", "target", "evidence"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "change": { "description": "What to change, concretely.", "type": "string", "minLength": 1, "maxLength": 1500 },
+        "acceptanceCriteria": {
+          "description": "Given, When, Then lines a reviewer can check.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+        },
+        "target": {
+          "description": "foundry for a change to Foundry; repository for a change to the repository the cited entries belong to.",
+          "type": "string",
+          "enum": ["foundry", "repository"]
+        },
+        "evidence": {
+          "description": "The entry_id values from suggestion.json the rework still rests on. May be empty.",
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 20,
+          "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": { "verdict": { "const": "rework" } },
+    "required": ["verdict"]
+  },
+  "then": {
+    "required": ["reworked"]
+  },
+  "else": {
+    "not": { "required": ["reworked"] }
+  }
+}

@@ -37,10 +37,10 @@ public sealed class Capability
     }
 
     [Fact]
-    public void EveryDispatchableRole_ListsTriageThenImplementThenReviewThenPostmortemThenRetrospective()
+    public void EveryDispatchableRole_ListsTriageThenImplementThenReviewThenPostmortemThenRetrospectiveThenVetting()
     {
         // Assert
-        WorkerRole.All.ShouldBe([WorkerRole.Triage, WorkerRole.Implement, WorkerRole.Review, WorkerRole.Postmortem, WorkerRole.Retrospective]);
+        WorkerRole.All.ShouldBe([WorkerRole.Triage, WorkerRole.Implement, WorkerRole.Review, WorkerRole.Postmortem, WorkerRole.Retrospective, WorkerRole.Vetting]);
     }
 
     [Fact]
@@ -58,6 +58,7 @@ public sealed class Capability
     [InlineData("review", true)]
     [InlineData("postmortem", false)]
     [InlineData("retrospective", false)]
+    [InlineData("vetting", false)]
     public void EachRole_DeclaresWhetherItsRunClaimsItsIssue(string roleName, bool expected)
     {
         // Assert
@@ -74,12 +75,23 @@ public sealed class Capability
         WorkerRole.Retrospective.CarriesDecisionRule.ShouldBeFalse();
     }
 
+    [Fact]
+    public void TheVettingRole_RunsRestrictedWithNoPrincipleSectionsAndNoDecisionRule()
+    {
+        // Assert
+        WorkerRole.Vetting.Name.ShouldBe("vetting");
+        WorkerRole.Vetting.Capability.ShouldBe(WorkerCapability.Restricted);
+        WorkerRole.Vetting.PrincipleSections.ShouldBe(PrincipleSectionSet.None);
+        WorkerRole.Vetting.CarriesDecisionRule.ShouldBeFalse();
+    }
+
     [Theory]
     [InlineData("triage", RunSubjectKind.ClaimedIssue)]
     [InlineData("implement", RunSubjectKind.ClaimedIssue)]
     [InlineData("review", RunSubjectKind.ClaimedIssue)]
     [InlineData("postmortem", RunSubjectKind.FinishedIssue)]
     [InlineData("retrospective", RunSubjectKind.None)]
+    [InlineData("vetting", RunSubjectKind.None)]
     public void EachRole_DeclaresItsRunSubjectKind(string roleName, RunSubjectKind expected)
     {
         // Assert
