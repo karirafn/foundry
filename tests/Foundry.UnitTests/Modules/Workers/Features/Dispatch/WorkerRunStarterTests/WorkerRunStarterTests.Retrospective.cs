@@ -76,7 +76,8 @@ public sealed partial class HandleAsync
         {
             AuditOutcome = new AuditPrepareOutcome.Prepared(
                 new RetrospectiveSourceFacts(RunningCommit, ["src/A.cs"]),
-                CommitNotOnRemote: false),
+                CommitNotOnRemote: false,
+                Target: null),
         };
 
         // Act
@@ -113,7 +114,8 @@ public sealed partial class HandleAsync
         {
             AuditOutcome = new AuditPrepareOutcome.Prepared(
                 new RetrospectiveSourceFacts(RunningCommit, ["src/A.cs"]),
-                CommitNotOnRemote: false),
+                CommitNotOnRemote: false,
+                Target: null),
         };
 
         // Act
@@ -186,7 +188,7 @@ public sealed partial class HandleAsync
         // Arrange
         FakePublisher publisher = new()
         {
-            AuditOutcome = new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: true),
+            AuditOutcome = new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: true, Target: null),
         };
 
         // Act

@@ -28,7 +28,7 @@ internal sealed class FakePublisher(PrepareOutcome? outcome = null, ReviewPacket
     public IReadOnlyList<AuditPrepareRequest> AuditRequests => _auditRequests;
 
     /// <summary>What audit mode returns; by default the input is written and no source was read.</summary>
-    public AuditPrepareOutcome AuditOutcome { get; set; } = new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: false);
+    public AuditPrepareOutcome AuditOutcome { get; set; } = new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: false, Target: null);
 
     public Task<AuditPrepareOutcome> PrepareAuditAsync(AuditPrepareRequest request, CancellationToken cancellationToken)
     {

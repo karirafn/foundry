@@ -70,6 +70,12 @@ internal static class PublisherContainerSpec
             environment["SOURCE_COMMIT"] = source.Commit.Value;
         }
 
+        if (request.Target is { } target)
+        {
+            environment["TARGET_CLONE_URL"] = target.CloneUrl.ToString();
+            environment["TARGET_GIT_PAT"] = target.GitPat;
+        }
+
         return Build(request.RunId, environment, "audit", request.Limits) with { Files = AuditFiles(request) };
     }
 

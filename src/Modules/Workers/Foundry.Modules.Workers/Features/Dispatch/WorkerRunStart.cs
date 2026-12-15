@@ -479,6 +479,7 @@ internal sealed class WorkerRunStart(
                 input.TrackRecordJson,
                 input.FrictionJson,
                 sourceRequest,
+                Target: null,
                 limits),
             cancellationToken);
         startingRun.RecordPrepareDuration(Stopwatch.GetElapsedTime(prepareStartedAt));

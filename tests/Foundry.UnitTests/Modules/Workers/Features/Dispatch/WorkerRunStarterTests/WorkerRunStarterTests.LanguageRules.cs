@@ -83,7 +83,8 @@ public sealed partial class HandleAsync
         {
             AuditOutcome = new AuditPrepareOutcome.Prepared(
                 new RetrospectiveSourceFacts(RunningCommit, ["src/A.cs"]),
-                CommitNotOnRemote: false),
+                CommitNotOnRemote: false,
+                Target: null),
         };
 
         // Act

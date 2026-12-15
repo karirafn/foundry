@@ -94,7 +94,7 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
             }
 
             string? log = await runtime.GetAllLogsAsync(containerId, cancellationToken);
-            return AuditOutputParser.Parse(exitCode.Value, log, request.Source?.Commit);
+            return AuditOutputParser.Parse(exitCode.Value, log, request.Source?.Commit, request.Target is not null);
         }
         catch (DockerApiException ex)
         {

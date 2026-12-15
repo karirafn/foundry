@@ -11,6 +11,8 @@ bats_require_minimum_version 1.5.0
 PUBLISHER="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)/publisher/publisher.sh"
 
 AUTH_URL="https://oauth2@git.example.test/owner/repo.git"
+# The audit target's repository, as the publisher builds its URL from TARGET_CLONE_URL.
+TARGET_AUTH_URL="https://oauth2@git.example.test/owner/target.git"
 
 setup() {
     REAL_GIT="$(command -v git)"
@@ -35,9 +37,10 @@ setup() {
     export GIT_PAT="ghp_publisher_token"
     unset RUN_BRANCH RUN_ID BASE_DEFAULT_SHA BASE_BRANCH_SHA AUTHOR_NAME AUTHOR_EMAIL REVIEW_BRANCH REVIEW_COMMIT
     unset AUDIT_PACKET AUDIT_SUGGESTIONS AUDIT_REPOSITORIES AUDIT_TRACK_RECORD SOURCE_COMMIT
-    unset SCREENSHOTS PROVIDER REPOSITORY_API_URL
+    unset SCREENSHOTS PROVIDER REPOSITORY_API_URL TARGET_CLONE_URL TARGET_GIT_PAT
 
     REMOTE="$BATS_TEST_TMPDIR/remote.git"
+    TARGET_REMOTE="$BATS_TEST_TMPDIR/target.git"
     make_remote main
     make_git_wrapper
     make_sleep_stub
@@ -192,7 +195,11 @@ for arg in "\$@"; do
 done
 args=()
 for arg in "\$@"; do
-    if [ "\$arg" = "$AUTH_URL" ]; then
+    if [ "\$arg" = "$AUTH_URL" ] || [ "\$arg" = "$TARGET_AUTH_URL" ]; then
+        mapped="$REMOTE"
+        if [ "\$arg" = "$TARGET_AUTH_URL" ]; then
+            mapped="$TARGET_REMOTE"
+        fi
         if [ "\$subcommand" = fetch ] && [ -x "$BATS_TEST_TMPDIR/before_fetch" ]; then
             "$BATS_TEST_TMPDIR/before_fetch"
             rm "$BATS_TEST_TMPDIR/before_fetch"
@@ -222,7 +229,7 @@ for arg in "\$@"; do
             echo "fatal: Authentication failed for '$AUTH_URL'" >&2
             exit 128
         fi
-        arg="$REMOTE"
+        arg="\$mapped"
     fi
     args+=("\$arg")
 done
@@ -3632,4 +3639,227 @@ add_remote_file() {
     [ "$status" -ne 0 ]
     [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=SOURCE_COMMIT must be a 40-hex commit SHA"* ]]
     [ ! -f "$BATS_TEST_TMPDIR/git_args" ]
+}
+
+# ---------------------------------------------------------------------------
+# Audit mode's optional target: the default branch of the repository a suggestion targets, fetched with its own
+# token and bundled as refs/foundry/target.
+# ---------------------------------------------------------------------------
+
+# make_target_remote <default_branch> — a bare target repository whose default branch adds README.md and lib/x y.txt.
+make_target_remote() {
+    local seed="$BATS_TEST_TMPDIR/target-seed"
+    "$REAL_GIT" init --quiet -b "$1" "$seed"
+    mkdir -p "$seed/lib"
+    printf 'readme\n' > "$seed/README.md"
+    printf 'x\n' > "$seed/lib/x y.txt"
+    "$REAL_GIT" -C "$seed" add README.md "lib/x y.txt"
+    "$REAL_GIT" -C "$seed" -c user.name=t -c user.email=t@t commit --quiet -m target
+    "$REAL_GIT" clone --quiet --bare "$seed" "$TARGET_REMOTE"
+}
+
+# request_target — audit mode is asked for the target, with the target's own token.
+request_target() {
+    export TARGET_CLONE_URL="https://git.example.test/owner/target"
+    export TARGET_GIT_PAT="glpat_target_token"
+}
+
+target_sha() {
+    "$REAL_GIT" -C "$TARGET_REMOTE" rev-parse "refs/heads/$1"
+}
+
+target_fetch_count() {
+    grep -c " fetch .*$TARGET_AUTH_URL" "$BATS_TEST_TMPDIR/git_args" || true
+}
+
+source_fetch_count() {
+    grep -c " fetch .*$AUTH_URL" "$BATS_TEST_TMPDIR/git_args" || true
+}
+
+@test "audit: TARGET_CLONE_URL bundles the target's default branch as refs/foundry/target and lists its blob paths" {
+    upload_audit_input
+    unset CLONE_URL GIT_PAT
+    make_target_remote trunk
+    request_target
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    [ "$("$REAL_GIT" bundle list-heads "$FOUNDRY_HANDOFF_DIR/in/target.bundle")" = "$(target_sha trunk) refs/foundry/target" ]
+    [ "$(stat -c '%a' "$FOUNDRY_HANDOFF_DIR/in/target.bundle")" = "644" ]
+    [ ! -e "$FOUNDRY_HANDOFF_DIR/in/.target.bundle.tmp" ]
+    [ ! -e "$FOUNDRY_HANDOFF_DIR/in/source.bundle" ]
+    [ "$(grep '^FOUNDRY_' <<< "$output")" = "$(printf '%s\n' \
+        'FOUNDRY_TARGET_PATH README.md' \
+        'FOUNDRY_TARGET_PATH lib/x y.txt' \
+        'FOUNDRY_TARGET_READY' \
+        'FOUNDRY_AUDIT_READY')" ]
+}
+
+@test "audit: the target is fetched with TARGET_GIT_PAT through GIT_ASKPASS only" {
+    upload_audit_input
+    make_target_remote main
+    request_target
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/askpass_answer")" = "glpat_target_token" ]
+    ! grep -q "glpat_target_token" "$BATS_TEST_TMPDIR/git_args"
+    grep -q "ls-remote --symref $TARGET_AUTH_URL HEAD" "$BATS_TEST_TMPDIR/git_args"
+}
+
+@test "audit: the source block comes before the target block, and FOUNDRY_AUDIT_READY last" {
+    upload_audit_input
+    add_remote_file src/App.cs "class App {}"
+    export SOURCE_COMMIT
+    SOURCE_COMMIT="$("$REAL_GIT" -C "$REMOTE" rev-parse refs/heads/main)"
+    make_target_remote main
+    request_target
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    [ "$(grep '^FOUNDRY_' <<< "$output")" = "$(printf '%s\n' \
+        'FOUNDRY_SOURCE_PATH src/App.cs' \
+        'FOUNDRY_SOURCE_READY' \
+        'FOUNDRY_TARGET_PATH README.md' \
+        'FOUNDRY_TARGET_PATH lib/x y.txt' \
+        'FOUNDRY_TARGET_READY' \
+        'FOUNDRY_AUDIT_READY')" ]
+    "$REAL_GIT" bundle list-heads "$FOUNDRY_HANDOFF_DIR/in/source.bundle" | grep -qx "$SOURCE_COMMIT refs/foundry/source"
+    [ "$("$REAL_GIT" bundle list-heads "$FOUNDRY_HANDOFF_DIR/in/target.bundle")" = "$(target_sha main) refs/foundry/target" ]
+}
+
+@test "audit: one transient failure in each fetch is retried by that fetch alone" {
+    upload_audit_input
+    export SOURCE_COMMIT
+    SOURCE_COMMIT="$("$REAL_GIT" -C "$REMOTE" rev-parse refs/heads/main)"
+    make_target_remote main
+    request_target
+    # The source fetch fails once; the target's ls-remote (audit's only ls-remote) fails once.
+    provider_errors_on fetch "$GIT_TRUNCATED_PACK"
+    provider_errors_on ls-remote "$GIT_HTTP_503"
+
+    run --separate-stderr sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    grep -qx 'FOUNDRY_SOURCE_READY' <<< "$output"
+    grep -qx 'FOUNDRY_TARGET_READY' <<< "$output"
+    [ "$(grep -c 'attempt 1 of 4.*retrying in 5s' <<< "$stderr")" -eq 2 ]
+    [ "$(grep -c 'retrying' <<< "$stderr")" -eq 2 ]
+    [ "$(source_fetch_count)" -eq 2 ]
+    [ "$(target_fetch_count)" -eq 1 ]
+    [ "$(sleeps)" = "$(printf '5\n5')" ]
+}
+
+@test "audit: an empty target repository prints FOUNDRY_TARGET_UNAVAILABLE no_default_branch, writes no bundle and exits 0" {
+    upload_audit_input
+    "$REAL_GIT" init --quiet --bare "$TARGET_REMOTE"
+    request_target
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    [ "$(grep '^FOUNDRY_' <<< "$output")" = "$(printf '%s\n' \
+        'FOUNDRY_TARGET_UNAVAILABLE no_default_branch' \
+        'FOUNDRY_AUDIT_READY')" ]
+    [ ! -e "$FOUNDRY_HANDOFF_DIR/in/target.bundle" ]
+    [ -z "$(sleeps)" ]
+}
+
+@test "audit: a target default branch that vanishes before the fetch is unavailable, not a failure" {
+    upload_audit_input
+    make_target_remote main
+    request_target
+    before_fetch "'$REAL_GIT' -C '$TARGET_REMOTE' update-ref -d refs/heads/main"
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -eq 0 ]
+    [ "$(grep '^FOUNDRY_' <<< "$output")" = "$(printf '%s\n' \
+        'FOUNDRY_TARGET_UNAVAILABLE no_default_branch' \
+        'FOUNDRY_AUDIT_READY')" ]
+    [ ! -e "$FOUNDRY_HANDOFF_DIR/in/target.bundle" ]
+    [ -z "$(sleeps)" ]
+}
+
+@test "audit: an unreachable target is retried, then fails the audit at stage=unreachable" {
+    upload_audit_input
+    make_target_remote main
+    request_target
+    provider_errors "$GIT_DNS_FAILURE" "$GIT_DNS_FAILURE" "$GIT_DNS_FAILURE" "$GIT_DNS_FAILURE"
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=unreachable detail=could not reach the repository: $GIT_DNS_FAILURE"* ]]
+    [[ "$output" != *"FOUNDRY_TARGET_UNAVAILABLE"* ]]
+    [[ "$output" != *"FOUNDRY_AUDIT_READY"* ]]
+    [ "$(sleeps)" = "$(printf '5\n15\n40')" ]
+    [ ! -e "$FOUNDRY_HANDOFF_DIR/in/target.bundle" ]
+}
+
+@test "audit: a refused target fetch is not retried and fails at stage=refused" {
+    upload_audit_input
+    make_target_remote main
+    request_target
+    provider_failure "$GITHUB_NOT_FOUND"
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=refused detail=could not reach the target repository: "* ]]
+    [ -z "$(sleeps)" ]
+}
+
+@test "audit: a target default branch with unsupported characters fails at stage=clone" {
+    upload_audit_input
+    make_target_remote 'we;ird'
+    request_target
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=the target repository's default branch name has unsupported characters"* ]]
+    [ ! -e "$FOUNDRY_HANDOFF_DIR/in/target.bundle" ]
+}
+
+@test "audit: TARGET_CLONE_URL without TARGET_GIT_PAT fails at stage=clone before any git transfer" {
+    upload_audit_input
+    request_target
+    unset TARGET_GIT_PAT
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=TARGET_GIT_PAT is required with TARGET_CLONE_URL"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/git_args" ]
+}
+
+@test "audit: a TARGET_CLONE_URL that is not https fails at stage=clone before any git transfer" {
+    upload_audit_input
+    request_target
+    export TARGET_CLONE_URL="git@git.example.test:owner/target.git"
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=clone detail=TARGET_CLONE_URL must be an https:// URL"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/git_args" ]
+}
+
+@test "audit: a target input error fails before the source is fetched" {
+    upload_audit_input
+    export SOURCE_COMMIT
+    SOURCE_COMMIT="$("$REAL_GIT" -C "$REMOTE" rev-parse refs/heads/main)"
+    request_target
+    unset TARGET_GIT_PAT
+
+    run sh "$PUBLISHER" audit
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"stage=clone detail=TARGET_GIT_PAT is required with TARGET_CLONE_URL"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/git_args" ]
+    [ ! -e "$FOUNDRY_HANDOFF_DIR/in/source.bundle" ]
 }

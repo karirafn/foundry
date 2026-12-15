@@ -4605,6 +4605,87 @@ FAKE
     [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
 }
 
+# make_target_bundle — writes in/target.bundle the way the Publisher's audit mode
+# does: one commit holding lib/Target.cs, as refs/foundry/target.  Sets TARGET_SHA.
+make_target_bundle() {
+    local seed="$BATS_TEST_TMPDIR/target-seed"
+    command git init --quiet -b trunk "$seed"
+    /bin/mkdir -p "$seed/lib"
+    printf 'class Target {}\n' > "$seed/lib/Target.cs"
+    command git -C "$seed" add lib/Target.cs
+    command git -C "$seed" -c user.name=t -c user.email=t@t commit --quiet -m target
+    command git -C "$seed" update-ref refs/foundry/target HEAD
+    command git -C "$seed" bundle create "$FOUNDRY_HANDOFF_DIR/in/target.bundle" refs/foundry/target > /dev/null 2>&1
+    TARGET_SHA="$(command git -C "$seed" rev-parse HEAD)"
+}
+
+@test "no subject: a target bundle is checked out read-only at target/ beside the source checkout" {
+    prepare_no_subject_test
+    make_source_bundle
+    make_target_bundle
+    make_fake_claude_record_cwd
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/claude_cwd")" = "$FOUNDRY_WORKSPACE_DIR" ]
+    [ "$(workspace_git rev-parse HEAD)" = "$SOURCE_COMMIT" ]
+    [ "$(command git -C "$FOUNDRY_WORKSPACE_DIR/target" rev-parse HEAD)" = "$TARGET_SHA" ]
+    ! command git -C "$FOUNDRY_WORKSPACE_DIR/target" symbolic-ref --quiet HEAD
+    [ "$(cat "$FOUNDRY_WORKSPACE_DIR/target/lib/Target.cs")" = "class Target {}" ]
+    [ "$(cat "$FOUNDRY_WORKSPACE_DIR/src/App.cs")" = "class App {}" ]
+    [ -z "$(workspace_git status --porcelain)" ]
+    [ -z "$(find "$FOUNDRY_WORKSPACE_DIR" -perm /222)" ]
+}
+
+@test "no subject: a target bundle without a source bundle is checked out read-only in an otherwise empty workspace" {
+    prepare_no_subject_test
+    make_target_bundle
+    make_fake_claude_record_cwd
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(ls -A "$FOUNDRY_WORKSPACE_DIR")" = "target" ]
+    [ "$(command git -C "$FOUNDRY_WORKSPACE_DIR/target" rev-parse HEAD)" = "$TARGET_SHA" ]
+    [ -z "$(find "$FOUNDRY_WORKSPACE_DIR" -perm /222)" ]
+}
+
+@test "no subject: an unreadable target bundle fails bootstrap at stage=source before claude" {
+    prepare_no_subject_test
+    make_source_bundle
+    printf 'not a bundle\n' > "$FOUNDRY_HANDOFF_DIR/in/target.bundle"
+    make_fake_claude
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=source detail=could not check out the target from the target bundle"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
+@test "no subject: a source tree holding a target/ path fails bootstrap at stage=source rather than mix the trees" {
+    prepare_no_subject_test
+    local seed="$BATS_TEST_TMPDIR/seed"
+    command git init --quiet -b main "$seed"
+    /bin/mkdir -p "$seed/target"
+    printf 'x\n' > "$seed/target/own.txt"
+    command git -C "$seed" add target/own.txt
+    command git -C "$seed" -c user.name=t -c user.email=t@t commit --quiet -m source
+    command git -C "$seed" update-ref refs/foundry/source HEAD
+    command git -C "$seed" bundle create "$FOUNDRY_HANDOFF_DIR/in/source.bundle" refs/foundry/source > /dev/null 2>&1
+    export SOURCE_COMMIT
+    SOURCE_COMMIT="$(seed_sha HEAD)"
+    make_target_bundle
+    make_fake_claude
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=source detail=could not check out the target from the target bundle"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
 @test "no subject: a missing audit input fails bootstrap at stage=clone before claude" {
     prepare_no_subject_test
     rm -rf "$FOUNDRY_HANDOFF_DIR/in/audit"

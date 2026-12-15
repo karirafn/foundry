@@ -108,6 +108,34 @@ public sealed class ForAudit
             () => spec.Command.ShouldBe(["audit"]));
     }
 
+    [Fact]
+    public void AnAuditWithATarget_SetsTheTargetVariablesWithoutTheSourceOnes()
+    {
+        // Arrange
+        AuditTargetRequest target = new(new Uri("https://gitlab.example.com/group/app.git"), "target-token");
+
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForAudit(Request(trackRecordJson: null) with { Target = target });
+
+        // Assert
+        spec.ShouldSatisfyAllConditions(
+            () => spec.EnvironmentVariables["TARGET_CLONE_URL"].ShouldBe("https://gitlab.example.com/group/app.git"),
+            () => spec.EnvironmentVariables["TARGET_GIT_PAT"].ShouldBe("target-token"),
+            () => spec.EnvironmentVariables.Keys.ShouldNotContain("GIT_PAT"),
+            () => spec.EnvironmentVariables.Keys.ShouldNotContain("CLONE_URL"),
+            () => spec.Command.ShouldBe(["audit"]));
+    }
+
+    [Fact]
+    public void AnAuditWithoutATarget_SetsNoTargetVariable()
+    {
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForAudit(Request(trackRecordJson: null));
+
+        // Assert
+        spec.EnvironmentVariables.Keys.ShouldNotContain(key => key.StartsWith("TARGET_", StringComparison.Ordinal));
+    }
+
     private static AuditPrepareRequest Request(string? trackRecordJson, string? frictionJson = null) =>
         new(
             WorkerRunId.New(),
@@ -117,5 +145,6 @@ public sealed class ForAudit
             trackRecordJson,
             frictionJson,
             Source: null,
+            Target: null,
             new WorkerResourceLimitsSnapshot(2048, 2, 512));
 }
