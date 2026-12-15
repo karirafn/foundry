@@ -108,8 +108,8 @@ internal sealed partial class GitHubHttpClient
     }
 
     /// <summary>
-    /// Searches the 100 most recently created issues in any state
-    /// (<c>GET /repos/{owner}/{repo}/issues?state=all&amp;sort=created&amp;direction=desc</c>), skipping pull requests,
+    /// Searches the 100 most recently created open issues
+    /// (<c>GET /repos/{owner}/{repo}/issues?state=open&amp;sort=created&amp;direction=desc</c>), skipping pull requests,
     /// for a body containing <paramref name="marker"/>.
     /// </summary>
     public async Task<Result<MarkerSearch>> FindIssueByMarkerAsync(
@@ -130,7 +130,7 @@ internal sealed partial class GitHubHttpClient
             HttpMethod.Get,
             new Uri(
                 EnsureTrailingSlash(apiBaseUrl),
-                $"{RepositoryPath(slug)}/issues?state=all&sort=created&direction=desc&per_page={RecentIssueCount}"));
+                $"{RepositoryPath(slug)}/issues?state=open&sort=created&direction=desc&per_page={RecentIssueCount}"));
         AddGitHubHeaders(request, token);
 
         Result<List<GitHubFiledIssueDto>> read = await SendFilingReadAsync<List<GitHubFiledIssueDto>>(request, action, cancellationToken);

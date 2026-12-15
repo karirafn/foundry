@@ -13,7 +13,7 @@ namespace Foundry.Modules.Monitoring.Features.SuggestionFiling;
 
 /// <summary>
 /// Files a suggestion's issue on its repository with the account token. The outbox delivers at least once, so the
-/// repository's recent issues are first searched for the suggestion's marker and a found issue is reported instead of a
+/// repository's recent open issues are first searched for the suggestion's marker and a found issue is reported instead of a
 /// second one. Only the requested labels the repository defines are applied, and the labels the provider reports back
 /// decide whether the trigger label stuck. A transient failure throws so the relay retries; any other failure is
 /// reported as <see cref="SuggestionIssueFilingFailed"/>.

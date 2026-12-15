@@ -283,7 +283,7 @@ internal interface IIssueProvider
             RunPublishingErrors.Permanent("This provider does not support creating issues.")));
 
     /// <summary>
-    /// Searches the repository's 100 most recently created issues, in any state and never a pull/merge request, for one
+    /// Searches the repository's 100 most recently created open issues, never a pull/merge request, for one
     /// whose body contains <paramref name="marker"/>. A failure carries the <see cref="RunPublishingErrors"/> codes.
     /// </summary>
     /// <remarks>Providers without the search keep this default, which fails permanently without any provider call.</remarks>

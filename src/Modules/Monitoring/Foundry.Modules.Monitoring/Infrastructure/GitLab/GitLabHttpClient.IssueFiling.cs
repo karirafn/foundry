@@ -107,8 +107,8 @@ internal sealed partial class GitLabHttpClient
     }
 
     /// <summary>
-    /// Searches the 100 most recently created issues in any state
-    /// (<c>GET /projects/:id/issues?order_by=created_at&amp;sort=desc</c>) for a description containing
+    /// Searches the 100 most recently created open issues
+    /// (<c>GET /projects/:id/issues?state=opened&amp;order_by=created_at&amp;sort=desc</c>) for a description containing
     /// <paramref name="marker"/>.
     /// </summary>
     public async Task<Result<MarkerSearch>> FindIssueByMarkerAsync(
@@ -129,7 +129,7 @@ internal sealed partial class GitLabHttpClient
             HttpMethod.Get,
             new Uri(
                 EnsureTrailingSlash(apiBaseUrl),
-                $"{ProjectPath(slug)}/issues?order_by=created_at&sort=desc&per_page={RecentIssueCount}"));
+                $"{ProjectPath(slug)}/issues?state=opened&order_by=created_at&sort=desc&per_page={RecentIssueCount}"));
         AddCommonHeaders(request, token);
 
         Result<List<GitLabFiledIssueDto>> read = await SendFilingReadAsync<List<GitLabFiledIssueDto>>(request, action, cancellationToken);
