@@ -12,4 +12,6 @@ internal sealed record WorkerRunFailed(
     string Category,
     string? BranchName,
     bool ClaimsIssue = true,
-    Guid? AuditId = null) : IDomainEvent;
+    Guid? AuditId = null,
+    Guid? SuggestionId = null,
+    Guid? VettingId = null) : IDomainEvent;

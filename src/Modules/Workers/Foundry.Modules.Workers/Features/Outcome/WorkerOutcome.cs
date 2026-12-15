@@ -102,6 +102,15 @@ internal abstract record WorkerOutcome
         RunResultSummary? Summary) : WorkerOutcome;
 
     /// <summary>
+    /// A vetting run exited 0 with a schema-valid verdict whose rework cites only supplied evidence. It belongs to no issue
+    /// and leaves no branch.
+    /// </summary>
+    internal sealed record VettingCompleted(
+        VettingVerdict Verdict,
+        string? ContainerOutput,
+        RunResultSummary? Summary) : WorkerOutcome;
+
+    /// <summary>
     /// A transient or unknown provider error; the caller should not transition state and may retry.
     /// </summary>
     internal sealed record Indeterminate(Error Error) : WorkerOutcome;

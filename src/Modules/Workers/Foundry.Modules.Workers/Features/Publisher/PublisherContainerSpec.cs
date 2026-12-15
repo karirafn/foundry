@@ -90,19 +90,34 @@ internal static class PublisherContainerSpec
         [
             new ContainerFile.Directory(inputDirectory, PublisherUid, PublisherUid, DirectoryMode),
             new ContainerFile.Directory(auditDirectory, PublisherUid, PublisherUid, DirectoryMode),
-            AuditFile(auditDirectory, "packet.json", request.PacketJson),
-            AuditFile(auditDirectory, "suggestions.json", request.SuggestionsJson),
-            AuditFile(auditDirectory, "repositories.json", request.RepositoriesJson),
         ];
 
-        if (request.TrackRecordJson is { } trackRecord)
+        switch (request.Input)
         {
-            files.Add(AuditFile(auditDirectory, "track-record.json", trackRecord));
-        }
+            case AuditInputFiles.Retrospective retrospective:
+                files.Add(AuditFile(auditDirectory, "packet.json", retrospective.PacketJson));
+                files.Add(AuditFile(auditDirectory, "suggestions.json", retrospective.SuggestionsJson));
+                files.Add(AuditFile(auditDirectory, "repositories.json", retrospective.RepositoriesJson));
 
-        if (request.FrictionJson is { } friction)
-        {
-            files.Add(AuditFile(auditDirectory, "friction.json", friction));
+                if (retrospective.TrackRecordJson is { } trackRecord)
+                {
+                    files.Add(AuditFile(auditDirectory, "track-record.json", trackRecord));
+                }
+
+                if (retrospective.FrictionJson is { } friction)
+                {
+                    files.Add(AuditFile(auditDirectory, "friction.json", friction));
+                }
+
+                break;
+
+            case AuditInputFiles.Vetting vetting:
+                files.Add(AuditFile(auditDirectory, "suggestion.json", vetting.SuggestionJson));
+                files.Add(AuditFile(auditDirectory, "dismissals.json", vetting.DismissalsJson));
+                break;
+
+            default:
+                throw new UnreachableException($"Unknown audit input: {request.Input.GetType().Name}");
         }
 
         return files;

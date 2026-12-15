@@ -82,6 +82,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<StartingRunOwnership>();
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddScoped<Foundry.Modules.Improvement.Contracts.Queries.IRetrospectiveInputQueries, Foundry.UnitTests.Fakes.Improvement.NullRetrospectiveInputQueries>();
+        services.AddScoped<Foundry.Modules.Improvement.Contracts.Queries.IVettingInputQueries>(_ => new Foundry.UnitTests.Fakes.Improvement.StubVettingInputQueries());
         services.AddSingleton<Foundry.Modules.Improvement.Contracts.Queries.IPostmortemSuggestionQueries>(new Foundry.UnitTests.Fakes.Improvement.StubPostmortemSuggestionQueries());
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();

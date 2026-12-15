@@ -62,7 +62,8 @@ internal sealed class ClaimedRunPipeline
         IRetrospectiveInputQueries? retrospectiveInputQueries = null,
         IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
         IReviewImageQueries? reviewImageQueries = null,
-        IPipelineResultQueries? pipelineResultQueries = null)
+        IPipelineResultQueries? pipelineResultQueries = null,
+        IVettingInputQueries? vettingInputQueries = null)
     {
         _dbContext = dbContext;
         _settingsQueries = settingsQueries;
@@ -91,6 +92,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(logger);
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddSingleton(retrospectiveInputQueries ?? new NullRetrospectiveInputQueries());
+        services.AddSingleton(vettingInputQueries ?? new StubVettingInputQueries());
         services.AddSingleton(postmortemSuggestionQueries ?? new StubPostmortemSuggestionQueries());
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();
@@ -164,6 +166,32 @@ internal sealed class ClaimedRunPipeline
     /// run with no issue is committed, then one <see cref="WorkerRunStarter"/> tick starts it. The run is begun here so a
     /// test chooses the Foundry commit it records.
     /// </summary>
+    /// <summary>
+    /// Starts a vetting run the way production does once <see cref="ClaimSkippedHandler"/> has begun it: the starting run
+    /// is committed, then one <see cref="WorkerRunStarter"/> tick starts it.
+    /// </summary>
+    public async Task StartVettingAsync(Guid suggestionId, Guid vettingId, string? foundryCommit, CancellationToken cancellationToken)
+    {
+        _dbContext.Set<WorkerRun>().Add(StartingRun.BeginVetting(
+            suggestionId,
+            vettingId,
+            WorkerRunId.New(),
+            WorkerRole.Vetting,
+            "foundry-worker:latest",
+            new RunModel(demand: null, string.Empty, string.Empty),
+            foundryCommit));
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        WorkerRunStarter starter = new(
+            _services.GetRequiredService<IServiceScopeFactory>(),
+            new WorkerRunStartSignal(),
+            new StartingRunOwnership(),
+            TimeProvider.System,
+            NullLogger<WorkerRunStarter>.Instance);
+        await starter.TickForTest(cancellationToken);
+    }
+
     public async Task StartRetrospectiveAsync(Guid auditId, string? foundryCommit, CancellationToken cancellationToken)
     {
         _dbContext.Set<WorkerRun>().Add(StartingRun.BeginWithoutIssue(

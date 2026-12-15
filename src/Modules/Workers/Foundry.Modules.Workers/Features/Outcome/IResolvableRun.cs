@@ -29,6 +29,9 @@ internal interface IResolvableRun
     /// <summary>The facts supplied to a review run at dispatch; <see langword="null"/> for any other run.</summary>
     SuppliedReviewFacts? SuppliedReviewFacts { get; }
 
+    /// <summary>The evidence entry ids supplied to a vetting run at dispatch; <see langword="null"/> for any other run.</summary>
+    IReadOnlyList<string>? SuppliedEvidenceIds { get; }
+
     /// <summary>Whether the run was started by Continue without answer, so its <c>needs_input</c> verdict is refused (ADR 0096).</summary>
     bool RefusesNeedsInput { get; }
 

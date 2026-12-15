@@ -17,11 +17,13 @@ internal static class VerdictServiceCollectionExtensions
         services.AddSingleton<IWorkerVerdictParser, ReviewVerdictParser>();
         services.AddSingleton<IWorkerVerdictParser, PostmortemVerdictParser>();
         services.AddSingleton<IWorkerVerdictParser, RetrospectiveVerdictParser>();
+        services.AddSingleton<IWorkerVerdictParser, VettingVerdictParser>();
         services.AddSingleton<RunVerdictReader>();
         services.AddSingleton<IVerdictOutcomeResolver, TriageOutcomeResolver>();
         services.AddSingleton<IVerdictOutcomeResolver, ReviewOutcomeResolver>();
         services.AddSingleton<IVerdictOutcomeResolver, PostmortemOutcomeResolver>();
         services.AddSingleton<IVerdictOutcomeResolver, RetrospectiveOutcomeResolver>();
+        services.AddSingleton<IVerdictOutcomeResolver, VettingOutcomeResolver>();
         return services;
     }
 }
