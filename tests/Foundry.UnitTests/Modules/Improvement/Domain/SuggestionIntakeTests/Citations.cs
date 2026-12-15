@@ -238,6 +238,23 @@ public sealed class Citations
     }
 
     [Fact]
+    public void WhenAMergedSuggestionIsCitedWithANewRunAndNoReason_RecordsTheSightingAndStaysMerged()
+    {
+        // Arrange
+        Suggestion suggestion = Raise(First);
+        suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1));
+        suggestion.MarkMerged(ClosedAt, null).ShouldBeTrue();
+
+        // Act
+        Cite(suggestion, "e2");
+
+        // Assert
+        suggestion.ShouldSatisfyAllConditions(
+            () => suggestion.SightingCount.ShouldBe(2),
+            () => suggestion.State.ShouldBe(SuggestionState.Merged));
+    }
+
+    [Fact]
     public void WhenAWithdrawnSuggestionIsCitedWithARunEndedBeforeTheWithdrawal_DropsTheCitation()
     {
         // Arrange

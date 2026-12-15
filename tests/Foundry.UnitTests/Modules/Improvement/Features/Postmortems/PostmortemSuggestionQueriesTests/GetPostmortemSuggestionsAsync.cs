@@ -3,6 +3,7 @@ using System.Text;
 using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
+using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Postmortems;
 using Foundry.Modules.Monitoring.Contracts;
@@ -71,7 +72,59 @@ public sealed class GetPostmortemSuggestionsAsync : PostmortemDatabase
     }
 
     [Fact]
-    public async Task ReturnsOpenFiledAndClosedSuggestionsForTheRepositoryAndFoundry_AndLeavesOutTheRest()
+    public async Task WhenASuggestionIsMerged_ReturnsItAsActiveWithTitleAndSummary()
+    {
+        // Arrange
+        Suggestion merged = Merged(RaisedAt.AddDays(2));
+        await StoreAsync(merged);
+
+        // Act
+        IReadOnlyList<PostmortemSuggestionEntry> entries = await QueryAsync();
+
+        // Assert
+        entries.ShouldHaveSingleItem().ShouldBe(new PostmortemSuggestionEntry.Active(
+            merged.Id.Value,
+            "merged",
+            merged.Title.Value,
+            merged.Summary.Value));
+    }
+
+    [Fact]
+    public async Task WhenASuggestionIsMeasured_LeavesItOut()
+    {
+        // Arrange
+        Suggestion measured = Merged(RaisedAt.AddDays(2));
+        measured.MarkMeasured(Measurement.WithoutWindow, RaisedAt.AddDays(3)).ShouldBeTrue();
+        await StoreAsync(measured);
+
+        // Act
+        IReadOnlyList<PostmortemSuggestionEntry> entries = await QueryAsync();
+
+        // Assert
+        entries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenFiledAndMergedExceedTheBudget_DropsTheOldestOfBothFirst()
+    {
+        // Arrange
+        Suggestion[] tier = [.. Enumerable.Range(0, 40).Select(i => i % 2 == 0
+            ? Filed(RaisedAt.AddDays(1).AddMinutes(i), LongSummary)
+            : Merged(RaisedAt.AddDays(1).AddMinutes(i), LongSummary))];
+        await StoreAsync(tier);
+
+        // Act
+        IReadOnlyList<PostmortemSuggestionEntry> entries = await QueryAsync();
+
+        // Assert
+        List<Guid> kept = [.. entries.Select(e => e.SuggestionId)];
+        kept.ShouldSatisfyAllConditions(
+            () => kept.Count.ShouldBeInRange(1, tier.Length - 1),
+            () => kept.ShouldBe([.. tier.Reverse().Take(kept.Count).Select(s => s.Id.Value)]));
+    }
+
+    [Fact]
+    public async Task ReturnsOnlyRelevantSuggestionsForTheRepositoryAndFoundry_AndLeavesOutTheRest()
     {
         // Arrange
         Suggestion foundryOpen = Raise(E1);
@@ -85,9 +138,9 @@ public sealed class GetPostmortemSuggestionsAsync : PostmortemDatabase
             stale.CountUncitedRetrospective(RaisedAt.AddDays(1), RoleRunId);
         }
 
-        Suggestion merged = Filed(RaisedAt.AddDays(1));
-        merged.MarkMerged(RaisedAt.AddDays(2), null).ShouldBeTrue();
-        await StoreAsync(foundryOpen, repositoryOpen, otherRepository, closedUnmerged, stale, merged);
+        Suggestion measured = Merged(RaisedAt.AddDays(2));
+        measured.MarkMeasured(Measurement.WithoutWindow, RaisedAt.AddDays(3)).ShouldBeTrue();
+        await StoreAsync(foundryOpen, repositoryOpen, otherRepository, closedUnmerged, stale, measured);
 
         // Act
         IReadOnlyList<PostmortemSuggestionEntry> entries = await QueryAsync();
@@ -193,6 +246,13 @@ public sealed class GetPostmortemSuggestionsAsync : PostmortemDatabase
     {
         Suggestion suggestion = summary is null ? Raise(E1) : RaiseWith(summary);
         suggestion.MarkIssueCreated(42, "https://github.com/owner/repo/issues/42", triggerLabelApplied: true, at).ShouldBeTrue();
+        return suggestion;
+    }
+
+    private static Suggestion Merged(DateTimeOffset at, string? summary = null)
+    {
+        Suggestion suggestion = Filed(at.AddMinutes(-1), summary);
+        suggestion.MarkMerged(at, null).ShouldBeTrue();
         return suggestion;
     }
 
