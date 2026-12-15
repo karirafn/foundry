@@ -42,6 +42,7 @@ internal static partial class RebaseOutputParser
         return result switch
         {
             "up_to_date" when rest.Length == 0 => new RebaseOutcome.UpToDate(),
+            "clean" when rest.Length == 0 => new RebaseOutcome.Clean(),
             "conflict" when rest.Length == 0 => new RebaseOutcome.Conflict(),
             "already_upstream" when rest.Length == 0 => new RebaseOutcome.AlreadyUpstream(),
             "stale_head" when rest.Length == 0 => new RebaseOutcome.StaleHead(),

@@ -724,6 +724,14 @@ public sealed class RunAsync : IAsyncDisposable
             Requests.Add((repositoryId, issueNumber, enteredRebasePendingAt, branchName));
             return Task.CompletedTask;
         }
+
+        public Task RequestCheckAsync(
+            MonitoredRepositoryId repositoryId,
+            int issueNumber,
+            string branchName,
+            string checkKey,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The rebase step never asks for a conflict check.");
     }
 
     private sealed class ScriptedProvider : IIssueProvider

@@ -241,6 +241,11 @@ internal static class PublisherContainerSpec
             ["AUTHOR_EMAIL"] = request.Identity.Email,
         };
 
+        if (request.CheckOnly)
+        {
+            environment["REBASE_CHECK_ONLY"] = "1";
+        }
+
         Dictionary<string, string> labels = new()
         {
             [TransientLabelKey] = "true",

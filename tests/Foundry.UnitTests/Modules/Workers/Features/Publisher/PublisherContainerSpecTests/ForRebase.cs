@@ -19,7 +19,8 @@ public sealed class ForRebase
         "ghp_token",
         BranchName.From("feat/42-add-retry"),
         new CommitIdentity("Foundry", "1+foundry@users.noreply.github.com"),
-        new WorkerResourceLimitsSnapshot(2048, 1.5, 512));
+        new WorkerResourceLimitsSnapshot(2048, 1.5, 512),
+        CheckOnly: false);
 
     [Fact]
     public void RunsThePublisherImageInRebaseModeWithTheBranchAndCommitter()
@@ -39,6 +40,16 @@ public sealed class ForRebase
                 ["AUTHOR_NAME"] = "Foundry",
                 ["AUTHOR_EMAIL"] = "1+foundry@users.noreply.github.com",
             }));
+    }
+
+    [Fact]
+    public void ACheckOnlyRequest_AsksThePublisherNotToPush()
+    {
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForRebase(Request with { CheckOnly = true });
+
+        // Assert
+        spec.EnvironmentVariables["REBASE_CHECK_ONLY"].ShouldBe("1");
     }
 
     [Fact]

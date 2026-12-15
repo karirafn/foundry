@@ -35,7 +35,7 @@ setup() {
 
     export CLONE_URL="https://git.example.test/owner/repo"
     export GIT_PAT="ghp_publisher_token"
-    unset RUN_BRANCH RUN_ID BASE_DEFAULT_SHA BASE_BRANCH_SHA AUTHOR_NAME AUTHOR_EMAIL REVIEW_BRANCH REVIEW_COMMIT
+    unset RUN_BRANCH RUN_ID BASE_DEFAULT_SHA BASE_BRANCH_SHA AUTHOR_NAME AUTHOR_EMAIL REVIEW_BRANCH REVIEW_COMMIT REBASE_CHECK_ONLY
     unset AUDIT_PACKET AUDIT_SUGGESTIONS AUDIT_REPOSITORIES AUDIT_TRACK_RECORD SOURCE_COMMIT
     unset SCREENSHOTS PROVIDER REPOSITORY_API_URL TARGET_CLONE_URL TARGET_GIT_PAT
 
@@ -3492,6 +3492,92 @@ HOOK
     publish
 
     [[ "$(result_line)" == "FOUNDRY_PUBLISH result=failed kind=rejected "* ]]
+}
+
+# start_rebase_check — the rebase mode's inputs, asking for a conflict check that pushes nothing.
+start_rebase_check() {
+    start_rebase
+    export REBASE_CHECK_ONLY=1
+}
+
+@test "rebase check: a clean rebase reports clean and pushes nothing" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "work"
+    seed_commit main m.txt m "main moved"
+    start_rebase_check
+    local before heads
+    before="$(remote_sha "$REBASE_BRANCH")"
+    heads="$(remote_heads)"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=clean" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_sha "$REBASE_BRANCH")" = "$before" ]
+    [ "$(remote_heads)" = "$heads" ]
+}
+
+@test "rebase check: a branch whose every commit is already upstream reports clean and pushes nothing" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "work"
+    seed_commit main a.txt a "the same work, landed on main"
+    seed_commit main m.txt m "main moved"
+    start_rebase_check
+    local before
+    before="$(remote_sha "$REBASE_BRANCH")"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=clean" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_sha "$REBASE_BRANCH")" = "$before" ]
+}
+
+@test "rebase check: a conflicting rebase is aborted, reports conflict and pushes nothing" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" shared.txt branch "branch change"
+    seed_commit main shared.txt main "main change"
+    start_rebase_check
+    local before
+    before="$(remote_sha "$REBASE_BRANCH")"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=conflict" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_sha "$REBASE_BRANCH")" = "$before" ]
+    grep -qE ' rebase --abort$' "$BATS_TEST_TMPDIR/git_args"
+}
+
+@test "rebase check: a branch that already holds the default-branch head reports up_to_date and pushes nothing" {
+    rebase_branch_from_main
+    seed_commit "$REBASE_BRANCH" a.txt a "work"
+    start_rebase_check
+    local before
+    before="$(remote_sha "$REBASE_BRANCH")"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=up_to_date" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_sha "$REBASE_BRANCH")" = "$before" ]
+}
+
+@test "rebase check: a branch missing from the remote reports not_found and pushes nothing" {
+    start_rebase_check
+    local heads
+    heads="$(remote_heads)"
+
+    rebase_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_REBASE result=not_found" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_heads)" = "$heads" ]
 }
 
 # ---------------------------------------------------------------------------

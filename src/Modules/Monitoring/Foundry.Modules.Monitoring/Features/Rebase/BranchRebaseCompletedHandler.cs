@@ -17,7 +17,8 @@ namespace Foundry.Modules.Monitoring.Features.Rebase;
 /// <summary>
 /// Resolves the rebase episode the Branch Rebaser finished (ADR 0087): maps its <see cref="BranchRebaseOutcome"/> to
 /// <see cref="RebaseResolved"/>, or spends one of the episode's stale-head or transient budgets and nudges the rebase
-/// step to ask again. An outcome for an episode that already resolved, restarted or was forgotten is ignored.
+/// step to ask again. An outcome for an episode that already resolved, restarted or was forgotten is ignored, and so
+/// is a conflict check's completion (one with a <see cref="BranchRebaseCompleted.CheckKey"/>).
 /// </summary>
 [IntegrationEventHandlerIdentity("Monitoring.BranchRebaseCompleted")]
 internal sealed class BranchRebaseCompletedHandler(
@@ -30,6 +31,15 @@ internal sealed class BranchRebaseCompletedHandler(
 {
     public async Task HandleAsync(BranchRebaseCompleted @event, CancellationToken cancellationToken)
     {
+        if (@event.CheckKey is not null)
+        {
+            logger.LogDebug(
+                "Ignored a check-only completion for issue #{IssueNumber} in repository {RepositoryId}: a conflict check never resolves a rebase episode.",
+                @event.IssueNumber,
+                @event.RepositoryId.Value);
+            return;
+        }
+
         PendingRebase? rebase = await dbContext.Set<PendingRebase>()
             .FirstOrDefaultAsync(
                 r => r.MonitoredRepositoryId == @event.RepositoryId && r.IssueNumber == @event.IssueNumber,
