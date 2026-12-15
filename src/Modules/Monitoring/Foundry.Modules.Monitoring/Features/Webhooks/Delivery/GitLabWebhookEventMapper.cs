@@ -11,7 +11,7 @@ namespace Foundry.Modules.Monitoring.Features.Webhooks.Delivery;
 /// <summary>
 /// Maps a verified GitLab delivery to the <see cref="NudgeKey"/>s it concerns (ADR 0085), applying the same
 /// relevance filter as GitHub: a delivery touching nothing Foundry tracks maps to no key and is dropped
-/// without a provider call. Only an issue <c>update</c> maps to more than one key. The event is read from the
+/// without a provider call. Only an issue <c>update</c> or <c>close</c> maps to more than one key. The event is read from the
 /// body's <c>object_kind</c>, which GitLab sets for every hook type (confidential variants share the kind of
 /// their public counterpart).
 /// <list type="table">
@@ -132,16 +132,11 @@ internal static partial class GitLabWebhookEventMapper
 
         string? action = GetString(attributes, "action");
 
-        if (MapBlockerClosed(repositoryId, tracked, iid, action == "close") is { } blockerClosed)
-        {
-            return [blockerClosed];
-        }
-
         bool hasTriggerLabel = HasTriggerLabel(payload, "labels")
             || HasTriggerLabel(attributes, "labels")
             || HadTriggerLabel(payload);
 
-        return MapIssueChange(repositoryId, tracked, iid, hasTriggerLabel, isEdit: action == "update");
+        return MapIssueChange(repositoryId, tracked, iid, hasTriggerLabel, isEdit: action == "update", isClose: action == "close");
     }
 
     private static NudgeKey? MapMergeRequest(JsonElement payload, MonitoredRepositoryId repositoryId, WebhookTrackingContext tracked)

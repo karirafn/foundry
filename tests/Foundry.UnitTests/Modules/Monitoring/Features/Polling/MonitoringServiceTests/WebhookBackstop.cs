@@ -289,6 +289,53 @@ public sealed class WebhookBackstop : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenIssueClosesAfterItsPullRequestMerged_TheClosureNudgesCompleteItWithoutAScheduledPoll()
+    {
+        // Arrange — review issue 20 on pull request 21; the provider closes the issue asynchronously after the merge.
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-1));
+        CountingIssueProvider provider = new([]) { PullRequest = new PullRequestState.Merged() };
+        RecordingIntegrationEventDispatcher events = new();
+        ReviewIssueInfo review = new(20, "https://github.com/owner/repo/pull/21", Now.AddHours(-1), null, ChecksPassed: true, IsPullRequestMarkedReady: false);
+        MonitoringService service = BuildService(BuildServiceProvider(
+            provider,
+            ingressConfigured: true,
+            reviewIssues: [review],
+            integrationEvents: events));
+        WebhookTrackingContext tracked = new(new HashSet<int> { 20 }, [review], []);
+
+        // Act — the merge delivery arrives while the issue is still open.
+        await RunDeliveryAsync(service, repoId, tracked, "pull_request", """{"pull_request":{"number":21,"head":{"ref":"feat/20-thing"}}}""", Now);
+        events.Events.ShouldBeEmpty();
+
+        // The issue closes and its close delivery arrives.
+        provider.IssueClosed = true;
+        await RunDeliveryAsync(service, repoId, tracked, "issues", """{"action":"closed","issue":{"number":20,"labels":[]}}""", Now.AddMinutes(1));
+
+        // Assert
+        events.Events.OfType<ProviderIssueClosed>().ShouldHaveSingleItem()
+            .ShouldBe(new ProviderIssueClosed(repoId, 20, PullRequestMerged: true));
+        (await LoadMissedChangesAsync()).ShouldBeEmpty();
+        (await LoadAsync(repoId)).WebhookStatus.ShouldBe(WebhookStatus.Active);
+    }
+
+    private static async Task RunDeliveryAsync(
+        MonitoringService service,
+        MonitoredRepositoryId repoId,
+        WebhookTrackingContext tracked,
+        string eventName,
+        string json,
+        DateTimeOffset now)
+    {
+        using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
+        foreach (NudgeKey key in GitHubWebhookEventMapper.Map(eventName, document.RootElement, repoId, tracked))
+        {
+            service.Scheduler.Add(new Nudge(key), now);
+        }
+
+        await service.ExecuteNudgesAsync(now, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task WhenNudgeForInactiveRepository_IsDropped()
     {
         // Arrange
@@ -793,7 +840,9 @@ public sealed class WebhookBackstop : IAsyncDisposable
         RepositoryEligibility? eligibilityAfterEvaluation = null,
         IReadOnlySet<int>? dispatchCandidates = null,
         bool registerWebhooks = false,
-        FixedProviderFactory? factory = null)
+        FixedProviderFactory? factory = null,
+        IReadOnlyList<ReviewIssueInfo>? reviewIssues = null,
+        IIntegrationEventDispatcher? integrationEvents = null)
     {
         SqliteConnection connection = _connection;
         ServiceCollection services = new();
@@ -802,9 +851,9 @@ public sealed class WebhookBackstop : IAsyncDisposable
             new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite(connection).Options));
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<FoundryDbContext>());
         services.AddLogging();
-        services.AddScoped<IIssueQueries>(_ => new StubIssueQueries(dispatchCandidates ?? new HashSet<int>()));
+        services.AddScoped<IIssueQueries>(_ => new StubIssueQueries(dispatchCandidates ?? new HashSet<int>(), reviewIssues ?? []));
         services.AddScoped<IDomainEventDispatcher, NullDomainEventDispatcher>();
-        services.AddScoped<IIntegrationEventDispatcher, NullIntegrationEventDispatcher>();
+        services.AddScoped<IIntegrationEventDispatcher>(_ => integrationEvents ?? new NullIntegrationEventDispatcher());
         services.AddScoped<IRepositoryEligibilityEvaluator>(_ => new FixedRepositoryEligibilityEvaluator(eligibilityAfterEvaluation));
         services.AddScoped<IIssueProviderFactory>(_ => factory ?? new FixedProviderFactory(provider));
 
@@ -906,7 +955,7 @@ public sealed class WebhookBackstop : IAsyncDisposable
             => Task.FromResult<IReadOnlyList<string>>([]);
     }
 
-    private sealed class StubIssueQueries(IReadOnlySet<int> dispatchCandidates) : IIssueQueries
+    private sealed class StubIssueQueries(IReadOnlySet<int> dispatchCandidates, IReadOnlyList<ReviewIssueInfo> reviewIssues) : IIssueQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -946,7 +995,7 @@ public sealed class WebhookBackstop : IAsyncDisposable
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
         {
-            return Task.FromResult<IReadOnlyList<ReviewIssueInfo>>([]);
+            return Task.FromResult(reviewIssues);
         }
 
         public Task<IReadOnlyList<MergePendingIssueInfo>> GetMergePendingIssuesAsync(
@@ -1027,6 +1076,17 @@ public sealed class WebhookBackstop : IAsyncDisposable
     {
         public Task DispatchAsync(IEnumerable<IDomainEvent> events, CancellationToken cancellationToken)
         {
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingIntegrationEventDispatcher : IIntegrationEventDispatcher
+    {
+        public List<IIntegrationEvent> Events { get; } = [];
+
+        public Task DispatchAsync(IEnumerable<IIntegrationEvent> events, CancellationToken cancellationToken)
+        {
+            Events.AddRange(events);
             return Task.CompletedTask;
         }
     }

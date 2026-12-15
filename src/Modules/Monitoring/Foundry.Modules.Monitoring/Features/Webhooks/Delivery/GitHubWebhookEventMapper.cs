@@ -11,7 +11,7 @@ namespace Foundry.Modules.Monitoring.Features.Webhooks.Delivery;
 /// <summary>
 /// Maps a verified GitHub delivery to the <see cref="NudgeKey"/>s it concerns (ADR 0085), applying the
 /// relevance filter: a delivery touching nothing Foundry tracks maps to no key and is dropped without a
-/// provider call. Only an <c>edited</c> issue maps to more than one key.
+/// provider call. Only an <c>edited</c> or <c>closed</c> issue maps to more than one key.
 /// <list type="table">
 /// <item><term><c>issues</c></term><description>issue listing — plus the dependency pass when the issue
 /// closing is a blocker of a tracked issue (GitHub sends no <c>issue_dependencies</c> delivery then); an
@@ -103,15 +103,10 @@ internal static partial class GitHubWebhookEventMapper
 
         string? action = GetString(payload, "action");
 
-        if (MapBlockerClosed(repositoryId, tracked, number, action == "closed") is { } blockerClosed)
-        {
-            return [blockerClosed];
-        }
-
         bool hasTriggerLabel = HasLabel(issue, TriggerLabel)
             || (TryGetObject(payload, "label", out JsonElement label) && IsTriggerLabel(label));
 
-        return MapIssueChange(repositoryId, tracked, number, hasTriggerLabel, isEdit: action == "edited");
+        return MapIssueChange(repositoryId, tracked, number, hasTriggerLabel, isEdit: action == "edited", isClose: action == "closed");
     }
 
     private static NudgeKey? MapIssueDependencies(JsonElement payload, MonitoredRepositoryId repositoryId, WebhookTrackingContext tracked)

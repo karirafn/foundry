@@ -55,7 +55,8 @@ internal sealed record AwaitingInputThread(int IssueNumber, string? PullRequestU
 /// awaiting-input issue's question thread, or a push to an awaiting-input issue's resume branch nudges its
 /// awaiting-input pass; an edit of an issue nudges the listing plus every per-issue step watching that issue's
 /// description (awaiting input on its own thread, failed triage, spec rewrite); an issue close of a blocker
-/// nudges the listing plus the dependency pass; anything else maps to no key.
+/// nudges the listing plus the dependency pass, and an issue close of a tracked issue also nudges every pass that owns
+/// a state's closure check; anything else maps to no key.
 /// </summary>
 internal static partial class WebhookRelevance
 {
@@ -216,19 +217,27 @@ internal static partial class WebhookRelevance
     }
 
     /// <summary>
-    /// Maps an issue delivery that is not a blocker close: the listing when the issue is tracked or carries the trigger
-    /// label, followed on an edit by the per-issue steps the edit concerns (<see cref="MapIssueEdited"/>).
+    /// Maps an issue delivery: the listing (plus dependency pass when a closing issue blocks a tracked issue) when the
+    /// issue is tracked, carries the trigger label or is a closing blocker; on an edit the per-issue steps the edit
+    /// concerns (<see cref="MapIssueEdited"/>); on a close of a tracked issue the per-issue closure nudges of every pass
+    /// that owns a state's closure check (<see cref="ClosureNudges"/>).
     /// </summary>
     internal static IReadOnlyList<NudgeKey> MapIssueChange(
         MonitoredRepositoryId repositoryId,
         WebhookTrackingContext tracked,
         int issueNumber,
         bool hasTriggerLabel,
-        bool isEdit)
+        bool isEdit,
+        bool isClose)
     {
         List<NudgeKey> keys = [];
+        bool isKnown = tracked.KnownIssueNumbers.Contains(issueNumber);
 
-        if (hasTriggerLabel || tracked.KnownIssueNumbers.Contains(issueNumber))
+        if (MapBlockerClosed(repositoryId, tracked, issueNumber, isClose) is { } blockerClosed)
+        {
+            keys.Add(blockerClosed);
+        }
+        else if (hasTriggerLabel || isKnown)
         {
             keys.Add(new NudgeKey(repositoryId, NudgePass.IssueListing));
         }
@@ -236,6 +245,13 @@ internal static partial class WebhookRelevance
         if (isEdit)
         {
             keys.AddRange(MapIssueEdited(repositoryId, tracked, issueNumber));
+        }
+
+        if (isClose && isKnown)
+        {
+            keys.AddRange(ClosureNudges.Passes
+                .Where(pass => pass != NudgePass.IssueListing)
+                .Select(pass => new NudgeKey(repositoryId, pass, issueNumber)));
         }
 
         return keys;
