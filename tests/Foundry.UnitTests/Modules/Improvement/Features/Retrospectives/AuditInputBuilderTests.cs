@@ -115,6 +115,27 @@ public sealed class AuditInputBuilderTests : RetrospectiveDatabase
     }
 
     [Fact]
+    public async Task WhenASuggestionIsInVetting_ListsItAmongTheOpenOnesWithItsStateAndGivesItsId()
+    {
+        // Arrange
+        Suggestion open = Raise(E1);
+        Suggestion vetting = Raise(E1);
+        vetting.EnterVetting(RaisedAt.AddHours(1), "routed through vetting", workerRunId: null).ShouldBeTrue();
+        await StoreAsync(open, vetting);
+
+        // Act
+        (AuditInput input, JsonElement document) = await BuildAsync();
+
+        // Assert
+        Dictionary<Guid, string?> states = document.GetProperty("open").EnumerateArray()
+            .ToDictionary(e => e.GetProperty("id").GetGuid(), e => e.GetProperty("state").GetString());
+        states.ShouldSatisfyAllConditions(
+            () => states[open.Id.Value].ShouldBe("open"),
+            () => states[vetting.Id.Value].ShouldBe("vetting"),
+            () => input.SuggestionIds.ShouldContain(vetting.Id.Value));
+    }
+
+    [Fact]
     public async Task WhenASuggestionIsFiled_ListsItWithItsIssueNumberAndGivesItsId()
     {
         // Arrange

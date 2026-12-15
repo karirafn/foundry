@@ -18,7 +18,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Foundry.Modules.Improvement.Features.Retrospectives;
 
 /// <summary>
-/// Fixes what an opening audit's retrospective reads besides the packet: the open and filed suggestions, the closed ones within a byte budget, the
+/// Fixes what an opening audit's retrospective reads besides the packet: the open, vetting and filed suggestions, the closed ones within a byte budget, the
 /// merged and measured ones, the monitored repositories, the friction notes of the packet's window within a byte budget,
 /// and the Foundry repository whose source it reads.
 /// </summary>
@@ -36,8 +36,13 @@ internal sealed class AuditInputBuilder(
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
-        List<OpenSuggestion> open = [.. SuggestionRanking.Rank(suggestions.Where(s => s.State == SuggestionState.Open))
-            .Select(s => new OpenSuggestion(s.Id.Value, s.Title.Value, s.Summary.Value, s.SightingCount))];
+        List<OpenSuggestion> open = [.. SuggestionRanking.Rank(suggestions.Where(s => s.State is SuggestionState.Open or SuggestionState.Vetting))
+            .Select(s => new OpenSuggestion(
+                s.Id.Value,
+                s.Title.Value,
+                s.Summary.Value,
+                s.SightingCount,
+                SuggestionStateTokens.Table.ToToken(s.State)))];
 
         List<FiledSuggestion> filed = [.. suggestions
             .Where(s => s.State == SuggestionState.IssueCreated && s.FiledIssueNumber is not null)
@@ -154,7 +159,8 @@ internal sealed class AuditInputBuilder(
         IReadOnlyList<ClosedSuggestion> Closed,
         IReadOnlyList<MergedSuggestion> Merged);
 
-    private sealed record OpenSuggestion(Guid Id, string Title, string Summary, int Sightings);
+    // State is open or vetting: a suggestion in vetting is cited like an open one, so it is not proposed again.
+    private sealed record OpenSuggestion(Guid Id, string Title, string Summary, int Sightings, string State);
 
     private sealed record FiledSuggestion(Guid Id, string Title, string Summary, int IssueNumber);
 

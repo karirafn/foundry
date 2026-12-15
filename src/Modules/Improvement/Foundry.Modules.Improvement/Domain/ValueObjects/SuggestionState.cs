@@ -12,6 +12,9 @@ internal enum SuggestionState
     ClosedUnmerged,
     Withdrawn,
     Stale,
+
+    /// <summary>Waiting for a vetting run to uphold, rework or dismiss it; it cannot be filed until it opens.</summary>
+    Vetting,
 }
 
 internal static class SuggestionStateTokens
@@ -24,5 +27,6 @@ internal static class SuggestionStateTokens
         ("measured", SuggestionState.Measured),
         ("closed_unmerged", SuggestionState.ClosedUnmerged),
         ("withdrawn", SuggestionState.Withdrawn),
-        ("stale", SuggestionState.Stale));
+        ("stale", SuggestionState.Stale),
+        ("vetting", SuggestionState.Vetting));
 }

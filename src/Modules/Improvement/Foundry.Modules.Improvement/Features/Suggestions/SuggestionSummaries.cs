@@ -115,7 +115,8 @@ internal sealed class SuggestionSummaries(
                     && origin.WorkerRunId is { } runId
                     && issueNumbers.TryGetValue(runId, out int issueNumber)
                     ? issueNumber
-                    : null));
+                    : null),
+            suggestion.State == SuggestionState.Vetting ? suggestion.VettingFailureReason : null);
 
     private static string StateReasonOf(Suggestion suggestion) =>
         suggestion.StateHistory

@@ -3,6 +3,7 @@ using Foundry.Modules.Improvement.Domain.Filing;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.Measurements;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Domain.Vetting;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 
@@ -16,6 +17,12 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
 {
     private const string IssueClosedReason = "issue closed";
 
+    /// <summary>The most reworks vetting may make; a rework past them dismisses the suggestion.</summary>
+    public const int MaxVettingReworks = 2;
+
+    /// <summary>How many failed vetting runs in a row are retried before the suggestion waits for the operator's retry.</summary>
+    public const int VettingAttemptBudget = 3;
+
     // The outbox dead-letters a request within about a minute of failed deliveries; past this age a pending request can
     // only be a dead letter, so a new one is accepted. The marker search keeps a late delivery from filing a second issue.
     private static readonly TimeSpan PendingRequestExpiry = TimeSpan.FromMinutes(15);
@@ -23,6 +30,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     private readonly List<Sighting> _sightings = [];
     private readonly List<SuggestionStateChange> _stateHistory = [];
     private readonly List<MeasuredEntry> _measuredEntries = [];
+    private readonly List<SuggestionVersion> _versions = [];
 
     // Private parameterless constructor for EF Core materialization.
     private Suggestion() : base(default)
@@ -145,6 +153,21 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
 
     public int SightingCount => _sightings.Count(s => s.Counted);
 
+    /// <summary>Every text the suggestion has had, the intake text first; the suggestion's own text mirrors the latest.</summary>
+    public IReadOnlyList<SuggestionVersion> Versions => _versions;
+
+    /// <summary>The round of the latest version: how many reworks vetting has made.</summary>
+    public int Round => _versions.Count == 0 ? 0 : _versions.Max(v => v.Round);
+
+    /// <summary>The vetting request whose result is acted on; <see langword="null"/> when none is awaited.</summary>
+    public Guid? CurrentVettingId { get; private set; }
+
+    /// <summary>How many vetting runs failed, not counting holds, since the budget was last reset.</summary>
+    public int VettingAttempts { get; private set; }
+
+    /// <summary>The last failure's category and reason; set only while the vetting attempt budget is spent.</summary>
+    public string? VettingFailureReason { get; private set; }
+
     /// <exception cref="ArgumentException"><paramref name="evidence"/> is empty: a suggestion needs at least one cited entry.</exception>
     public static Suggestion Raise(
         SuggestionDraft draft,
@@ -162,6 +185,13 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         }
 
         Suggestion suggestion = new(SuggestionId.New(), draft, raisedAt);
+        suggestion._versions.Add(SuggestionVersion.Intake(
+            draft.Title,
+            draft.Summary,
+            draft.Change,
+            draft.AcceptanceCriteria,
+            draft.Target.RepositoryId,
+            raisedAt));
         suggestion._sightings.Add(Sighting.Record(role, workerRunId, evidence, counted: true, reRaiseReason: null, raisedAt));
         suggestion._stateHistory.Add(SuggestionStateChange.Record(
             from: null,
@@ -263,10 +293,133 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         return true;
     }
 
+    /// <summary>The operator dismisses an open suggestion, or one in vetting, whose pending verdict is then ignored.</summary>
     public bool Dismiss(SuggestionText reason, DateTimeOffset dismissedAt)
     {
         ArgumentNullException.ThrowIfNull(reason);
-        return TryMove(SuggestionState.Open, SuggestionState.Dismissed, dismissedAt, reason.Value);
+
+        if (State is not (SuggestionState.Open or SuggestionState.Vetting))
+        {
+            return false;
+        }
+
+        EndVetting();
+        MoveTo(SuggestionState.Dismissed, dismissedAt, reason.Value, workerRunId: null);
+        return true;
+    }
+
+    /// <summary>
+    /// Moves an open suggestion into vetting and raises <see cref="SuggestionVettingRequested"/>. Returns
+    /// <see langword="false"/> and changes nothing in any other state or while a filing request is pending, since the
+    /// issue it files would then belong to a suggestion that is not open.
+    /// </summary>
+    public bool EnterVetting(DateTimeOffset at, string reason, Guid? workerRunId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        if (State != SuggestionState.Open || IsFilingPending(at))
+        {
+            return false;
+        }
+
+        MoveTo(SuggestionState.Vetting, at, reason, workerRunId);
+        RequestVetting();
+        return true;
+    }
+
+    /// <summary>
+    /// Acts on the verdict of the vetting run <paramref name="workerRunId"/> for request <paramref name="vettingId"/>.
+    /// <c>holds</c> opens the suggestion; <c>rework</c> stores the next version and requests a fresh vetting, unless
+    /// <see cref="MaxVettingReworks"/> reworks were already made, which dismisses it; <c>dismiss</c> dismisses it.
+    /// Returns <see langword="false"/> and changes nothing unless the suggestion is in vetting awaiting that request.
+    /// </summary>
+    public bool ApplyVettingVerdict(Guid vettingId, Guid workerRunId, VettingVerdict verdict, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(verdict);
+
+        if (!AwaitsVetting(vettingId))
+        {
+            return false;
+        }
+
+        switch (verdict)
+        {
+            case VettingVerdict.Holds:
+                EndVetting();
+                MoveTo(SuggestionState.Open, at, $"upheld by vetting: {verdict.Reason}", workerRunId);
+                break;
+            case VettingVerdict.Reworked when Round >= MaxVettingReworks:
+                EndVetting();
+                MoveTo(
+                    SuggestionState.Dismissed,
+                    at,
+                    $"dismissed by vetting after {MaxVettingReworks} reworks: {verdict.Reason}",
+                    workerRunId);
+                break;
+            case VettingVerdict.Reworked reworked:
+                Rework(reworked, workerRunId, at);
+                break;
+            case VettingVerdict.Dismissed:
+                EndVetting();
+                MoveTo(SuggestionState.Dismissed, at, verdict.Reason, workerRunId);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "Unknown vetting verdict.");
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Records that the vetting run for request <paramref name="vettingId"/> failed. A hold spends no attempt and is
+    /// requested again; any other failure spends one, and is requested again until <see cref="VettingAttemptBudget"/> are
+    /// spent, when the suggestion stays in vetting with <see cref="VettingFailureReason"/> set until the operator retries.
+    /// Returns <see langword="false"/> and changes nothing unless the suggestion is in vetting awaiting that request.
+    /// </summary>
+    public bool RecordVettingFailed(Guid vettingId, string category, string reason, bool isHold)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(category);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        if (!AwaitsVetting(vettingId))
+        {
+            return false;
+        }
+
+        if (isHold)
+        {
+            RequestVetting();
+            return true;
+        }
+
+        VettingAttempts++;
+
+        if (VettingAttempts < VettingAttemptBudget)
+        {
+            RequestVetting();
+            return true;
+        }
+
+        CurrentVettingId = null;
+        VettingFailureReason = $"{category}: {reason}";
+        return true;
+    }
+
+    /// <summary>
+    /// The operator retries vetting: resets the attempt budget, keeps the round and raises a fresh request, so a late
+    /// result of the earlier one is ignored. Returns <see langword="false"/> and changes nothing outside vetting.
+    /// </summary>
+    public bool RetryVetting()
+    {
+        if (State != SuggestionState.Vetting)
+        {
+            return false;
+        }
+
+        VettingAttempts = 0;
+        VettingFailureReason = null;
+        RequestVetting();
+        return true;
     }
 
     /// <summary>
@@ -422,6 +575,54 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         or SuggestionState.ClosedUnmerged
         or SuggestionState.Withdrawn
         or SuggestionState.Stale;
+
+    private bool AwaitsVetting(Guid vettingId) =>
+        State == SuggestionState.Vetting && CurrentVettingId == vettingId;
+
+    private void RequestVetting()
+    {
+        Guid vettingId = Guid.CreateVersion7();
+        CurrentVettingId = vettingId;
+        AddIntegrationEvent(new SuggestionVettingRequested(Id.Value, vettingId, Round));
+    }
+
+    private void EndVetting()
+    {
+        CurrentVettingId = null;
+        VettingAttempts = 0;
+        VettingFailureReason = null;
+    }
+
+    private void Rework(VettingVerdict.Reworked verdict, Guid workerRunId, DateTimeOffset at)
+    {
+        SuggestionRework rework = verdict.Rework;
+        MonitoredRepositoryId? target = rework.Target == ReworkTarget.Foundry ? null : RepositoryOfEvidence(rework.Evidence);
+
+        _versions.Add(SuggestionVersion.Reworked(Round + 1, rework, target, verdict.Reason, workerRunId, at));
+        TargetRepositoryId = target;
+        Title = rework.Title;
+        Summary = rework.Summary;
+        Change = rework.Change;
+        AcceptanceCriteria = rework.AcceptanceCriteria;
+        VettingAttempts = 0;
+        VettingFailureReason = null;
+        RequestVetting();
+    }
+
+    // The repository all the evidence the rework keeps comes from; the current target when it names none or several.
+    private MonitoredRepositoryId? RepositoryOfEvidence(IReadOnlyList<string> evidence)
+    {
+        IEnumerable<EvidenceSnapshot> kept = evidence.Count == 0
+            ? CitedEntries
+            : CitedEntries.Where(e => evidence.Contains(e.EntryId, StringComparer.Ordinal));
+
+        List<MonitoredRepositoryId> repositories = [.. kept
+            .Where(e => e.RepositoryId is not null)
+            .Select(e => e.RepositoryId!.Value)
+            .Distinct()];
+
+        return repositories.Count == 1 ? repositories[0] : TargetRepositoryId;
+    }
 
     private bool IsFilingPending(DateTimeOffset at) =>
         FilingStatus == ValueObjects.FilingStatus.Requested && at - FilingRequestedAt < PendingRequestExpiry;

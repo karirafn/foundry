@@ -153,6 +153,17 @@ internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggest
             .HasColumnName("outcome");
 
         builder.Ignore(s => s.CitedEntries);
+        builder.Ignore(s => s.Round);
+
+        builder.Property(s => s.CurrentVettingId)
+            .HasColumnName("current_vetting_id");
+
+        builder.Property(s => s.VettingAttempts)
+            .HasDefaultValue(0)
+            .HasColumnName("vetting_attempts");
+
+        builder.Property(s => s.VettingFailureReason)
+            .HasColumnName("vetting_failure_reason");
 
         builder.HasIndex(s => s.State);
 
@@ -241,6 +252,57 @@ internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggest
 
             entry.Property(e => e.AfterDenominator)
                 .HasColumnName("after_denominator");
+        });
+
+        builder.OwnsMany(s => s.Versions, version =>
+        {
+            version.ToTable("suggestion_versions");
+            version.WithOwner().HasForeignKey(SuggestionIdColumn);
+            version.HasKey(v => v.Id);
+
+            version.Property(v => v.Id)
+                .ValueGeneratedNever()
+                .HasColumnName("id");
+
+            version.Property<SuggestionId>(SuggestionIdColumn)
+                .HasConversion(new StronglyTypedIdValueConverter<SuggestionId>())
+                .HasColumnName(SuggestionIdColumn);
+
+            version.Property(v => v.Round)
+                .HasColumnName("round");
+
+            version.Property(v => v.Title)
+                .HasConversion(ImprovementValueConverters.Text)
+                .HasColumnName("title");
+
+            version.Property(v => v.Summary)
+                .HasConversion(ImprovementValueConverters.Text)
+                .HasColumnName("summary");
+
+            version.Property(v => v.Change)
+                .HasConversion(ImprovementValueConverters.Text)
+                .HasColumnName("change");
+
+            version.Property(v => v.AcceptanceCriteria)
+                .HasConversion(ImprovementValueConverters.AcceptanceCriteria, ImprovementValueConverters.AcceptanceCriteriaComparer)
+                .HasColumnName("acceptance_criteria");
+
+            version.Property(v => v.TargetRepositoryId)
+                .HasConversion(new StronglyTypedIdValueConverter<MonitoredRepositoryId>())
+                .HasColumnName("target_repository_id");
+
+            version.Property(v => v.VetterReason)
+                .HasColumnName("vetter_reason");
+
+            version.Property(v => v.VettingRunId)
+                .HasColumnName("vetting_run_id");
+
+            version.Property(v => v.CreatedAt)
+                .HasConversion(ImprovementValueConverters.Timestamp)
+                .HasColumnType("TEXT")
+                .HasColumnName("created_at");
+
+            version.HasIndex(SuggestionIdColumn, nameof(SuggestionVersion.Round)).IsUnique();
         });
 
         builder.OwnsMany(s => s.StateHistory, change =>
