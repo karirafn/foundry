@@ -921,7 +921,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             .WithLog("ci/build", "Failed LogTests.Scanned", failedTests: [new FailedTest("LogTests.Scanned", "from the log")])
             .WithLog("ci/lint", "Failed LintTests.Kept", failedTests: [new FailedTest("LintTests.Kept", "kept")])
             .WithTestReport(new CiTestReport.Available([
-                new CiTestSuite("ci/build", [new FailedTest("Adds", "Expected: 1", "MathTests", "at MathTests.Adds()")]),
+                new CiTestSuite(
+                    "ci/build", [new FailedTest("Adds", "Expected: 1", "MathTests", "at MathTests.Adds()")], 1, null),
             ]));
         ClaimedRunPipeline sut = BuildHandler(orchestrator: orchestrator, failingJobLogQueries: logQueries);
         IssueClaimed @event = BuildEvent(
@@ -937,6 +938,32 @@ public sealed partial class HandleAsync : IAsyncDisposable
             () => prompt.ShouldContain(
                 "<failed-tests>\n- ci/build: MathTests.Adds\n  Expected: 1\n  at MathTests.Adds()\n- ci/lint: LintTests.Kept\n  kept\n</failed-tests>"),
             () => prompt.ShouldNotContain("No JUnit test report"));
+    }
+
+    [Fact]
+    public async Task WhenTheTestReportHoldsNoTestCasesForAFailingJob_SaysSoForThatJobOnly()
+    {
+        // Arrange
+        StubWorkerOrchestrator orchestrator = new(succeeds: true, containerId: "c-test-report-empty");
+        StubFailingJobLogQueries logQueries = new StubFailingJobLogQueries()
+            .WithLog("ci/build", "error: build failed")
+            .WithLog("ci/lint", "error: lint failed")
+            .WithTestReport(new CiTestReport.Available([
+                new CiTestSuite("ci/build", [], 0, null),
+                new CiTestSuite("ci/lint", [], 5, null),
+            ]));
+        ClaimedRunPipeline sut = BuildHandler(orchestrator: orchestrator, failingJobLogQueries: logQueries);
+        IssueClaimed @event = BuildEvent(
+            branchName: "feat/42-fix",
+            context: FailedChecksRevision(new FailingCheck("ci/build", "failure", null), new FailingCheck("ci/lint", "failure", null)));
+
+        // Act
+        await sut.HandleAsync(@event, TestContext.Current.CancellationToken);
+
+        // Assert
+        string prompt = orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"];
+        prompt.ShouldContain(
+            "<empty-test-suites>\n- ci/build: the JUnit test report holds no test cases for this job.\n</empty-test-suites>");
     }
 
     [Fact]

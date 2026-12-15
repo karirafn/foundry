@@ -90,7 +90,8 @@ internal sealed partial class GitLabHttpClient
     {
         HashSet<string> seen = new(StringComparer.Ordinal);
         List<FailedTest> failedTests = [];
-        foreach (GitLabTestCaseDto testCase in (suite.TestCases ?? []).OfType<GitLabTestCaseDto>())
+        List<GitLabTestCaseDto> testCases = [.. (suite.TestCases ?? []).OfType<GitLabTestCaseDto>()];
+        foreach (GitLabTestCaseDto testCase in testCases)
         {
             string name = Sanitize(testCase.Name, MaxTestNameLength);
             if (testCase.Status is null
@@ -108,7 +109,12 @@ internal sealed partial class GitLabHttpClient
                 testCase.StackTrace ?? string.Empty));
         }
 
-        return new CiTestSuite(suite.Name ?? string.Empty, failedTests);
+        // A suite without total_count is counted by its cases, so it never reads as empty while it holds some.
+        return new CiTestSuite(
+            suite.Name ?? string.Empty,
+            failedTests,
+            suite.TotalCount ?? testCases.Count,
+            string.IsNullOrWhiteSpace(suite.SuiteError) ? null : suite.SuiteError);
     }
 
     private sealed record GitLabJobPipelineDto(GitLabJobPipelineRefDto? Pipeline);
@@ -117,7 +123,11 @@ internal sealed partial class GitLabHttpClient
 
     private sealed record GitLabTestReportDto(IReadOnlyList<GitLabTestSuiteDto?>? TestSuites);
 
-    private sealed record GitLabTestSuiteDto(string? Name, IReadOnlyList<GitLabTestCaseDto?>? TestCases);
+    private sealed record GitLabTestSuiteDto(
+        string? Name,
+        int? TotalCount,
+        string? SuiteError,
+        IReadOnlyList<GitLabTestCaseDto?>? TestCases);
 
     private sealed record GitLabTestCaseDto(
         string? Status,

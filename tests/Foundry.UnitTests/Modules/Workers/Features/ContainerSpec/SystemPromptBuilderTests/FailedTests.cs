@@ -288,5 +288,5 @@ public sealed class FailedTests
         [new CiTestReport.NotPublished(), new CiTestReport.Unreadable("GitLab answered 500.")];
 
     public static TheoryData<CiTestReport> PresentOrInapplicableReports() =>
-        [new CiTestReport.NotApplicable(), new CiTestReport.Available([new CiTestSuite("ci/test", [])])];
+        [new CiTestReport.NotApplicable(), new CiTestReport.Available([new CiTestSuite("ci/test", [], 1, null)])];
 }
