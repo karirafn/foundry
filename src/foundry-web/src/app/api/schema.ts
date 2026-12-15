@@ -2295,6 +2295,8 @@ export interface components {
             title: string;
             state: string;
             stateReason: string;
+            /** Format: uuid */
+            stateWorkerRunId: null | string;
             /** Format: date-time */
             stateChangedAt: string;
             /** Format: uuid */
@@ -2313,6 +2315,18 @@ export interface components {
             summary: string;
             origin: components["schemas"]["SuggestionOrigin"];
             vettingFailure: null | string;
+            versions: components["schemas"]["SuggestionVersionSummary"][];
+        };
+        SuggestionVersionSummary: {
+            /** Format: int32 */
+            round: number | string;
+            title: string;
+            summary: string;
+            vetterReason: null | string;
+            /** Format: uuid */
+            vettingRunId: null | string;
+            /** Format: date-time */
+            createdAt: string;
         };
         SystemStatus: {
             dockerAvailable: boolean;
