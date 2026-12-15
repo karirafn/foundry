@@ -153,6 +153,8 @@ public sealed class AddWorkersModule
         services.AddSingleton<ILoginSessionBroadcaster>(NullLoginSessionBroadcaster.Instance);
         services.AddSingleton<ILoginSessionState, NullLoginSessionState>();
         services.AddSingleton<IAgentActivityBroadcaster, NullAgentActivityBroadcaster>();
+        services.AddScoped<DbContext>(_ => new FoundryDbContext(
+            new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite("Data Source=:memory:").Options));
 
         // Act
         services.AddWorkersModule();
