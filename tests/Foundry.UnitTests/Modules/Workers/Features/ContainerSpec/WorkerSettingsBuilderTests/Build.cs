@@ -137,10 +137,11 @@ public sealed class Build
         // Assert
         string[] rules = DenyRules(json);
 
-        rules.Length.ShouldBe(14);
+        rules.Length.ShouldBe(15);
         rules[11].ShouldBe("Bash(git pull:*)");
-        rules[12].ShouldBe("Bash(rm -rf:*)");
-        rules[13].ShouldBe("Bash(curl:*)");
+        rules[12].ShouldBe("Bash(git fetch:*)");
+        rules[13].ShouldBe("Bash(rm -rf:*)");
+        rules[14].ShouldBe("Bash(curl:*)");
     }
 
     [Fact]
@@ -241,10 +242,10 @@ public sealed class Build
 
         string[] rules = DenyRules(json);
 
-        rules.Length.ShouldBe(13);
+        rules.Length.ShouldBe(14);
         rules.ShouldContain("Bash(git push --force:*)");
         rules.ShouldContain("Bash(npx -y:*)");
-        rules[12].ShouldBe("Bash(rm -rf:*)");
+        rules[13].ShouldBe("Bash(rm -rf:*)");
     }
 
     [Theory]
