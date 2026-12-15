@@ -1,7 +1,8 @@
 using Foundry.Modules.Issues.Contracts.Events;
+using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Shared;
 
-namespace Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
+namespace Foundry.Modules.Monitoring.Features.Webhooks.Nudges.StateEntry;
 
 /// <summary>
 /// Nudges the rebase step for an issue that entered rebase-pending (ADR 0087), so the rebase runs straight

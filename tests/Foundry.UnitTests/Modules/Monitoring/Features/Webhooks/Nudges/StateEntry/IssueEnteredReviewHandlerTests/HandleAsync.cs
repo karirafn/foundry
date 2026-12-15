@@ -1,6 +1,7 @@
 using Foundry.Modules.Issues.Contracts.Events;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
+using Foundry.Modules.Monitoring.Features.Webhooks.Nudges.StateEntry;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -8,7 +9,7 @@ using Shouldly;
 
 using Xunit;
 
-namespace Foundry.UnitTests.Modules.Monitoring.Features.Webhooks.Nudges.IssueEnteredReviewHandlerTests;
+namespace Foundry.UnitTests.Modules.Monitoring.Features.Webhooks.Nudges.StateEntry.IssueEnteredReviewHandlerTests;
 
 public sealed class HandleAsync
 {

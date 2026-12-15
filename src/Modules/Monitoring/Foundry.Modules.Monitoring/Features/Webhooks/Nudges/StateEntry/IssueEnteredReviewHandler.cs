@@ -1,7 +1,8 @@
 using Foundry.Modules.Issues.Contracts.Events;
+using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Shared;
 
-namespace Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
+namespace Foundry.Modules.Monitoring.Features.Webhooks.Nudges.StateEntry;
 
 /// <summary>
 /// Nudges the review pass for an issue that entered review, so its draft pull request is marked ready straight away

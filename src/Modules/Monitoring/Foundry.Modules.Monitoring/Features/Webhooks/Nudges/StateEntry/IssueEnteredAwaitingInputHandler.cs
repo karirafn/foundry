@@ -1,7 +1,8 @@
 using Foundry.Modules.Issues.Contracts.Events;
+using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Shared;
 
-namespace Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
+namespace Foundry.Modules.Monitoring.Features.Webhooks.Nudges.StateEntry;
 
 /// <summary>
 /// Nudges the awaiting-input step for an issue that entered awaiting input (ADR 0096), so its questions are posted
