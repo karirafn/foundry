@@ -133,8 +133,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dismisses an open suggestion with a reason of 1 to 300 characters; 409 when it is not open */
+        /** Dismisses an open suggestion, or one in vetting, with a reason of 1 to 300 characters; 409 in any other state */
         post: operations["DismissSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suggestions/{id}/vetting/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retries vetting a suggestion with a fresh attempt budget, keeping its round; 409 when it is not in vetting */
+        post: operations["RetrySuggestionVetting"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2295,6 +2312,7 @@ export interface components {
             createdAt: string;
             summary: string;
             origin: components["schemas"]["SuggestionOrigin"];
+            vettingFailure: null | string;
         };
         SystemStatus: {
             dockerAvailable: boolean;
@@ -3019,6 +3037,46 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RetrySuggestionVetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionSummary"];
                 };
             };
             /** @description Not Found */

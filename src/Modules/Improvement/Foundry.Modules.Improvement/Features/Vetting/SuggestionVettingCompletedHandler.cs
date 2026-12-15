@@ -19,6 +19,7 @@ namespace Foundry.Modules.Improvement.Features.Vetting;
 internal sealed partial class SuggestionVettingCompletedHandler(
     DbContext dbContext,
     SuggestionUpdates updates,
+    IIntegrationEventDispatcher integrationEventDispatcher,
     ILogger<SuggestionVettingCompletedHandler> logger) : IIntegrationEventHandler<SuggestionVettingCompleted>
 {
     public async Task HandleAsync(SuggestionVettingCompleted @event, CancellationToken cancellationToken)
@@ -47,6 +48,8 @@ internal sealed partial class SuggestionVettingCompletedHandler(
             return;
         }
 
+        await integrationEventDispatcher.DispatchAsync(suggestion.IntegrationEvents, cancellationToken);
+        suggestion.ClearIntegrationEvents();
         await updates.SaveAsync(cancellationToken);
     }
 

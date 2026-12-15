@@ -22,3 +22,7 @@ Code stores suggestions, ranks them, and files an issue only when the operator p
 A filed issue follows the normal triage, implement and review path.
 Code measures whether a merged suggestion helped.
 This amends ADR 0095: a proposed improvement is a Suggestion the operator files as an issue, and the change reaches Foundry through a pull request.
+A suggestion opens only after vetting ([ADR 0144](0144-a-suggestion-opens-only-after-an-independent-vetting-run-upholds-it.md)).
+
+## Revisions
+- 2026-12-15 — A suggestion the operator files has been vetted: vetting sits between intake and `open` (ADR 0144)

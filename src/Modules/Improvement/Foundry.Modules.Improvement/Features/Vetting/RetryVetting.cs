@@ -22,7 +22,8 @@ internal static class RetryVetting
     internal sealed class Handler(
         DbContext dbContext,
         SuggestionUpdates updates,
-        SuggestionSummaries summaries) : ICommandHandler<Command, SuggestionSummary>
+        SuggestionSummaries summaries,
+        IIntegrationEventDispatcher integrationEventDispatcher) : ICommandHandler<Command, SuggestionSummary>
     {
         public async Task<Result<SuggestionSummary>> HandleAsync(Command command, CancellationToken cancellationToken)
         {
@@ -41,6 +42,8 @@ internal static class RetryVetting
                     SuggestionErrors.NotVetting(SuggestionStateTokens.Table.ToToken(suggestion.State)));
             }
 
+            await integrationEventDispatcher.DispatchAsync(suggestion.IntegrationEvents, cancellationToken);
+            suggestion.ClearIntegrationEvents();
             await updates.SaveAsync(cancellationToken);
             return await summaries.DescribeAsync(suggestion, cancellationToken);
         }

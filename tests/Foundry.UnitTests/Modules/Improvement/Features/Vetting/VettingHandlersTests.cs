@@ -4,6 +4,7 @@ using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Vetting;
 using Foundry.UnitTests.Modules.Improvement.Features.Retrospectives;
 using Foundry.UnitTests.Modules.Improvement.Features.Suggestions;
+using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,6 +22,8 @@ public sealed class VettingHandlersTests : RetrospectiveDatabase
     private static readonly DateTimeOffset VerdictAt = RaisedAt.AddHours(2);
     private static readonly Guid VettingRun = Guid.Parse("0196f0a2-0000-7000-8000-00000000000b");
 
+    private readonly CapturingIntegrationEventDispatcher _dispatcher = new();
+
     private async Task<Suggestion> StoreInVettingAsync()
     {
         Suggestion suggestion = Raise(Entry("e1"));
@@ -35,6 +38,7 @@ public sealed class VettingHandlersTests : RetrospectiveDatabase
         SuggestionVettingCompletedHandler handler = new(
             dbContext,
             new RecordingSuggestionBroadcaster().UpdatesFor(dbContext),
+            _dispatcher,
             NullLogger<SuggestionVettingCompletedHandler>.Instance);
         await handler.HandleAsync(@event, Ct);
     }
@@ -45,6 +49,7 @@ public sealed class VettingHandlersTests : RetrospectiveDatabase
         SuggestionVettingFailedHandler handler = new(
             dbContext,
             new RecordingSuggestionBroadcaster().UpdatesFor(dbContext),
+            _dispatcher,
             NullLogger<SuggestionVettingFailedHandler>.Instance);
         await handler.HandleAsync(@event, Ct);
     }
@@ -85,7 +90,9 @@ public sealed class VettingHandlersTests : RetrospectiveDatabase
             () => stored.Versions.Select(v => v.Round).Order().ShouldBe([0, 1]),
             () => stored.Versions.Single(v => v.Round == 1).VettingRunId.ShouldBe(VettingRun),
             () => stored.Title.Value.ShouldBe("Reworked title"),
-            () => stored.CurrentVettingId.ShouldNotBe(suggestion.CurrentVettingId));
+            () => stored.CurrentVettingId.ShouldNotBe(suggestion.CurrentVettingId),
+            () => _dispatcher.DispatchedEvents.OfType<SuggestionVettingRequested>().ShouldHaveSingleItem()
+                .ShouldBe(new SuggestionVettingRequested(stored.Id.Value, stored.CurrentVettingId!.Value, 1)));
     }
 
     [Fact]
@@ -131,6 +138,7 @@ public sealed class VettingHandlersTests : RetrospectiveDatabase
         Suggestion stored = (await ReadSuggestionsAsync()).ShouldHaveSingleItem();
         stored.VettingAttempts.ShouldBe(1);
         stored.CurrentVettingId.ShouldNotBe(suggestion.CurrentVettingId);
+        _dispatcher.DispatchedEvents.OfType<SuggestionVettingRequested>().ShouldHaveSingleItem().VettingId.ShouldBe(stored.CurrentVettingId!.Value);
     }
 
     [Fact]

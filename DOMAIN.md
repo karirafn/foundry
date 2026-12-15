@@ -2052,7 +2052,7 @@ Domain types remain JSON-unaware — all parsing is in infrastructure.
 
 A proposed improvement to Foundry or one monitored repository, owned by the Improvement module ([ADR 0131](docs/adr/0131-foundry-improves-itself-through-judgment-roles-whose-verdicts-become-suggestions.md), [ADR 0132](docs/adr/0132-the-improvement-module-owns-suggestions-and-sources-answer-for-their-own-metrics.md)).
 It carries a target, title, summary, change, acceptance criteria, type (`feature`, `bug`, `refactor`, `documentation`), benefit (1 to 5), effort (`S`, `M`, `L`), confidence (`low`, `medium`, `high`; shown only) and the metric entries it cites.
-Its states are `open`, `dismissed`, `issue_created`, `merged`, `measured`, `closed_unmerged` (counts like a dismissal with the reason "issue closed"), `withdrawn` and `stale`; every change is kept in its state history with the previous state, the new state, the time and the reason.
+Its states are `open`, `dismissed`, `issue_created`, `merged`, `measured`, `closed_unmerged` (counts like a dismissal with the reason "issue closed"), `withdrawn`, `stale` and `vetting` (see [Suggestion vetting](#suggestion-vetting)); every change is kept in its state history with the previous state, the new state, the time and the reason.
 Each history row also records the role run whose verdict caused it (raise, withdrawal, going stale, reopening on a re-raise); it is null for operator and filing changes and for changes stored before the run was kept. `GET /api/suggestions` filters by `run` (a worker run id) and `change` (`raised`, `resighted`, `withdrawn`; `change` needs `run`, and `run` alone means all three), and each list row carries the suggestion's summary and its origin: the role, time and run of its earliest sighting, with the issue number a `postmortem` origin examined while that issue still resolves.
 A `retrospective` withdraws an open suggestion as `resolved` (cited entries show the problem is gone), `superseded` (another open or filed suggestion replaces it) or `implemented` (named paths in the source commit it read and a note say what implements it); the reason is kept in the state history.
 Suggestions rank by benefit, then sightings, then effort (`S` first), then age.
@@ -2060,9 +2060,9 @@ Intake (`SuggestionIntake`) keeps a proposed suggestion only when every cited en
 A closed suggestion (dismissed, closed unmerged, withdrawn or stale) reopens as re-raised only when every new cited run ended after it closed and the verdict says why its reason no longer holds.
 An open suggestion that 4 accepted `retrospective` verdicts in a row do not cite goes stale.
 While a filing request is pending (requested and younger than 15 minutes), the suggestion can be neither withdrawn nor made stale; the block lifts when the issue is created, the request fails or it expires.
-The retrospective reads open, filed, closed (with title, newest first, capped at `ImprovementThresholds.MaxClosedSuggestionsBytes`) and merged suggestions, and may cite all of them.
-The postmortem reads, when its run starts, the suggestions whose target is its issue's repository or Foundry (`IPostmortemSuggestionQueries`): open, filed and merged ones with their summary, dismissed and closed-unmerged ones with their closing reason; withdrawn, stale and measured ones are left out.
-They are numbered `s1`, `s2`, ... and kept within `ImprovementThresholds.PostmortemSuggestionsMaxBytes`, apart from the facts' budget: closed ones go first, oldest first, then open ones, lowest ranked first, then filed and merged ones, oldest first, and at least one stays.
+The retrospective reads open (each with its state, `open` or `vetting`), filed, closed (with title, newest first, capped at `ImprovementThresholds.MaxClosedSuggestionsBytes`) and merged suggestions, and may cite all of them.
+The postmortem reads, when its run starts, the suggestions whose target is its issue's repository or Foundry (`IPostmortemSuggestionQueries`): open, vetting, filed and merged ones with their summary, dismissed and closed-unmerged ones with their closing reason; withdrawn, stale and measured ones are left out.
+They are numbered `s1`, `s2`, ... and kept within `ImprovementThresholds.PostmortemSuggestionsMaxBytes`, apart from the facts' budget: closed ones go first, oldest first, then open and vetting ones, lowest ranked first, then filed and merged ones, oldest first, and at least one stays.
 The run records the supplied short ids (`worker_runs.supplied_postmortem_suggestions`), and only those suggestions may be cited.
 Instead of a new suggestion, a postmortem may return one sighting: a supplied suggestion's short id, the facts that show it and, for a closed suggestion, why its reason no longer holds.
 Intake takes the sighting in as a citation (`Suggestion.Cite`); an id the run was not supplied is dropped as `UnknownSuggestionId`.
@@ -2070,8 +2070,21 @@ A verdict with both keeps the sighting and drops the suggestion as `OverLimit` (
 
 ### Pending suggestion
 
-A Suggestion in state `open`, waiting for the operator to file its issue or dismiss it; only `open` accepts those two actions (`Suggestion.RequestIssue`, `Suggestion.Dismiss`).
+A Suggestion in state `open`, waiting for the operator to file its issue or dismiss it; only `open` accepts filing (`Suggestion.RequestIssue`), and `open` or `vetting` accepts the operator's dismissal (`Suggestion.Dismiss`).
 The dashboard shows how many are pending on the Suggestions nav link, from the `total` of `GET /api/suggestions?state=open`.
+
+### Suggestion vetting
+
+A suggestion in state `vetting` waits for a separate, read-only vetting run to try to prove it wrong ([ADR 0144](docs/adr/0144-a-suggestion-opens-only-after-an-independent-vetting-run-upholds-it.md)); it cannot be filed, withdrawn or made stale, but a postmortem or retrospective is shown it and may record a sighting on it.
+A move into `vetting` (`Suggestion.EnterVetting`) is refused while a filing request is pending. Each request (`SuggestionVettingRequested`) carries a fresh vetting id; a verdict (`SuggestionVettingCompleted`) or failure (`SuggestionVettingFailed`) for any other id, or for a suggestion no longer in `vetting`, is ignored and logged, which covers duplicate delivery and an operator's dismissal before the verdict.
+A suggestion keeps every text it has had as a **suggestion version** (`suggestion_versions`): round 0 is the intake text; each rework adds the next round with the vetter's reason and run id. The suggestion's own title, summary, change, criteria and target mirror the latest version.
+The verdicts are:
+- `holds`: the suggestion moves to `open`, the state change recording the run.
+- `rework`: a new version is stored, the round goes up by one and a fresh request is raised; the suggestion stays in `vetting`. At most 2 reworks: a rework of round 2 dismisses it with "dismissed by vetting after 2 reworks: <reason>". A rework targeting `foundry` clears the repository; one targeting `repository` takes the single repository its kept cited entries (all of them when it names none) come from, and leaves the target unchanged when they name none or several.
+- `dismiss`: the suggestion moves to `dismissed` with the vetter's reason and run id.
+A verdict that does not build counts as a failed run.
+A failed run spends one of a budget of 3 attempts and is requested again; a failure from a hold (paused host, usage limit, Docker unavailable) spends none. Once the budget is spent the suggestion stays in `vetting`, never opening unvetted, and `GET /api/suggestions` reports `vettingFailure` (`<category>: <reason>`); `POST /api/suggestions/{id}/vetting/retry` resets the attempts, keeps the round and raises a fresh request (409 outside `vetting`, 404 for an unknown id). A `holds` or `rework` verdict also resets the attempts.
+A vetting run reads `IVettingInputQueries`: the current version and the definitions of its cited entries, plus the suggestions a person dismissed (state changes with no run id) and the `closed_unmerged` ones with their reasons, for the postmortem's target filter, newest first within `ImprovementThresholds.MaxClosedSuggestionsBytes`. It never reads an earlier version, a vetter reason or a vetter's dismissal.
 
 ### Filed suggestion
 
