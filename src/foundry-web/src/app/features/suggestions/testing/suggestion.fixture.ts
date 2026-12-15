@@ -1,4 +1,16 @@
-import { SuggestionDetail, SuggestionListItem } from '../suggestion.model';
+import { SuggestionDetail, SuggestionListItem, SuggestionVersionItem } from '../suggestion.model';
+
+export function buildVersion(overrides: Partial<SuggestionVersionItem> = {}): SuggestionVersionItem {
+  return {
+    round: 0,
+    title: 'Cache the provider rate budget',
+    summary: 'Rate budget reads hit the provider on every poll.',
+    vetterReason: null,
+    vettingRunId: null,
+    createdAt: '2026-11-01T10:00:00Z',
+    ...overrides,
+  };
+}
 
 export function buildItem(overrides: Partial<SuggestionListItem> = {}): SuggestionListItem {
   return {
@@ -23,6 +35,9 @@ export function buildItem(overrides: Partial<SuggestionListItem> = {}): Suggesti
     sightings: 2,
     reRaised: false,
     createdAt: '2026-11-01T10:00:00Z',
+    vettingFailure: null,
+    stateWorkerRunId: null,
+    versions: [buildVersion()],
     ...overrides,
   };
 }

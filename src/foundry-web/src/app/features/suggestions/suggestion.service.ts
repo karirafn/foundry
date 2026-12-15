@@ -89,4 +89,9 @@ export class SuggestionService {
   dismiss(id: string, reason: string): Observable<SuggestionListItem> {
     return this._http.post<SuggestionListItem>(`${path(id)}/dismiss`, { reason });
   }
+
+  /** Resets a failed vetting's attempt budget and requests a fresh vetting run. */
+  retryVetting(id: string): Observable<SuggestionListItem> {
+    return this._http.post<SuggestionListItem>(`${path(id)}/vetting/retry`, null);
+  }
 }

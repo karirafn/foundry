@@ -12,14 +12,16 @@ import {
   output,
 } from '@angular/core';
 import {
-  STATE_LABELS,
   SuggestionEffort,
   SuggestionListItem,
   SuggestionOrigin,
   TYPE_LABELS,
   leadReason,
+  reworkCount,
   shortTarget,
+  stateLabel,
 } from '../suggestion.model';
+import { SuggestionVettingComponent, hasVettingDetails } from '../suggestion-vetting/suggestion-vetting';
 import type { SuggestionView } from '../suggestions-page/suggestions-page';
 
 export interface SuggestionOpenRequest {
@@ -36,6 +38,7 @@ export interface SuggestionOpenRequest {
 @Component({
   selector: 'fd-suggestion-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [SuggestionVettingComponent],
   template: `
     <ol class="suggestion-list" aria-label="Suggestions, highest ranked first">
       @for (item of items(); track item.id; let i = $index) {
@@ -44,6 +47,7 @@ export interface SuggestionOpenRequest {
           [class.fd-board-collapse]="leavingIds().has(item.id)"
           [class.suggestion-list__item--arrived]="arrivedIds().has(item.id)"
           [class.fd-board-moved]="movedIds().has(item.id)"
+          [class.suggestion-list__item--vetting]="hasVettingDetails(item)"
           [style.view-transition-name]="'fd-card-' + item.id"
           [style.view-transition-class]="'fd-card'"
           [attr.data-suggestion-id]="item.id"
@@ -73,7 +77,12 @@ export interface SuggestionOpenRequest {
                     <span
                       class="suggestion-row__tag suggestion-row__tag--state"
                       [attr.data-state]="item.state"
-                      >{{ stateLabels[item.state] }}</span
+                      >{{ stateLabel(item.state) }}</span
+                    >
+                  }
+                  @if (reworkCount(item); as reworks) {
+                    <span class="suggestion-row__tag suggestion-row__tag--reworked"
+                      >Reworked {{ reworks }}×</span
                     >
                   }
                   @if (item.reRaised) {
@@ -148,6 +157,13 @@ export interface SuggestionOpenRequest {
               </span>
             </span>
           </button>
+          @if (hasVettingDetails(item)) {
+            <fd-suggestion-vetting
+              class="suggestion-list__vetting"
+              [item]="item"
+              (changed)="changed.emit($event)"
+            />
+          }
         </li>
       }
     </ol>
@@ -169,10 +185,14 @@ export class SuggestionListComponent {
   readonly leavingIds: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set());
   readonly selectedId: InputSignal<string | null> = input<string | null>(null);
   readonly open: OutputEmitterRef<SuggestionOpenRequest> = output<SuggestionOpenRequest>();
+  /** A suggestion changed through an action beneath its row (a vetting retry). */
+  readonly changed: OutputEmitterRef<SuggestionListItem> = output<SuggestionListItem>();
 
   private readonly _locale: string = inject(LOCALE_ID);
   protected readonly shortTarget = shortTarget;
-  protected readonly stateLabels = STATE_LABELS;
+  protected readonly stateLabel = stateLabel;
+  protected readonly reworkCount = reworkCount;
+  protected readonly hasVettingDetails = hasVettingDetails;
   protected readonly typeLabels = TYPE_LABELS;
   protected readonly segments: readonly number[] = [1, 2, 3, 4, 5];
   protected readonly effortLabels: Readonly<Record<SuggestionEffort, string>> = {

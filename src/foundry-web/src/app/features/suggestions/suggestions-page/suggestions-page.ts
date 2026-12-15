@@ -30,12 +30,12 @@ import {
   ALL_TARGETS,
   FOUNDRY_TARGET,
   STATE_FILTERS,
-  STATE_LABELS,
   SuggestionChange,
   SuggestionListItem,
   SuggestionStateFilter,
   SuggestionTargetFilter,
   matchesFilters,
+  stateLabel,
   stateParams,
 } from '../suggestion.model';
 import {
@@ -421,7 +421,7 @@ export class SuggestionsPageComponent implements OnInit {
 
   private _announceState(item: SuggestionListItem): void {
     this.announcement.set(
-      `Suggestion "${item.title}" is now ${STATE_LABELS[item.state].toLowerCase()}`,
+      `Suggestion "${item.title}" is now ${stateLabel(item.state).toLowerCase()}`,
     );
   }
 

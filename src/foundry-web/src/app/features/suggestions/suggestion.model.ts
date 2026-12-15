@@ -1,6 +1,7 @@
 // Hand-written until the generated schema carries the suggestion endpoints.
 
 export type SuggestionState =
+  | 'vetting'
   | 'open'
   | 'dismissed'
   | 'issue_created'
@@ -14,6 +15,8 @@ export type SuggestionType = 'feature' | 'bug' | 'refactor' | 'documentation';
 export type SuggestionEffort = 'S' | 'M' | 'L';
 export type SuggestionConfidence = 'low' | 'medium' | 'high';
 export type ImprovementRole = 'postmortem' | 'retrospective';
+/** The role of a run whose transcript a suggestion links: the role that raised or sighted it, or its vetting. */
+export type TranscriptRole = ImprovementRole | 'vetting';
 export type MeasurementOutcome = 'helped' | 'no_improvement' | 'insufficient_data';
 
 /** Where a suggestion came from: its earliest sighting. */
@@ -28,6 +31,19 @@ export interface SuggestionOrigin {
 /** The change an audit made to a suggestion, as the run filter names it. */
 export type SuggestionChange = 'raised' | 'resighted' | 'withdrawn';
 
+/**
+ * One stored text of a suggestion. `vetterReason` and `vettingRunId` say why and by which vetting run the
+ * previous version was reworked into this one; both are null on round 0.
+ */
+export interface SuggestionVersionItem {
+  round: number;
+  title: string;
+  summary: string;
+  vetterReason: string | null;
+  vettingRunId: string | null;
+  createdAt: string;
+}
+
 /** One row of the ranked list. Every text field is model-written: render it as text only. */
 export interface SuggestionListItem {
   id: string;
@@ -38,6 +54,8 @@ export interface SuggestionListItem {
   state: SuggestionState;
   /** The reason of the latest change into the current state. */
   stateReason: string;
+  /** The role run whose verdict made that change; null for a person's change. */
+  stateWorkerRunId: string | null;
   stateChangedAt: string;
   /** Null when the suggestion targets Foundry itself. */
   targetRepositoryId: string | null;
@@ -52,6 +70,10 @@ export interface SuggestionListItem {
   sightings: number;
   reRaised: boolean;
   createdAt: string;
+  /** Set only while a vetting suggestion has spent its attempt budget and waits for a retry. */
+  vettingFailure: string | null;
+  /** Every stored text in round order; the last is the current one. */
+  versions: SuggestionVersionItem[];
 }
 
 export interface SuggestionPage {
@@ -134,6 +156,7 @@ export const ISSUE_BODY_MAX = 20000;
 export const DISMISS_REASON_MAX = 300;
 
 export const STATE_LABELS: Readonly<Record<SuggestionState, string>> = {
+  vetting: 'Vetting',
   open: 'Open',
   dismissed: 'Dismissed',
   issue_created: 'Issue created',
@@ -150,6 +173,7 @@ export const STATE_FILTERS: readonly {
 }[] = [
   { value: 'all', label: 'All' },
   { value: 'open', label: 'Open' },
+  { value: 'vetting', label: 'Vetting' },
   { value: 'issue_created', label: 'Issue created' },
   { value: 'merged', label: 'Merged' },
   { value: 'measured', label: 'Measured' },
@@ -181,6 +205,16 @@ export const OUTCOME_LABELS: Readonly<Record<MeasurementOutcome, string>> = {
   no_improvement: 'No improvement',
   insufficient_data: 'Insufficient data',
 };
+
+/** A state's label; a state this dashboard does not know shows as its raw token. */
+export function stateLabel(state: string): string {
+  return Object.hasOwn(STATE_LABELS, state) ? STATE_LABELS[state as SuggestionState] : state;
+}
+
+/** How many times the vetter reworked a suggestion: its highest version round. */
+export function reworkCount(item: SuggestionListItem): number {
+  return item.versions.reduce((highest, version) => Math.max(highest, version.round), 0);
+}
 
 /** The `state` query values a state filter sends; empty for every state. */
 export function stateParams(filter: SuggestionStateFilter): SuggestionState[] {
