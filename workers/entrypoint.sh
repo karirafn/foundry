@@ -404,13 +404,12 @@ prepare_no_subject_inputs() {
 # prepare_source_checkout <workspace_dir> <source_bundle>
 #
 # A run with no subject gets an empty workspace, or, when the Publisher left
-# <source_bundle>, a read-only checkout of SOURCE_COMMIT from the bundle's
-# refs/foundry/source.  The checkout is made read-only with chmod -R a-w, so
-# nothing may write in the workspace after it: git's identity goes to
-# ~/.gitconfig and claude's session state to ~/.claude, both outside it.
+# <source_bundle>, a checkout of SOURCE_COMMIT from the bundle's
+# refs/foundry/source.  make_workspace_read_only then makes it read-only, after
+# prepare_target_checkout has placed the target beside it.
 #
 # Fails closed: a bundle without a 40-hex SOURCE_COMMIT emits the
-# bootstrap-failure sentinel (stage=role), and a git or chmod failure emits it at
+# bootstrap-failure sentinel (stage=role), and a git failure emits it at
 # stage=source; both return non-zero.
 # ---------------------------------------------------------------------------
 prepare_source_checkout() {
@@ -436,11 +435,72 @@ prepare_source_checkout() {
         fail_bootstrap "source" "could not check out SOURCE_COMMIT $SOURCE_COMMIT from the source bundle"
         return 1
     fi
+    echo "Source: $SOURCE_COMMIT (read-only)" >&2
+}
+
+# ---------------------------------------------------------------------------
+# prepare_target_checkout <workspace_dir> <target_bundle>
+#
+# When the Publisher left <target_bundle> (the default branch of the repository
+# a suggestion targets), checks its refs/foundry/target out, detached, at
+# <workspace_dir>/target, beside the source checkout, and hides target/ from the
+# source's git status.  Without the bundle it does nothing.
+#
+# Fails closed at stage=source, returning non-zero: an unreadable bundle, a git
+# failure, or a source tree that already holds a target/ path, which the two
+# trees would otherwise share.
+# ---------------------------------------------------------------------------
+prepare_target_checkout() {
+    local workspace_dir="$1"
+    local target_bundle="$2"
+    local target_dir="$workspace_dir/target"
+
+    if [[ ! -e "$target_bundle" ]]; then
+        return 0
+    fi
+    if [[ -e "$target_dir" ]]; then
+        echo "ERROR: the source checkout already holds $target_dir; the target cannot be placed there." >&2
+        fail_bootstrap "source" "could not check out the target from the target bundle"
+        return 1
+    fi
+
+    # Called as `|| exit 1`, so errexit and the ERR trap are off in here: each
+    # step reports its own failure.
+    if ! git -c init.defaultBranch=target init --quiet "$target_dir" \
+        || ! git -C "$target_dir" fetch --quiet --no-tags "$target_bundle" refs/foundry/target:refs/foundry/target \
+        || ! git -C "$target_dir" checkout --quiet --detach refs/foundry/target; then
+        fail_bootstrap "source" "could not check out the target from the target bundle"
+        return 1
+    fi
+    if [[ -d "$workspace_dir/.git" ]]; then
+        if ! mkdir -p "$workspace_dir/.git/info" \
+            || ! printf '/target/\n' >> "$workspace_dir/.git/info/exclude"; then
+            fail_bootstrap "source" "could not check out the target from the target bundle"
+            return 1
+        fi
+    fi
+    echo "Target: $(git -C "$target_dir" rev-parse HEAD) at $target_dir (read-only)" >&2
+}
+
+# ---------------------------------------------------------------------------
+# make_workspace_read_only <workspace_dir> <source_bundle> <target_bundle>
+#
+# Once the source and the target are checked out, makes the whole workspace
+# read-only with chmod -R a-w, so nothing may write in it after: git's identity
+# goes to ~/.gitconfig and claude's session state to ~/.claude, both outside it.
+# An empty workspace (neither bundle) is left as it is.  A chmod failure emits
+# the bootstrap-failure sentinel at stage=source and returns non-zero.
+# ---------------------------------------------------------------------------
+make_workspace_read_only() {
+    local workspace_dir="$1"
+
+    if [[ ! -e "$2" && ! -e "$3" ]]; then
+        return 0
+    fi
     if ! chmod -R a-w "$workspace_dir"; then
         fail_bootstrap "source" "could not make the source checkout read-only"
         return 1
     fi
-    echo "Source: $SOURCE_COMMIT (read-only)" >&2
 }
 
 # ---------------------------------------------------------------------------
@@ -765,9 +825,11 @@ unset sys_prompt_bytes
 readonly HANDOFF_DIR="${FOUNDRY_HANDOFF_DIR:-/handoff}"
 readonly BASE_BUNDLE="$HANDOFF_DIR/in/base.bundle"
 # A run with no subject reads its input from in/audit and, when the Publisher
-# could bundle it, the source from in/source.bundle.
+# could bundle them, the source from in/source.bundle and a target repository's
+# default branch from in/target.bundle.
 readonly AUDIT_DIR="$HANDOFF_DIR/in/audit"
 readonly SOURCE_BUNDLE="$HANDOFF_DIR/in/source.bundle"
+readonly TARGET_BUNDLE="$HANDOFF_DIR/in/target.bundle"
 prepare_no_subject_inputs "$WORKER_CAPABILITY" "$AUDIT_DIR" || exit 1
 prepare_review_inputs "$WORKER_CAPABILITY" "$HANDOFF_DIR/in/review" || exit 1
 
@@ -785,6 +847,8 @@ if [[ "$RUN_HAS_NO_SUBJECT" == true ]]; then
         exit 1
     fi
     prepare_source_checkout "$WORKSPACE_DIR" "$SOURCE_BUNDLE" || exit 1
+    prepare_target_checkout "$WORKSPACE_DIR" "$TARGET_BUNDLE" || exit 1
+    make_workspace_read_only "$WORKSPACE_DIR" "$SOURCE_BUNDLE" "$TARGET_BUNDLE" || exit 1
     cd "$WORKSPACE_DIR"
 else
     if [[ ! -r "$BASE_BUNDLE" ]]; then

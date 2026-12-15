@@ -39,9 +39,12 @@
 #             worker run and no Hand-off volume; see rebase() below for its FOUNDRY_REBASE line.
 #   audit   — for a run with no issue (the retrospective), whose input files Foundry uploads to <handoff>/in/audit/
 #             before the container starts (ADR 0138): with SOURCE_COMMIT, bundle that commit to <handoff>/in/source.bundle as refs/foundry/source, with
-#             Prepare's retries and FOUNDRY_BOOTSTRAP_FAILED sentinels. Prints one line per blob path, then:
+#             Prepare's retries and FOUNDRY_BOOTSTRAP_FAILED sentinels. With TARGET_CLONE_URL, then bundle that
+#             repository's default branch to <handoff>/in/target.bundle as refs/foundry/target, the same way. Prints:
 #               FOUNDRY_SOURCE_PATH <path>   (per blob path at SOURCE_COMMIT)
 #               FOUNDRY_SOURCE_READY         (or FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote, still exit 0)
+#               FOUNDRY_TARGET_PATH <path>   (per blob path at the target's default branch)
+#               FOUNDRY_TARGET_READY         (or FOUNDRY_TARGET_UNAVAILABLE no_default_branch, still exit 0)
 #               FOUNDRY_AUDIT_READY          (always last on success)
 #             See audit() below.
 #
@@ -70,6 +73,9 @@
 #                    <api>/projects/<url-encoded path>); with SCREENSHOTS only
 # Audit mode only:
 #   SOURCE_COMMIT    — optional: the source commit to bundle, 40 lowercase hex digits (needs CLONE_URL and GIT_PAT)
+#   TARGET_CLONE_URL — optional: the https clone URL of a repository whose default branch is bundled as the target
+#                    (needs TARGET_GIT_PAT; independent of SOURCE_COMMIT, CLONE_URL and GIT_PAT)
+#   TARGET_GIT_PAT   — the target repository's token, delivered to git only through GIT_ASKPASS
 # FOUNDRY_HANDOFF_DIR, FOUNDRY_WORK_DIR and FOUNDRY_SCREENSHOTS_DIR redirect /handoff, /work and /screenshots for the
 # bats suite only.
 set -eu
@@ -231,8 +237,8 @@ provider_attempt() {
     provider_git fetch --quiet --no-tags "$auth_url" $refspecs 2> "$git_err"
 }
 
-# fetch_from_provider [attempt] — runs <attempt> (default provider_attempt; audit passes source_attempt, which keeps
-# the same contract) until it succeeds, retrying an unreachable or transient failure (see
+# fetch_from_provider [attempt] — runs <attempt> (default provider_attempt; audit passes source_attempt and
+# target_attempt, which keep the same contract) until it succeeds, retrying an unreachable or transient failure (see
 # classify_error) after each of PROVIDER_RETRY_DELAYS. A permanent failure ends Prepare at stage=clone at once, a
 # rejected one at stage=rejected, and a refused one at stage=refused. When
 # every attempt failed, the last attempt's classification chooses the stage: unreachable, or fetch for transient.
@@ -443,6 +449,38 @@ source_attempt() {
     return 1
 }
 
+# target_attempt — one attempt at fetching the target repository's default branch as refs/foundry/target, with
+# provider_attempt's contract. A repository with no default branch (an empty one, or a branch deleted between the
+# ls-remote and the fetch) is not a failure here: it sets $target_missing and returns 0, so the run goes on without
+# the target.
+target_attempt() {
+    failed_step="could not reach the target repository"
+    target_refs="$(provider_git ls-remote --symref "$target_auth_url" HEAD 2> "$git_err")" || return 1
+
+    target_branch="$(printf '%s\n' "$target_refs" \
+        | awk -F '\t' '$2 == "HEAD" && sub(/^ref: refs\/heads\//, "", $1) { print $1; exit }')"
+    target_head="$(printf '%s\n' "$target_refs" | awk -F '\t' '$2 == "HEAD" && $1 ~ /^[0-9a-f]+$/ { print $1; exit }')"
+    if [ -z "$target_branch" ] || [ -z "$target_head" ]; then
+        target_missing=1
+        return 0
+    fi
+    if ! is_branch_name "$target_branch"; then
+        fail "the target repository's default branch name has unsupported characters"
+    fi
+
+    failed_step="fetching the target's default branch failed"
+    if provider_git fetch --quiet --no-tags "$target_auth_url" "+refs/heads/$target_branch:refs/foundry/target" 2> "$git_err"; then
+        return 0
+    fi
+    case "$(tr '[:upper:]' '[:lower:]' < "$git_err")" in
+        *"couldn't find remote ref"*)
+            target_missing=1
+            return 0
+            ;;
+    esac
+    return 1
+}
+
 # audit — the input files of a run with no issue are already in <handoff>/in/audit/ (packet.json, suggestions.json,
 # repositories.json and, optionally, track-record.json and friction.json): Foundry uploads them, owned by this uid, before the container
 # starts (ADR 0138), so this mode reads no input from the environment. With SOURCE_COMMIT (40 lowercase hex; needs
@@ -453,7 +491,15 @@ source_attempt() {
 #   FOUNDRY_SOURCE_READY
 # When the provider does not have the commit it writes no bundle and prints, still exiting 0:
 #   FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote
-# Without SOURCE_COMMIT it prints the ready line only. On success the last stdout line is:
+# With TARGET_CLONE_URL (https; needs TARGET_GIT_PAT, which reaches git only through GIT_ASKPASS) it then fetches
+# that repository's default branch the same way, into its own fresh repository, writes <handoff>/in/target.bundle
+# holding it as refs/foundry/target, and prints one stdout line per blob path, then the ready line:
+#   FOUNDRY_TARGET_PATH <path>
+#   FOUNDRY_TARGET_READY
+# When the repository has no default branch it writes no bundle and prints, still exiting 0:
+#   FOUNDRY_TARGET_UNAVAILABLE no_default_branch
+# Each fetch gets the whole PROVIDER_RETRY_DELAYS schedule, so a target retry never repeats the finished source fetch.
+# Without SOURCE_COMMIT or TARGET_CLONE_URL it prints the ready line only. On success the last stdout line is:
 #   FOUNDRY_AUDIT_READY
 audit() {
     source_commit="${SOURCE_COMMIT:-}"
@@ -462,12 +508,23 @@ audit() {
         : "${CLONE_URL:?CLONE_URL is required with SOURCE_COMMIT}"
         : "${GIT_PAT:?GIT_PAT is required with SOURCE_COMMIT}"
         auth_url="$(make_clone_url "$CLONE_URL")" || fail "CLONE_URL must be an https:// URL"
+    fi
+    target_clone_url="${TARGET_CLONE_URL:-}"
+    if [ -n "$target_clone_url" ]; then
+        [ -n "${TARGET_GIT_PAT:-}" ] || fail "TARGET_GIT_PAT is required with TARGET_CLONE_URL"
+        target_auth_url="$(make_clone_url "$target_clone_url")" || fail "TARGET_CLONE_URL must be an https:// URL"
+    fi
 
+    if [ -n "$source_commit" ] || [ -n "$target_clone_url" ]; then
         ASKPASS_FILE="$(mktemp)"
         git_err="$(mktemp)"
         trap 'rm -f "$ASKPASS_FILE" "$git_err"' EXIT
-
+    fi
+    if [ -n "$source_commit" ]; then
         audit_source
+    fi
+    if [ -n "$target_clone_url" ]; then
+        audit_target
     fi
     printf 'FOUNDRY_AUDIT_READY\n'
 }
@@ -505,6 +562,39 @@ audit_source() {
     awk '{ tab = index($0, "\t"); split(substr($0, 1, tab - 1), meta, " ") }
         meta[2] == "blob" { printf "FOUNDRY_SOURCE_PATH %s\n", substr($0, tab + 1) }' "$WORK_DIR/source.tree"
     printf 'FOUNDRY_SOURCE_READY\n'
+}
+
+# audit_target — fetches the target's default branch, writes in/target.bundle and prints the target lines (see audit).
+audit_target() {
+    # The target has its own token: the helper prints $TARGET_GIT_PAT, never the source's $GIT_PAT.
+    printf '%s\n' "#!/bin/sh" 'printf "%s" "$TARGET_GIT_PAT"' > "$ASKPASS_FILE"
+    chmod 700 "$ASKPASS_FILE"
+
+    REPO_DIR="$WORK_DIR/target-repo"
+    rm -rf "$REPO_DIR"
+    git init --quiet --bare --template= "$REPO_DIR" 2> "$git_err" \
+        || fail "could not create the target's scratch repository: $(last_error)"
+    git -C "$REPO_DIR" config core.hooksPath /dev/null
+
+    target_missing=""
+    fetch_from_provider target_attempt
+    if [ -n "$target_missing" ]; then
+        echo "The target repository has no default branch to bundle (is it empty?)" >&2
+        printf 'FOUNDRY_TARGET_UNAVAILABLE no_default_branch\n'
+        return 0
+    fi
+
+    bundle_tmp="$HANDOFF_DIR/in/.target.bundle.tmp"
+    git -C "$REPO_DIR" bundle create "$bundle_tmp" refs/foundry/target > /dev/null 2> "$git_err" \
+        || fail "writing the target bundle failed: $(last_error)"
+    chmod 0644 "$bundle_tmp"
+    mv -f "$bundle_tmp" "$HANDOFF_DIR/in/target.bundle"
+
+    git -C "$REPO_DIR" -c core.quotePath=false ls-tree -r refs/foundry/target > "$WORK_DIR/target.tree" 2> "$git_err" \
+        || fail "listing the target paths failed: $(last_error)"
+    awk '{ tab = index($0, "\t"); split(substr($0, 1, tab - 1), meta, " ") }
+        meta[2] == "blob" { printf "FOUNDRY_TARGET_PATH %s\n", substr($0, tab + 1) }' "$WORK_DIR/target.tree"
+    printf 'FOUNDRY_TARGET_READY\n'
 }
 
 # ===========================================================================
