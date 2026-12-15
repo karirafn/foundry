@@ -62,6 +62,7 @@ public sealed class Build
             "Bash(git push * :*)",
             "Bash(git merge:*)",
             "Bash(git pull:*)",
+            "Bash(git fetch:*)",
         ]);
     }
 
@@ -204,6 +205,22 @@ public sealed class Build
         rules.ShouldSatisfyAllConditions(
             () => rules.ShouldContain("Bash(git merge:*)"),
             () => rules.ShouldContain("Bash(git pull:*)"));
+    }
+
+    // ADR 0100: no worker holds a provider credential, so a fetch cannot succeed.
+    [Theory]
+    [InlineData("")]
+    [InlineData("Bash(rm -rf:*)")]
+    public void WhenCalled_DenyListContainsFetchRule(string additionalDenyRules)
+    {
+        // Arrange
+        RunInput snapshot = Snapshot(additionalDenyRules: additionalDenyRules);
+
+        // Act
+        string json = WorkerSettingsBuilder.Build(snapshot.ClaudeCode, snapshot.Model, snapshot.Effort);
+
+        // Assert
+        DenyRules(json).ShouldContain("Bash(git fetch:*)");
     }
 
     [Fact]

@@ -79,7 +79,8 @@ injects nothing and exits 0. Tests: `workers/tests/language-rules-hook.bats`.
 Each role declares the `WorkerCapability` it runs under in Foundry's code (`WorkerRole`), never in its folder
 (ADR 0098). The container spec and the entrypoint branch on the profile (`WORKER_CAPABILITY`), never on the role name:
 
-- `full` (`implement`): no provider token (ADR 0100), a branch pre-created on the provider and
+- `full` (`implement`): no provider token (ADR 0100), so the worker cannot fetch (`Bash(git fetch:*)` is denied) and
+  `origin/HEAD` is the default-branch head Prepare recorded as the run started; a branch pre-created on the provider and
   `--dangerously-skip-permissions`. Foundry reads the issue title, body and comments at dispatch and renders them
   into `{issueContent}` as XML-encoded untrusted data (ADR 0100); when the thread does not fit the prompt budget, the
   oldest comments are dropped first.

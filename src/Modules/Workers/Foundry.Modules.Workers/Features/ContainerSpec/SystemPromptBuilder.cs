@@ -76,6 +76,16 @@ internal static partial class SystemPromptBuilder
     internal const string CatchUpInstruction =
         "Catch the branch up with the default branch only by `git rebase origin/HEAD`, never by merging it.";
 
+    // ADR 0100: the worker holds no provider credential, so a fetch cannot succeed; origin/HEAD is the head Prepare recorded.
+    // Without the SHA the sentence still states the no-fetch rule.
+    internal const string NoFetchFactTail =
+        "This container holds no provider credential, so `git fetch` is not possible and is denied; do not try it.";
+
+    internal static string NoFetchFact(string? defaultBranchHead) =>
+        defaultBranchHead is null
+            ? NoFetchFactTail
+            : $"`origin/HEAD` is commit {defaultBranchHead}, the default-branch head Foundry fetched as this run started. {NoFetchFactTail}";
+
     // Unique heading that opens the clarification-log section (ADR 0096). Tests anchor on this constant.
     internal const string ClarificationSectionMarker = "Clarifications from earlier runs on this issue:";
 
@@ -143,7 +153,8 @@ internal static partial class SystemPromptBuilder
         ScreenshotRequirement screenshots = ScreenshotRequirement.None,
         CiTestReport? testReport = null,
         IssueImages? commentImages = null,
-        PipelineInput? pipeline = null)
+        PipelineInput? pipeline = null,
+        CommitSha? defaultBranchHead = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -187,13 +198,13 @@ internal static partial class SystemPromptBuilder
 
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
                 + "\n\n" + TaskListInstruction
-                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes) + pipelineSection
+                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead?.Value) + pipelineSection
                 + clarificationSection;
 
             // A revision section budgets its own feedback against the prompt it extends, so it returns the full prompt.
             string fullPrompt = dispatchContext switch
             {
-                DispatchContext.Revision revision => BuildRevisionContextSection(prompt, revision, jobLogs, testReport, images),
+                DispatchContext.Revision revision => BuildRevisionContextSection(prompt, revision, jobLogs, testReport, images, defaultBranchHead?.Value),
                 DispatchContext.Continuation continuation => prompt + "\n\n" + BuildContinuationSection(continuation),
                 DispatchContext.Fresh fresh => prompt + "\n\n" + BuildCheckoutInstruction(fresh.BranchName),
                 _ => throw new UnreachableException(
@@ -710,7 +721,7 @@ internal static partial class SystemPromptBuilder
                 "publishing",
                 "Foundry publishes your work",
                 PromptSectionCondition.Always,
-                BuildPublishingSection(timeoutMinutes)),
+                BuildPublishingSection(timeoutMinutes, "{defaultBranchHead}")),
             new("fresh", "New branch", PromptSectionCondition.Fresh, BuildCheckoutInstruction(BranchName)),
             new(
                 "continuation",
@@ -767,7 +778,7 @@ internal static partial class SystemPromptBuilder
                 "rebase-conflict",
                 "Resolving a rebase conflict",
                 PromptSectionCondition.RebaseConflict,
-                BuildRebaseConflictSection(string.Empty, BranchName).TrimStart('\n')),
+                BuildRebaseConflictSection(string.Empty, BranchName, "{defaultBranchHead}").TrimStart('\n')),
             new(
                 "input-provided",
                 "Resuming after input",
@@ -826,7 +837,7 @@ internal static partial class SystemPromptBuilder
 
     // The worker holds no provider credential (ADR 0100): it commits, and the Publisher pushes the run's commits only
     // when they descend from the branch's base, or from the default branch once rebased onto it (ADR 0101).
-    private static string BuildPublishingSection(int timeoutMinutes)
+    private static string BuildPublishingSection(int timeoutMinutes, string? defaultBranchHead)
     {
         return $"""
             {PublishingSectionMarker}
@@ -835,6 +846,7 @@ internal static partial class SystemPromptBuilder
             - Do not try to publish the work yourself: this run holds no provider credential.
             - Build on the branch's existing commits; do not amend or squash them.
             - {CatchUpInstruction}
+            - {NoFetchFact(defaultBranchHead)}
             - Describe the change in your verdict's `pullRequest`. Give a one-line `summary` of at most {PullRequestSummary.MaxLength.ToString(CultureInfo.InvariantCulture)} characters. Give `changes` (1–{PullRequestDescription.MaxChanges.ToString(CultureInfo.InvariantCulture)} lines of at most {PullRequestDescription.ItemMaxLength.ToString(CultureInfo.InvariantCulture)} characters: what the change does) and `verification` (1–{PullRequestDescription.MaxVerification.ToString(CultureInfo.InvariantCulture)} such lines: what you ran and its result). Add, only when they apply, a `cause` (at most {PullRequestDescription.CauseMaxLength.ToString(CultureInfo.InvariantCulture)} characters: for a fix, what failed and why). Add `attention` (at most {PullRequestDescription.MaxAttention.ToString(CultureInfo.InvariantCulture)} lines of at most {PullRequestDescription.AttentionItemMaxLength.ToString(CultureInfo.InvariantCulture)} characters: only what a reviewer must check before merging). Add Markdown `notes` (at most {PullRequestDescription.NotesMaxLength.ToString(CultureInfo.InvariantCulture)} characters, shown collapsed). Foundry lays out the pull request text and links the issue.
             - `pullRequest` describes the whole change on the branch as it stands after your commits, not only this run's commits. It repeats every `attention` item that still applies, because Foundry may replace the pull request description with it.
             - You have roughly {timeoutMinutes.ToString(CultureInfo.InvariantCulture)} minutes of wall-clock budget for this run; commit your work and exit before it runs out so the run does not time out.
@@ -945,13 +957,14 @@ internal static partial class SystemPromptBuilder
         DispatchContext.Revision revision,
         IReadOnlyList<FailingJobLog> failingJobLogs,
         CiTestReport? testReport,
-        IssueImages images) =>
+        IssueImages images,
+        string? defaultBranchHead) =>
         revision.Trigger switch
         {
             RevisionTrigger.ReviewFeedback rf => BuildRevisionSection(promptFloor, revision.BranchName, revision.PullRequestUrl, rf, images),
             RevisionTrigger.ReviewFindings findings => BuildReviewFindingsSection(promptFloor, revision.BranchName, findings),
             RevisionTrigger.FailedChecks fc => BuildFailingChecksSection(promptFloor, revision.BranchName, fc, failingJobLogs, testReport),
-            RevisionTrigger.RebaseConflict => BuildRebaseConflictSection(promptFloor, revision.BranchName),
+            RevisionTrigger.RebaseConflict => BuildRebaseConflictSection(promptFloor, revision.BranchName, defaultBranchHead),
             RevisionTrigger.InputProvided => BuildInputProvidedSection(promptFloor, revision.BranchName),
             RevisionTrigger.SpecChanged => BuildSpecChangedSection(promptFloor, revision.BranchName),
             _ => throw new UnreachableException($"Unhandled RevisionTrigger variant: {revision.Trigger.GetType().Name}"),
@@ -1450,7 +1463,7 @@ internal static partial class SystemPromptBuilder
 
     // Foundry's rebase of the branch through the Publisher conflicted (ADR 0087). The worker rebases the branch
     // itself and resolves the conflicts at each stop; the Publisher pushes the rebased tip with a lease (ADR 0101).
-    private static string BuildRebaseConflictSection(string promptFloor, string branchName)
+    private static string BuildRebaseConflictSection(string promptFloor, string branchName, string? defaultBranchHead)
     {
         string normalisedFloor = promptFloor.Replace("\r\n", "\n", StringComparison.Ordinal);
 
@@ -1463,6 +1476,7 @@ internal static partial class SystemPromptBuilder
         sb.AppendLine(CultureInfo.InvariantCulture, $"<branch-name>{EncodeForXmlData(branchName)}</branch-name>");
         sb.AppendLine("Check out that existing branch, then:");
         sb.AppendLine("1. Rebase the branch onto the default branch with `git rebase origin/HEAD`.");
+        sb.AppendLine(NoFetchFact(defaultBranchHead));
         sb.AppendLine("2. At each stop, resolve every conflict and preserve both the branch's intent and the default branch's changes. Stage the resolved files and continue with `git rebase --continue` until the rebase completes.");
         sb.Append("3. Run the tests, fix anything the rebase broke, and commit the fixes.");
 

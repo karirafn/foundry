@@ -194,7 +194,43 @@ public sealed class PublishingInstructions
         prompt.ShouldContain("roughly 90 minutes of wall-clock budget");
     }
 
-    private static string BuildPrompt(string variant, bool hasDocker = true)
+    private static readonly CommitSha DefaultBranchHead = CommitSha.From("9aaa1d3" + new string('0', 33));
+
+    [Theory]
+    [InlineData("fresh")]
+    [InlineData("review-feedback")]
+    [InlineData("rebase-conflict")]
+    public void WhenBuilt_ThePromptStatesOriginHeadAndForbidsFetching(string variant)
+    {
+        // Act
+        string prompt = BuildPrompt(variant, defaultBranchHead: DefaultBranchHead);
+
+        // Assert
+        prompt.ShouldContain(SystemPromptBuilder.NoFetchFact(DefaultBranchHead.Value));
+    }
+
+    [Fact]
+    public void WhenBuiltForRebaseConflict_TheConflictSectionCarriesTheStatement()
+    {
+        // Act
+        string prompt = BuildPrompt("rebase-conflict", defaultBranchHead: DefaultBranchHead);
+
+        // Assert
+        string section = prompt[prompt.IndexOf(SystemPromptBuilder.RebaseConflictSectionMarker, StringComparison.Ordinal)..];
+        section.ShouldContain(SystemPromptBuilder.NoFetchFact(DefaultBranchHead.Value));
+    }
+
+    [Fact]
+    public void WhenBuiltWithoutAHead_ThePromptKeepsTheNoFetchSentence()
+    {
+        // Act
+        string prompt = BuildPrompt("fresh");
+
+        // Assert
+        prompt.ShouldContain(SystemPromptBuilder.NoFetchFactTail);
+    }
+
+    private static string BuildPrompt(string variant, bool hasDocker = true, CommitSha? defaultBranchHead = null)
     {
         Result<string> result = SystemPromptBuilder.Build(
             Principles,
@@ -204,7 +240,8 @@ public sealed class PublishingInstructions
             Issue,
             timeoutMinutes: 120,
             toolchain: ToolchainFixtures.With(docker: hasDocker, csharpLs: true),
-            clarifications: [new Clarification.Asked([new InputQuestion.Legacy("Which?", "Context.", "This one.")], ClarificationInput.FromComments("This one."), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, [])]);
+            clarifications: [new Clarification.Asked([new InputQuestion.Legacy("Which?", "Context.", "This one.")], ClarificationInput.FromComments("This one."), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, [])],
+            defaultBranchHead: defaultBranchHead);
 
         return result.ShouldBeOfType<Result<string>.Success>().Value;
     }
