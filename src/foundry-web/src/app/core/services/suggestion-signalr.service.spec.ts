@@ -22,6 +22,9 @@ const ITEM: SuggestionListItem = {
   sightings: 2,
   reRaised: false,
   createdAt: '2026-11-01T00:00:00Z',
+  vettingFailure: null,
+  stateWorkerRunId: null,
+  versions: [],
 };
 
 const AUDIT: LastAudit = {
