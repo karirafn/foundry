@@ -268,6 +268,29 @@ public sealed class ReviewIssue : Issue
         return queued;
     }
 
+    /// <summary>
+    /// The pull request conflicts with the default branch while waiting in review: a <see cref="RevisionTrigger.RebaseConflict"/>
+    /// revision resolves it, so only the agent's fix pushes. Returns <see langword="null"/> when the pull request's head is not
+    /// the Verified Head (it moved after the conflict check, or is unknown) or the conflict attempts reached
+    /// <see cref="RebasePendingIssue.MaxRebaseConflictAttempts"/>, the one bound every rebase-conflict revision shares.
+    /// </summary>
+    public RevisionQueuedIssue? ReviseForConflict(string pullRequestHeadSha, DateTimeOffset transitionedAt)
+    {
+        if (VerifiedHeadSha is null || !string.Equals(VerifiedHeadSha, pullRequestHeadSha, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (RebaseConflictAttempts >= RebasePendingIssue.MaxRebaseConflictAttempts)
+        {
+            return null;
+        }
+
+        RevisionQueuedIssue queued = RevisionQueuedIssue.FromReviewConflict(this, transitionedAt);
+        AddDomainEvent(new Events.IssueRevisionQueued(Id, MonitoredRepositoryId));
+        return queued;
+    }
+
     public RevisionQueuedIssue Revise(
         IReadOnlyList<ReviewComment> comments,
         DateTimeOffset transitionedAt,

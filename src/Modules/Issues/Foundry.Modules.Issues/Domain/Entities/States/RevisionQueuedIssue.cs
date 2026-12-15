@@ -201,6 +201,26 @@ public sealed class RevisionQueuedIssue : QueuedIssue
         return revisionQueued;
     }
 
+    /// <summary>
+    /// A pull request waiting in review conflicts with the default branch. Like <see cref="FromRebaseConflict"/> it counts
+    /// one conflict attempt and consumes no comments, so it leaves <see cref="Issue.HasPersonFeedback"/> and demand as they
+    /// were; like every revision that starts from review it gives the fix a fresh checks budget and Before Ready rounds.
+    /// </summary>
+    internal static RevisionQueuedIssue FromReviewConflict(ReviewIssue source, DateTimeOffset transitionedAt)
+    {
+        RevisionQueuedIssue revisionQueued = new(source.Id, transitionedAt);
+        revisionQueued.CopySharedPropertiesFrom(source);
+        revisionQueued.BranchName = source.BranchName;
+        revisionQueued.PullRequestUrl = source.PullRequestUrl;
+        revisionQueued.Trigger = new RevisionTrigger.RebaseConflict();
+        revisionQueued.ResetChecksFixAttempts();
+        revisionQueued.ResetBeforeReadyRounds();
+        revisionQueued.StartRound();
+        revisionQueued.PriorFeedbackCutoffAt = source.FeedbackCutoffAt;
+        revisionQueued.RebaseConflictAttempts = source.RebaseConflictAttempts + 1;
+        return revisionQueued;
+    }
+
     internal static RevisionQueuedIssue FromRevisionFailed(RevisionFailedIssue source, DateTimeOffset transitionedAt)
     {
         RevisionQueuedIssue revisionQueued = new(source.Id, transitionedAt);
