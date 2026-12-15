@@ -41,7 +41,7 @@ public sealed class FindIssueByMarkerAsync
         sut.FindIssueByMarkerAsync(ValidBaseUrl, ValidSlug, Marker, ValidToken, CancellationToken.None);
 
     [Fact]
-    public async Task WhenSearching_ReadsTheHundredMostRecentlyCreatedIssuesInAnyState()
+    public async Task WhenSearching_ReadsTheHundredMostRecentlyCreatedOpenIssues()
     {
         // Arrange
         FakeHandler handler = new(HttpStatusCode.OK, "[]");
@@ -52,7 +52,7 @@ public sealed class FindIssueByMarkerAsync
 
         // Assert
         handler.LastRequest!.RequestUri!.PathAndQuery
-            .ShouldBe("/repos/owner/repo/issues?state=all&sort=created&direction=desc&per_page=100");
+            .ShouldBe("/repos/owner/repo/issues?state=open&sort=created&direction=desc&per_page=100");
     }
 
     [Fact]

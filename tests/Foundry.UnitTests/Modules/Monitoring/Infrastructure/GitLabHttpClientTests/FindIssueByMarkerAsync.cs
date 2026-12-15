@@ -42,7 +42,7 @@ public sealed class FindIssueByMarkerAsync
         sut.FindIssueByMarkerAsync(ValidBaseUrl, ValidSlug, Marker, ValidToken, CancellationToken.None);
 
     [Fact]
-    public async Task WhenSearching_ReadsTheHundredMostRecentlyCreatedIssues()
+    public async Task WhenSearching_ReadsTheHundredMostRecentlyCreatedOpenIssues()
     {
         // Arrange
         FakeHandler handler = new(HttpStatusCode.OK, "[]");
@@ -53,7 +53,7 @@ public sealed class FindIssueByMarkerAsync
 
         // Assert
         handler.LastRequest!.RequestUri!.AbsoluteUri
-            .ShouldBe($"{ProjectUrl}/issues?order_by=created_at&sort=desc&per_page=100");
+            .ShouldBe($"{ProjectUrl}/issues?state=opened&order_by=created_at&sort=desc&per_page=100");
     }
 
     [Fact]
