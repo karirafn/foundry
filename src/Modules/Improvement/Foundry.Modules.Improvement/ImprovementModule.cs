@@ -1,4 +1,5 @@
 using Foundry.Modules.Improvement.Contracts;
+using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Improvement.Features.Filing;
 using Foundry.Modules.Improvement.Features.Measurements;
@@ -9,6 +10,7 @@ using Foundry.Modules.Improvement.Features.Retrospectives;
 using Foundry.Modules.Improvement.Features.Snapshots;
 using Foundry.Modules.Improvement.Features.Statistics;
 using Foundry.Modules.Improvement.Features.Suggestions;
+using Foundry.Modules.Improvement.Features.Vetting;
 using Foundry.Modules.Issues.Contracts.Events;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
@@ -67,6 +69,11 @@ public static class ImprovementModule
 
         services.AddCommandHandler<DismissSuggestion.Command, SuggestionSummary, DismissSuggestion.Handler>();
 
+        services.AddScoped<IVettingInputQueries, VettingInputQueries>();
+        services.AddIntegrationEventHandler<SuggestionVettingCompleted, SuggestionVettingCompletedHandler>();
+        services.AddIntegrationEventHandler<SuggestionVettingFailed, SuggestionVettingFailedHandler>();
+        services.AddCommandHandler<RetryVetting.Command, SuggestionSummary, RetryVetting.Handler>();
+
         return services;
     }
 
@@ -81,6 +88,7 @@ public static class ImprovementModule
         ListSuggestions.Map(routes);
         GetSuggestion.Map(routes);
         DismissSuggestion.Map(routes);
+        RetryVetting.Map(routes);
         GetMetricSeries.Map(routes);
 
         return routes;

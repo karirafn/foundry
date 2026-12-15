@@ -54,6 +54,25 @@ public sealed class GetPostmortemSuggestionsAsync : PostmortemDatabase
     }
 
     [Fact]
+    public async Task WhenASuggestionIsInVetting_ReturnsItAsActiveWithItsState()
+    {
+        // Arrange
+        Suggestion vetting = Raise(E1);
+        vetting.EnterVetting(RaisedAt.AddHours(1), "routed through vetting", workerRunId: null).ShouldBeTrue();
+        await StoreAsync(vetting);
+
+        // Act
+        IReadOnlyList<PostmortemSuggestionEntry> entries = await QueryAsync();
+
+        // Assert
+        entries.ShouldHaveSingleItem().ShouldBe(new PostmortemSuggestionEntry.Active(
+            vetting.Id.Value,
+            "vetting",
+            vetting.Title.Value,
+            vetting.Summary.Value));
+    }
+
+    [Fact]
     public async Task WhenASuggestionIsDismissed_ReturnsItWithTheDismissalReason()
     {
         // Arrange

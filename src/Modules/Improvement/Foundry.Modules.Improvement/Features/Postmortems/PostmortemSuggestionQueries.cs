@@ -13,7 +13,7 @@ namespace Foundry.Modules.Improvement.Features.Postmortems;
 /// <summary>
 /// Reads the suggestions a postmortem is given when its run starts, so the list matches the state at that moment. Over
 /// <see cref="ImprovementThresholds.PostmortemSuggestionsMaxBytes"/>, closed entries go first, oldest first, then open
-/// ones, lowest ranked first, then filed and merged ones, oldest first; one entry always stays.
+/// and vetting ones, lowest ranked first, then filed and merged ones, oldest first; one entry always stays.
 /// </summary>
 internal sealed class PostmortemSuggestionQueries(DbContext dbContext) : IPostmortemSuggestionQueries
 {
@@ -27,13 +27,14 @@ internal sealed class PostmortemSuggestionQueries(DbContext dbContext) : IPostmo
             .AsNoTracking()
             .Where(s => s.TargetRepositoryId == null || s.TargetRepositoryId == repositoryId)
             .Where(s => s.State == SuggestionState.Open
+                || s.State == SuggestionState.Vetting
                 || s.State == SuggestionState.IssueCreated
                 || s.State == SuggestionState.Merged
                 || s.State == SuggestionState.Dismissed
                 || s.State == SuggestionState.ClosedUnmerged)
             .ToListAsync(cancellationToken);
 
-        List<Suggestion> openBestFirst = [.. SuggestionRanking.Rank(suggestions.Where(s => s.State == SuggestionState.Open))];
+        List<Suggestion> openBestFirst = [.. SuggestionRanking.Rank(suggestions.Where(s => s.State is SuggestionState.Open or SuggestionState.Vetting))];
         List<Suggestion> filedOldestFirst = OldestFirst(suggestions.Where(s => s.State is SuggestionState.IssueCreated or SuggestionState.Merged));
         List<Suggestion> closedOldestFirst = OldestFirst(suggestions.Where(s => s.State is SuggestionState.Dismissed or SuggestionState.ClosedUnmerged));
 
@@ -83,7 +84,7 @@ internal sealed class PostmortemSuggestionQueries(DbContext dbContext) : IPostmo
     }
 
     private static bool IsActive(Suggestion suggestion) =>
-        suggestion.State is SuggestionState.Open or SuggestionState.IssueCreated or SuggestionState.Merged;
+        suggestion.State is SuggestionState.Open or SuggestionState.Vetting or SuggestionState.IssueCreated or SuggestionState.Merged;
 
     private static string TextOf(Suggestion suggestion) =>
         IsActive(suggestion)

@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Foundry.Modules.Improvement.Features.Suggestions;
 
-/// <summary>The operator dismisses an open suggestion with a reason; any other state is refused with 409.</summary>
+/// <summary>The operator dismisses an open suggestion, or one in vetting, with a reason; any other state is refused with 409.</summary>
 internal static class DismissSuggestion
 {
     internal sealed record Command(Guid SuggestionId, DismissalReason Reason) : ICommand<SuggestionSummary>;
@@ -72,7 +72,7 @@ internal static class DismissSuggestion
             })
             .WithTags("Suggestions")
             .WithName("DismissSuggestion")
-            .WithSummary("Dismisses an open suggestion with a reason of 1 to 300 characters; 409 when it is not open")
+            .WithSummary("Dismisses an open suggestion, or one in vetting, with a reason of 1 to 300 characters; 409 in any other state")
             .Produces<SuggestionSummary>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)

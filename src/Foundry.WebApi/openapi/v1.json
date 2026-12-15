@@ -406,7 +406,7 @@
         "tags": [
           "Suggestions"
         ],
-        "summary": "Dismisses an open suggestion with a reason of 1 to 300 characters; 409 when it is not open",
+        "summary": "Dismisses an open suggestion, or one in vetting, with a reason of 1 to 300 characters; 409 in any other state",
         "operationId": "DismissSuggestion",
         "parameters": [
           {
@@ -446,6 +446,58 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/suggestions/{id}/vetting/retry": {
+      "post": {
+        "tags": [
+          "Suggestions"
+        ],
+        "summary": "Retries vetting a suggestion with a fresh attempt budget, keeping its round; 409 when it is not in vetting",
+        "operationId": "RetrySuggestionVetting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionSummary"
                 }
               }
             }
@@ -8230,7 +8282,8 @@
           "reRaised",
           "createdAt",
           "summary",
-          "origin"
+          "origin",
+          "vettingFailure"
         ],
         "type": "object",
         "properties": {
@@ -8298,6 +8351,12 @@
           },
           "origin": {
             "$ref": "#/components/schemas/SuggestionOrigin"
+          },
+          "vettingFailure": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

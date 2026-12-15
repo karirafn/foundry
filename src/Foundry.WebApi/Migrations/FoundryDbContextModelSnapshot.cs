@@ -269,6 +269,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid?>("CurrentVettingId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("current_vetting_id");
+
                     b.Property<string>("Effort")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -363,6 +367,16 @@ namespace Foundry.WebApi.Migrations
                     b.Property<int>("UncitedRetrospectiveVerdicts")
                         .HasColumnType("INTEGER")
                         .HasColumnName("uncited_retrospective_verdicts");
+
+                    b.Property<int>("VettingAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0)
+                        .HasColumnName("vetting_attempts");
+
+                    b.Property<string>("VettingFailureReason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("vetting_failure_reason");
 
                     b.HasKey("Id");
 
@@ -5457,6 +5471,68 @@ namespace Foundry.WebApi.Migrations
                                 .HasForeignKey("suggestion_id");
                         });
 
+                    b.OwnsMany("Foundry.Modules.Improvement.Domain.Entities.SuggestionVersion", "Versions", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("id");
+
+                            b1.Property<string>("AcceptanceCriteria")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("acceptance_criteria");
+
+                            b1.Property<string>("Change")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("change");
+
+                            b1.Property<string>("CreatedAt")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("created_at");
+
+                            b1.Property<int>("Round")
+                                .HasColumnType("INTEGER")
+                                .HasColumnName("round");
+
+                            b1.Property<string>("Summary")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("summary");
+
+                            b1.Property<Guid?>("TargetRepositoryId")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("target_repository_id");
+
+                            b1.Property<string>("Title")
+                                .IsRequired()
+                                .HasColumnType("TEXT")
+                                .HasColumnName("title");
+
+                            b1.Property<string>("VetterReason")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("vetter_reason");
+
+                            b1.Property<Guid?>("VettingRunId")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("vetting_run_id");
+
+                            b1.Property<Guid>("suggestion_id")
+                                .HasColumnType("TEXT")
+                                .HasColumnName("suggestion_id");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("suggestion_id", "Round")
+                                .IsUnique();
+
+                            b1.ToTable("suggestion_versions", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("suggestion_id");
+                        });
+
                     b.OwnsMany("Foundry.Modules.Improvement.Domain.Measurements.MeasuredEntry", "MeasuredEntries", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -5517,6 +5593,8 @@ namespace Foundry.WebApi.Migrations
                     b.Navigation("Sightings");
 
                     b.Navigation("StateHistory");
+
+                    b.Navigation("Versions");
                 });
 
             modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.CredentialNamespace", b =>
