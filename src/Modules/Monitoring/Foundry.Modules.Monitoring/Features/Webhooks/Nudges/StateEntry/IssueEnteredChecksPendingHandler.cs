@@ -1,8 +1,9 @@
 using Foundry.Modules.Issues.Contracts.Events;
 using Foundry.Modules.Monitoring.Features.Polling;
+using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Shared;
 
-namespace Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
+namespace Foundry.Modules.Monitoring.Features.Webhooks.Nudges.StateEntry;
 
 /// <summary>
 /// Schedules the checks-gate nudges for an issue that entered checks-pending (ADR 0085, ADR 0077): one
