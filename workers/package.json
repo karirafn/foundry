@@ -3,7 +3,7 @@
   "private": true,
   "description": "Pins the Claude Code CLI, playwright-core, corepack, bats, markdownlint-cli2 and renovate installed into the worker and login images (see Dockerfile.base). playwright-core downloads no browser; it drives the image's Chromium. corepack provides the npm, npx, pnpm and yarn shims that follow a repository's packageManager pin. bats runs a repository's .bats suites. markdownlint-cli2 lints a repository's Markdown with its .markdownlint.jsonc. renovate provides renovate-config-validator, so a run validates renovate.json offline without fetching it through npx. Dependabot bumps all six.",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.337",
+    "@anthropic-ai/claude-code": "2.1.346",
     "bats": "1.13.0",
     "corepack": "0.36.0",
     "markdownlint-cli2": "0.24.2",
