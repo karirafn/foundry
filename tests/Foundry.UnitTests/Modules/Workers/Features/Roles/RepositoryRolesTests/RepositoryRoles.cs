@@ -980,7 +980,7 @@ public sealed class RepositoryRoles
             new DispatchContext.Fresh("feat/42-title"),
             new IssueContent("Add retry", "Retry webhook delivery.", [], SpecHashFixtures.Any),
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false));
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead);
 
         // Assert
         string prompt = result.ShouldBeOfType<Result<string>.Success>().Value;
@@ -1207,7 +1207,7 @@ public sealed class RepositoryRoles
                 new DispatchContext.Fresh("feat/42-title"),
                 issue,
                 timeoutMinutes: 120,
-                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
                 decisionRule: catalog.DecisionRuleFor(role));
 
         // Assert

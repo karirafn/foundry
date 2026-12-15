@@ -187,7 +187,7 @@ public sealed class PublishingInstructions
         // Act
         Result<string> result = SystemPromptBuilder.Build(
             Principles, 1, Template, ContextsByVariant["fresh"], Issue,
-            timeoutMinutes: 90, toolchain: ToolchainFixtures.With(docker: false, csharpLs: false));
+            timeoutMinutes: 90, toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead);
         string prompt = result.ShouldBeOfType<Result<string>.Success>().Value;
 
         // Assert
@@ -203,34 +203,24 @@ public sealed class PublishingInstructions
     public void WhenBuilt_ThePromptStatesOriginHeadAndForbidsFetching(string variant)
     {
         // Act
-        string prompt = BuildPrompt(variant, defaultBranchHead: DefaultBranchHead);
+        string prompt = BuildPrompt(variant);
 
         // Assert
-        prompt.ShouldContain(SystemPromptBuilder.NoFetchFact(DefaultBranchHead.Value));
+        prompt.ShouldContain(SystemPromptBuilder.RenderNoFetchFact(DefaultBranchHead.Value));
     }
 
     [Fact]
     public void WhenBuiltForRebaseConflict_TheConflictSectionCarriesTheStatement()
     {
         // Act
-        string prompt = BuildPrompt("rebase-conflict", defaultBranchHead: DefaultBranchHead);
+        string prompt = BuildPrompt("rebase-conflict");
 
         // Assert
         string section = prompt[prompt.IndexOf(SystemPromptBuilder.RebaseConflictSectionMarker, StringComparison.Ordinal)..];
-        section.ShouldContain(SystemPromptBuilder.NoFetchFact(DefaultBranchHead.Value));
+        section.ShouldContain(SystemPromptBuilder.RenderNoFetchFact(DefaultBranchHead.Value));
     }
 
-    [Fact]
-    public void WhenBuiltWithoutAHead_ThePromptKeepsTheNoFetchSentence()
-    {
-        // Act
-        string prompt = BuildPrompt("fresh");
-
-        // Assert
-        prompt.ShouldContain(SystemPromptBuilder.NoFetchFactTail);
-    }
-
-    private static string BuildPrompt(string variant, bool hasDocker = true, CommitSha? defaultBranchHead = null)
+    private static string BuildPrompt(string variant, bool hasDocker = true)
     {
         Result<string> result = SystemPromptBuilder.Build(
             Principles,
@@ -241,7 +231,7 @@ public sealed class PublishingInstructions
             timeoutMinutes: 120,
             toolchain: ToolchainFixtures.With(docker: hasDocker, csharpLs: true),
             clarifications: [new Clarification.Asked([new InputQuestion.Legacy("Which?", "Context.", "This one.")], ClarificationInput.FromComments("This one."), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, [])],
-            defaultBranchHead: defaultBranchHead);
+            defaultBranchHead: DefaultBranchHead);
 
         return result.ShouldBeOfType<Result<string>.Success>().Value;
     }

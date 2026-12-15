@@ -54,7 +54,7 @@ internal static class FailingJobLogPrompt
             new DispatchContext.Revision("feat/1-fix", "https://example.test/pull/1", new RevisionTrigger.FailedChecks([check])),
             new IssueContent("Fix", "Body.", [], SpecHashFixtures.Any),
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
             failingJobLogs: [new FailingJobLog(check.Name, log.Text, log.Length, log.FailureExcerpt, log.FailedTests)]);
 
         return prompt.ShouldBeOfType<Result<string>.Success>().Value;

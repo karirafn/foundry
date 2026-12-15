@@ -41,7 +41,7 @@ public sealed class IssueImageRendering
             context,
             Issue,
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
             clarifications: log,
             commentImages: images).ShouldBeOfType<Result<string>.Success>().Value;
 

@@ -1433,6 +1433,7 @@ internal sealed class WorkerRunStart(
                 issueContent,
                 timeoutMinutes,
                 toolchain,
+                defaultBranchHead,
                 failingJobLogs,
                 subject.Clarifications,
                 trackerContext: trackerContext,
@@ -1440,8 +1441,7 @@ internal sealed class WorkerRunStart(
                 screenshots: screenshots,
                 testReport: testReport,
                 commentImages: commentImages,
-                pipeline: revisionPipeline,
-                defaultBranchHead: defaultBranchHead);
+                pipeline: revisionPipeline);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {
