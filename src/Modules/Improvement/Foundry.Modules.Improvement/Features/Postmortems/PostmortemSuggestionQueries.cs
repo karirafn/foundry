@@ -13,7 +13,7 @@ namespace Foundry.Modules.Improvement.Features.Postmortems;
 /// <summary>
 /// Reads the suggestions a postmortem is given when its run starts, so the list matches the state at that moment. Over
 /// <see cref="ImprovementThresholds.PostmortemSuggestionsMaxBytes"/>, closed entries go first, oldest first, then open
-/// ones, lowest ranked first, then filed ones, oldest first; one entry always stays.
+/// ones, lowest ranked first, then filed and merged ones, oldest first; one entry always stays.
 /// </summary>
 internal sealed class PostmortemSuggestionQueries(DbContext dbContext) : IPostmortemSuggestionQueries
 {
@@ -28,12 +28,13 @@ internal sealed class PostmortemSuggestionQueries(DbContext dbContext) : IPostmo
             .Where(s => s.TargetRepositoryId == null || s.TargetRepositoryId == repositoryId)
             .Where(s => s.State == SuggestionState.Open
                 || s.State == SuggestionState.IssueCreated
+                || s.State == SuggestionState.Merged
                 || s.State == SuggestionState.Dismissed
                 || s.State == SuggestionState.ClosedUnmerged)
             .ToListAsync(cancellationToken);
 
         List<Suggestion> openBestFirst = [.. SuggestionRanking.Rank(suggestions.Where(s => s.State == SuggestionState.Open))];
-        List<Suggestion> filedOldestFirst = OldestFirst(suggestions.Where(s => s.State == SuggestionState.IssueCreated));
+        List<Suggestion> filedOldestFirst = OldestFirst(suggestions.Where(s => s.State is SuggestionState.IssueCreated or SuggestionState.Merged));
         List<Suggestion> closedOldestFirst = OldestFirst(suggestions.Where(s => s.State is SuggestionState.Dismissed or SuggestionState.ClosedUnmerged));
 
         HashSet<SuggestionId> kept = WithinBudget([
@@ -76,13 +77,16 @@ internal sealed class PostmortemSuggestionQueries(DbContext dbContext) : IPostmo
     {
         string state = SuggestionStateTokens.Table.ToToken(suggestion.State);
 
-        return suggestion.State is SuggestionState.Open or SuggestionState.IssueCreated
+        return IsActive(suggestion)
             ? new PostmortemSuggestionEntry.Active(suggestion.Id.Value, state, suggestion.Title.Value, suggestion.Summary.Value)
             : new PostmortemSuggestionEntry.Closed(suggestion.Id.Value, state, suggestion.Title.Value, ReasonOfCurrentState(suggestion));
     }
 
+    private static bool IsActive(Suggestion suggestion) =>
+        suggestion.State is SuggestionState.Open or SuggestionState.IssueCreated or SuggestionState.Merged;
+
     private static string TextOf(Suggestion suggestion) =>
-        suggestion.State is SuggestionState.Open or SuggestionState.IssueCreated
+        IsActive(suggestion)
             ? suggestion.Summary.Value
             : ReasonOfCurrentState(suggestion);
 
