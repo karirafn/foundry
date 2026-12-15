@@ -46,10 +46,10 @@ public sealed class Resolve
         }.ToJsonString();
 
     private static string Rework(string evidence) =>
-        $$"""
+        $$$"""
         {"verdict": "rework", "reason": "Half holds.", "files": [], "friction": [],
          "reworked": {"title": "t", "summary": "s", "change": "c", "acceptanceCriteria": ["Given a, when b, then c"],
-                      "target": "foundry", "evidence": {{evidence}}}}
+                      "target": "foundry", "evidence": {{{evidence}}}}}
         """;
 
     private static WorkerStatus Exited(int exitCode) =>

@@ -282,7 +282,7 @@ public sealed class HandleAsync : IAsyncDisposable
         DateTimeOffset now = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
         IssueId issueId = IssueId.New();
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, new FixedTimeProvider(now));
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, new FixedTimeProvider(now));
         StartingRun starting = StartingRun.BeginForFinishedIssue(
             new FinishedIssueDispatch(
                 issueId,
@@ -319,7 +319,7 @@ public sealed class HandleAsync : IAsyncDisposable
         Guid auditId = Guid.NewGuid();
         DateTimeOffset now = new(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, new FixedTimeProvider(now));
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, new FixedTimeProvider(now));
         StartingRun starting = StartingRun.BeginWithoutIssue(
             auditId,
             WorkerRunId.New(),
