@@ -16,8 +16,14 @@ public abstract record CiTestReport
         /// The failed tests of the suite named <paramref name="jobName"/>; empty when no suite has that name.
         /// The provider names a pipeline's suite after the job that published it.
         /// </summary>
-        public IReadOnlyList<FailedTest> FailedTestsOf(string jobName) =>
-            Suites.FirstOrDefault(suite => string.Equals(suite.Name, jobName, StringComparison.Ordinal))?.FailedTests ?? [];
+        public IReadOnlyList<FailedTest> FailedTestsOf(string jobName) => SuiteOf(jobName)?.FailedTests ?? [];
+
+        /// <summary>The suite named <paramref name="jobName"/> when it holds no test case; otherwise null.</summary>
+        public CiTestSuite? EmptySuiteOf(string jobName) => SuiteOf(jobName) is { HoldsNoTestCases: true } suite ? suite : null;
+
+        // A report can name two suites alike; the first one is the job's.
+        private CiTestSuite? SuiteOf(string jobName) =>
+            Suites.FirstOrDefault(suite => string.Equals(suite.Name, jobName, StringComparison.Ordinal));
     }
 
     /// <summary>The pipeline published no test report.</summary>

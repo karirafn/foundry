@@ -87,6 +87,84 @@ public sealed class GetJobPipelineTestReportAsync
     }
 
     [Fact]
+    public async Task WhenTheReportIsRead_ReturnsEachSuitesTotalCount()
+    {
+        // Act
+        CiTestReport report = await ActAsync(Handler(GitLabTestReportExample.TestReport));
+
+        // Assert
+        report.ShouldBeOfType<CiTestReport.Available>().Suites.ShouldHaveSingleItem().TotalCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task WhenASuiteHoldsNoTestCases_ReturnsItAsHoldingNoTestCases()
+    {
+        // Arrange: the shape of a report whose job published TRX files as reports:junit.
+        const string Report = """
+            { "total_count": 0, "test_suites": [
+              { "name": "test", "total_count": 0, "success_count": 0, "failed_count": 0, "error_count": 0, "suite_error": null, "test_cases": [] }
+            ] }
+            """;
+
+        // Act
+        CiTestReport result = await ActAsync(Handler(Report));
+
+        // Assert
+        CiTestSuite suite = result.ShouldBeOfType<CiTestReport.Available>().Suites.ShouldHaveSingleItem();
+        suite.ShouldSatisfyAllConditions(
+            () => suite.HoldsNoTestCases.ShouldBeTrue(),
+            () => suite.SuiteError.ShouldBeNull());
+    }
+
+    [Fact]
+    public async Task WhenASuiteHasNoTotalCount_CountsItsTestCases()
+    {
+        // Arrange
+        const string Report = """
+            { "test_suites": [ { "name": "test", "test_cases": [
+              { "status": "success", "name": "Adds" }, null, { "status": "failed", "name": "Subtracts" }
+            ] } ] }
+            """;
+
+        // Act
+        CiTestReport result = await ActAsync(Handler(Report));
+
+        // Assert
+        result.ShouldBeOfType<CiTestReport.Available>().Suites.ShouldHaveSingleItem().TotalCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task WhenASuiteCarriesASuiteError_ReturnsIt()
+    {
+        // Arrange
+        const string Report = """
+            { "test_suites": [ { "name": "test", "total_count": 0, "suite_error": "JUnit XML parsing failed", "test_cases": [] } ] }
+            """;
+
+        // Act
+        CiTestReport result = await ActAsync(Handler(Report));
+
+        // Assert
+        result.ShouldBeOfType<CiTestReport.Available>().Suites.ShouldHaveSingleItem().SuiteError
+            .ShouldBe("JUnit XML parsing failed");
+    }
+
+    [Fact]
+    public async Task WhenASuiteErrorIsBlank_ReturnsNoSuiteError()
+    {
+        // Arrange
+        const string Report = """
+            { "test_suites": [ { "name": "test", "total_count": 0, "suite_error": "  ", "test_cases": [] } ] }
+            """;
+
+        // Act
+        CiTestReport result = await ActAsync(Handler(Report));
+
+        // Assert
+        result.ShouldBeOfType<CiTestReport.Available>().Suites.ShouldHaveSingleItem().SuiteError.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task WhenATestCaseHasNoOutputOrStackTrace_ReturnsThemEmpty()
     {
         // Arrange
