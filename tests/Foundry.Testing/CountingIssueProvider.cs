@@ -27,6 +27,13 @@ internal sealed class CountingIssueProvider : IIssueProvider
 
     public int TotalCalls { get; private set; }
     public int GetIssuesCallCount { get; private set; }
+
+    /// <summary>What <see cref="IsIssueClosedAsync"/> answers for every issue.</summary>
+    public bool IssueClosed { get; set; }
+
+    /// <summary>What <see cref="GetPullRequestStateAsync"/> answers for every pull request.</summary>
+    public PullRequestState PullRequest { get; set; } =
+        new PullRequestState.Open(CommitSha.From("0123456789abcdef0123456789abcdef01234567"), IsDraft: false);
     public int GetDependenciesCallCount { get; private set; }
     public int IsIssueClosedCallCount { get; private set; }
     public int GetPullRequestStateCallCount { get; private set; }
@@ -92,7 +99,7 @@ internal sealed class CountingIssueProvider : IIssueProvider
     {
         TotalCalls++;
         IsIssueClosedCallCount++;
-        return Task.FromResult(Result<bool>.Ok(false));
+        return Task.FromResult(Result<bool>.Ok(IssueClosed));
     }
 
     public Task<Result<PullRequestState>> GetPullRequestStateAsync(
@@ -102,8 +109,7 @@ internal sealed class CountingIssueProvider : IIssueProvider
     {
         TotalCalls++;
         GetPullRequestStateCallCount++;
-        return Task.FromResult(Result<PullRequestState>.Ok(
-            new PullRequestState.Open(CommitSha.From("0123456789abcdef0123456789abcdef01234567"), IsDraft: false)));
+        return Task.FromResult(Result<PullRequestState>.Ok(PullRequest));
     }
 
     public Task<Result<ReviewFeedback>> GetReviewFeedbackAsync(

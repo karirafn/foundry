@@ -72,6 +72,37 @@ public sealed class Map
     }
 
     [Fact]
+    public void WhenTrackedReviewIssueCloses_NudgesListingAndEveryClosurePass()
+    {
+        MapEvent("issues", """{"action":"closed","issue":{"number":60,"labels":[]}}""")
+            .ShouldBe(ClosureKeys(60));
+    }
+
+    [Fact]
+    public void WhenUntrackedIssueCloses_NudgesNoClosurePass()
+    {
+        MapEvent("issues", """{"action":"closed","issue":{"number":99,"labels":[]}}""")
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenTrackedBlockerCloses_NudgesListingAndDependenciesThenClosurePasses()
+    {
+        MapEvent("issues", """{"action":"closed","issue":{"number":20,"labels":[]}}""")
+            .ShouldBe([new NudgeKey(RepoId, NudgePass.IssueListingAndDependencies), .. ClosureKeys(20).Skip(1)]);
+    }
+
+    private static NudgeKey[] ClosureKeys(int issueNumber) =>
+    [
+        new NudgeKey(RepoId, NudgePass.IssueListing),
+        new NudgeKey(RepoId, NudgePass.Review, issueNumber),
+        new NudgeKey(RepoId, NudgePass.Checks, issueNumber),
+        new NudgeKey(RepoId, NudgePass.Rebase, issueNumber),
+        new NudgeKey(RepoId, NudgePass.Merge, issueNumber),
+        new NudgeKey(RepoId, NudgePass.AwaitingInput, issueNumber),
+    ];
+
+    [Fact]
     public void WhenIssueDependenciesEventTouchesTrackedIssue_NudgesListingAndDependencies()
     {
         MapEvent("issue_dependencies", """{"action":"blocked_by_added","blocked_issue":{"number":10},"blocking_issue":{"number":77}}""")
@@ -328,14 +359,14 @@ public sealed class Map
     public void WhenIssuesEventClosesTrackedBlocker_NudgesListingAndDependencies()
     {
         MapEvent("issues", """{"action":"closed","issue":{"number":20,"labels":[{"name":"foundry"}]}}""")
-            .ShouldBe([new NudgeKey(RepoId, NudgePass.IssueListingAndDependencies)]);
+            .ShouldBe([new NudgeKey(RepoId, NudgePass.IssueListingAndDependencies), .. ClosureKeys(20).Skip(1)]);
     }
 
     [Fact]
-    public void WhenIssuesEventClosesTrackedIssueThatBlocksNothing_NudgesIssueListing()
+    public void WhenIssuesEventClosesTrackedIssueThatBlocksNothing_NudgesIssueListingAndClosurePasses()
     {
         MapEvent("issues", """{"action":"closed","issue":{"number":10,"labels":[]}}""")
-            .ShouldBe([new NudgeKey(RepoId, NudgePass.IssueListing)]);
+            .ShouldBe(ClosureKeys(10));
     }
 
     [Fact]

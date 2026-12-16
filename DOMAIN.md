@@ -346,7 +346,7 @@ The per-cycle provider call cost is bounded by `RepositoryPoller.MaxFixedPollCal
 
 ### Webhook Delivery
 
-One verified inbound HTTP request from a provider (see [ADR 0085](docs/adr/0085-webhooks-nudge-the-poll-loop.md)). Deliveries arrive only on the dedicated webhook port (always bound; `Webhooks:Port` overrides the default 5099), at `/webhooks/github/{hookId}` or `/webhooks/gitlab/{hookId}`. The same port also serves the reachability probe path `/webhooks/probe/{code}` (204 for a code pending in this process, 404 for any other). A two-way port guard returns 404 for any other path on that port and for `/webhooks/*` on the main port. Verification fails fast before the body is parsed: an unknown hook id is 404; a missing or mismatched secret is 401 — GitHub's `X-Hub-Signature-256` (HMAC-SHA256 of the raw body under the repository's secret) or GitLab's `X-Gitlab-Token` (the plain secret token), both compared in constant time; and a body naming another repository (GitHub `repository.full_name`, GitLab `project.path_with_namespace` including nested groups, case-insensitive) is 400. A verified delivery returns 202 without calling the provider, after enqueueing every Nudge it maps to (only an issue edit maps to more than one). Deliveries touching nothing Foundry tracks are dropped (the relevance filter).
+One verified inbound HTTP request from a provider (see [ADR 0085](docs/adr/0085-webhooks-nudge-the-poll-loop.md)). Deliveries arrive only on the dedicated webhook port (always bound; `Webhooks:Port` overrides the default 5099), at `/webhooks/github/{hookId}` or `/webhooks/gitlab/{hookId}`. The same port also serves the reachability probe path `/webhooks/probe/{code}` (204 for a code pending in this process, 404 for any other). A two-way port guard returns 404 for any other path on that port and for `/webhooks/*` on the main port. Verification fails fast before the body is parsed: an unknown hook id is 404; a missing or mismatched secret is 401 — GitHub's `X-Hub-Signature-256` (HMAC-SHA256 of the raw body under the repository's secret) or GitLab's `X-Gitlab-Token` (the plain secret token), both compared in constant time; and a body naming another repository (GitHub `repository.full_name`, GitLab `project.path_with_namespace` including nested groups, case-insensitive) is 400. A verified delivery returns 202 without calling the provider, after enqueueing every Nudge it maps to (only an issue edit or an issue close maps to more than one). Deliveries touching nothing Foundry tracks are dropped (the relevance filter).
 
 ### Webhook Status
 
@@ -371,14 +371,16 @@ A request to run one poll pass for `(repository, pass, issue?)` now, or not befo
 - **Coalescing** — pending nudges for one key within a ~2 s window run once.
 - **Nudge Floor** — event-triggered runs of one key are at least 10 s apart, independent of the repository's poll interval; a nudge arriving sooner joins one trailing run at last run + 10 s.
 - **Deadline nudges** — run at their deadline, outside the floor: they neither wait it out nor stamp it, and a floored nudge pending for the same key runs with them. Each deadline producer must bound itself to a finite number of deadlines per episode or batch; the [Provider Rate Budget](#provider-rate-budget) still caps total calls.
+- **Closure Nudge** — the per-issue nudge of the pass that owns a state's closure check, emitted when a tracked issue closes on the provider; the backstop poll remains its fallback when a delivery is lost.
 - **Loss** — nudges live in a bounded in-memory channel. A full channel drops the new nudge and a restart loses pending ones; the backstop poll recovers both.
 
-**Delivery mapping.** A delivery maps to a list of keys, empty when irrelevant; only an issue edit maps to more than one. GitLab events are read from the body's `object_kind`. Confidential issues and comments map like public ones.
+**Delivery mapping.** A delivery maps to a list of keys, empty when irrelevant; only an issue edit or an issue close maps to more than one. GitLab events are read from the body's `object_kind`. Confidential issues and comments map like public ones.
 
 | GitHub | GitLab | Nudges |
 |---|---|---|
 | `issues` | `issue`, `work_item` | listing |
 | `issues` `edited` | `object_attributes.action` `update` | listing, then each issue-edit key that applies (below) |
+| `issues` `closed` of a tracked issue | `object_attributes.action` `close` of a tracked issue | listing (or listing + dependency when it is also a blocker), then a Closure Nudge of the review, checks, rebase, merge and awaiting-input passes for that issue |
 | `issues` close of a blocker of a tracked issue | close of an issue blocking a tracked issue | listing + dependency, even when the blocker is untracked and unlabeled (GitHub sends no `issue_dependencies` delivery when a blocker closes) |
 | `issue_dependencies` | — | listing + dependency |
 | `pull_request`, `pull_request_review`, `pull_request_review_comment`, `issue_comment` on a PR | `merge_request`, `note` on a merge request | review for the owning issue (checks when it is checks-pending) |
