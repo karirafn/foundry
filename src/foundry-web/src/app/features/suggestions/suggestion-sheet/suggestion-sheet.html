@@ -4,7 +4,7 @@
     <p class="suggestion-sheet__subtitle">
       <span class="suggestion-sheet__target">{{ h.targetName }}</span>
       <span class="suggestion-sheet__tag" [attr.data-state]="h.state">{{
-        stateLabels[h.state]
+        stateLabel(h.state)
       }}</span>
       @if (h.reRaised) {
         <span class="suggestion-sheet__tag suggestion-sheet__tag--reraised">Re-raised</span>
@@ -60,7 +60,7 @@
     <div class="suggestion-sheet__fact suggestion-sheet__fact--wide">
       <dt>State</dt>
       <dd>
-        {{ stateLabels[h.state] }} since {{ h.stateChangedAt | date: 'medium' }}
+        {{ stateLabel(h.state) }} since {{ h.stateChangedAt | date: 'medium' }}
         @if (h.stateReason) {
           <span class="suggestion-sheet__state-reason">{{ h.stateReason }}</span>
         }

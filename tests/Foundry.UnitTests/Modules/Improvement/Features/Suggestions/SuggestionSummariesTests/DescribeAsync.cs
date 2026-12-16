@@ -1,12 +1,15 @@
 using Foundry.Modules.Improvement.Contracts;
+using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.Postmortems;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Domain.Vetting;
 using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Shared;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -25,6 +28,8 @@ public sealed class DescribeAsync : IAsyncDisposable
     private static readonly Guid PostmortemRun = Guid.Parse("0196f0a2-0000-7000-8000-000000000201");
     private static readonly Guid RetrospectiveRun = Guid.Parse("0196f0a2-0000-7000-8000-000000000202");
     private static readonly Guid IssueGuid = Guid.Parse("0196f0a2-0000-7000-8000-000000000203");
+    private static readonly Guid FirstVettingRun = Guid.Parse("0196f0a2-0000-7000-8000-000000000204");
+    private static readonly Guid SecondVettingRun = Guid.Parse("0196f0a2-0000-7000-8000-000000000205");
     private const int IssueNumber = 1519;
 
     private readonly SqliteConnection _connection;
@@ -160,6 +165,96 @@ public sealed class DescribeAsync : IAsyncDisposable
             Ct);
         SuggestionSummary row = page.Items.ShouldHaveSingleItem();
         (broadcast.Id, broadcast.Summary, broadcast.Origin).ShouldBe((row.Id, row.Summary, row.Origin));
+    }
+
+    [Fact]
+    public async Task WhenTheVetterReworkedIt_ListsEveryVersionInRoundOrderWithItsReasonAndRun()
+    {
+        // Arrange
+        Suggestion suggestion = RaiseInVetting();
+        suggestion.ApplyVettingVerdict(
+            suggestion.CurrentVettingId!.Value, FirstVettingRun, Rework("First rework"), RaisedAt.AddHours(2)).ShouldBeTrue();
+        suggestion.ApplyVettingVerdict(
+            suggestion.CurrentVettingId!.Value, SecondVettingRun, Rework("Second rework"), RaisedAt.AddHours(3)).ShouldBeTrue();
+        await StoreAsync(suggestion);
+
+        // Act
+        SuggestionSummary summary = await DescribeStoredAsync(suggestion.Id);
+
+        // Assert
+        summary.Versions.Select(v => (v.Round, v.Title, v.VetterReason, v.VettingRunId)).ShouldBe(
+        new (int, string, string?, Guid?)[]
+        {
+            (0, "Name the test command in the issue template", null, null),
+            (1, "First rework title", "First rework", FirstVettingRun),
+            (2, "Second rework title", "Second rework", SecondVettingRun),
+        });
+    }
+
+    [Fact]
+    public async Task WhenTheVetterDismissedIt_NamesTheDismissingRun()
+    {
+        // Arrange
+        Suggestion suggestion = RaiseInVetting();
+        suggestion.ApplyVettingVerdict(
+            suggestion.CurrentVettingId!.Value,
+            FirstVettingRun,
+            Verdict(SuggestionVettingVerdicts.Dismiss, "The premise is false."),
+            RaisedAt.AddHours(2)).ShouldBeTrue();
+        await StoreAsync(suggestion);
+
+        // Act
+        SuggestionSummary summary = await DescribeStoredAsync(suggestion.Id);
+
+        // Assert
+        (summary.State, summary.StateReason, summary.StateWorkerRunId)
+            .ShouldBe(("dismissed", "The premise is false.", (Guid?)FirstVettingRun));
+    }
+
+    [Fact]
+    public async Task WhenAPersonDismissedIt_NamesNoRun()
+    {
+        // Arrange
+        Suggestion suggestion = RaiseInVetting();
+        suggestion.Dismiss(Text("Not worth it."), RaisedAt.AddHours(2))
+            .ShouldBeTrue();
+        await StoreAsync(suggestion);
+
+        // Act
+        SuggestionSummary summary = await DescribeStoredAsync(suggestion.Id);
+
+        // Assert
+        (summary.State, summary.StateWorkerRunId).ShouldBe(("dismissed", (Guid?)null));
+    }
+
+    private static Suggestion RaiseInVetting()
+    {
+        Suggestion suggestion = TakeIn(ImprovementRole.Retrospective, Proposing(Proposal()), [Entry("e1")], at: RaisedAt, workerRunId: RetrospectiveRun)
+            .Raised.ShouldHaveSingleItem();
+        suggestion.EnterVetting(RaisedAt.AddHours(1), "routed through vetting", workerRunId: null).ShouldBeTrue();
+        return suggestion;
+    }
+
+    private static VettingVerdict Verdict(string verdict, string reason, SuggestionVettingRework? reworked = null) =>
+        VettingVerdict.Parse(verdict, reason, reworked).ShouldBeOfType<Result<VettingVerdict>.Success>().Value;
+
+    private static VettingVerdict Rework(string reason) =>
+        Verdict(
+            SuggestionVettingVerdicts.Rework,
+            reason,
+            new SuggestionVettingRework(
+                $"{reason} title",
+                $"{reason} summary",
+                $"{reason} change",
+                [$"{reason} criterion"],
+                SuggestionVettingTargets.Foundry,
+                []));
+
+    private async Task StoreAsync(Suggestion suggestion)
+    {
+        await using FoundryDbContext dbContext = CreateDbContext();
+        dbContext.Set<Suggestion>().Add(suggestion);
+        await dbContext.SaveChangesAsync(Ct);
     }
 
     private FoundryDbContext CreateDbContext() =>

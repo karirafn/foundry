@@ -30,6 +30,22 @@
   }
 }
 
+// Vetting details hang beneath the row button as the bottom of one card: the button is the row's
+// only click target and cannot hold the details' own buttons.
+.suggestion-list__item--vetting > .suggestion-row {
+  border-end-end-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.suggestion-list__vetting {
+  background: var(--fd-bg-card);
+  border: 1px solid var(--fd-border-default);
+  border-end-end-radius: var(--fd-radius-md);
+  border-end-start-radius: var(--fd-radius-md);
+  border-top: 0;
+  padding: var(--fd-spacing-sm) var(--fd-spacing-lg) var(--fd-spacing-md);
+}
+
 // The collapse animation folds the list item to zero height, so its button must be able to shrink.
 .fd-board-collapse > .suggestion-row {
   min-height: 0;
@@ -134,6 +150,11 @@
 .suggestion-row__tag {
   @include mono-tag;
   max-width: 100%;
+}
+
+.suggestion-row__tag--reworked {
+  border-color: var(--fd-text-warning);
+  color: var(--fd-text-warning);
 }
 
 .suggestion-row__tag--reraised {
@@ -262,6 +283,10 @@
 .suggestion-row__tag--state {
   &[data-state='open'] {
     color: var(--fd-text-link);
+  }
+
+  &[data-state='vetting'] {
+    color: var(--fd-text-activity);
   }
 
   &[data-state='issue_created'] {

@@ -8271,6 +8271,7 @@
           "title",
           "state",
           "stateReason",
+          "stateWorkerRunId",
           "stateChangedAt",
           "targetRepositoryId",
           "targetName",
@@ -8283,7 +8284,8 @@
           "createdAt",
           "summary",
           "origin",
-          "vettingFailure"
+          "vettingFailure",
+          "versions"
         ],
         "type": "object",
         "properties": {
@@ -8299,6 +8301,13 @@
           },
           "stateReason": {
             "type": "string"
+          },
+          "stateWorkerRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "stateChangedAt": {
             "type": "string",
@@ -8357,6 +8366,56 @@
               "null",
               "string"
             ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestionVersionSummary"
+            }
+          }
+        }
+      },
+      "SuggestionVersionSummary": {
+        "required": [
+          "round",
+          "title",
+          "summary",
+          "vetterReason",
+          "vettingRunId",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "round": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "vetterReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "vettingRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

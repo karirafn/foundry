@@ -17,7 +17,7 @@ import { SuggestionsPageComponent } from './suggestions-page';
 import { AccountService } from '../../settings/accounts/account.service';
 import { RepositoryService } from '../../settings/repositories/repository.service';
 import { SuggestionListItem, SuggestionPage } from '../suggestion.model';
-import { buildDetail, buildItem } from '../testing/suggestion.fixture';
+import { buildDetail, buildItem, buildVersion } from '../testing/suggestion.fixture';
 import {
   FakeSuggestionSignalR,
   provideFakeSuggestionSignalR,
@@ -217,6 +217,7 @@ describe('SuggestionsPageComponent', () => {
     ).map((o) => o.value);
     expect(values).toEqual([
       'all',
+      'vetting',
       'issue_created',
       'merged',
       'measured',
@@ -474,6 +475,80 @@ describe('SuggestionsPageComponent', () => {
     expect(el.querySelector('.suggestion-row__reason')?.textContent?.trim()).toBe(
       'Not seen for 90 days',
     );
+  });
+
+  describe('vetting', () => {
+    const VETTING = buildItem({ id: 'v', title: 'Under vetting', state: 'vetting' });
+
+    async function showVetting(items: SuggestionListItem[] = [VETTING]) {
+      const ctx = await loaded();
+      await showAll(ctx);
+      select(ctx.el, 'suggestion-state-filter', 'vetting');
+      const req = expectList(ctx.http);
+      req.flush({ items, nextCursor: null, total: items.length });
+      await ctx.fixture.whenStable();
+      return { ...ctx, req };
+    }
+
+    it('lists vetting suggestions under the Vetting filter with a Vetting chip', async () => {
+      // Act
+      const { el, req } = await showVetting();
+
+      // Assert
+      expect(req.request.params.getAll('state')).toEqual(['vetting']);
+      expect(titles(el)).toEqual(['Under vetting']);
+      expect(el.querySelector('.suggestion-row__tag--state')?.textContent?.trim()).toBe('Vetting');
+    });
+
+    it('shows a rework pushed live without a reload', async () => {
+      // Arrange
+      const { fixture, hub, el, http } = await showVetting();
+
+      // Act
+      hub.updated.next({
+        ...VETTING,
+        title: 'Reworked title',
+        versions: [
+          buildVersion({ round: 0, title: 'Under vetting' }),
+          buildVersion({ round: 1, title: 'Reworked title', vetterReason: 'Narrower', vettingRunId: 'vet-1' }),
+        ],
+      });
+      await fixture.whenStable();
+
+      // Assert
+      http.expectNone((r) => r.url === '/api/suggestions');
+      expect(titles(el)).toEqual(['Reworked title']);
+      expect(el.querySelector('.suggestion-row__tag--reworked')?.textContent?.trim()).toBe('Reworked 1×');
+    });
+
+    it('drops a suggestion a verdict opens from the Vetting filter', async () => {
+      // Arrange
+      const { fixture, hub, el } = await showVetting();
+
+      // Act
+      hub.updated.next({ ...VETTING, state: 'open' });
+      await fixture.whenStable();
+      await foldDone(fixture);
+
+      // Assert
+      expect(titles(el)).toEqual([]);
+    });
+
+    it('updates the row with the suggestion a retry returns', async () => {
+      // Arrange
+      const { fixture, http, el } = await showVetting([
+        { ...VETTING, vettingFailure: 'crash: exit 1' },
+      ]);
+
+      // Act
+      el.querySelector<HTMLButtonElement>('.suggestion-vetting__failure button')!.click();
+      http.expectOne('/api/suggestions/v/vetting/retry').flush({ ...VETTING, vettingFailure: null });
+      await fixture.whenStable();
+
+      // Assert
+      expect(el.querySelector('.suggestion-vetting__failure')).toBeNull();
+      expect(titles(el)).toEqual(['Under vetting']);
+    });
   });
 
   it('offers All, Foundry and each monitored repository as targets', async () => {
