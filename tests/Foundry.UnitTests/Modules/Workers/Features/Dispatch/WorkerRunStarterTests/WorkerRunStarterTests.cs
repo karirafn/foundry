@@ -93,7 +93,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         IRetrospectiveInputQueries? retrospectiveInputQueries = null,
         IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
         IReviewImageQueries? reviewImageQueries = null,
-        IPipelineResultQueries? pipelineResultQueries = null)
+        IPipelineResultQueries? pipelineResultQueries = null,
+        IVettingInputQueries? vettingInputQueries = null)
     {
         return new ClaimedRunPipeline(
             _dbContext,
@@ -116,7 +117,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             retrospectiveInputQueries,
             postmortemSuggestionQueries,
             reviewImageQueries,
-            pipelineResultQueries);
+            pipelineResultQueries,
+            vettingInputQueries);
     }
 
     private static IssueClaimed BuildEvent(
@@ -2727,7 +2729,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
     internal sealed class StubGlobalSettingsQueries(
         bool nestedDockerEnabled = false,
         string imageTag = "stub-image:v1",
-        WorkerResourceLimitsSnapshot? limits = null) : IGlobalSettingsQueries
+        WorkerResourceLimitsSnapshot? limits = null,
+        FoundryRepositorySetting? foundryRepository = null) : IGlobalSettingsQueries
     {
         public ClaudeCodeSettingsSnapshot ClaudeCodeSettings { get; set; } = new([]);
 
@@ -2765,7 +2768,7 @@ public sealed partial class HandleAsync : IAsyncDisposable
             => Task.FromResult(true);
 
         public Task<FoundryRepositorySetting> GetFoundryRepositoryIdAsync(CancellationToken cancellationToken)
-            => Task.FromResult<FoundryRepositorySetting>(new FoundryRepositorySetting.Unset());
+            => Task.FromResult(foundryRepository ?? new FoundryRepositorySetting.Unset());
 
         public Task<IReadOnlyList<string>> GetSettingsAtDefaultAsync(CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<string>>([]);

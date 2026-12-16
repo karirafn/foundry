@@ -104,6 +104,7 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
     private const int SourceTokenHashMaxLength = 64;
 
     private const int SpecHashMaxLength = 64;
+    private const int TargetUnavailableReasonMaxLength = 200;
     private const int PullRequestBodyHashMaxLength = 64;
 
     private static readonly ValueConverter<BranchDivergenceReason, string> DivergenceReasonConverter = new(
@@ -176,6 +177,28 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
 
         builder.Property(r => r.AuditId)
             .HasColumnName("audit_id");
+
+        builder.Property(r => r.SuggestionId)
+            .HasColumnName("suggestion_id");
+
+        builder.Property(r => r.VettingId)
+            .HasColumnName("vetting_id");
+
+        builder.Property(r => r.SuppliedEvidenceIds)
+            .HasConversion(new ValueConverter<IReadOnlyList<string>?, string?>(
+                ids => ids == null ? null : JsonSerializer.Serialize(ids, OutboxSerializerOptions.Default),
+                value => value == null ? null : JsonSerializer.Deserialize<List<string>>(value, OutboxSerializerOptions.Default)))
+            .Metadata.SetValueComparer(new ValueComparer<IReadOnlyList<string>?>(
+                (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+                ids => ids == null ? 0 : ids.Count,
+                ids => ids));
+        builder.Property(r => r.SuppliedEvidenceIds)
+            .HasColumnType("TEXT")
+            .HasColumnName("supplied_evidence_ids");
+
+        builder.Property(r => r.TargetUnavailableReason)
+            .HasMaxLength(TargetUnavailableReasonMaxLength)
+            .HasColumnName("target_unavailable_reason");
 
         builder.Property(r => r.SuppliedSource)
             .HasConversion(new ValueConverter<RetrospectiveSourceFacts?, string?>(

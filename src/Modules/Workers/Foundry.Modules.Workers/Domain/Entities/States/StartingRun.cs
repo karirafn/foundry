@@ -131,6 +131,54 @@ public sealed class StartingRun : WorkerRun
         return starting;
     }
 
+    /// <summary>
+    /// Begins a vetting run, which belongs to no issue: it records the suggestion it judges and the request it serves,
+    /// which its verdict or failure carries back (ADR 0144).
+    /// </summary>
+    public static StartingRun BeginVetting(
+        Guid suggestionId,
+        Guid vettingId,
+        WorkerRunId workerRunId,
+        WorkerRole role,
+        string image,
+        RunModel runModel,
+        string? foundryCommit)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        ArgumentNullException.ThrowIfNull(runModel);
+
+        if (role.SubjectKind != RunSubjectKind.None)
+        {
+            throw new InvalidOperationException($"The '{role.Name}' role runs for an issue, so its run holds one.");
+        }
+
+        RunSourceToken sourceToken = RunSourceToken.Mint();
+        StartingRun starting = new(workerRunId, issueId: null, DateTimeOffset.UtcNow, role, image)
+        {
+            SourceToken = sourceToken,
+        };
+        starting.StoreSourceTokenHash(sourceToken.Hash);
+        starting.StoreVetting(suggestionId, vettingId);
+        starting.RecordClaimOrigin(null, foundryCommit);
+        starting.StoreRunModel(runModel);
+
+        return starting;
+    }
+
+    /// <summary>Records the entry ids of the evidence the vetting run was supplied; a rework may cite only these.</summary>
+    public void RecordSuppliedEvidenceIds(IReadOnlyList<string> evidenceIds)
+    {
+        ArgumentNullException.ThrowIfNull(evidenceIds);
+        StoreSuppliedEvidenceIds([.. evidenceIds]);
+    }
+
+    /// <summary>Records why the vetting run reads no checkout of the repository its suggestion targets.</summary>
+    public void RecordTargetUnavailable(string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        StoreTargetUnavailableReason(reason);
+    }
+
     /// <summary>Records the Foundry source the retrospective read; its completion checks the verdict's files against it.</summary>
     public void RecordSuppliedSource(RetrospectiveSourceFacts source)
     {
@@ -162,9 +210,9 @@ public sealed class StartingRun : WorkerRun
     /// </summary>
     public RunSourceToken BeginStartAttempt(DateTimeOffset attemptedAt)
     {
-        if (Claim is null && FinishedIssue is null && AuditId is null)
+        if (Claim is null && FinishedIssue is null && AuditId is null && VettingId is null)
         {
-            throw new InvalidOperationException($"Worker run {Id} has no claim, finished issue or audit to start from.");
+            throw new InvalidOperationException($"Worker run {Id} has no claim, finished issue, audit or vetting to start from.");
         }
 
         if (StartAttemptedAt is not null)
@@ -282,7 +330,7 @@ public sealed class StartingRun : WorkerRun
     public FailedRun Fail(FailureReason reason)
     {
         FailedRun failed = FailedRun.FromStarting(this, reason);
-        AddDomainEvent(new WorkerRunFailedEvent(Id, IssueId, reason.Summary, reason.CategoryToken, BranchName: null, Role.ClaimsIssue, AuditId));
+        AddDomainEvent(new WorkerRunFailedEvent(Id, IssueId, reason.Summary, reason.CategoryToken, BranchName: null, Role.ClaimsIssue, AuditId, SuggestionId, VettingId));
         return failed;
     }
 }

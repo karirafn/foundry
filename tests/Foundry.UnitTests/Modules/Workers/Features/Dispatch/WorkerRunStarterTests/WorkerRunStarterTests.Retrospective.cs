@@ -94,7 +94,7 @@ public sealed partial class HandleAsync
             () => run.IssueId.ShouldBeNull(),
             () => run.SuppliedSource.ShouldNotBeNull().Commit.ShouldBe(RunningCommit),
             () => request.Source.ShouldNotBeNull().Commit.Value.ShouldBe(RunningCommit),
-            () => request.PacketJson.ShouldBe("""{"entries": []}"""),
+            () => request.Input.ShouldBeOfType<AuditInputFiles.Retrospective>().PacketJson.ShouldBe("""{"entries": []}"""),
             () => env["WORKER_ROLE"].ShouldBe("retrospective"),
             () => env["WORKER_CODE_INTELLIGENCE"].ShouldBe("false"),
             () => env["RUN_SUBJECT"].ShouldBe("none"),
@@ -126,7 +126,7 @@ public sealed partial class HandleAsync
             .StartRetrospectiveAsync(RetrospectiveAuditId, RunningCommit, TestContext.Current.CancellationToken);
 
         // Assert
-        publisher.AuditRequests.ShouldHaveSingleItem().FrictionJson.ShouldBe("""{"groups": []}""");
+        publisher.AuditRequests.ShouldHaveSingleItem().Input.ShouldBeOfType<AuditInputFiles.Retrospective>().FrictionJson.ShouldBe("""{"groups": []}""");
     }
 
     [Fact]

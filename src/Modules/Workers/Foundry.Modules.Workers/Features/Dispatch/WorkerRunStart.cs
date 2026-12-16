@@ -24,6 +24,7 @@ using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Roles;
+using Foundry.Modules.Workers.Features.Vetting;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
 using Foundry.Shared.Infrastructure.Docker;
@@ -54,6 +55,7 @@ internal sealed class WorkerRunStart(
     IIssueContentQueries issueContentQueries,
     IIssueRunFactQueries issueRunFactQueries,
     IRetrospectiveInputQueries retrospectiveInputQueries,
+    IVettingInputQueries vettingInputQueries,
     IPostmortemSuggestionQueries postmortemSuggestionQueries,
     ITrackerContextQueries trackerContextQueries,
     ISystemNotificationBroadcaster broadcaster,
@@ -84,6 +86,12 @@ internal sealed class WorkerRunStart(
         if (startingRun?.AuditId is { } auditId && startingRun.Claim is null)
         {
             await StartWithoutIssueAsync(startingRun, auditId, sourceToken, cancellationToken);
+            return;
+        }
+
+        if (startingRun is { SuggestionId: { } suggestionId, VettingId: { } vettingId, Claim: null })
+        {
+            await StartVettingAsync(startingRun, suggestionId, vettingId, cancellationToken);
             return;
         }
 
@@ -453,7 +461,7 @@ internal sealed class WorkerRunStart(
     {
         if (await retrospectiveInputQueries.GetRetrospectiveInputAsync(auditId, cancellationToken) is not { } input)
         {
-            await FailRetrospectiveAsync(startingRun, new FailureReason.ContainerError($"Audit {auditId} is not open."), cancellationToken);
+            await FailWithoutIssueAsync(startingRun, new FailureReason.ContainerError($"Audit {auditId} is not open."), cancellationToken);
             return;
         }
 
@@ -461,7 +469,7 @@ internal sealed class WorkerRunStart(
 
         if (auditSource is AuditSource.Failed sourceFailure)
         {
-            await FailRetrospectiveAsync(startingRun, new FailureReason.ContainerError(sourceFailure.Error.Message), cancellationToken);
+            await FailWithoutIssueAsync(startingRun, new FailureReason.ContainerError(sourceFailure.Error.Message), cancellationToken);
             return;
         }
 
@@ -473,11 +481,12 @@ internal sealed class WorkerRunStart(
         AuditPrepareOutcome outcome = await publisher.PrepareAuditAsync(
             new AuditPrepareRequest(
                 startingRun.Id,
-                input.PacketJson,
-                input.SuggestionsJson,
-                input.RepositoriesJson,
-                input.TrackRecordJson,
-                input.FrictionJson,
+                new AuditInputFiles.Retrospective(
+                    input.PacketJson,
+                    input.SuggestionsJson,
+                    input.RepositoriesJson,
+                    input.TrackRecordJson,
+                    input.FrictionJson),
                 sourceRequest,
                 Target: null,
                 limits),
@@ -486,7 +495,7 @@ internal sealed class WorkerRunStart(
 
         if (outcome is AuditPrepareOutcome.Failed failed)
         {
-            await FailRetrospectiveAsync(startingRun, failed.Reason, cancellationToken);
+            await FailWithoutIssueAsync(startingRun, failed.Reason, cancellationToken);
             return;
         }
 
@@ -496,11 +505,11 @@ internal sealed class WorkerRunStart(
             unavailableReason = SourceUnavailableReasons.CommitNotOnRemote;
         }
 
-        Result<WorkerContainerSpec> specResult = await BuildRetrospectiveSpecAsync(startingRun, prepared.Source, limits, cancellationToken);
+        Result<WorkerContainerSpec> specResult = await BuildWithoutIssueSpecAsync(startingRun, prepared.Source, limits, cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
         {
-            await FailRetrospectiveAsync(
+            await FailWithoutIssueAsync(
                 startingRun,
                 new FailureReason.ContainerError(((Result<WorkerContainerSpec>.Failure)specResult).Error.Message),
                 cancellationToken);
@@ -516,7 +525,7 @@ internal sealed class WorkerRunStart(
 
         if (startResult is not Result<ContainerId>.Success started)
         {
-            await FailRetrospectiveAsync(
+            await FailWithoutIssueAsync(
                 startingRun,
                 new FailureReason.ContainerError(((Result<ContainerId>.Failure)startResult).Error.Message),
                 cancellationToken);
@@ -535,6 +544,161 @@ internal sealed class WorkerRunStart(
             startingRun.Id,
             auditId,
             prepared.Source?.Commit ?? unavailableReason);
+    }
+
+    /// <summary>
+    /// Starts a vetting run (ADR 0144): reads the suggestion's current version and the dismissals, has the Publisher write
+    /// them to the Hand-off volume with Foundry's source at the running commit and, when the suggestion targets a
+    /// repository, that repository's default branch, and starts the restricted container. A source or target that cannot
+    /// be read leaves the run without it, and the reason is recorded.
+    /// </summary>
+    private async Task StartVettingAsync(
+        StartingRun startingRun,
+        Guid suggestionId,
+        Guid vettingId,
+        CancellationToken cancellationToken)
+    {
+        if (await vettingInputQueries.GetVettingInputAsync(suggestionId, vettingId, cancellationToken) is not { } input)
+        {
+            await FailWithoutIssueAsync(
+                startingRun,
+                new FailureReason.ContainerError($"Suggestion {suggestionId} no longer awaits vetting request {vettingId}."),
+                cancellationToken);
+            return;
+        }
+
+        if (VettingSuggestionDocument.EvidenceIds(input.SuggestionJson) is not { } evidenceIds)
+        {
+            await FailWithoutIssueAsync(
+                startingRun,
+                new FailureReason.ContainerError($"The vetting input of suggestion {suggestionId} is not a suggestion document."),
+                cancellationToken);
+            return;
+        }
+
+        RetrospectiveSource foundrySource = await settingsQueries.GetFoundryRepositoryIdAsync(cancellationToken) switch
+        {
+            FoundryRepositorySetting.Monitored monitored => new RetrospectiveSource.Repository(monitored.RepositoryId),
+            FoundryRepositorySetting.RepositoryRemoved => new RetrospectiveSource.Unavailable(SourceUnavailableReasons.RepositoryRemoved),
+            _ => new RetrospectiveSource.Unavailable(SourceUnavailableReasons.RepositoryUnset),
+        };
+        AuditSource auditSource = await ResolveAuditSourceAsync(startingRun, foundrySource, cancellationToken);
+
+        if (auditSource is AuditSource.Failed sourceFailure)
+        {
+            await FailWithoutIssueAsync(startingRun, new FailureReason.ContainerError(sourceFailure.Error.Message), cancellationToken);
+            return;
+        }
+
+        AuditSourceRequest? sourceRequest = (auditSource as AuditSource.Readable)?.Request;
+        string? sourceUnavailableReason = (auditSource as AuditSource.Unavailable)?.Reason;
+        (AuditTargetRequest? targetRequest, string? targetUnavailableReason) =
+            await ResolveVettingTargetAsync(input.TargetRepositoryId, cancellationToken);
+        WorkerResourceLimitsSnapshot limits = await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken);
+
+        long prepareStartedAt = Stopwatch.GetTimestamp();
+        AuditPrepareOutcome outcome = await publisher.PrepareAuditAsync(
+            new AuditPrepareRequest(
+                startingRun.Id,
+                new AuditInputFiles.Vetting(input.SuggestionJson, input.DismissalsJson),
+                sourceRequest,
+                targetRequest,
+                limits),
+            cancellationToken);
+        startingRun.RecordPrepareDuration(Stopwatch.GetElapsedTime(prepareStartedAt));
+
+        if (outcome is AuditPrepareOutcome.Failed failed)
+        {
+            await FailWithoutIssueAsync(startingRun, failed.Reason, cancellationToken);
+            return;
+        }
+
+        AuditPrepareOutcome.Prepared prepared = (AuditPrepareOutcome.Prepared)outcome;
+        if (prepared.CommitNotOnRemote)
+        {
+            sourceUnavailableReason = SourceUnavailableReasons.CommitNotOnRemote;
+        }
+
+        if (prepared.Target is AuditTarget.Unavailable unavailableTarget)
+        {
+            targetUnavailableReason = unavailableTarget.Reason;
+        }
+
+        Result<WorkerContainerSpec> specResult = await BuildWithoutIssueSpecAsync(startingRun, prepared.Source, limits, cancellationToken);
+
+        if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
+        {
+            await FailWithoutIssueAsync(
+                startingRun,
+                new FailureReason.ContainerError(((Result<WorkerContainerSpec>.Failure)specResult).Error.Message),
+                cancellationToken);
+            return;
+        }
+
+        if (prepared.Source is { } source)
+        {
+            startingRun.RecordSuppliedSource(source);
+        }
+
+        startingRun.RecordSuppliedEvidenceIds(evidenceIds);
+
+        if (targetUnavailableReason is not null)
+        {
+            startingRun.RecordTargetUnavailable(targetUnavailableReason);
+            logger.LogInformation(
+                "Worker run {WorkerRunId} vets suggestion {SuggestionId} without its target repository: {Reason}.",
+                startingRun.Id,
+                suggestionId,
+                targetUnavailableReason);
+        }
+
+        Result<ContainerId> startResult = await orchestrator.StartAsync(spec, cancellationToken);
+
+        if (startResult is not Result<ContainerId>.Success started)
+        {
+            await FailWithoutIssueAsync(
+                startingRun,
+                new FailureReason.ContainerError(((Result<ContainerId>.Failure)startResult).Error.Message),
+                cancellationToken);
+            return;
+        }
+
+        ActiveRun activeRun = startingRun.Activate(started.Value, branchName: null, sourceRequest is null ? null : RepositoryOf(foundrySource));
+        await dbContext.TransitionAsync(startingRun, activeRun, domainEventDispatcher, cancellationToken);
+
+        logger.LogInformation(
+            "Worker run {WorkerRunId} started vetting suggestion {SuggestionId} round {Round} (source: {Source}).",
+            startingRun.Id,
+            suggestionId,
+            input.Round,
+            prepared.Source?.Commit ?? sourceUnavailableReason);
+    }
+
+    /// <summary>
+    /// The repository whose default branch a vetting run reads beside the source, or the reason it reads none: the
+    /// repository was removed, or its account has no Git PAT. A suggestion that targets Foundry requests no target.
+    /// </summary>
+    private async Task<(AuditTargetRequest? Request, string? UnavailableReason)> ResolveVettingTargetAsync(
+        Guid? targetRepositoryId,
+        CancellationToken cancellationToken)
+    {
+        if (targetRepositoryId is not { } repositoryId)
+        {
+            return (null, null);
+        }
+
+        RepositoryDispatchInfo? dispatchInfo = await repositoryDispatchQueries.GetDispatchInfoAsync(
+            MonitoredRepositoryId.From(repositoryId),
+            cancellationToken);
+
+        if (dispatchInfo is null)
+        {
+            return (null, VettingTargetUnavailableReasons.RepositoryRemoved);
+        }
+
+        return GitPatOf(dispatchInfo) is { } gitPat
+            ? (new AuditTargetRequest(dispatchInfo.CloneUrl, gitPat), null)
+            : (null, VettingTargetUnavailableReasons.NoGitPat);
     }
 
     private static MonitoredRepositoryId? RepositoryOf(RetrospectiveSource source) =>
@@ -583,15 +747,15 @@ internal sealed class WorkerRunStart(
             : new AuditSource.Failed(EmptyGitPatError);
     }
 
-    private async Task FailRetrospectiveAsync(StartingRun startingRun, FailureReason reason, CancellationToken cancellationToken)
+    private async Task FailWithoutIssueAsync(StartingRun startingRun, FailureReason reason, CancellationToken cancellationToken)
     {
         FailedRun failedRun = startingRun.Fail(reason);
         await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
 
         logger.LogWarning(
-            "Worker run {WorkerRunId} for audit {AuditId} failed to start: {Error}",
+            "Worker run {WorkerRunId} with no issue ({Role}) failed to start: {Error}",
             startingRun.Id,
-            startingRun.AuditId,
+            startingRun.Role.Name,
             reason.Summary);
     }
 
@@ -599,7 +763,7 @@ internal sealed class WorkerRunStart(
     /// The container spec of a run with no issue: the role's prompts as written (no issue to render), the audit folder as
     /// its only extra directory, and the source commit when the Publisher bundled one.
     /// </summary>
-    private async Task<Result<WorkerContainerSpec>> BuildRetrospectiveSpecAsync(
+    private async Task<Result<WorkerContainerSpec>> BuildWithoutIssueSpecAsync(
         StartingRun startingRun,
         RetrospectiveSourceFacts? source,
         WorkerResourceLimitsSnapshot limits,

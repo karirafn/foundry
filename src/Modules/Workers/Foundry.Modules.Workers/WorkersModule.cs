@@ -32,6 +32,7 @@ using Foundry.Modules.Workers.Features.Roles.Models;
 using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Workers.Features.Postmortems;
 using Foundry.Modules.Workers.Features.Retrospectives;
+using Foundry.Modules.Workers.Features.Vetting;
 using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Features.Verdicts;
 using Foundry.Modules.Workers.Infrastructure;
@@ -115,6 +116,7 @@ public static class WorkersModule
         services.AddIntegrationEventHandler<PostmortemSlotGranted, PostmortemSlotGrantedHandler>();
         services.AddIntegrationEventHandler<PostmortemRequested, PostmortemRequestedHandler>();
         services.AddIntegrationEventHandler<RetrospectiveRequested, RetrospectiveRequestedHandler>();
+        services.AddIntegrationEventHandler<SuggestionVettingRequested, SuggestionVettingRequestedHandler>();
         services.AddIntegrationEventHandler<IssueClosedWithUnpublishedRun, IssueClosedWithUnpublishedRunHandler>();
         services.AddIntegrationEventHandler<IssueFinished, IssueFinishedScreenshotsHandler>();
         services.AddIntegrationEventHandler<MonitoredRepositoryRemoved, MonitoredRepositoryRemovedHandler>();

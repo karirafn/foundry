@@ -32,11 +32,7 @@ public sealed class PrepareAuditAsync
         Encoding.UTF8.GetByteCount(packetJson).ShouldBeGreaterThan(IDockerContainerRuntime.MaxArgStringBytes);
         AuditPrepareRequest request = new(
             WorkerRunId.New(),
-            packetJson,
-            "[]",
-            "[{\"name\":\"owner/repo\"}]",
-            "{\"accepted\":3}",
-            FrictionJson: null,
+            new AuditInputFiles.Retrospective(packetJson, "[]", "[{\"name\":\"owner/repo\"}]", "{\"accepted\":3}", FrictionJson: null),
             Source: null,
             Target: null,
             new WorkerResourceLimitsSnapshot(MemoryLimitMb: 2048, CpuLimit: 1.5, PidsLimit: 512));
@@ -74,11 +70,7 @@ public sealed class PrepareAuditAsync
         // Arrange
         AuditPrepareRequest request = new(
             WorkerRunId.New(),
-            "{}",
-            "[]",
-            "[]",
-            TrackRecordJson: null,
-            FrictionJson: null,
+            new AuditInputFiles.Retrospective("{}", "[]", "[]", TrackRecordJson: null, FrictionJson: null),
             Source: null,
             new AuditTargetRequest(new Uri("https://github.com/owner/app.git"), "target-token"),
             new WorkerResourceLimitsSnapshot(MemoryLimitMb: 2048, CpuLimit: 1.5, PidsLimit: 512));

@@ -7,7 +7,7 @@ here is one role, baked into the worker image at `/opt/foundry/roles/<role>/`:
   purpose on the dashboard's role card.
 - `prompts/system.md`: the role's system prompt template, appended after Foundry's safety preamble and the Worker Principles.
   Placeholders: `{issueNumber}`, `{issueContent}` (the issue's content followed by its Tracker Context, see `DOMAIN.md`).
-- `prompts/task.md`: the role's task prompt template. It must contain `{issueNumber}`, except for a role whose run has no issue (`retrospective`).
+- `prompts/task.md`: the role's task prompt template. It must contain `{issueNumber}`, except for a role whose run has no issue (`retrospective`, `vetting`).
 - `skills/<skill>/SKILL.md`, `agents/<agent>.md` (optional): the plugin's skills and agents.
 - `verdict.schema.json` (optional, for any role): the JSON schema of the verdict the role returns (ADR 0094).
 
@@ -86,7 +86,7 @@ Each role declares the `WorkerCapability` it runs under in Foundry's code (`Work
   Foundry also reads the Referenced Issues and the Open-Issue Index (the Tracker Context) and renders them after the
   issue content as XML-encoded untrusted data; when the prompt does not fit, Referenced Issue bodies and then the
   open-issue list are shed before the issue's own content.
-- `restricted` (`triage`, `review`, `postmortem`, `retrospective`): `--restricted --strict-mcp-config` and never the permission skip, no provider token, no
+- `restricted` (`triage`, `review`, `postmortem`, `retrospective`, `vetting`): `--restricted --strict-mcp-config` and never the permission skip, no provider token, no
   branch, and a clone of a Publisher base bundle holding only the default branch. Foundry reads the issue title, body and comments and renders them
   into `{issueContent}` as XML-encoded untrusted data. Foundry also reads the Referenced Issues and the Open-Issue
   Index and renders them after the issue content as XML-encoded untrusted data; when the prompt does not fit,
@@ -95,7 +95,7 @@ Each role declares the `WorkerCapability` it runs under in Foundry's code (`Work
 
 Each role also declares in `WorkerRole` (`LoadsCodeIntelligence`) whether it loads code intelligence, passed to the
 entrypoint as `WORKER_CODE_INTELLIGENCE` (`true` or `false`; absent means `true`). `postmortem`, like the no-subject
-`retrospective`, declares it false and skips the C# LSP restore.
+`retrospective` and `vetting`, declares it false and skips the C# LSP restore.
 
 ## Verdicts
 
@@ -198,3 +198,17 @@ carries no principle sections and no decision rule. Its verdict holds a `summary
 new `suggestions`, `sightings` of existing suggestions, `withdrawals` (`resolved` or `superseded`) and at most 5
 `reverts` of merged suggestions; every `evidence` list cites only supplied entry ids, and each item goes through the
 Improvement intake rules. Zero suggestions is a good result.
+
+## Vetting
+
+`vetting` tries to prove one suggestion wrong before it opens (ADR 0144). Like `retrospective`, its run has no subject
+(`RUN_SUBJECT=none`), never claims an issue and its task prompt carries no `{issueNumber}`. The Publisher's `audit` mode
+writes its input to `in/audit/`: `suggestion.json` (the suggestion's current version with the definition of each cited
+entry, by `entry_id`) and `dismissals.json` (suggestions a person dismissed and those whose issue closed unmerged, with
+their reasons). The workspace holds a read-only checkout of Foundry's source at the running commit (`in/source.bundle`)
+when it could be fetched, and, when the suggestion targets a repository, that repository's default branch at
+`target/` (`in/target.bundle`). It carries no principle sections and no decision rule. Its verdict holds `verdict`
+(`holds`, `rework` or `dismiss`), a `reason` of at most 300 characters, the `files` that decided it, the shared
+`friction` and, for `rework` only, `reworked` (`title`, `summary`, `change`, `acceptanceCriteria`, `target` `foundry`
+or `repository`, and `evidence`). Foundry fails a `rework` whose `evidence` cites an entry id the run was not
+supplied as `verdict_invalid`.

@@ -90,7 +90,7 @@ internal sealed class WorkerRunStarter : PeriodicBackgroundService
         DbContext db = scope.ServiceProvider.GetRequiredService<DbContext>();
 
         List<StartingRun> ready = await db.Set<StartingRun>()
-            .Where(run => (run.Claim != null || run.FinishedIssue != null || run.AuditId != null) && run.StartAttemptedAt == null)
+            .Where(run => (run.Claim != null || run.FinishedIssue != null || run.AuditId != null || run.VettingId != null) && run.StartAttemptedAt == null)
             .ToListAsync(cancellationToken);
 
         foreach (StartingRun run in ready)
