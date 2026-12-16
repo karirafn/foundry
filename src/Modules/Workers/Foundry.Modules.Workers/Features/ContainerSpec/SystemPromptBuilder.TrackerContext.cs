@@ -33,9 +33,13 @@ internal static partial class SystemPromptBuilder
         internal static TrackerFit Whole { get; } = new(int.MaxValue, true);
     }
 
-    private static string WithTrackerContext(string renderedIssueContent, TrackerContext? trackerContext, TrackerFit fit)
+    private static string WithTrackerContext(
+        string renderedIssueContent,
+        TrackerContext? trackerContext,
+        TrackerFit fit,
+        IssueImages images)
     {
-        string tracker = RenderTrackerContext(trackerContext, fit);
+        string tracker = RenderTrackerContext(trackerContext, fit, images);
         return tracker.Length == 0 ? renderedIssueContent : renderedIssueContent + "\n\n" + tracker;
     }
 
@@ -43,7 +47,7 @@ internal static partial class SystemPromptBuilder
     // ceiling, less the reserve, so a revision payload that budgets against the floor is never shrunk by it.
     // The index outranks the bodies; bodies are kept in selection order until one does not fit. Each cost is the byte
     // difference of two full renders, so the count in the omission note is accounted for exactly.
-    private static TrackerFit AllotTrackerContext(TrackerContext? trackerContext, ref int slackBytes)
+    private static TrackerFit AllotTrackerContext(TrackerContext? trackerContext, IssueImages images, ref int slackBytes)
     {
         if (trackerContext is null || !HasAnythingToRender(trackerContext))
         {
@@ -51,12 +55,12 @@ internal static partial class SystemPromptBuilder
         }
 
         TrackerFit fit = TrackerFit.Minimal;
-        int fittedBytes = TrackerBytes(trackerContext, fit);
+        int fittedBytes = TrackerBytes(trackerContext, fit, images);
 
         if (trackerContext.OpenIssues is { Count: > 0 })
         {
             TrackerFit withIndex = fit with { IndexKept = true };
-            int cost = TrackerBytes(trackerContext, withIndex) - fittedBytes;
+            int cost = TrackerBytes(trackerContext, withIndex, images) - fittedBytes;
 
             if (cost > slackBytes)
             {
@@ -71,7 +75,7 @@ internal static partial class SystemPromptBuilder
         for (int kept = 1; kept <= trackerContext.ReferencedIssues.Count; kept++)
         {
             TrackerFit withBody = fit with { BodiesKept = kept };
-            int cost = TrackerBytes(trackerContext, withBody) - fittedBytes;
+            int cost = TrackerBytes(trackerContext, withBody, images) - fittedBytes;
 
             if (cost > slackBytes)
             {
@@ -86,10 +90,10 @@ internal static partial class SystemPromptBuilder
         return fit;
     }
 
-    private static int TrackerBytes(TrackerContext trackerContext, TrackerFit fit) =>
-        Encoding.UTF8.GetByteCount(RenderTrackerContext(trackerContext, fit));
+    private static int TrackerBytes(TrackerContext trackerContext, TrackerFit fit, IssueImages images) =>
+        Encoding.UTF8.GetByteCount(RenderTrackerContext(trackerContext, fit, images));
 
-    private static string RenderTrackerContext(TrackerContext? trackerContext, TrackerFit fit)
+    private static string RenderTrackerContext(TrackerContext? trackerContext, TrackerFit fit, IssueImages images)
     {
         if (trackerContext is null || !HasAnythingToRender(trackerContext))
         {
@@ -100,7 +104,7 @@ internal static partial class SystemPromptBuilder
 
         if (trackerContext.ReferencedIssues.Count > 0)
         {
-            parts.Add(RenderReferencedIssues(trackerContext.ReferencedIssues, fit.BodiesKept));
+            parts.Add(RenderReferencedIssues(trackerContext.ReferencedIssues, fit.BodiesKept, images));
         }
 
         int droppedBodies = Math.Max(0, trackerContext.ReferencedIssues.Count - fit.BodiesKept);
@@ -163,10 +167,13 @@ internal static partial class SystemPromptBuilder
             OpenIssuesLead,
             WrapOpenIssues([RenderOpenIssueElement("{openIssueNumber}", "{openIssueTitle}")]));
 
-    private static string RenderReferencedIssues(IReadOnlyList<ReferencedIssue> referencedIssues, int bodiesKept) =>
+    private static string RenderReferencedIssues(
+        IReadOnlyList<ReferencedIssue> referencedIssues,
+        int bodiesKept,
+        IssueImages images) =>
         WrapReferencedIssues(
             referencedIssues
-                .Select((referencedIssue, index) => RenderReferencedIssue(referencedIssue, index < bodiesKept))
+                .Select((referencedIssue, index) => RenderReferencedIssue(referencedIssue, index < bodiesKept, images))
                 .ToList());
 
     private static string WrapReferencedIssues(IReadOnlyList<string> elements)
@@ -181,7 +188,7 @@ internal static partial class SystemPromptBuilder
         return sb.Append("</referenced-issues>").ToString();
     }
 
-    private static string RenderReferencedIssue(ReferencedIssue referencedIssue, bool keepBody) =>
+    private static string RenderReferencedIssue(ReferencedIssue referencedIssue, bool keepBody, IssueImages images) =>
         RenderReferencedIssueElement(
             referencedIssue.Number.ToString(CultureInfo.InvariantCulture),
             RelationName(referencedIssue.Relation),
@@ -189,7 +196,8 @@ internal static partial class SystemPromptBuilder
             ClosingMergeRequestName(referencedIssue.ClosingMergeRequest),
             EncodeForXmlAttribute(string.Join(", ", referencedIssue.Labels)),
             EncodeForXmlData(referencedIssue.Title),
-            keepBody ? EncodeForXmlData(CapReferencedIssueBody(referencedIssue.Body)) : null);
+            keepBody ? EncodeForXmlData(WithImageLines(CapReferencedIssueBody(referencedIssue.Body), images)) : null);
+
 
     // A null body leaves the element with its attributes and title only.
     private static string RenderReferencedIssueElement(
@@ -206,7 +214,7 @@ internal static partial class SystemPromptBuilder
         (body is null ? string.Empty : $"<body>\n{body}\n</body>\n") +
         "</referenced-issue>";
 
-    private static string CapReferencedIssueBody(string body)
+    internal static string CapReferencedIssueBody(string body)
     {
         string normalised = body.Replace("\r\n", "\n", StringComparison.Ordinal);
         if (Encoding.UTF8.GetByteCount(normalised) <= MaxReferencedIssueBodyBytes)

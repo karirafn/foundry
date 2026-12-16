@@ -8,7 +8,8 @@ using Foundry.Shared.Infrastructure.Docker;
 namespace Foundry.Modules.Workers.Features.ContainerSpec;
 
 /// <summary>
-/// The images the review comments a run reads link to, keyed by link: the local file each one was written to, or why it
+/// The images the issue texts a run reads link to (its body, thread comments, clarification inputs, review comments and
+/// Referenced Issue bodies), keyed by link: the local file each one was written to, or why it
 /// was not fetched. Fetched per dispatch and never persisted; a review run downloads them again.
 /// </summary>
 internal sealed partial class IssueImages
@@ -42,7 +43,14 @@ internal sealed partial class IssueImages
     /// <c>img</c> elements.
     /// </summary>
     public static IReadOnlyList<string> LinksIn(IEnumerable<ReviewComment> comments) =>
-        [.. comments.SelectMany(comment => LinksIn(comment.Body)).Distinct(StringComparer.Ordinal)];
+        LinksIn(comments.Select(comment => comment.Body));
+
+    /// <summary>
+    /// The image links in <paramref name="texts"/>, each once, in the order they appear: markdown images and HTML
+    /// <c>img</c> elements.
+    /// </summary>
+    public static IReadOnlyList<string> LinksIn(IEnumerable<string> texts) =>
+        [.. texts.SelectMany(LinksIn).Distinct(StringComparer.Ordinal)];
 
     /// <summary>
     /// The images as <paramref name="downloads"/> answered them. Image <c>n</c>, the 1-based position of its link among
