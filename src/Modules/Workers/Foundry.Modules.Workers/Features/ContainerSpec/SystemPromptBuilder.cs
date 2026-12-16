@@ -142,7 +142,7 @@ internal static partial class SystemPromptBuilder
         string decisionRule = "",
         ScreenshotRequirement screenshots = ScreenshotRequirement.None,
         CiTestReport? testReport = null,
-        CommentImages? commentImages = null,
+        IssueImages? commentImages = null,
         PipelineInput? pipeline = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
@@ -159,7 +159,7 @@ internal static partial class SystemPromptBuilder
         string pullRequestScreenshotsSection = OwesScreenshots(toolchain, context, screenshots)
             ? "\n\n" + BuildPullRequestScreenshotsSection()
             : string.Empty;
-        CommentImages images = commentImages ?? CommentImages.None;
+        IssueImages images = commentImages ?? IssueImages.None;
         IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], images);
         string pipelineSection = context is DispatchContext.Revision && pipeline is not null
             ? "\n\n" + RenderPipeline(pipeline, "## CI pipeline", RevisionPipelineUseText).TrimEnd('\n')
@@ -312,7 +312,7 @@ internal static partial class SystemPromptBuilder
         ReviewPromptInput? review = null,
         string decisionRule = "",
         string? postmortemInput = null,
-        CommentImages? commentImages = null)
+        IssueImages? commentImages = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -326,7 +326,7 @@ internal static partial class SystemPromptBuilder
         string postmortemSection = postmortemInput is null ? string.Empty : "\n\n" + postmortemInput;
 
         // A re-triage after answered questions (ADR 0097) reads the clarification log, as an implement run does.
-        IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], commentImages ?? CommentImages.None);
+        IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], commentImages ?? IssueImages.None);
 
         string Assemble(string issueContent, IReadOnlyList<LogRound> fittedLog, TrackerFit trackerFit) =>
             (RestrictedSafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule)
@@ -689,7 +689,7 @@ internal static partial class SystemPromptBuilder
                     BranchName,
                     "{pullRequestUrl}",
                     new RevisionTrigger.ReviewFeedback([new ReviewComment("{reviewComment}")], 0, null),
-                    CommentImages.None).TrimStart('\n')),
+                    IssueImages.None).TrimStart('\n')),
             new(
                 "review-findings",
                 "Fixing review findings",
@@ -908,7 +908,7 @@ internal static partial class SystemPromptBuilder
         DispatchContext.Revision revision,
         IReadOnlyList<FailingJobLog> failingJobLogs,
         CiTestReport? testReport,
-        CommentImages images) =>
+        IssueImages images) =>
         revision.Trigger switch
         {
             RevisionTrigger.ReviewFeedback rf => BuildRevisionSection(promptFloor, revision.BranchName, revision.PullRequestUrl, rf, images),
@@ -925,7 +925,7 @@ internal static partial class SystemPromptBuilder
         string branchName,
         string pullRequestUrl,
         RevisionTrigger.ReviewFeedback reviewFeedback,
-        CommentImages images)
+        IssueImages images)
     {
         // Measure the fixed floor so we know how many bytes we can spend on comments.
         // Normalise now (same as the main Build normalisation pass) for accurate measurement.
@@ -1677,7 +1677,7 @@ internal static partial class SystemPromptBuilder
     private static string EncodeForXmlAttribute(string value) =>
         EncodeForXmlData(value).Replace("\"", "&quot;", StringComparison.Ordinal);
 
-    private static string FormatComment(ReviewComment comment, CommentImages images)
+    private static string FormatComment(ReviewComment comment, IssueImages images)
     {
         string imageLines = ImageLines(comment, images);
 
@@ -1690,7 +1690,7 @@ internal static partial class SystemPromptBuilder
     }
 
     // Indented under the comment's list item, so each image line reads as part of that comment.
-    private static string ImageLines(ReviewComment comment, CommentImages images) =>
+    private static string ImageLines(ReviewComment comment, IssueImages images) =>
         EncodeForXmlData(images.LinesFor(comment.Body).Replace("\n", "\n  ", StringComparison.Ordinal));
 
     /// <summary>
@@ -1778,7 +1778,7 @@ internal static partial class SystemPromptBuilder
         IReadOnlyList<TriageDecision> Decisions,
         int OmittedCommentCount = 0)
     {
-        public static List<LogRound> FromLog(IReadOnlyList<Clarification> log, CommentImages images) =>
+        public static List<LogRound> FromLog(IReadOnlyList<Clarification> log, IssueImages images) =>
             [.. log.Select(round => round switch
             {
                 Clarification.Asked asked => new LogRound(
@@ -1805,7 +1805,7 @@ internal static partial class SystemPromptBuilder
 
         // A comment with a line but no path names no place in the change, so only a path anchors it.
         // Each comment's image lines follow its body, so they are cut with it.
-        private static string Render(IReadOnlyList<ReviewComment> comments, CommentImages images) =>
+        private static string Render(IReadOnlyList<ReviewComment> comments, IssueImages images) =>
             string.Join("\n\n", comments.Select(comment => comment switch
             {
                 { FilePath: { } path, Line: { } line } => $"On {path}:{line.ToString(CultureInfo.InvariantCulture)}:\n{comment.Body}",

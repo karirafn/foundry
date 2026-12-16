@@ -23,7 +23,7 @@ using Foundry.Modules.Monitoring.Features.Polling;
 using Foundry.Modules.Monitoring.Features.Merge;
 using Foundry.Modules.Monitoring.Features.Rebase;
 using Foundry.Modules.Monitoring.Features.Providers;
-using Foundry.Modules.Monitoring.Features.Providers.ReviewImages;
+using Foundry.Modules.Monitoring.Features.Providers.IssueImages;
 using Foundry.Modules.Monitoring.Features.Providers.BlockerLinks;
 using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
@@ -92,7 +92,7 @@ public static class MonitoringModule
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         // Review images follow redirects themselves so the token only reaches the provider host. Each download is one
         // attempt under the downloader's own deadline, so the default resilience handler is cleared.
-        services.AddHttpClient<ReviewImageDownloader>()
+        services.AddHttpClient<IssueImageDownloader>()
             .ConfigurePrimaryHttpMessageHandler(static () => new SocketsHttpHandler { AllowAutoRedirect = false })
             .ConfigureAdditionalHttpMessageHandlers(static (handlers, _) => handlers.Clear());
         // Package source requests follow redirects themselves so the credential only reaches the source origin.
@@ -161,7 +161,7 @@ public static class MonitoringModule
         services.AddScoped<IIssueContentQueries, PostExitProviderQueries>();
         services.AddScoped<IPipelineResultQueries, PipelineResultQueries>();
         services.AddScoped<ICommitAncestryQueries, PostExitProviderQueries>();
-        services.AddScoped<IReviewImageQueries, ReviewImageQueries>();
+        services.AddScoped<IIssueImageQueries, IssueImageQueries>();
         services.AddScoped<ITrackerContextQueries, TrackerContextReader>();
         services.AddScoped<IRunPublishingCommands, RunPublishingCommands>();
         services.AddScoped<BlockerLinkWriter>();

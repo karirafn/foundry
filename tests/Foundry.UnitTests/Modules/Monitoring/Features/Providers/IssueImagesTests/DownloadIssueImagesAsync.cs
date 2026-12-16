@@ -4,7 +4,7 @@ using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
-using Foundry.Modules.Monitoring.Features.Providers.ReviewImages;
+using Foundry.Modules.Monitoring.Features.Providers.IssueImages;
 using Foundry.Modules.Monitoring.Infrastructure;
 using Foundry.Modules.Monitoring.Infrastructure.GitHub;
 using Foundry.Modules.Monitoring.Infrastructure.GitLab;
@@ -24,18 +24,18 @@ using Shouldly;
 
 using Xunit;
 
-namespace Foundry.UnitTests.Modules.Monitoring.Features.Providers.ReviewImagesTests;
+namespace Foundry.UnitTests.Modules.Monitoring.Features.Providers.IssueImagesTests;
 
-public sealed class DownloadReviewImagesAsync : IAsyncDisposable
+public sealed class DownloadIssueImagesAsync : IAsyncDisposable
 {
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47];
 
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
     private readonly ImageHostHandler _imageHost = new();
-    private readonly IReviewImageQueries _sut;
+    private readonly IIssueImageQueries _sut;
 
-    public DownloadReviewImagesAsync()
+    public DownloadIssueImagesAsync()
     {
         _connection = new SqliteConnection("Data Source=:memory:");
         _connection.Open();
@@ -50,11 +50,11 @@ public sealed class DownloadReviewImagesAsync : IAsyncDisposable
             new GitLabHttpClient(apiClient, NullLogger<GitLabHttpClient>.Instance, cache, new InMemoryProviderRateBudget(), TimeProvider.System),
             new ActionableFeedbackPolicy(TimeProvider.System));
 
-        _sut = new ReviewImageQueries(
+        _sut = new IssueImageQueries(
             _dbContext,
             providerFactory,
             new CredentialResolver(_dbContext, NullLogger<CredentialResolver>.Instance),
-            new ReviewImageDownloader(new HttpClient(_imageHost)));
+            new IssueImageDownloader(new HttpClient(_imageHost)));
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()
@@ -89,15 +89,15 @@ public sealed class DownloadReviewImagesAsync : IAsyncDisposable
         _imageHost.Serve(Upload(1), "image/png", Png);
 
         // Act
-        Result<IReadOnlyList<ReviewImageDownload>> result = await _sut.DownloadReviewImagesAsync(
+        Result<IReadOnlyList<IssueImageDownload>> result = await _sut.DownloadIssueImagesAsync(
             repoId, ["https://example.com/shot.png", Upload(1)], TestContext.Current.CancellationToken);
 
         // Assert
-        IReadOnlyList<ReviewImageDownload> downloads = result.ShouldBeOfType<Result<IReadOnlyList<ReviewImageDownload>>.Success>().Value;
+        IReadOnlyList<IssueImageDownload> downloads = result.ShouldBeOfType<Result<IReadOnlyList<IssueImageDownload>>.Success>().Value;
         downloads.ShouldSatisfyAllConditions(
             () => downloads.Count.ShouldBe(2),
-            () => downloads[0].ShouldBe(new ReviewImageDownload.NotAnUpload("https://example.com/shot.png")),
-            () => downloads[1].ShouldBeOfType<ReviewImageDownload.Downloaded>().Link.ShouldBe(Upload(1)),
+            () => downloads[0].ShouldBe(new IssueImageDownload.NotAnUpload("https://example.com/shot.png")),
+            () => downloads[1].ShouldBeOfType<IssueImageDownload.Downloaded>().Link.ShouldBe(Upload(1)),
             () => _imageHost.Requests.ShouldHaveSingleItem().RequestUri!.AbsoluteUri.ShouldBe(Upload(1)));
     }
 
@@ -113,14 +113,14 @@ public sealed class DownloadReviewImagesAsync : IAsyncDisposable
         }
 
         // Act
-        Result<IReadOnlyList<ReviewImageDownload>> result = await _sut.DownloadReviewImagesAsync(
+        Result<IReadOnlyList<IssueImageDownload>> result = await _sut.DownloadIssueImagesAsync(
             repoId, links, TestContext.Current.CancellationToken);
 
         // Assert
-        IReadOnlyList<ReviewImageDownload> downloads = result.ShouldBeOfType<Result<IReadOnlyList<ReviewImageDownload>>.Success>().Value;
+        IReadOnlyList<IssueImageDownload> downloads = result.ShouldBeOfType<Result<IReadOnlyList<IssueImageDownload>>.Success>().Value;
         downloads.ShouldSatisfyAllConditions(
-            () => downloads.Take(10).ShouldAllBe(download => download is ReviewImageDownload.Downloaded),
-            () => downloads[10].ShouldBe(new ReviewImageDownload.Failed(Upload(11), "more than 10 images in the run")),
+            () => downloads.Take(10).ShouldAllBe(download => download is IssueImageDownload.Downloaded),
+            () => downloads[10].ShouldBe(new IssueImageDownload.Failed(Upload(11), "more than 10 images in the run")),
             () => _imageHost.Requests.Count.ShouldBe(10));
     }
 
@@ -128,11 +128,11 @@ public sealed class DownloadReviewImagesAsync : IAsyncDisposable
     public async Task WhenTheRepositoryIsUnknown_Fails()
     {
         // Act
-        Result<IReadOnlyList<ReviewImageDownload>> result = await _sut.DownloadReviewImagesAsync(
+        Result<IReadOnlyList<IssueImageDownload>> result = await _sut.DownloadIssueImagesAsync(
             MonitoredRepositoryId.New(), [Upload(1)], TestContext.Current.CancellationToken);
 
         // Assert
-        result.ShouldBeOfType<Result<IReadOnlyList<ReviewImageDownload>>.Failure>().Error.Code
+        result.ShouldBeOfType<Result<IReadOnlyList<IssueImageDownload>>.Failure>().Error.Code
             .ShouldBe("PostExitProviderQueries.RepositoryNotFound");
     }
 }

@@ -1,5 +1,5 @@
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
-using Foundry.Modules.Monitoring.Features.Providers.ReviewImages;
+using Foundry.Modules.Monitoring.Features.Providers.IssueImages;
 
 namespace Foundry.Modules.Monitoring.Infrastructure.GitHub;
 
@@ -10,7 +10,7 @@ internal sealed partial class GitHubIssueProvider
     private const string PrivateUserImagesHost = "private-user-images.githubusercontent.com";
     private const string PublicApiHost = "api.github.com";
 
-    public ReviewImageRequest? ResolveReviewImage(RepositorySlug slug, string link)
+    public IssueImageRequest? ResolveIssueImage(RepositorySlug slug, string link)
     {
         if (!Uri.TryCreate(link, UriKind.Absolute, out Uri? url) || url.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(url.UserInfo))
         {
@@ -22,7 +22,7 @@ internal sealed partial class GitHubIssueProvider
         if (string.Equals(url.Host, PrivateUserImagesHost, StringComparison.OrdinalIgnoreCase)
             && string.Equals(webBase.Host, "github.com", StringComparison.OrdinalIgnoreCase))
         {
-            return new ReviewImageRequest(url, Credential: null);
+            return new IssueImageRequest(url, Credential: null);
         }
 
         if (!string.Equals(url.Host, webBase.Host, StringComparison.OrdinalIgnoreCase) || url.Port != webBase.Port)
@@ -39,7 +39,7 @@ internal sealed partial class GitHubIssueProvider
             || (path.StartsWith(repositoryAssets, StringComparison.OrdinalIgnoreCase) && path.Length > repositoryAssets.Length);
 
         return isUpload
-            ? new ReviewImageRequest(url, new ReviewImageCredential("Authorization", $"Bearer {token}"))
+            ? new IssueImageRequest(url, new IssueImageCredential("Authorization", $"Bearer {token}"))
             : null;
     }
 

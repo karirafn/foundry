@@ -92,7 +92,7 @@ public sealed partial class HandleAsync : IAsyncDisposable
         IDependencyScanner? dependencyScanner = null,
         IRetrospectiveInputQueries? retrospectiveInputQueries = null,
         IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
-        IReviewImageQueries? reviewImageQueries = null,
+        IIssueImageQueries? reviewImageQueries = null,
         IPipelineResultQueries? pipelineResultQueries = null,
         IVettingInputQueries? vettingInputQueries = null)
     {

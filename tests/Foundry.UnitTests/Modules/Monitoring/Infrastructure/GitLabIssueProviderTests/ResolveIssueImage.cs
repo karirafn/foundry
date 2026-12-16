@@ -1,6 +1,6 @@
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
-using Foundry.Modules.Monitoring.Features.Providers.ReviewImages;
+using Foundry.Modules.Monitoring.Features.Providers.IssueImages;
 using Foundry.Modules.Monitoring.Infrastructure.GitLab;
 using Foundry.Shared;
 using Foundry.Testing;
@@ -18,7 +18,7 @@ using Xunit;
 
 namespace Foundry.UnitTests.Modules.Monitoring.Infrastructure.GitLabIssueProviderTests;
 
-public sealed class ResolveReviewImage
+public sealed class ResolveIssueImage
 {
     private const string Token = "account-token";
     private const string Secret = "0123456789abcdef0123456789abcdef";
@@ -38,13 +38,13 @@ public sealed class ResolveReviewImage
     public void WhenTheLinkIsAnUploadOfTheProject_FetchesItThroughTheUploadsApiWithTheToken(string link)
     {
         // Act
-        ReviewImageRequest? request = BuildSut().ResolveReviewImage(Slug, link);
+        IssueImageRequest? request = BuildSut().ResolveIssueImage(Slug, link);
 
         // Assert
         request.ShouldNotBeNull().ShouldSatisfyAllConditions(
             () => request.Url.AbsoluteUri.ShouldBe(
                 $"https://gitlab.example.com/api/v4/projects/group%2Fproject/uploads/{Secret}/screen%20shot.png"),
-            () => request.Credential.ShouldBe(new ReviewImageCredential("PRIVATE-TOKEN", Token)));
+            () => request.Credential.ShouldBe(new IssueImageCredential("PRIVATE-TOKEN", Token)));
     }
 
     [Theory]
@@ -56,7 +56,7 @@ public sealed class ResolveReviewImage
     public void WhenTheLinkIsNoUploadOfTheProject_ResolvesNothing(string link)
     {
         // Act
-        ReviewImageRequest? request = BuildSut().ResolveReviewImage(Slug, link);
+        IssueImageRequest? request = BuildSut().ResolveIssueImage(Slug, link);
 
         // Assert
         request.ShouldBeNull();

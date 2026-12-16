@@ -61,7 +61,7 @@ internal sealed class ClaimedRunPipeline
         IDependencyScanner? dependencyScanner = null,
         IRetrospectiveInputQueries? retrospectiveInputQueries = null,
         IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
-        IReviewImageQueries? reviewImageQueries = null,
+        IIssueImageQueries? reviewImageQueries = null,
         IPipelineResultQueries? pipelineResultQueries = null,
         IVettingInputQueries? vettingInputQueries = null)
     {
@@ -80,7 +80,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(credentialQueries);
         services.AddSingleton(postExitProviderQueries);
         services.AddSingleton(failingJobLogQueries);
-        services.AddSingleton(reviewImageQueries ?? new StubReviewImageQueries());
+        services.AddSingleton(reviewImageQueries ?? new StubIssueImageQueries());
         services.AddSingleton(roleCatalog);
         services.AddSingleton(repositoryDispatchQueries);
         services.AddSingleton(issueContentQueries);

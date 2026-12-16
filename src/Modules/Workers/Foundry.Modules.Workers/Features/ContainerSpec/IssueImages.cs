@@ -11,7 +11,7 @@ namespace Foundry.Modules.Workers.Features.ContainerSpec;
 /// The images the review comments a run reads link to, keyed by link: the local file each one was written to, or why it
 /// was not fetched. Fetched per dispatch and never persisted; a review run downloads them again.
 /// </summary>
-internal sealed partial class CommentImages
+internal sealed partial class IssueImages
 {
     /// <summary>Where a revision run finds its images: inside the Hand-off volume, never in the checkout it could commit.</summary>
     public const string RevisionDirectory = "/handoff/in/images";
@@ -24,15 +24,15 @@ internal sealed partial class CommentImages
     private const int DirectoryMode = 0b111_101_101;
     private const int FileMode = 0b110_100_100;
 
-    private readonly Dictionary<string, CommentImage> _byLink;
+    private readonly Dictionary<string, IssueImage> _byLink;
 
-    private CommentImages(Dictionary<string, CommentImage> byLink, IReadOnlyList<ContainerFile> files)
+    private IssueImages(Dictionary<string, IssueImage> byLink, IReadOnlyList<ContainerFile> files)
     {
         _byLink = byLink;
         Files = files;
     }
 
-    public static CommentImages None { get; } = new(new Dictionary<string, CommentImage>(StringComparer.Ordinal), []);
+    public static IssueImages None { get; } = new(new Dictionary<string, IssueImage>(StringComparer.Ordinal), []);
 
     /// <summary>The directory and image files to upload into the run's container; empty when nothing was fetched.</summary>
     public IReadOnlyList<ContainerFile> Files { get; }
@@ -48,14 +48,14 @@ internal sealed partial class CommentImages
     /// The images as <paramref name="downloads"/> answered them. Image <c>n</c>, the 1-based position of its link among
     /// the downloads, is written to <c>&lt;directory&gt;/n.&lt;ext&gt;</c>.
     /// </summary>
-    public static CommentImages From(IReadOnlyList<ReviewImageDownload> downloads, string directory)
+    public static IssueImages From(IReadOnlyList<IssueImageDownload> downloads, string directory)
     {
-        Dictionary<string, CommentImage> byLink = new(StringComparer.Ordinal);
+        Dictionary<string, IssueImage> byLink = new(StringComparer.Ordinal);
         List<ContainerFile> files = [];
 
         for (int i = 0; i < downloads.Count; i++)
         {
-            ReviewImageDownload download = downloads[i];
+            IssueImageDownload download = downloads[i];
             if (byLink.ContainsKey(download.Link))
             {
                 continue;
@@ -63,23 +63,23 @@ internal sealed partial class CommentImages
 
             switch (download)
             {
-                case ReviewImageDownload.Downloaded downloaded:
+                case IssueImageDownload.Downloaded downloaded:
                     string path = string.Create(
                         CultureInfo.InvariantCulture,
                         $"{directory}/{i + 1}.{Extension(downloaded.Format)}");
                     files.Add(new ContainerFile.Bytes(path, downloaded.Content, WorkerUid, WorkerUid, FileMode));
-                    byLink[download.Link] = new CommentImage.Fetched(download.Link, path);
+                    byLink[download.Link] = new IssueImage.Fetched(download.Link, path);
                     break;
-                case ReviewImageDownload.NotAnUpload:
-                    byLink[download.Link] = new CommentImage.NotFetched(
+                case IssueImageDownload.NotAnUpload:
+                    byLink[download.Link] = new IssueImage.NotFetched(
                         download.Link,
                         "not an upload on this repository's provider");
                     break;
-                case ReviewImageDownload.Failed failed:
-                    byLink[download.Link] = new CommentImage.CouldNotBeFetched(download.Link, failed.Reason);
+                case IssueImageDownload.Failed failed:
+                    byLink[download.Link] = new IssueImage.CouldNotBeFetched(download.Link, failed.Reason);
                     break;
                 default:
-                    throw new UnreachableException($"Unhandled ReviewImageDownload variant: {download.GetType().Name}");
+                    throw new UnreachableException($"Unhandled IssueImageDownload variant: {download.GetType().Name}");
             }
         }
 
@@ -88,15 +88,15 @@ internal sealed partial class CommentImages
             files.Insert(0, new ContainerFile.Directory(directory, WorkerUid, WorkerUid, DirectoryMode));
         }
 
-        return new CommentImages(byLink, files);
+        return new IssueImages(byLink, files);
     }
 
     /// <summary>Every link in <paramref name="links"/> as not fetched for <paramref name="reason"/>.</summary>
-    public static CommentImages Unfetched(IReadOnlyList<string> links, string reason) =>
+    public static IssueImages Unfetched(IReadOnlyList<string> links, string reason) =>
         new(
             links.Distinct(StringComparer.Ordinal).ToDictionary(
                 link => link,
-                CommentImage (link) => new CommentImage.CouldNotBeFetched(link, reason),
+                IssueImage (link) => new IssueImage.CouldNotBeFetched(link, reason),
                 StringComparer.Ordinal),
             []);
 
@@ -125,13 +125,13 @@ internal sealed partial class CommentImages
         }
     }
 
-    private static string Extension(ReviewImageFormat format) => format switch
+    private static string Extension(IssueImageFormat format) => format switch
     {
-        ReviewImageFormat.Png => "png",
-        ReviewImageFormat.Jpeg => "jpg",
-        ReviewImageFormat.Gif => "gif",
-        ReviewImageFormat.Webp => "webp",
-        _ => throw new UnreachableException($"Unhandled ReviewImageFormat: {format}"),
+        IssueImageFormat.Png => "png",
+        IssueImageFormat.Jpeg => "jpg",
+        IssueImageFormat.Gif => "gif",
+        IssueImageFormat.Webp => "webp",
+        _ => throw new UnreachableException($"Unhandled IssueImageFormat: {format}"),
     };
 
     // A markdown image ![alt](link "title") or ![alt](<link>), or an HTML img element's src attribute.
@@ -141,21 +141,21 @@ internal sealed partial class CommentImages
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex ImageLink();
 
-    private abstract record CommentImage(string Link)
+    private abstract record IssueImage(string Link)
     {
         public abstract string Line { get; }
 
-        public sealed record Fetched(string Link, string Path) : CommentImage(Link)
+        public sealed record Fetched(string Link, string Path) : IssueImage(Link)
         {
             public override string Line => $"Image: {Path} (from {Link})";
         }
 
-        public sealed record CouldNotBeFetched(string Link, string Reason) : CommentImage(Link)
+        public sealed record CouldNotBeFetched(string Link, string Reason) : IssueImage(Link)
         {
             public override string Line => $"Image {Link} could not be fetched: {Reason}";
         }
 
-        public sealed record NotFetched(string Link, string Reason) : CommentImage(Link)
+        public sealed record NotFetched(string Link, string Reason) : IssueImage(Link)
         {
             public override string Line => $"Image {Link} not fetched: {Reason}";
         }

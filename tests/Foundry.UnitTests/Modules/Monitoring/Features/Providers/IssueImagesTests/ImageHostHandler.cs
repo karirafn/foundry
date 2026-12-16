@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 
-namespace Foundry.UnitTests.Modules.Monitoring.Features.Providers.ReviewImagesTests;
+namespace Foundry.UnitTests.Modules.Monitoring.Features.Providers.IssueImagesTests;
 
 /// <summary>Answers each request by its full URL and records every request it saw, headers included.</summary>
 internal sealed class ImageHostHandler : HttpMessageHandler
