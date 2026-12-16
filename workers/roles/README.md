@@ -90,8 +90,9 @@ Each role declares the `WorkerCapability` it runs under in Foundry's code (`Work
   branch, and a clone of a Publisher base bundle holding only the default branch. Foundry reads the issue title, body and comments and renders them
   into `{issueContent}` as XML-encoded untrusted data. Foundry also reads the Referenced Issues and the Open-Issue
   Index and renders them after the issue content as XML-encoded untrusted data; when the prompt does not fit,
-  Referenced Issue bodies and then the open-issue list are shed before the issue's own content. The run returns its
-  verdict only.
+  Referenced Issue bodies and then the open-issue list are shed before the issue's own content. When Foundry
+  downloaded issue images at dispatch, the entrypoint passes `in/images/` on the Hand-off volume with `--add-dir`,
+  and nothing else of the volume. The run returns its verdict only.
 
 Each role also declares in `WorkerRole` (`LoadsCodeIntelligence`) whether it loads code intelligence, passed to the
 entrypoint as `WORKER_CODE_INTELLIGENCE` (`true` or `false`; absent means `true`). `postmortem`, like the no-subject

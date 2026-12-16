@@ -4434,6 +4434,65 @@ prepare_review_test() {
     ! grep -q '^checkout ' "$BATS_TEST_TMPDIR/git_args"
 }
 
+# ---------------------------------------------------------------------------
+# A restricted run reads the issue images Foundry downloaded to in/images
+# through a scoped --add-dir, and nothing else on the Hand-off volume.
+# ---------------------------------------------------------------------------
+
+@test "images: a restricted run with in/images gets --add-dir on it in both claude invocations" {
+    set_required_env
+    export WORKER_CAPABILITY="restricted"
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/in/images"
+    make_fake_git
+    make_fake_claude_record_args_and_env_transient_then_success
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$BATS_TEST_TMPDIR/claude_args")" -eq 2 ]
+    [ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args" | grep -o -- "--add-dir $FOUNDRY_HANDOFF_DIR/in/images" | wc -l)" -eq 1 ]
+    [ "$(sed -n 2p "$BATS_TEST_TMPDIR/claude_args" | grep -o -- "--add-dir $FOUNDRY_HANDOFF_DIR/in/images" | wc -l)" -eq 1 ]
+}
+
+@test "images: the images directory is the only --add-dir, so in/base.bundle stays unreadable" {
+    set_required_env
+    export WORKER_CAPABILITY="restricted"
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/in/images"
+    [ -e "$FOUNDRY_HANDOFF_DIR/in/base.bundle" ]
+    make_fake_git
+    make_fake_claude_record_args
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(grep -o -- '--add-dir [^ ]*' "$BATS_TEST_TMPDIR/claude_args" | sort -u)" = "--add-dir $FOUNDRY_HANDOFF_DIR/in/images" ]
+}
+
+@test "images: a restricted run without in/images passes no --add-dir" {
+    set_required_env
+    export WORKER_CAPABILITY="restricted"
+    make_fake_git
+    make_fake_claude_record_args
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    ! grep -q -- '--add-dir' "$BATS_TEST_TMPDIR/claude_args"
+}
+
+@test "images: a full run passes no --add-dir even with in/images" {
+    set_required_env
+    export WORKER_CAPABILITY="full"
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/in/images"
+    make_fake_git
+    make_fake_claude_record_args
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    ! grep -q -- '--add-dir' "$BATS_TEST_TMPDIR/claude_args"
+}
+
 @test "review: REVIEW_COMMIT on a full run fails bootstrap at stage=role before cloning" {
     set_required_env
     export WORKER_CAPABILITY="full"
