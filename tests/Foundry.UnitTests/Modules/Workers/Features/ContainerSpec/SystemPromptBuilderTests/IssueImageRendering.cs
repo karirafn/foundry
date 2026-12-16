@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Foundry.UnitTests.Modules.Workers.Features.ContainerSpec.SystemPromptBuilderTests;
 
-public sealed class CommentImageRendering
+public sealed class IssueImageRendering
 {
     private const string Principles = "Engineering principles.";
     private const string Template = "You are implementing GitHub issue #{issueNumber}.\n\n{issueContent}";
@@ -24,14 +24,14 @@ public sealed class CommentImageRendering
 
     private static readonly ReviewComment ImageComment = new($"The button overflows: ![shot]({Shot})", "src/Form.html", 4);
 
-    private static readonly CommentImages Fetched = CommentImages.From(
-        [new ReviewImageDownload.Downloaded(Shot, ReviewImageFormat.Png, new byte[] { 1 })],
-        CommentImages.RevisionDirectory);
+    private static readonly IssueImages Fetched = IssueImages.From(
+        [new IssueImageDownload.Downloaded(Shot, IssueImageFormat.Png, new byte[] { 1 })],
+        IssueImages.RevisionDirectory);
 
     private static DispatchContext.Revision Revision(params ReviewComment[] comments) =>
         new("feat/1-fix", "https://github.com/owner/repo/pull/2", new RevisionTrigger.ReviewFeedback(comments, 0, null));
 
-    private static string Build(DispatchContext context, CommentImages images, params Clarification[] log) =>
+    private static string Build(DispatchContext context, IssueImages images, params Clarification[] log) =>
         SystemPromptBuilder.Build(
             Principles,
             1,
@@ -58,9 +58,9 @@ public sealed class CommentImageRendering
     public void ARevisionCommentWhoseImageFailed_SaysItCouldNotBeFetched()
     {
         // Arrange
-        CommentImages failed = CommentImages.From(
-            [new ReviewImageDownload.Failed(Shot, "the provider answered HTTP 404")],
-            CommentImages.RevisionDirectory);
+        IssueImages failed = IssueImages.From(
+            [new IssueImageDownload.Failed(Shot, "the provider answered HTTP 404")],
+            IssueImages.RevisionDirectory);
 
         // Act
         string prompt = Build(Revision(ImageComment), failed);
@@ -73,7 +73,7 @@ public sealed class CommentImageRendering
     public void AnImageOffTheProvider_SaysItWasNotFetched()
     {
         // Arrange
-        CommentImages images = CommentImages.From([new ReviewImageDownload.NotAnUpload(Elsewhere)], CommentImages.RevisionDirectory);
+        IssueImages images = IssueImages.From([new IssueImageDownload.NotAnUpload(Elsewhere)], IssueImages.RevisionDirectory);
 
         // Act
         string prompt = Build(Revision(new ReviewComment($"See <img src=\"{Elsewhere}\">")), images);
@@ -86,9 +86,9 @@ public sealed class CommentImageRendering
     public void ARequestedRoundCommentWithAFetchedImage_NamesTheLocalPathAfterItsBody()
     {
         // Arrange
-        CommentImages images = CommentImages.From(
-            [new ReviewImageDownload.Downloaded(Shot, ReviewImageFormat.Webp, new byte[] { 1 })],
-            CommentImages.ReviewDirectory);
+        IssueImages images = IssueImages.From(
+            [new IssueImageDownload.Downloaded(Shot, IssueImageFormat.Webp, new byte[] { 1 })],
+            IssueImages.ReviewDirectory);
 
         // Act
         string prompt = SystemPromptBuilder.BuildRestricted(
@@ -109,7 +109,7 @@ public sealed class CommentImageRendering
     public void WithoutImages_RendersTheCommentAlone()
     {
         // Act
-        string prompt = Build(Revision(ImageComment), CommentImages.None);
+        string prompt = Build(Revision(ImageComment), IssueImages.None);
 
         // Assert
         prompt.ShouldNotContain("Image");

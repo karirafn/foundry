@@ -1,6 +1,6 @@
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
-using Foundry.Modules.Monitoring.Features.Providers.ReviewImages;
+using Foundry.Modules.Monitoring.Features.Providers.IssueImages;
 using Foundry.Modules.Monitoring.Infrastructure;
 using Foundry.Modules.Monitoring.Infrastructure.GitHub;
 using Foundry.Modules.Monitoring.Infrastructure.RateBudget;
@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Foundry.UnitTests.Modules.Monitoring.Infrastructure.GitHubIssueProviderTests;
 
-public sealed class ResolveReviewImage
+public sealed class ResolveIssueImage
 {
     private const string Token = "account-token";
 
@@ -38,12 +38,12 @@ public sealed class ResolveReviewImage
     public void WhenTheLinkIsAnUploadOnTheProviderHost_SendsTheTokenToIt(string apiBaseUrl, string link)
     {
         // Act
-        ReviewImageRequest? request = BuildSut(apiBaseUrl).ResolveReviewImage(Slug, link);
+        IssueImageRequest? request = BuildSut(apiBaseUrl).ResolveIssueImage(Slug, link);
 
         // Assert
         request.ShouldNotBeNull().ShouldSatisfyAllConditions(
             () => request.Url.AbsoluteUri.ShouldBe(link),
-            () => request.Credential.ShouldBe(new ReviewImageCredential("Authorization", $"Bearer {Token}")));
+            () => request.Credential.ShouldBe(new IssueImageCredential("Authorization", $"Bearer {Token}")));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class ResolveReviewImage
         const string link = "https://private-user-images.githubusercontent.com/1/2-3.png?jwt=signed";
 
         // Act
-        ReviewImageRequest? request = BuildSut("https://api.github.com").ResolveReviewImage(Slug, link);
+        IssueImageRequest? request = BuildSut("https://api.github.com").ResolveIssueImage(Slug, link);
 
         // Assert
         request.ShouldNotBeNull().Credential.ShouldBeNull();
@@ -71,7 +71,7 @@ public sealed class ResolveReviewImage
     public void WhenTheLinkIsNoUploadOnThisRepositorysProvider_ResolvesNothing(string link)
     {
         // Act
-        ReviewImageRequest? request = BuildSut("https://api.github.com").ResolveReviewImage(Slug, link);
+        IssueImageRequest? request = BuildSut("https://api.github.com").ResolveIssueImage(Slug, link);
 
         // Assert
         request.ShouldBeNull();
@@ -84,7 +84,7 @@ public sealed class ResolveReviewImage
         const string link = "https://private-user-images.githubusercontent.com/1/2-3.png?jwt=signed";
 
         // Act
-        ReviewImageRequest? request = BuildSut("https://ghe.example.com/api/v3/").ResolveReviewImage(Slug, link);
+        IssueImageRequest? request = BuildSut("https://ghe.example.com/api/v3/").ResolveIssueImage(Slug, link);
 
         // Assert
         request.ShouldBeNull();

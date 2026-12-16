@@ -6,22 +6,22 @@ using Foundry.Shared;
 
 using Microsoft.EntityFrameworkCore;
 
-namespace Foundry.Modules.Monitoring.Features.Providers.ReviewImages;
+namespace Foundry.Modules.Monitoring.Features.Providers.IssueImages;
 
-internal sealed class ReviewImageQueries(
+internal sealed class IssueImageQueries(
     DbContext dbContext,
     IIssueProviderFactory providerFactory,
     ICredentialResolver credentialResolver,
-    ReviewImageDownloader downloader) : IReviewImageQueries
+    IssueImageDownloader downloader) : IIssueImageQueries
 {
-    public async Task<Result<IReadOnlyList<ReviewImageDownload>>> DownloadReviewImagesAsync(
+    public async Task<Result<IReadOnlyList<IssueImageDownload>>> DownloadIssueImagesAsync(
         MonitoredRepositoryId repositoryId,
         IReadOnlyList<string> links,
         CancellationToken cancellationToken)
     {
         if (links.Count == 0)
         {
-            return Result<IReadOnlyList<ReviewImageDownload>>.Ok([]);
+            return Result<IReadOnlyList<IssueImageDownload>>.Ok([]);
         }
 
         Result<(IIssueProvider Provider, MonitoredRepository Repo)> resolved = await RepositoryProviderResolution.ResolveAsync(
@@ -30,24 +30,24 @@ internal sealed class ReviewImageQueries(
         if (resolved is not Result<(IIssueProvider, MonitoredRepository)>.Success resolvedSuccess)
         {
             Error error = ((Result<(IIssueProvider, MonitoredRepository)>.Failure)resolved).Error;
-            return Result<IReadOnlyList<ReviewImageDownload>>.Fail(error);
+            return Result<IReadOnlyList<IssueImageDownload>>.Fail(error);
         }
 
         (IIssueProvider provider, MonitoredRepository repo) = resolvedSuccess.Value;
-        List<ReviewImageDownload> downloads = [];
+        List<IssueImageDownload> downloads = [];
         int attempted = 0;
 
         foreach (string link in links)
         {
-            if (provider.ResolveReviewImage(repo.Slug, link) is not { } request)
+            if (provider.ResolveIssueImage(repo.Slug, link) is not { } request)
             {
-                downloads.Add(new ReviewImageDownload.NotAnUpload(link));
+                downloads.Add(new IssueImageDownload.NotAnUpload(link));
             }
-            else if (attempted >= IReviewImageQueries.MaxDownloads)
+            else if (attempted >= IIssueImageQueries.MaxDownloads)
             {
-                downloads.Add(new ReviewImageDownload.Failed(
+                downloads.Add(new IssueImageDownload.Failed(
                     link,
-                    $"more than {IReviewImageQueries.MaxDownloads} images in the run"));
+                    $"more than {IIssueImageQueries.MaxDownloads} images in the run"));
             }
             else
             {
@@ -56,6 +56,6 @@ internal sealed class ReviewImageQueries(
             }
         }
 
-        return Result<IReadOnlyList<ReviewImageDownload>>.Ok(downloads);
+        return Result<IReadOnlyList<IssueImageDownload>>.Ok(downloads);
     }
 }

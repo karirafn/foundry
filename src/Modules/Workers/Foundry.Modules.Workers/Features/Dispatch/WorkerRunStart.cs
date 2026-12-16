@@ -49,7 +49,7 @@ internal sealed class WorkerRunStart(
     ICredentialQueries credentialQueries,
     IPostExitProviderQueries postExitProviderQueries,
     IFailingJobLogQueries failingJobLogQueries,
-    IReviewImageQueries reviewImageQueries,
+    IIssueImageQueries reviewImageQueries,
     IWorkerRoleCatalogStore roleCatalog,
     IRepositoryDispatchQueries repositoryDispatchQueries,
     IIssueContentQueries issueContentQueries,
@@ -272,7 +272,7 @@ internal sealed class WorkerRunStart(
             runModel,
             sourceToken,
             postmortemInput: null,
-            await ReadCommentImagesAsync(claimed, cancellationToken),
+            await ReadIssueImagesAsync(claimed, cancellationToken),
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -426,7 +426,7 @@ internal sealed class WorkerRunStart(
             runModel,
             sourceToken,
             input.Text,
-            CommentImages.None,
+            IssueImages.None,
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -982,7 +982,7 @@ internal sealed class WorkerRunStart(
     // Images are downloaded at dispatch and never stored, so a review run downloads those of the log's Requested rounds
     // again. A revision reads its own comments first, so they come first under the per-run cap. A download that fails is
     // named beside its comment; it never stops the run.
-    private async Task<CommentImages> ReadCommentImagesAsync(ClaimedIssueDispatch claimed, CancellationToken cancellationToken)
+    private async Task<IssueImages> ReadIssueImagesAsync(ClaimedIssueDispatch claimed, CancellationToken cancellationToken)
     {
         IEnumerable<ReviewComment> requested = (claimed.Clarifications ?? [])
             .OfType<Clarification.Requested>()
@@ -991,22 +991,22 @@ internal sealed class WorkerRunStart(
         (IEnumerable<ReviewComment> comments, string directory) = claimed.Context switch
         {
             DispatchContext.Revision { Trigger: RevisionTrigger.ReviewFeedback feedback } =>
-                (feedback.Comments.Concat(requested), CommentImages.RevisionDirectory),
-            DispatchContext.Revision => (requested, CommentImages.RevisionDirectory),
-            DispatchContext.Review => (requested, CommentImages.ReviewDirectory),
-            _ => ([], CommentImages.RevisionDirectory),
+                (feedback.Comments.Concat(requested), IssueImages.RevisionDirectory),
+            DispatchContext.Revision => (requested, IssueImages.RevisionDirectory),
+            DispatchContext.Review => (requested, IssueImages.ReviewDirectory),
+            _ => ([], IssueImages.RevisionDirectory),
         };
 
-        IReadOnlyList<string> links = CommentImages.LinksIn(comments);
+        IReadOnlyList<string> links = IssueImages.LinksIn(comments);
         if (links.Count == 0)
         {
-            return CommentImages.None;
+            return IssueImages.None;
         }
 
-        Result<IReadOnlyList<ReviewImageDownload>> result;
+        Result<IReadOnlyList<IssueImageDownload>> result;
         try
         {
-            result = await reviewImageQueries.DownloadReviewImagesAsync(claimed.MonitoredRepositoryId, links, cancellationToken);
+            result = await reviewImageQueries.DownloadIssueImagesAsync(claimed.MonitoredRepositoryId, links, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -1014,19 +1014,19 @@ internal sealed class WorkerRunStart(
                 ex,
                 "Downloading the review comment images for issue #{IssueNumber} threw; the prompt names them as not fetched.",
                 claimed.IssueNumber);
-            return CommentImages.Unfetched(links, "the provider could not be reached");
+            return IssueImages.Unfetched(links, "the provider could not be reached");
         }
 
         switch (result)
         {
-            case Result<IReadOnlyList<ReviewImageDownload>>.Failure failure:
+            case Result<IReadOnlyList<IssueImageDownload>>.Failure failure:
                 logger.LogWarning(
                     "Could not download the review comment images for issue #{IssueNumber}; the prompt names them as not fetched: {Error}",
                     claimed.IssueNumber,
                     failure.Error.Message);
-                return CommentImages.Unfetched(links, failure.Error.Message);
-            case Result<IReadOnlyList<ReviewImageDownload>>.Success success:
-                return CommentImages.From(success.Value, directory);
+                return IssueImages.Unfetched(links, failure.Error.Message);
+            case Result<IReadOnlyList<IssueImageDownload>>.Success success:
+                return IssueImages.From(success.Value, directory);
             default:
                 throw new UnreachableException();
         }
@@ -1360,7 +1360,7 @@ internal sealed class WorkerRunStart(
         RunModel runModel,
         RunSourceToken sourceToken,
         string? postmortemInput,
-        CommentImages commentImages,
+        IssueImages commentImages,
         CancellationToken cancellationToken)
     {
         if (catalog?.Content is not { } content || content.Find(startingRun.Role) is not { } role)

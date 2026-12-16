@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Foundry.UnitTests.Modules.Workers.Features.ContainerSpec;
 
-public sealed class CommentImagesTests
+public sealed class IssueImagesTests
 {
     [Fact]
     public void LinksIn_FindsMarkdownAndHtmlImagesOnceEachInOrder()
@@ -21,7 +21,7 @@ public sealed class CommentImagesTests
         ];
 
         // Act
-        IReadOnlyList<string> links = CommentImages.LinksIn(comments);
+        IReadOnlyList<string> links = IssueImages.LinksIn(comments);
 
         // Assert
         links.ShouldBe(["https://h/1.png", "https://h/2.png", "/uploads/0123456789abcdef0123456789abcdef/c.png"]);
@@ -34,12 +34,12 @@ public sealed class CommentImagesTests
         byte[] jpeg = [0xFF, 0xD8];
 
         // Act
-        CommentImages images = CommentImages.From(
+        IssueImages images = IssueImages.From(
             [
-                new ReviewImageDownload.Failed("https://h/1.png", "the provider answered HTTP 404"),
-                new ReviewImageDownload.Downloaded("https://h/2.jpg", ReviewImageFormat.Jpeg, jpeg),
+                new IssueImageDownload.Failed("https://h/1.png", "the provider answered HTTP 404"),
+                new IssueImageDownload.Downloaded("https://h/2.jpg", IssueImageFormat.Jpeg, jpeg),
             ],
-            CommentImages.RevisionDirectory);
+            IssueImages.RevisionDirectory);
 
         // Assert
         images.Files.Count.ShouldBe(2);
@@ -56,9 +56,9 @@ public sealed class CommentImagesTests
     public void From_WithNothingDownloaded_UploadsNoFiles()
     {
         // Act
-        CommentImages images = CommentImages.From(
-            [new ReviewImageDownload.NotAnUpload("https://h/1.png")],
-            CommentImages.RevisionDirectory);
+        IssueImages images = IssueImages.From(
+            [new IssueImageDownload.NotAnUpload("https://h/1.png")],
+            IssueImages.RevisionDirectory);
 
         // Assert
         images.Files.ShouldBeEmpty();
@@ -68,7 +68,7 @@ public sealed class CommentImagesTests
     public void Unfetched_NamesTheReasonForEveryLink()
     {
         // Act
-        string lines = CommentImages.Unfetched(["https://h/1.png"], "no credential covers the repository")
+        string lines = IssueImages.Unfetched(["https://h/1.png"], "no credential covers the repository")
             .LinesFor("![a](https://h/1.png)");
 
         // Assert

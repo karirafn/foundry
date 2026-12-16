@@ -80,7 +80,7 @@ public sealed partial class HandleAsync
         StubIssueContentQueries? issueContentQueries = null,
         ILogger<WorkerRunStart>? logger = null,
         FakeDependencyScanner? dependencyScanner = null,
-        StubReviewImageQueries? reviewImageQueries = null)
+        StubIssueImageQueries? reviewImageQueries = null)
     {
         return BuildHandler(
             orchestrator: orchestrator,

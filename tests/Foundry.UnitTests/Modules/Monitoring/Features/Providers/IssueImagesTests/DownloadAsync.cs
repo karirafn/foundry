@@ -1,24 +1,24 @@
 using System.Net;
 
 using Foundry.Modules.Monitoring.Contracts;
-using Foundry.Modules.Monitoring.Features.Providers.ReviewImages;
+using Foundry.Modules.Monitoring.Features.Providers.IssueImages;
 
 using Shouldly;
 
 using Xunit;
 
-namespace Foundry.UnitTests.Modules.Monitoring.Features.Providers.ReviewImagesTests;
+namespace Foundry.UnitTests.Modules.Monitoring.Features.Providers.IssueImagesTests;
 
 public sealed class DownloadAsync
 {
     private const string Link = "https://github.com/user-attachments/assets/1f2e";
     private const string Storage = "https://storage.example.com/blob/1f2e";
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47];
-    private static readonly ReviewImageCredential Credential = new("Authorization", "Bearer account-token");
+    private static readonly IssueImageCredential Credential = new("Authorization", "Bearer account-token");
 
-    private static Task<ReviewImageDownload> ActAsync(ImageHostHandler handler, string url = Link) =>
-        new ReviewImageDownloader(new HttpClient(handler))
-            .DownloadAsync(Link, new ReviewImageRequest(new Uri(url), Credential), TestContext.Current.CancellationToken);
+    private static Task<IssueImageDownload> ActAsync(ImageHostHandler handler, string url = Link) =>
+        new IssueImageDownloader(new HttpClient(handler))
+            .DownloadAsync(Link, new IssueImageRequest(new Uri(url), Credential), TestContext.Current.CancellationToken);
 
     [Fact]
     public async Task WhenTheHostServesAPng_ReturnsItsBytesAsPng()
@@ -27,12 +27,12 @@ public sealed class DownloadAsync
         ImageHostHandler handler = new ImageHostHandler().Serve(Link, "image/png", Png);
 
         // Act
-        ReviewImageDownload result = await ActAsync(handler);
+        IssueImageDownload result = await ActAsync(handler);
 
         // Assert
-        ReviewImageDownload.Downloaded downloaded = result.ShouldBeOfType<ReviewImageDownload.Downloaded>();
+        IssueImageDownload.Downloaded downloaded = result.ShouldBeOfType<IssueImageDownload.Downloaded>();
         downloaded.ShouldSatisfyAllConditions(
-            () => downloaded.Format.ShouldBe(ReviewImageFormat.Png),
+            () => downloaded.Format.ShouldBe(IssueImageFormat.Png),
             () => downloaded.Content.ToArray().ShouldBe(Png),
             () => downloaded.Link.ShouldBe(Link));
     }
@@ -59,10 +59,10 @@ public sealed class DownloadAsync
             .Serve(Storage, "image/jpeg", Png);
 
         // Act
-        ReviewImageDownload result = await ActAsync(handler);
+        IssueImageDownload result = await ActAsync(handler);
 
         // Assert
-        result.ShouldBeOfType<ReviewImageDownload.Downloaded>().Format.ShouldBe(ReviewImageFormat.Jpeg);
+        result.ShouldBeOfType<IssueImageDownload.Downloaded>().Format.ShouldBe(IssueImageFormat.Jpeg);
         handler.Requests[1].Headers.Authorization.ShouldBeNull();
     }
 
@@ -89,10 +89,10 @@ public sealed class DownloadAsync
         ImageHostHandler handler = new ImageHostHandler().Answer(Link, HttpStatusCode.NotFound);
 
         // Act
-        ReviewImageDownload result = await ActAsync(handler);
+        IssueImageDownload result = await ActAsync(handler);
 
         // Assert
-        result.ShouldBeOfType<ReviewImageDownload.Failed>().Reason.ShouldBe("the provider answered HTTP 404");
+        result.ShouldBeOfType<IssueImageDownload.Failed>().Reason.ShouldBe("the provider answered HTTP 404");
     }
 
     [Fact]
@@ -102,10 +102,10 @@ public sealed class DownloadAsync
         ImageHostHandler handler = new ImageHostHandler().Serve(Link, "text/html", "<html/>"u8.ToArray());
 
         // Act
-        ReviewImageDownload result = await ActAsync(handler);
+        IssueImageDownload result = await ActAsync(handler);
 
         // Assert
-        result.ShouldBeOfType<ReviewImageDownload.Failed>().Reason
+        result.ShouldBeOfType<IssueImageDownload.Failed>().Reason
             .ShouldBe("not a png, jpeg, gif or webp image (content type text/html)");
     }
 
@@ -114,13 +114,13 @@ public sealed class DownloadAsync
     {
         // Arrange
         ImageHostHandler handler = new ImageHostHandler()
-            .Serve(Link, "image/png", new byte[ReviewImageDownloader.MaxImageBytes + 1]);
+            .Serve(Link, "image/png", new byte[IssueImageDownloader.MaxImageBytes + 1]);
 
         // Act
-        ReviewImageDownload result = await ActAsync(handler);
+        IssueImageDownload result = await ActAsync(handler);
 
         // Assert
-        result.ShouldBeOfType<ReviewImageDownload.Failed>().Reason.ShouldBe("larger than 10 MB");
+        result.ShouldBeOfType<IssueImageDownload.Failed>().Reason.ShouldBe("larger than 10 MB");
     }
 
     [Fact]
@@ -128,13 +128,13 @@ public sealed class DownloadAsync
     {
         // Arrange
         ImageHostHandler handler = new ImageHostHandler()
-            .Serve(Link, "image/gif", new byte[ReviewImageDownloader.MaxImageBytes]);
+            .Serve(Link, "image/gif", new byte[IssueImageDownloader.MaxImageBytes]);
 
         // Act
-        ReviewImageDownload result = await ActAsync(handler);
+        IssueImageDownload result = await ActAsync(handler);
 
         // Assert
-        result.ShouldBeOfType<ReviewImageDownload.Downloaded>().Content.Length.ShouldBe((int)ReviewImageDownloader.MaxImageBytes);
+        result.ShouldBeOfType<IssueImageDownload.Downloaded>().Content.Length.ShouldBe((int)IssueImageDownloader.MaxImageBytes);
     }
 
     [Fact]
@@ -144,10 +144,10 @@ public sealed class DownloadAsync
         ImageHostHandler handler = new ImageHostHandler().Throw(Link, new TaskCanceledException("timed out"));
 
         // Act
-        ReviewImageDownload result = await ActAsync(handler);
+        IssueImageDownload result = await ActAsync(handler);
 
         // Assert
-        result.ShouldBeOfType<ReviewImageDownload.Failed>().Reason.ShouldBe("no answer within 30 seconds");
+        result.ShouldBeOfType<IssueImageDownload.Failed>().Reason.ShouldBe("no answer within 30 seconds");
     }
 
     [Fact]
@@ -158,9 +158,9 @@ public sealed class DownloadAsync
             .Throw(Link, new HttpRequestException(HttpRequestError.ConnectionError, "refused"));
 
         // Act
-        ReviewImageDownload result = await ActAsync(handler);
+        IssueImageDownload result = await ActAsync(handler);
 
         // Assert
-        result.ShouldBeOfType<ReviewImageDownload.Failed>().Reason.ShouldBe("the request failed (ConnectionError)");
+        result.ShouldBeOfType<IssueImageDownload.Failed>().Reason.ShouldBe("the request failed (ConnectionError)");
     }
 }
