@@ -19,6 +19,7 @@ A `Restricted` run:
 - gets no branch created on the provider;
 - gets the issue body and comments from Foundry's code at dispatch, through an `IIssueProvider` read, rendered into the prompt as XML-encoded untrusted data;
 - uses its role's own system-prompt sections, with no push, pull-request or checks instructions.
+- may read the issue images Foundry downloaded at dispatch: when `/handoff/in/images` exists, the entrypoint passes `--add-dir /handoff/in/images`. The rest of the Hand-off volume, `in/base.bundle` included, stays outside its working directories.
 
 The output of a restricted role is only its schema-validated verdict, so a prompt injection in issue content can at worst produce a wrong verdict. For triage, a wrong verdict is a false "ready", which is the same as dispatching without triage.
 
@@ -37,3 +38,4 @@ The output of a restricted role is only its schema-validated verdict, so a promp
 
 ## Revisions
 - 2026-11-09 — A `Restricted` run clones from the Publisher-prepared base bundle instead of a shallow `GIT_PAT` clone, and no worker container spec contains a provider credential ([ADR 0100](0100-workers-hold-no-provider-credential-and-foundry-publishes.md)).
+- 2026-12-15 — A restricted run reads the dispatch's downloaded issue images through a scoped `--add-dir`.

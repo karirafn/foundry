@@ -366,6 +366,27 @@ prepare_review_inputs() {
 }
 
 # ---------------------------------------------------------------------------
+# prepare_image_inputs <capability> <images_dir>
+#
+# A restricted run can Read only its working directories.  Foundry downloads the
+# issue images a run's text links to into in/images on the Hand-off volume, and
+# creates the directory only when at least one image was fetched, so its
+# existence is the one signal.  Records --add-dir for that directory alone in
+# IMAGES_CLAUDE_ARGS, which both claude invocations carry; the rest of the volume
+# (in/base.bundle included) stays outside the working directories.  A full run or
+# a missing directory leaves the array empty.
+# ---------------------------------------------------------------------------
+prepare_image_inputs() {
+    local capability="$1"
+    local images_dir="$2"
+    IMAGES_CLAUDE_ARGS=()
+
+    if [[ "$capability" == "restricted" && -d "$images_dir" ]]; then
+        IMAGES_CLAUDE_ARGS=(--add-dir "$images_dir")
+    fi
+}
+
+# ---------------------------------------------------------------------------
 # prepare_no_subject_inputs <capability> <audit_dir>
 #
 # A run with no subject (RUN_SUBJECT=none, e.g. the retrospective) has no issue
@@ -832,6 +853,7 @@ readonly SOURCE_BUNDLE="$HANDOFF_DIR/in/source.bundle"
 readonly TARGET_BUNDLE="$HANDOFF_DIR/in/target.bundle"
 prepare_no_subject_inputs "$WORKER_CAPABILITY" "$AUDIT_DIR" || exit 1
 prepare_review_inputs "$WORKER_CAPABILITY" "$HANDOFF_DIR/in/review" || exit 1
+prepare_image_inputs "$WORKER_CAPABILITY" "$HANDOFF_DIR/in/images"
 
 # Arm the bootstrap ERR trap before the first bootstrap step.
 # Each step updates BOOTSTRAP_STAGE so the trap reports the correct stage.
@@ -1397,6 +1419,7 @@ run_claude -p "$WORKER_PROMPT" \
     --append-system-prompt "$SYSTEM_PROMPT" \
     "${CAPABILITY_CLAUDE_ARGS[@]}" \
     "${REVIEW_CLAUDE_ARGS[@]}" \
+    "${IMAGES_CLAUDE_ARGS[@]}" \
     "${AUDIT_CLAUDE_ARGS[@]}" \
     --output-format stream-json \
     --verbose \
@@ -1420,6 +1443,8 @@ if is_transient_api_error "$(cat "$CLAUDE_OUTPUT_FILE")"; then
     run_claude -c -p "$WORKER_PROMPT" \
         "${CAPABILITY_CLAUDE_ARGS[@]}" \
         "${REVIEW_CLAUDE_ARGS[@]}" \
+        "${IMAGES_CLAUDE_ARGS[@]}" \
+    "${IMAGES_CLAUDE_ARGS[@]}" \
         "${AUDIT_CLAUDE_ARGS[@]}" \
         --output-format stream-json \
         --verbose \
