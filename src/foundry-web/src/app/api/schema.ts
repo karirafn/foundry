@@ -1910,6 +1910,8 @@ export interface components {
             blockedBy?: null | (number | string)[];
             /** @default false */
             awaitsPostmortem: boolean;
+            /** Format: int32 */
+            conflictWaitsFor?: null | number | string;
         };
         LanguageRuleEntry: {
             name: string;

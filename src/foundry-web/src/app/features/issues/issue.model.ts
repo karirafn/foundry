@@ -110,6 +110,11 @@ export interface IssueSummary {
   blockedBy?: readonly number[];
   /** True while a completed issue's post-mortem is still pending, so the board can keep its row; false otherwise. */
   awaitsPostmortem?: boolean;
+  /**
+   * The issue number of the pull request whose conflict fix a review issue's own conflict fix waits for; null or
+   * absent (an older server) when it waits for none.
+   */
+  conflictWaitsFor?: number | null;
 }
 
 export interface EligibilityViolation {

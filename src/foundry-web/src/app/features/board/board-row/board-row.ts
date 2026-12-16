@@ -67,8 +67,35 @@ export class BoardRowComponent {
     const round = this._round();
     return round === null ? this.text() : `${this.text()} · Round ${round}`;
   });
+  protected readonly conflict: Signal<ConflictWait | null> = computed(() => {
+    const issue = this.issue();
+    const holder = issue?.conflictWaitsFor;
+    if (issue === null || holder == null) {
+      return null;
+    }
+    return {
+      holder,
+      text: `Conflicts with the default branch — fix waits for #${holder}`,
+      holderUrl: siblingIssueUrl(issue.url, holder),
+    };
+  });
   protected readonly describedBy: Signal<string> = computed(() => {
     const base = this.idBase();
-    return `${base}-lead ${base}-repo ${base}-marker ${base}-why`;
+    const ids = `${base}-lead ${base}-repo ${base}-marker ${base}-why`;
+    return this.conflict() === null ? ids : `${ids} ${base}-conflict`;
   });
+}
+
+interface ConflictWait {
+  readonly holder: number;
+  readonly text: string;
+  /** Null when the row's issue url does not end in its number, so the holder's page cannot be derived. */
+  readonly holderUrl: string | null;
+}
+
+// Both providers end an issue URL in its number within the repository (GitHub `/issues/N`, GitLab `/-/issues/N`),
+// so the holder's page is the row's URL with that number swapped.
+function siblingIssueUrl(url: string, issueNumber: number): string | null {
+  const match = /^(.*\/)\d+\/?$/.exec(url);
+  return match === null ? null : `${match[1]}${issueNumber}`;
 }

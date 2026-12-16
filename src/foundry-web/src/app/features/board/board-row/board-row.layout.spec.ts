@@ -61,6 +61,13 @@ function issue(id: string, overrides: Partial<IssueSummary> = {}): IssueSummary 
       <fd-lifecycle-bar rowBar [lifecycle]="blocked.lifecycle!" />
       <span rowMarker>Waiting on blockers</span>
     </fd-board-row>
+    <fd-board-row id="conflict" [issue]="conflict">
+      <span rowLead>PR ready</span>
+      <fd-lifecycle-bar rowBar [lifecycle]="conflict.lifecycle!" />
+      <span rowMarker>waiting 2d</span>
+      <span rowExplanation>Ready for your review</span>
+      <button rowAction type="button" class="action">Open PR</button>
+    </fd-board-row>
   </div>`,
 })
 class HostComponent {
@@ -68,6 +75,11 @@ class HostComponent {
   readonly plain = issue('plain');
   readonly pipeline = issue('pipeline', { state: 'queued' });
   readonly blocked = issue('blocked', { waitsOnBlockers: true });
+  readonly conflict = issue('conflict', {
+    issueNumber: 123456,
+    title: 'An extremely long issue title that keeps going well past any row width '.repeat(6),
+    conflictWaitsFor: 654321,
+  });
 }
 
 function render(): HTMLElement {
@@ -162,5 +174,25 @@ describe('board row grid', () => {
     const row = el.querySelector<HTMLElement>('#needs .board-row')!.getBoundingClientRect();
     const action = el.querySelector<HTMLElement>('#needs .action')!.getBoundingClientRect();
     expect(action.right).toBeLessThanOrEqual(row.right);
+  });
+
+  it.each([320, 759, 1280])('keeps the conflict badge inside a row with a very long title at %ipx', async (width) => {
+    // Arrange
+    await page.viewport(width, 800);
+
+    // Act
+    const el = render();
+
+    // Assert
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    const row = el.querySelector<HTMLElement>('#conflict .board-row')!.getBoundingClientRect();
+    const badge = el.querySelector<HTMLElement>('#conflict .board-row__conflict')!.getBoundingClientRect();
+    const why = el.querySelector<HTMLElement>('#conflict .board-row__why')!.getBoundingClientRect();
+    expect([
+      badge.left >= row.left,
+      badge.right <= row.right,
+      badge.bottom <= row.bottom,
+      badge.top >= why.bottom,
+    ]).toEqual([true, true, true, true]);
   });
 });
