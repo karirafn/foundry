@@ -130,9 +130,13 @@ It runs under the worker hardening ([ADR 0088](docs/adr/0088-worker-containers-r
 
 The [Publisher](#publisher)'s run-less mode (no Hand-off volume, like `probe`). It fetches the default branch and a pull request's branch, rebases the branch onto the default-branch head in a `git worktree`, and pushes it with `--force-with-lease` on the head it fetched. It reports `up_to_date`, `rebased head=<sha>`, `conflict`, `already_upstream`, `stale_head`, `force_push_protected`, `not_found` or `failed kind=<kind> reason=<reason>`. Authors are kept; the account identity is the committer.
 
+With `REBASE_CHECK_ONLY=1` it is a **conflict check**: every step runs the same way but nothing is pushed, so a check costs no tokens and starts no CI. It reports one of four results: `clean` (the rebase applied, including when every commit is already upstream), `up_to_date` (the branch already contains the default-branch head), `conflict` (the rebase stopped and was aborted) or `not_found` (the branch is missing), or the same `failed kind=<kind> reason=<reason>` line. `rebased`, `already_upstream`, `stale_head` and `force_push_protected` never occur in a check.
+
 ## Branch Rebaser
 
 The Workers service behind `IBranchRebaser`. It accepts a rebase request for one `RebasePending` episode, runs a [Publisher rebase mode](#publisher-rebase-mode) off the monitoring loop, concurrently and honouring host pause and Docker availability, and raises `BranchRebaseCompleted` with a typed `BranchRebaseOutcome`. Requests are held in memory; a repeated request for the same episode is a no-op.
+
+A **check request** (`IBranchRebaser.RequestCheckAsync`) asks for a conflict check of a branch instead: it carries the repository, issue number, branch and an opaque, non-blank `CheckKey` the caller matches the result by. The Branch Rebaser runs the Publisher rebase mode check-only and raises `BranchRebaseCompleted` with that `CheckKey` set and the outcome `Clean`, `UpToDate`, `Conflict`, `NotFound`, `PermissionDenied` or `Transient` (its `EnteredRebasePendingAt` is then meaningless). A check request for a (repository, issue, `CheckKey`) already queued or running is a no-op; a check and a rebase for the same issue run independently. A check is held by a paused host or a Docker outage exactly as a rebase is. Monitoring's rebase step ignores a completion with a `CheckKey`, so a check never resolves a `RebasePending` episode.
 
 ## Branch Divergence Reason
 

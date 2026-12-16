@@ -1608,8 +1608,14 @@ proxy_probe() {
 # AUTHOR_NAME <AUTHOR_EMAIL>. Nothing is pushed anywhere but the branch itself: a rebase carries no new work, so
 # there is no side branch.
 #
+# REBASE_CHECK_ONLY=1 asks only whether the branch would rebase cleanly: every step runs as above, but nothing is
+# pushed, so a check starts no CI. A clean rebase, or one whose every commit is already upstream, reports clean;
+# up_to_date, conflict, not_found and failed keep their meaning, and rebased, stale_head and force_push_protected never
+# occur.
+#
 # Stdout carries, last, exactly one result line Foundry parses:
 #   FOUNDRY_REBASE result=up_to_date
+#   FOUNDRY_REBASE result=clean (check only)
 #   FOUNDRY_REBASE result=rebased head=<sha>
 #   FOUNDRY_REBASE result=conflict
 #   FOUNDRY_REBASE result=already_upstream
@@ -1698,6 +1704,11 @@ rebase() {
         fail_git "rebasing $run_branch failed"
     fi
     new_head="$(worktree_git rev-parse --verify HEAD)"
+
+    if [ "${REBASE_CHECK_ONLY:-}" = 1 ]; then
+        echo "Rebasing $run_branch onto $default_branch is clean; this is a check, so nothing is pushed" >&2
+        rebase_result clean
+    fi
 
     if [ "$new_head" = "$default_sha" ]; then
         echo "Every commit on $run_branch is already on $default_branch; nothing is pushed" >&2

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -16,7 +18,7 @@ using Microsoft.Extensions.Logging;
 namespace Foundry.Modules.Workers.Features.Rebasing;
 
 /// <summary>
-/// Runs one <see cref="BranchRebaseRequest"/> through the Publisher's rebase mode and raises
+/// Runs one <see cref="BranchRebaseRequest"/>, a rebase or a conflict check, through the Publisher's rebase mode and raises
 /// <see cref="BranchRebaseCompleted"/> through the outbox. The token, committer identity and limits are resolved here,
 /// as Publish resolves them, so no event or request carries the token.
 /// </summary>
@@ -33,14 +35,21 @@ internal sealed class BranchRebase(
     {
         BranchRebaseOutcome outcome = await RebaseAsync(request, cancellationToken);
 
-        RebaseEpisode episode = request.Episode;
-        await integrationEventDispatcher.DispatchAsync(
-            [new BranchRebaseCompleted(episode.RepositoryId, episode.IssueNumber, episode.EnteredRebasePendingAt, outcome)],
-            cancellationToken);
+        BranchRebaseKey episode = request.Episode;
+        BranchRebaseCompleted completed = episode switch
+        {
+            BranchRebaseKey.RebaseEpisode rebase =>
+                new(rebase.RepositoryId, rebase.IssueNumber, rebase.EnteredRebasePendingAt, outcome),
+            BranchRebaseKey.CheckEpisode check =>
+                new(check.RepositoryId, check.IssueNumber, EnteredRebasePendingAt: default, outcome, check.CheckKey),
+            _ => throw new UnreachableException($"Unknown branch rebase key {episode.GetType().Name}."),
+        };
+        await integrationEventDispatcher.DispatchAsync([completed], cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation(
-            "Rebasing {Branch} for issue #{IssueNumber} of repository {RepositoryId}: {Outcome}.",
+            "{Kind} {Branch} for issue #{IssueNumber} of repository {RepositoryId}: {Outcome}.",
+            episode is BranchRebaseKey.CheckEpisode ? "Checking" : "Rebasing",
             request.Branch.Value,
             episode.IssueNumber,
             episode.RepositoryId.Value,
@@ -68,7 +77,13 @@ internal sealed class BranchRebase(
         WorkerResourceLimitsSnapshot limits = await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken);
 
         RebaseOutcome result = await publisher.RebaseAsync(
-            new RebaseRequest(dispatchInfo.CloneUrl, gitPat, request.Branch, identity, limits),
+            new RebaseRequest(
+                dispatchInfo.CloneUrl,
+                gitPat,
+                request.Branch,
+                identity,
+                limits,
+                CheckOnly: request.Episode is BranchRebaseKey.CheckEpisode),
             cancellationToken);
 
         return ToBranchRebaseOutcome(result);
@@ -79,6 +94,7 @@ internal sealed class BranchRebase(
     private static BranchRebaseOutcome ToBranchRebaseOutcome(RebaseOutcome result) => result switch
     {
         RebaseOutcome.UpToDate => new BranchRebaseOutcome.UpToDate(),
+        RebaseOutcome.Clean => new BranchRebaseOutcome.Clean(),
         RebaseOutcome.Rebased rebased => new BranchRebaseOutcome.Rebased(rebased.Head),
         RebaseOutcome.Conflict => new BranchRebaseOutcome.Conflict(),
         RebaseOutcome.AlreadyUpstream => new BranchRebaseOutcome.AlreadyUpstream(),
