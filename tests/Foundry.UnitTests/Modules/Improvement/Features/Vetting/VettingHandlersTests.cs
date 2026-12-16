@@ -26,7 +26,7 @@ public sealed class VettingHandlersTests : RetrospectiveDatabase
 
     private async Task<Suggestion> StoreInVettingAsync()
     {
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.EnterVetting(RaisedAt.AddHours(1), "routed through vetting", workerRunId: null).ShouldBeTrue();
         await StoreAsync(suggestion);
         return suggestion;

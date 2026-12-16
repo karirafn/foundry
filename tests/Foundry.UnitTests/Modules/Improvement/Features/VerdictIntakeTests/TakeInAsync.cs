@@ -1,8 +1,11 @@
 using Foundry.Modules.Improvement.Contracts;
+using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Domain.Vetting;
 using Foundry.Modules.Improvement.Features.Intake;
+using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.UnitTests.Modules.Improvement.Features.Suggestions;
 using Foundry.WebApi.Persistence;
@@ -25,6 +28,7 @@ public sealed class TakeInAsync : IAsyncDisposable
     private readonly SqliteConnection _connection;
     private readonly StubWorkerRunQueries _workerRunQueries = new();
     private readonly RecordingSuggestionBroadcaster _broadcaster = new();
+    private readonly CapturingIntegrationEventDispatcher _dispatcher = new();
 
     public TakeInAsync()
     {
@@ -50,7 +54,13 @@ public sealed class TakeInAsync : IAsyncDisposable
         params SuggestionId[] given)
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        VerdictIntake sut = new(dbContext, _workerRunQueries, _broadcaster.UpdatesFor(dbContext), new FixedTimeProvider(Now), NullLogger<VerdictIntake>.Instance);
+        VerdictIntake sut = new(
+            dbContext,
+            _workerRunQueries,
+            _broadcaster.UpdatesFor(dbContext),
+            _dispatcher,
+            new FixedTimeProvider(Now),
+            NullLogger<VerdictIntake>.Instance);
         return await sut.TakeInAsync(role, RoleRunId, verdict, entries, given.ToHashSet(), TestContext.Current.CancellationToken);
     }
 
@@ -68,6 +78,16 @@ public sealed class TakeInAsync : IAsyncDisposable
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
+    private async Task UpholdAsync(SuggestionId id)
+    {
+        await using FoundryDbContext dbContext = CreateDbContext();
+        Suggestion suggestion = await dbContext.Set<Suggestion>().SingleAsync(s => s.Id == id, TestContext.Current.CancellationToken);
+        VettingVerdict holds = VettingVerdict.Parse(SuggestionVettingVerdicts.Holds, "The premise holds.", reworked: null)
+            .ShouldBeOfType<Result<VettingVerdict>.Success>().Value;
+        suggestion.ApplyVettingVerdict(suggestion.CurrentVettingId.ShouldNotBeNull(), Guid.NewGuid(), holds, Now).ShouldBeTrue();
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
     [Fact]
     public async Task WhenAVerdictRaisesASuggestion_StoresItWithItsEvidenceSnapshotAndHistory()
     {
@@ -82,7 +102,7 @@ public sealed class TakeInAsync : IAsyncDisposable
         Suggestion stored = await ReadAsync(result.Raised.ShouldHaveSingleItem().Id);
         EvidenceSnapshot snapshot = stored.Sightings.ShouldHaveSingleItem().Evidence.ShouldHaveSingleItem();
         stored.ShouldSatisfyAllConditions(
-            () => stored.State.ShouldBe(SuggestionState.Open),
+            () => stored.State.ShouldBe(SuggestionState.Vetting),
             () => stored.Type.ShouldBe(SuggestionType.Feature),
             () => stored.Effort.ShouldBe(Effort.S),
             () => stored.Confidence.ShouldBe(Confidence.Medium),
@@ -93,7 +113,23 @@ public sealed class TakeInAsync : IAsyncDisposable
             () => snapshot.Denominator.ShouldBe(20m),
             () => snapshot.RunIds.ShouldBe([runId]),
             () => stored.Sightings.ShouldHaveSingleItem().WorkerRunId.ShouldBe(RoleRunId),
-            () => stored.StateHistory.ShouldHaveSingleItem().To.ShouldBe(SuggestionState.Open));
+            () => stored.StateHistory.ShouldHaveSingleItem().To.ShouldBe(SuggestionState.Vetting));
+    }
+
+    [Fact]
+    public async Task WhenAVerdictRaisesASuggestion_StoresItInVettingAndDispatchesItsVettingRequest()
+    {
+        // Act
+        IntakeResult result = await TakeInVerdictAsync(ImprovementRole.Postmortem, Proposing(Proposal()), [Entry("e1", [Guid.NewGuid()])]);
+
+        // Assert
+        Suggestion stored = await ReadAsync(result.Raised.ShouldHaveSingleItem().Id);
+        SuggestionVettingRequested request = _dispatcher.DispatchedEvents.OfType<SuggestionVettingRequested>().ShouldHaveSingleItem();
+        request.ShouldSatisfyAllConditions(
+            () => stored.State.ShouldBe(SuggestionState.Vetting),
+            () => request.SuggestionId.ShouldBe(stored.Id.Value),
+            () => request.VettingId.ShouldBe(stored.CurrentVettingId.ShouldNotBeNull()),
+            () => request.Round.ShouldBe(0));
     }
 
     [Fact]
@@ -106,7 +142,7 @@ public sealed class TakeInAsync : IAsyncDisposable
         SuggestionSummary sent = _broadcaster.Sent.ShouldHaveSingleItem();
         sent.ShouldSatisfyAllConditions(
             () => sent.Id.ShouldBe(result.Raised.ShouldHaveSingleItem().Id.Value),
-            () => sent.State.ShouldBe("open"),
+            () => sent.State.ShouldBe("vetting"),
             () => sent.TargetName.ShouldBe("Foundry"),
             () => sent.Sightings.ShouldBe(1));
     }
@@ -135,7 +171,7 @@ public sealed class TakeInAsync : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WhenADismissedSuggestionIsCitedWithRunsWorkersSaysEndedAfterTheDismissal_StoresItReopened()
+    public async Task WhenADismissedSuggestionIsCitedWithRunsWorkersSaysEndedAfterTheDismissal_StoresItReopenedInVetting()
     {
         // Arrange
         IntakeResult raised = await TakeInVerdictAsync(ImprovementRole.Postmortem, Proposing(Proposal()), [Entry("e1", [Guid.NewGuid()])]);
@@ -154,10 +190,37 @@ public sealed class TakeInAsync : IAsyncDisposable
         // Assert
         Suggestion stored = await ReadAsync(id);
         stored.ShouldSatisfyAllConditions(
-            () => stored.State.ShouldBe(SuggestionState.Open),
+            () => stored.State.ShouldBe(SuggestionState.Vetting),
             () => stored.ReRaised.ShouldBeTrue(),
             () => stored.SightingCount.ShouldBe(2),
             () => stored.StateHistory.Count.ShouldBe(3));
+    }
+
+    [Fact]
+    public async Task WhenADismissedSuggestionIsReopened_DispatchesAVettingRequestForIt()
+    {
+        // Arrange
+        IntakeResult raised = await TakeInVerdictAsync(ImprovementRole.Postmortem, Proposing(Proposal()), [Entry("e1", [Guid.NewGuid()])]);
+        SuggestionId id = raised.Raised.ShouldHaveSingleItem().Id;
+        await DismissAsync(id, Now.AddDays(-2));
+        Guid laterRun = Guid.NewGuid();
+        _workerRunQueries.SetRunEndTime(laterRun, Now.AddDays(-1));
+        int dispatchedBefore = _dispatcher.DispatchedEvents.Count;
+
+        // Act
+        await TakeInVerdictAsync(
+            ImprovementRole.Retrospective,
+            Citing(new SuggestionCitation(id.Value, ["e2"], "It came back.")),
+            [Entry("e2", [laterRun])],
+            id);
+
+        // Assert
+        Suggestion stored = await ReadAsync(id);
+        SuggestionVettingRequested request = _dispatcher.DispatchedEvents.Skip(dispatchedBefore)
+            .OfType<SuggestionVettingRequested>().ShouldHaveSingleItem();
+        request.ShouldSatisfyAllConditions(
+            () => request.SuggestionId.ShouldBe(id.Value),
+            () => request.VettingId.ShouldBe(stored.CurrentVettingId.ShouldNotBeNull()));
     }
 
     [Fact]
@@ -186,6 +249,7 @@ public sealed class TakeInAsync : IAsyncDisposable
         // Arrange
         IntakeResult raised = await TakeInVerdictAsync(ImprovementRole.Postmortem, Proposing(Proposal()), [Entry("e1")]);
         SuggestionId id = raised.Raised.ShouldHaveSingleItem().Id;
+        await UpholdAsync(id);
 
         // Act
         await TakeInVerdictAsync(ImprovementRole.Retrospective, Proposing(), []);

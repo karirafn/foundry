@@ -26,7 +26,7 @@ public sealed class Filing
     public void WhenAnOpenSuggestionRequestsAnIssue_RaisesTheRequestWithTheTriggerAndTypeLabels()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
 
         // Act
         Result result = suggestion.RequestIssue(Text, Repository, RequestedAt);
@@ -48,7 +48,7 @@ public sealed class Filing
     public void WhenARequestIsPending_RefusesASecondOne()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.RequestIssue(Text, Repository, RequestedAt);
 
         // Act
@@ -62,7 +62,7 @@ public sealed class Filing
     public void WhenAPendingRequestIsJustInsideItsExpiry_RefusesASecondOne()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.RequestIssue(Text, Repository, RequestedAt);
 
         // Act
@@ -76,7 +76,7 @@ public sealed class Filing
     public void WhenAPendingRequestHasExpired_AcceptsANewRequestAndRaisesItAgain()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.RequestIssue(Text, Repository, RequestedAt);
         suggestion.ClearIntegrationEvents();
         DateTimeOffset retriedAt = RequestedAt.AddMinutes(15);
@@ -95,7 +95,7 @@ public sealed class Filing
     public void WhenTheSuggestionIsNotOpen_RefusesTheRequest()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.Dismiss(Text("Already planned"), RequestedAt);
 
         // Act
@@ -111,7 +111,7 @@ public sealed class Filing
     public void WhenTheIssueIsFiled_MovesToIssueCreatedWithItsNumberAndUrl(bool triggerLabelApplied, string expected)
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.RequestIssue(Text, Repository, RequestedAt);
 
         // Act
@@ -131,7 +131,7 @@ public sealed class Filing
     public void WhenFilingFails_RecordsTheReasonAndAllowsANewRequest()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.RequestIssue(Text, Repository, RequestedAt);
 
         // Act
@@ -150,7 +150,7 @@ public sealed class Filing
     public void WhenFilingFailsWithNoRequestPending_ChangesNothing()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
 
         // Act
         bool recorded = suggestion.RecordFilingFailed("refused");

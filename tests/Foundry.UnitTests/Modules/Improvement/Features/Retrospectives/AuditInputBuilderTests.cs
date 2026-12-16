@@ -109,18 +109,17 @@ public sealed class AuditInputBuilderTests : RetrospectiveDatabase
 
     private static Suggestion Dismissed(string reason, DateTimeOffset at)
     {
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         suggestion.Dismiss(Text(reason), at).ShouldBeTrue();
         return suggestion;
     }
 
     [Fact]
-    public async Task WhenASuggestionIsInVetting_ListsItAmongTheOpenOnesWithItsStateAndGivesItsId()
+    public async Task WhenIntakeRaisedASuggestionIntoVetting_ListsItAmongTheOpenOnesWithItsStateAndGivesItsId()
     {
         // Arrange
-        Suggestion open = Raise(E1);
-        Suggestion vetting = Raise(E1);
-        vetting.EnterVetting(RaisedAt.AddHours(1), "routed through vetting", workerRunId: null).ShouldBeTrue();
+        Suggestion open = RaiseOpen(E1);
+        Suggestion vetting = RaiseInVetting(E1);
         await StoreAsync(open, vetting);
 
         // Act
@@ -139,7 +138,7 @@ public sealed class AuditInputBuilderTests : RetrospectiveDatabase
     public async Task WhenASuggestionIsFiled_ListsItWithItsIssueNumberAndGivesItsId()
     {
         // Arrange
-        Suggestion filed = Raise(E1);
+        Suggestion filed = RaiseOpen(E1);
         filed.MarkIssueCreated(42, "https://github.com/owner/repo/issues/42", triggerLabelApplied: true, RaisedAt.AddDays(1)).ShouldBeTrue();
         await StoreAsync(filed);
 

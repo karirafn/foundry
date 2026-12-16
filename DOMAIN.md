@@ -2064,7 +2064,8 @@ Each history row also records the role run whose verdict caused it (raise, withd
 A `retrospective` withdraws an open suggestion as `resolved` (cited entries show the problem is gone), `superseded` (another open or filed suggestion replaces it) or `implemented` (named paths in the source commit it read and a note say what implements it); the reason is kept in the state history.
 Suggestions rank by benefit, then sightings, then effort (`S` first), then age.
 Intake (`SuggestionIntake`) keeps a proposed suggestion only when every cited entry was supplied to the role (and, for a repository target, is not another repository's), its benefit is at least 3, and it is within the per-verdict limit (1 for `postmortem`, 5 for `retrospective`); the thresholds live in `ImprovementThresholds`.
-A closed suggestion (dismissed, closed unmerged, withdrawn or stale) reopens as re-raised only when every new cited run ended after it closed and the verdict says why its reason no longer holds.
+Intake raises a kept suggestion into `vetting`, never `open`, and raises its vetting request (round 0) in the same save; a raised suggestion's first history row runs from no state to `vetting`, and the `raised` run filter matches that row whatever state it entered.
+A closed suggestion (dismissed, closed unmerged, withdrawn or stale) reopens as re-raised only when every new cited run ended after it closed and the verdict says why its reason no longer holds; it reopens into `vetting` with a fresh vetting request, keeping its versions and round, so the cap of 2 reworks spans its whole life.
 An open suggestion that 4 accepted `retrospective` verdicts in a row do not cite goes stale.
 While a filing request is pending (requested and younger than 15 minutes), the suggestion can be neither withdrawn nor made stale; the block lifts when the issue is created, the request fails or it expires.
 The retrospective reads open (each with its state, `open` or `vetting`), filed, closed (with title, newest first, capped at `ImprovementThresholds.MaxClosedSuggestionsBytes`) and merged suggestions, and may cite all of them.
@@ -2077,13 +2078,13 @@ A verdict with both keeps the sighting and drops the suggestion as `OverLimit` (
 
 ### Pending suggestion
 
-A Suggestion in state `open`, waiting for the operator to file its issue or dismiss it; only `open` accepts filing (`Suggestion.RequestIssue`), and `open` or `vetting` accepts the operator's dismissal (`Suggestion.Dismiss`).
-The dashboard shows how many are pending on the Suggestions nav link, from the `total` of `GET /api/suggestions?state=open`.
+A Suggestion in state `open`, waiting for the operator to file its issue or dismiss it. Only a vetted suggestion is `open`: a [vetting run](#suggestion-vetting) upheld it, and one still in `vetting` does not wait for the operator. Only `open` accepts filing (`Suggestion.RequestIssue`), and `open` or `vetting` accepts the operator's dismissal (`Suggestion.Dismiss`).
+The dashboard shows how many are pending on the Suggestions nav link, from the `total` of `GET /api/suggestions?state=open`, which leaves out suggestions in `vetting`.
 
 ### Suggestion vetting
 
 A suggestion in state `vetting` waits for a separate, read-only vetting run to try to prove it wrong ([ADR 0144](docs/adr/0144-a-suggestion-opens-only-after-an-independent-vetting-run-upholds-it.md)); it cannot be filed, withdrawn or made stale, but a postmortem or retrospective is shown it and may record a sighting on it.
-A move into `vetting` (`Suggestion.EnterVetting`) is refused while a filing request is pending. Each request (`SuggestionVettingRequested`) carries a fresh vetting id; a verdict (`SuggestionVettingCompleted`) or failure (`SuggestionVettingFailed`) for any other id, or for a suggestion no longer in `vetting`, is ignored and logged, which covers duplicate delivery and an operator's dismissal before the verdict.
+Every new and every re-raised suggestion enters `vetting`. On every start, `UnvettedSuggestionRouter` moves each `open` suggestion that no vetting run upheld (no state change from `vetting` to `open`) into `vetting` with the reason "routed through vetting" and queues its request through the outbox, so suggestions opened before vetting existed are vetted once; a later start finds none. A move into `vetting` (`Suggestion.EnterVetting`) is refused while a filing request is pending, so such a suggestion stays `open` until a later start after its filing fails. While self-improvement is off, requests stay queued and the suggestions stay in `vetting`. Each request (`SuggestionVettingRequested`) carries a fresh vetting id; a verdict (`SuggestionVettingCompleted`) or failure (`SuggestionVettingFailed`) for any other id, or for a suggestion no longer in `vetting`, is ignored and logged, which covers duplicate delivery and an operator's dismissal before the verdict.
 A suggestion keeps every text it has had as a **suggestion version** (`suggestion_versions`): round 0 is the intake text; each rework adds the next round with the vetter's reason and run id. The suggestion's own title, summary, change, criteria and target mirror the latest version.
 The verdicts are:
 - `holds`: the suggestion moves to `open`, the state change recording the run.

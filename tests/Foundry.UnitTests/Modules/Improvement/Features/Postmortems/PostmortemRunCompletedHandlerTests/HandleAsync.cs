@@ -48,7 +48,13 @@ public sealed class HandleAsync : IAsyncDisposable
     private async Task TakeInAsync(PostmortemRunCompleted @event)
     {
         await using FoundryDbContext dbContext = CreateDbContext();
-        VerdictIntake intake = new(dbContext, _runs, new RecordingSuggestionBroadcaster().UpdatesFor(dbContext), new FixedTimeProvider(Now), NullLogger<VerdictIntake>.Instance);
+        VerdictIntake intake = new(
+            dbContext,
+            _runs,
+            new RecordingSuggestionBroadcaster().UpdatesFor(dbContext),
+            new CapturingIntegrationEventDispatcher(),
+            new FixedTimeProvider(Now),
+            NullLogger<VerdictIntake>.Instance);
         PostmortemRunCompletedHandler sut = new(
             dbContext,
             intake,
@@ -161,7 +167,7 @@ public sealed class HandleAsync : IAsyncDisposable
     public async Task WhenTheVerdictSightsASuppliedOpenSuggestion_RecordsTheSighting()
     {
         // Arrange
-        Suggestion open = await StoreAsync(Raise(Entry("i1")));
+        Suggestion open = await StoreAsync(RaiseOpen(Entry("i1")));
 
         // Act
         await TakeInAsync(Completed(sighting: new PostmortemSighting("s1", ["i1"], null), suggestions: [new PostmortemSuggestionRef("s1", open.Id.Value)]));
@@ -178,7 +184,7 @@ public sealed class HandleAsync : IAsyncDisposable
     public async Task WhenTheVerdictSightsAShortIdTheRunWasNotSupplied_DropsTheSighting()
     {
         // Arrange
-        Suggestion open = await StoreAsync(Raise(Entry("i1")));
+        Suggestion open = await StoreAsync(RaiseOpen(Entry("i1")));
 
         // Act
         await TakeInAsync(Completed(sighting: new PostmortemSighting("s2", ["i1"], null), suggestions: [new PostmortemSuggestionRef("s1", open.Id.Value)]));
@@ -191,7 +197,7 @@ public sealed class HandleAsync : IAsyncDisposable
     public async Task WhenTheVerdictHasASuggestionAndASighting_KeepsTheSightingDropsTheSuggestionAndCompletes()
     {
         // Arrange
-        Suggestion open = await StoreAsync(Raise(Entry("i1")));
+        Suggestion open = await StoreAsync(RaiseOpen(Entry("i1")));
         PostmortemRunCompleted @event = Completed(
             suggestion: Suggestion(),
             sighting: new PostmortemSighting("s1", ["i1"], null),
@@ -211,10 +217,10 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WhenTheVerdictSightsADismissedSuggestionWithANewerRunAndAReason_ReopensIt()
+    public async Task WhenTheVerdictSightsADismissedSuggestionWithANewerRunAndAReason_ReopensItIntoVetting()
     {
         // Arrange
-        Suggestion dismissed = Raise(Entry("i1"));
+        Suggestion dismissed = RaiseOpen(Entry("i1"));
         dismissed.Dismiss(Text("Not worth it"), Now.AddDays(-2)).ShouldBeTrue();
         await StoreAsync(dismissed);
         Guid newerRun = Guid.NewGuid();
@@ -227,14 +233,14 @@ public sealed class HandleAsync : IAsyncDisposable
             suggestions: [new PostmortemSuggestionRef("s1", dismissed.Id.Value)]));
 
         // Assert
-        (await ReadSuggestionsAsync()).ShouldHaveSingleItem().State.ShouldBe(SuggestionState.Open);
+        (await ReadSuggestionsAsync()).ShouldHaveSingleItem().State.ShouldBe(SuggestionState.Vetting);
     }
 
     [Fact]
     public async Task WhenTheVerdictSightsADismissedSuggestionWithoutAReason_LeavesItDismissed()
     {
         // Arrange
-        Suggestion dismissed = Raise(Entry("i1"));
+        Suggestion dismissed = RaiseOpen(Entry("i1"));
         dismissed.Dismiss(Text("Not worth it"), Now.AddDays(-2)).ShouldBeTrue();
         await StoreAsync(dismissed);
         Guid newerRun = Guid.NewGuid();

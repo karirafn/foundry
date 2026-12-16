@@ -231,7 +231,7 @@ public sealed class DescribeAsync : IAsyncDisposable
     {
         Suggestion suggestion = TakeIn(ImprovementRole.Retrospective, Proposing(Proposal()), [Entry("e1")], at: RaisedAt, workerRunId: RetrospectiveRun)
             .Raised.ShouldHaveSingleItem();
-        suggestion.EnterVetting(RaisedAt.AddHours(1), "routed through vetting", workerRunId: null).ShouldBeTrue();
+        suggestion.ClearIntegrationEvents();
         return suggestion;
     }
 
