@@ -4450,8 +4450,8 @@ prepare_review_test() {
 
     [ "$status" -eq 0 ]
     [ "$(wc -l < "$BATS_TEST_TMPDIR/claude_args")" -eq 2 ]
-    [[ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args")" == *"--add-dir $FOUNDRY_HANDOFF_DIR/in/images"* ]]
-    [[ "$(sed -n 2p "$BATS_TEST_TMPDIR/claude_args")" == *"--add-dir $FOUNDRY_HANDOFF_DIR/in/images"* ]]
+    [ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args" | grep -o -- "--add-dir $FOUNDRY_HANDOFF_DIR/in/images" | wc -l)" -eq 1 ]
+    [ "$(sed -n 2p "$BATS_TEST_TMPDIR/claude_args" | grep -o -- "--add-dir $FOUNDRY_HANDOFF_DIR/in/images" | wc -l)" -eq 1 ]
 }
 
 @test "images: the images directory is the only --add-dir, so in/base.bundle stays unreadable" {

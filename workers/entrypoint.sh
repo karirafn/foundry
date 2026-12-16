@@ -1444,7 +1444,6 @@ if is_transient_api_error "$(cat "$CLAUDE_OUTPUT_FILE")"; then
         "${CAPABILITY_CLAUDE_ARGS[@]}" \
         "${REVIEW_CLAUDE_ARGS[@]}" \
         "${IMAGES_CLAUDE_ARGS[@]}" \
-    "${IMAGES_CLAUDE_ARGS[@]}" \
         "${AUDIT_CLAUDE_ARGS[@]}" \
         --output-format stream-json \
         --verbose \
