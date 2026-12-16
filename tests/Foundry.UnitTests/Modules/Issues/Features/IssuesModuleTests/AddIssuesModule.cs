@@ -61,6 +61,7 @@ public sealed class AddIssuesModule : IAsyncDisposable
         services.AddScoped<IWorkerRunQueries, NullWorkerRunQueries>();
         services.AddScoped<IGlobalSettingsQueries, NullGlobalSettingsQueries>();
         services.AddScoped<IMergeQueueQueries, NullMergeQueueQueries>();
+        services.AddScoped<IReviewConflictQueries, NullReviewConflictQueries>();
         services.AddScoped<IRepositoryLifecycleSettingsQueries, NullRepositoryLifecycleSettingsQueries>();
         services.AddScoped<IPostmortemStatusQueries, StubPostmortemStatusQueries>();
         services.AddScoped<IPendingPostmortemQueries, StubPendingPostmortemQueries>();

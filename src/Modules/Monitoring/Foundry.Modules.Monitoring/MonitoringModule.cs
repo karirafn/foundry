@@ -22,6 +22,7 @@ using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 using Foundry.Modules.Monitoring.Features.Polling;
 using Foundry.Modules.Monitoring.Features.Merge;
 using Foundry.Modules.Monitoring.Features.Rebase;
+using Foundry.Modules.Monitoring.Features.ReviewConflict;
 using Foundry.Modules.Monitoring.Features.Providers;
 using Foundry.Modules.Monitoring.Features.Providers.IssueImages;
 using Foundry.Modules.Monitoring.Features.Providers.BlockerLinks;
@@ -174,6 +175,10 @@ public static class MonitoringModule
         services.AddScoped<AwaitingInputStep>();
         services.AddScoped<TriageFailedEditStep>();
         services.AddScoped<SpecRewriteStep>();
+        services.AddScoped<ReviewConflictQueueStore>();
+        services.AddScoped<ReviewConflictCheckStep>();
+        services.AddScoped<ReviewConflictSlotRelease>();
+        services.AddScoped<IReviewConflictQueries, ReviewConflictQueries>();
 
         services.AddQueryHandler<GetAccounts.Query, IReadOnlyList<CredentialSummary>, GetAccounts.Handler>();
         services.AddQueryHandler<GetTokenRequirements.Query, TokenRequirements, GetTokenRequirements.Handler>();
@@ -244,6 +249,9 @@ public static class MonitoringModule
         services.AddIntegrationEventHandler<WorkerRunAccessRefused, WorkerRunAccessRefusedHandler>();
         services.AddIntegrationEventHandler<WorkerRunTokenRejected, WorkerRunTokenRejectedHandler>();
         services.AddIntegrationEventHandler<BranchRebaseCompleted, BranchRebaseCompletedHandler>();
+        services.AddIntegrationEventHandler<BranchRebaseCompleted, ReviewConflictCheckCompletedHandler>();
+        services.AddIntegrationEventHandler<IssueFinished, ReviewConflictIssueFinishedHandler>();
+        services.AddIntegrationEventHandler<IssueEnteredMergePending, ReviewConflictIssueEnteredMergePendingHandler>();
 
         services.AddHostedService(sp => new MonitoringService(
             sp.GetRequiredService<IServiceScopeFactory>(),

@@ -26,6 +26,7 @@ internal sealed class IssueQueries(
     InFlightWorkerCountQuery inFlightWorkerCountQuery,
     IGlobalSettingsQueries globalSettingsQueries,
     IMergeQueueQueries mergeQueueQueries,
+    IReviewConflictQueries reviewConflictQueries,
     IRepositoryLifecycleSettingsQueries lifecycleSettingsQueries,
     IPostmortemStatusQueries postmortemStatusQueries,
     IPendingPostmortemQueries pendingPostmortemQueries,
@@ -135,7 +136,11 @@ internal sealed class IssueQueries(
                 i.FeedbackCutoffAt,
                 i.VerifiedHeadSha,
                 i.ChecksOutcome is ChecksOutcome.Passed,
-                i.IsPullRequestMarkedReady))
+                i.IsPullRequestMarkedReady,
+                i.BranchName,
+                i.EnteredStateAt,
+                i.RebaseConflictAttempts,
+                RebasePendingIssue.MaxRebaseConflictAttempts))
             .ToListAsync(cancellationToken);
     }
 
@@ -775,6 +780,7 @@ internal sealed class IssueQueries(
             issue,
             BuildStateDetails(issue, transientRetry),
             cancellationToken);
+        stateDetails = await WithConflictWaitAsync(issue, stateDetails, cancellationToken);
         stateDetails = await WithReminderDueAsync(issue, stateDetails, cancellationToken);
         stateDetails = WithLatestReview(issue, stateDetails);
 
@@ -941,6 +947,24 @@ internal sealed class IssueQueries(
                 ? new MergeWaitDetails(wait.Position, wait.WaitingForIssueNumber)
                 : null,
         };
+    }
+
+    private async Task<IssueStateDetails?> WithConflictWaitAsync(
+        Issue issue,
+        IssueStateDetails? stateDetails,
+        CancellationToken cancellationToken)
+    {
+        if (stateDetails is null || issue is not ReviewIssue review)
+        {
+            return stateDetails;
+        }
+
+        int? waitsFor = await reviewConflictQueries.GetConflictWaitsForAsync(
+            review.MonitoredRepositoryId,
+            review.IssueNumber,
+            review.VerifiedHeadSha,
+            cancellationToken);
+        return stateDetails with { ConflictWaitsFor = waitsFor };
     }
 
     private static string GetStateDiscriminator(Issue issue) =>

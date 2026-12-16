@@ -43,6 +43,7 @@ public sealed class GetDispatchCandidateIssueNumbersAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
+            new NullReviewConflictQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),

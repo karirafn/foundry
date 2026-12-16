@@ -168,7 +168,9 @@ public sealed record TriageVerdictDetails(
 /// <c>checks_pending</c> with reason <c>catch_up</c>, or in <c>merge_pending</c>. <paramref name="MergeWait"/> is set
 /// only for a <c>merge_pending</c> issue waiting in the catch-up queue. <paramref name="BeforeReadyRounds"/> (the Before Ready
 /// rebases the current code has spent) and <paramref name="BeforeReadyRoundLimit"/> are set only in <c>rebase_pending</c>
-/// or <c>checks_pending</c> with reason <c>before_ready</c> (ADR 0128).
+/// or <c>checks_pending</c> with reason <c>before_ready</c> (ADR 0128). <paramref name="ConflictWaitsFor"/> is set only for
+/// a <c>review</c> issue whose pull request conflicts with the default branch while another issue's conflict fix holds
+/// the repository's slot: it is that issue's number.
 /// </summary>
 public sealed record IssueStateDetails(
     Guid? WorkerRunId,
@@ -202,7 +204,8 @@ public sealed record IssueStateDetails(
     string? ReviewSkippedReason = null,
     Guid? ReviewRunId = null,
     int? BeforeReadyRounds = null,
-    int? BeforeReadyRoundLimit = null);
+    int? BeforeReadyRoundLimit = null,
+    int? ConflictWaitsFor = null);
 
 /// <summary>
 /// A merge-pending issue's place in its repository's catch-up queue (ADR 0111): <paramref name="Position"/> is 1-based,

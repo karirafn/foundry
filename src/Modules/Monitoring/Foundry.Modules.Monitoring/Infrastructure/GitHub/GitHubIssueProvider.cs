@@ -114,6 +114,21 @@ internal sealed partial class GitHubIssueProvider(
         return httpClient.GetBranchHeadAsync(apiBaseUrl, slug, branchName, token, cancellationToken);
     }
 
+    public async Task<Result<BranchHead>> GetDefaultBranchHeadAsync(
+        RepositorySlug slug,
+        CancellationToken cancellationToken)
+    {
+        Result<string> defaultBranchResult = await GetDefaultBranchAsync(slug, cancellationToken);
+
+        return defaultBranchResult switch
+        {
+            Result<string>.Success defaultBranch =>
+                await httpClient.GetBranchHeadAsync(apiBaseUrl, slug, defaultBranch.Value, token, cancellationToken),
+            Result<string>.Failure failure => Result<BranchHead>.Fail(failure.Error),
+            _ => throw new UnreachableException(),
+        };
+    }
+
     public Task<Result<PullRequestState>> GetPullRequestStateAsync(
         RepositorySlug slug,
         string pullRequestUrl,

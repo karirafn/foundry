@@ -386,7 +386,7 @@ A request to run one poll pass for `(repository, pass, issue?)` now, or not befo
 | `pull_request`, `pull_request_review`, `pull_request_review_comment`, `issue_comment` on a PR | `merge_request`, `note` on a merge request | review for the owning issue (checks when it is checks-pending) |
 | `check_suite` completed, `status` | `pipeline` finished | checks |
 | `branch_protection_rule`, `repository_ruleset` | — | branch-rules step |
-| `push` | `push` (hook registered with tag pushes off) | awaiting-input for the issue whose resume branch (`refs/heads/<branch>`) it moved — the push may be the answer; otherwise none |
+| `push` | `push` (hook registered with tag pushes off) | awaiting-input for the issue whose resume branch (`refs/heads/<branch>`) it moved — the push may be the answer; any other `refs/heads/` push (a branch deletion too) nudges the repository's [review conflict check](#review-conflict-check), since it may have moved the default branch; a tag push maps to none |
 | `ping` | — | none |
 
 **Issue-edit keys**, in order, for an edit of issue #n:
@@ -405,7 +405,7 @@ The receiver loads failed triages and spec-watched issues, like blockers, only f
 | `IssueEnteredRebasePending` | rebase | the rebase step schedules its own not-before nudges while it waits for the Branch Rebaser's completion or backs off a transient failure |
 | `IssueEnteredReview` | review | — |
 | `IssueEnteredTriageQueue` | dependency (whole repository) | blockers linked before the trigger label apply without waiting for the next poll |
-| `IssueEnteredMergePending` | merge | — |
+| `IssueEnteredMergePending` | merge | the [review conflict check](#review-conflict-check) when the issue holds its repository's conflict-fix slot (`IssueFinished` of a holder nudges it too) |
 | `IssueEnteredAwaitingInput` | awaiting-input | — |
 
 ### Backstop Interval
@@ -979,6 +979,20 @@ The number of consecutive rebase conflicts that dispatched a `RebaseConflict` re
 A successful sync (`UpToDate` or `Rebased`) resets it to 0; `Disabled` and `Skipped` leave it unchanged. Review feedback and `FailedChecks` revisions do not touch it — resetting on feedback would let two unrelated conflict episodes without a review between them exhaust the cap.
 A `RebaseConflict` revision that pushes nothing still passes through `RebasePending`, conflicts again and counts toward the cap.
 A pull request waiting in review that conflicts with the default branch shares the same counter and cap: Monitoring raises `ReviewPullRequestConflicted(RepositoryId, IssueNumber, PullRequestHeadSha)` (`Foundry.Modules.Monitoring.Contracts`) and `ReviewPullRequestConflictedHandler` calls `ReviewIssue.ReviseForConflict`, which below the cap increments it and queues a `RebaseConflict` revision straight from `review` (origin `System`, cause `rebase_conflict`, raises `IssueRevisionQueued`). It changes nothing when the issue is not in `review` (a person's comment came first, or a redelivery), when `PullRequestHeadSha` is not the [Verified Head](#verified-head) (the pull request moved after the check, or no head is stored), or when the counter is at the cap; each ignore is logged at Information. The revision then follows the usual path (`RebasePending` with reason `AfterRun`, checks, review, Before Ready, `review`), and a successful sync there resets the counter.
+
+## Review Conflict Check
+
+**Review conflict check** — Monitoring's per-repository pass (`ReviewConflictCheckStep`, `Features/ReviewConflict`) that checks the pull requests waiting in `review` for a conflict with the default branch and sends the first conflicting one to a conflict fix ([ADR 0128](docs/adr/0128-foundry-rebases-a-mergeable-pull-request-before-marking-it-ready.md)). It runs on a `ReviewConflict` [Nudge](#nudge) (a push to a branch Foundry does not track, a recorded check result, or the slot holder leaving review) and on every scheduled poll (the backstop). With [Rebase After Run](#rebase-after-run) off it does nothing.
+
+- **Default head** — read once per run (`IIssueProvider.GetDefaultBranchHeadAsync`: the default branch's name, then its head), and only when a review issue has a [Verified Head](#verified-head).
+- **Pair** — a pull request is judged as its (Verified Head, default head) pair; the check request's `CheckKey` is `<PR head>:<default head>`. A pair already recorded is never checked again, so a run where nothing moved makes no Publisher request. An issue with no Verified Head is skipped.
+- **Order** — oldest-first by when each issue entered `review` (then issue number), one [check request](#branch-rebaser) at a time: each recorded result nudges the next. Checking stops at the first conflict that takes the slot.
+- **Result** — `clean` and `up_to_date` record the pair. `conflict` records the pair and takes the slot, raising `ReviewPullRequestConflicted` (see [Rebase Conflict Attempts](#rebase-conflict-attempts)), only when the slot is free (or already the issue's own), the issue's conflict attempts are below the cap, and the checked head is still its Verified Head; otherwise the conflict waits. Any other outcome (`transient`, `not_found`, `permission_denied`) leaves the row unchanged, and so does a result whose PR head is no longer the issue's Verified Head; a held request spends no retry ([Branch Rebaser](#branch-rebaser)).
+- **Row** — `review_conflict_checks`, one per (repository, issue): the checked PR head, checked default head, outcome, holds-slot flag and checked-at.
+
+**Conflict-fix slot** — the one issue per repository whose conflict fix is in flight, so a merge re-breaks at most one fix. `ReviewConflictQueue` (built from the rows, the shape of the [catch-up queue](#catch-up-queue)) owns it. The holder keeps the slot while its issue is in the review cycle — `review`, `revision_queued`, `revision_in_progress`, `rebase_pending`, `checks_pending`, `review_queued` or `review_in_progress` — including a return to `review` after its own fix and a later check that finds it clean. When the issue leaves that set (it merges, closes, fails, is untracked or moves to any other state) its row is dropped and the slot frees; a waiting conflict whose pair is unchanged then takes it oldest-first without a new check. A person's "rebase and fix conflicts" comment on any pull request in `review` still starts its revision at once through the review feedback path, regardless of the slot.
+
+**Conflict waits for** — `IssueStateDetails.ConflictWaitsFor` (`conflictWaitsFor` on the issue detail): on a `review` issue whose last check of its Verified Head found a conflict while another issue holds the slot, that holder's issue number; otherwise null. Read through `IReviewConflictQueries`; when a slot is taken or freed, or a wait changes, Monitoring delivers `ReviewConflictQueueChanged` directly and the Issues module broadcasts `IssueUpdated` for each listed issue.
 
 ## Rebase Outcome
 

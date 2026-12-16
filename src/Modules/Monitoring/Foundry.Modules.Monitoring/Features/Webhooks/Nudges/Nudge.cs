@@ -37,6 +37,12 @@ internal enum NudgePass
 
     /// <summary>The spec-rewrite step for one issue: a rewritten spec sends the issue back to triage (ADR 0125).</summary>
     SpecRewrite,
+
+    /// <summary>
+    /// The review conflict check for a whole repository: checks its pull requests waiting in review for a conflict
+    /// with the default branch, and sends the first conflicting one to a fix.
+    /// </summary>
+    ReviewConflict,
 }
 
 /// <summary>

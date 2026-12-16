@@ -295,7 +295,7 @@ public sealed class WebhookBackstop : IAsyncDisposable
         MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-1));
         CountingIssueProvider provider = new([]) { PullRequest = new PullRequestState.Merged() };
         RecordingIntegrationEventDispatcher events = new();
-        ReviewIssueInfo review = new(20, "https://github.com/owner/repo/pull/21", Now.AddHours(-1), null, ChecksPassed: true, IsPullRequestMarkedReady: false);
+        ReviewIssueInfo review = new(20, "https://github.com/owner/repo/pull/21", Now.AddHours(-1), null, ChecksPassed: true, IsPullRequestMarkedReady: false, BranchName: "feat/branch", EnteredReviewAt: DateTimeOffset.UnixEpoch, RebaseConflictAttempts: 0, RebaseConflictAttemptLimit: 2);
         MonitoringService service = BuildService(BuildServiceProvider(
             provider,
             ingressConfigured: true,

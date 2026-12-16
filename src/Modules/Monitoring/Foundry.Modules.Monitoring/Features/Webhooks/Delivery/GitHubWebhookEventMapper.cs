@@ -29,7 +29,7 @@ namespace Foundry.Modules.Monitoring.Features.Webhooks.Delivery;
 /// <item><term><c>check_suite</c> (completed), <c>status</c></term><description>checks pass for the owning issue</description></item>
 /// <item><term><c>branch_protection_rule</c>, <c>repository_ruleset</c></term><description>branch-rules step</description></item>
 /// <item><term><c>push</c></term><description>awaiting-input pass for the awaiting-input issue whose resume branch
-/// it moved</description></item>
+/// it moved; any other branch push, the repository's review conflict check</description></item>
 /// <item><term><c>ping</c></term><description>none (health only)</description></item>
 /// </list>
 /// </summary>

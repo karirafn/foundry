@@ -1449,6 +1449,44 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("posted_comments", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Monitoring.Features.ReviewConflict.ReviewConflictCheck", b =>
+                {
+                    b.Property<Guid>("MonitoredRepositoryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("monitored_repository_id");
+
+                    b.Property<int>("IssueNumber")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("issue_number");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("checked_at");
+
+                    b.Property<string>("CheckedDefaultHeadSha")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("checked_default_head_sha");
+
+                    b.Property<string>("CheckedPullRequestHeadSha")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("checked_pull_request_head_sha");
+
+                    b.Property<bool>("HoldsSlot")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("holds_slot");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("outcome");
+
+                    b.HasKey("MonitoredRepositoryId", "IssueNumber");
+
+                    b.ToTable("review_conflict_checks", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Settings.Domain.Entities.GlobalSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5698,6 +5736,15 @@ namespace Foundry.WebApi.Migrations
                 });
 
             modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.PostedComment", b =>
+                {
+                    b.HasOne("Foundry.Modules.Monitoring.Domain.Entities.MonitoredRepository", null)
+                        .WithMany()
+                        .HasForeignKey("MonitoredRepositoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Foundry.Modules.Monitoring.Features.ReviewConflict.ReviewConflictCheck", b =>
                 {
                     b.HasOne("Foundry.Modules.Monitoring.Domain.Entities.MonitoredRepository", null)
                         .WithMany()
