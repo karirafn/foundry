@@ -12,4 +12,10 @@ public sealed class NullReviewConflictQueries : IReviewConflictQueries
         string? pullRequestHeadSha,
         CancellationToken cancellationToken) =>
         Task.FromResult<int?>(null);
+
+    public Task<IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int>> GetConflictWaitsAsync(
+        IReadOnlyCollection<(MonitoredRepositoryId RepositoryId, int IssueNumber, string? PullRequestHeadSha)> issues,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int>>(
+            new Dictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int>());
 }

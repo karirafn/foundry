@@ -3038,6 +3038,23 @@ describe('IssueService board placement (#851)', () => {
     expect(svc.issues()[0].startedAt).toBe(expected);
   });
 
+  it.each([
+    [1688, 1688],
+    ['1688', 1688],
+    [null, null],
+    [undefined, null],
+  ])('maps a served conflictWaitsFor of %j to %j', (served, expected) => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [{ ...placedItem, conflictWaitsFor: served }], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0].conflictWaitsFor).toBe(expected);
+  });
+
   it('maps whether the issue awaits its post-mortem', () => {
     // Arrange
     const { svc, http } = setup();

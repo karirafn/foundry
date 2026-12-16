@@ -611,6 +611,7 @@ export class IssueService {
       pullRequestMerged: i.pullRequestMerged ?? null,
       blockedBy: (i.blockedBy ?? []).map((n) => this._toFiniteNumber(n)),
       awaitsPostmortem: i.awaitsPostmortem === true,
+      conflictWaitsFor: i.conflictWaitsFor == null ? null : this._toFiniteNumber(i.conflictWaitsFor),
       ...(i.lifecycle ? { lifecycle: i.lifecycle.map(toLifecycleStep) } : {}),
       ...toPlacement(i),
     };

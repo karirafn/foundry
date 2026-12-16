@@ -16,4 +16,12 @@ public interface IReviewConflictQueries
         int issueNumber,
         string? pullRequestHeadSha,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// <see cref="GetConflictWaitsForAsync"/> for each of <paramref name="issues"/> at once, keyed by repository and
+    /// issue number; an issue whose fix waits for no other is left out.
+    /// </summary>
+    Task<IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int>> GetConflictWaitsAsync(
+        IReadOnlyCollection<(MonitoredRepositoryId RepositoryId, int IssueNumber, string? PullRequestHeadSha)> issues,
+        CancellationToken cancellationToken);
 }

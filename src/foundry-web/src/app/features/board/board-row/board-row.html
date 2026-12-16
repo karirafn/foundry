@@ -38,5 +38,15 @@
   <span class="board-row__why" [id]="idBase() + '-why'"
     ><ng-content select="[rowExplanation]"
   /></span>
+  @if (conflict(); as conflict) {
+    <span class="board-row__conflict" role="note" [id]="idBase() + '-conflict'" [attr.aria-label]="conflict.text"
+      >Conflicts with the default branch — fix waits for
+      @if (conflict.holderUrl; as holderUrl) {
+        <a [href]="holderUrl" target="_blank" rel="noopener noreferrer">#{{ conflict.holder }}</a>
+      } @else {
+        #{{ conflict.holder }}
+      }
+    </span>
+  }
   <ng-content select="[rowAction]" />
 </div>
