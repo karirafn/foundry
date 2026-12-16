@@ -81,7 +81,7 @@ public sealed class GetIssueDetailAsync_ConflictWait : IAsyncDisposable
     public async Task WhenAReviewIssuesConflictWaits_ReportsTheHolderReadForItsVerifiedHead()
     {
         // Arrange
-        _reviewConflict.WaitsFor = 7;
+        _reviewConflict.Waits[IssueNumber] = 7;
 
         // Act
         IssueStateDetails details = await DetailsOfAsync(Builder().WithVerifiedHeadSha("abc123").Review());
@@ -95,7 +95,7 @@ public sealed class GetIssueDetailAsync_ConflictWait : IAsyncDisposable
     public async Task WhenTheIssueIsNotInReview_ReadsNoConflictWait()
     {
         // Arrange
-        _reviewConflict.WaitsFor = 7;
+        _reviewConflict.Waits[IssueNumber] = 7;
 
         // Act
         IssueStateDetails details = await DetailsOfAsync(Builder().RebasePending());
@@ -103,22 +103,5 @@ public sealed class GetIssueDetailAsync_ConflictWait : IAsyncDisposable
         // Assert
         details.ConflictWaitsFor.ShouldBeNull();
         _reviewConflict.Reads.ShouldBeEmpty();
-    }
-
-    private sealed class RecordingReviewConflictQueries : IReviewConflictQueries
-    {
-        public int? WaitsFor { get; set; }
-
-        public List<(MonitoredRepositoryId RepositoryId, int IssueNumber, string? Head)> Reads { get; } = [];
-
-        public Task<int?> GetConflictWaitsForAsync(
-            MonitoredRepositoryId repositoryId,
-            int issueNumber,
-            string? pullRequestHeadSha,
-            CancellationToken cancellationToken)
-        {
-            Reads.Add((repositoryId, issueNumber, pullRequestHeadSha));
-            return Task.FromResult(WaitsFor);
-        }
     }
 }

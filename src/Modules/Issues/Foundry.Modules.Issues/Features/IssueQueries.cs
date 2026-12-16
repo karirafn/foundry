@@ -370,6 +370,8 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases = await GetRunPhasesAsync(issues, cancellationToken);
         IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting =
             await GetCatchUpWaitingAsync(issues, cancellationToken);
+        IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int> conflictWaits =
+            await GetConflictWaitsAsync(issues, cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repositoryIds, cancellationToken);
         PostmortemStatuses postmortems =
@@ -385,6 +387,7 @@ internal sealed class IssueQueries(
                 runAggregates,
                 runPhases,
                 catchUpWaiting,
+                conflictWaits,
                 lifecycleSettings,
                 postmortems,
                 slotHolders))
@@ -479,6 +482,25 @@ internal sealed class IssueQueries(
         return await mergeQueueQueries.GetWaitingIssuesAsync(repositoryIds, cancellationToken);
     }
 
+    // Only a review issue's conflict fix can wait for another's, so the conflict checks are read only when the batch
+    // holds one.
+    private async Task<IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int>> GetConflictWaitsAsync(
+        IReadOnlyCollection<Issue> issues,
+        CancellationToken cancellationToken)
+    {
+        List<(MonitoredRepositoryId RepositoryId, int IssueNumber, string? PullRequestHeadSha)> reviewIssues = issues
+            .OfType<ReviewIssue>()
+            .Select(i => (i.MonitoredRepositoryId, i.IssueNumber, i.VerifiedHeadSha))
+            .ToList();
+
+        if (reviewIssues.Count == 0)
+        {
+            return new Dictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int>();
+        }
+
+        return await reviewConflictQueries.GetConflictWaitsAsync(reviewIssues, cancellationToken);
+    }
+
     // The board reads a non-null publish phase as "no longer running", so a starting run leaves it null.
     private static string? PublishPhaseName(
         Issue issue,
@@ -541,6 +563,8 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases = await GetRunPhasesAsync([issue], cancellationToken);
         IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting =
             await GetCatchUpWaitingAsync([issue], cancellationToken);
+        IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int> conflictWaits =
+            await GetConflictWaitsAsync([issue], cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repoIds, cancellationToken);
         PostmortemStatuses postmortems =
@@ -555,6 +579,7 @@ internal sealed class IssueQueries(
             runAggregates,
             runPhases,
             catchUpWaiting,
+            conflictWaits,
             lifecycleSettings,
             postmortems,
             slotHolders);
@@ -567,6 +592,7 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<Guid, RunAggregate> runAggregates,
         IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases,
         IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting,
+        IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int> conflictWaits,
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings,
         PostmortemStatuses postmortems,
         IReadOnlySet<Guid> slotHolders)
@@ -627,7 +653,10 @@ internal sealed class IssueQueries(
             HoldsSlot: slotHolders.Contains(issue.Id.Value),
             PullRequestMerged: (issue as CompletedIssue)?.PullRequestMerged,
             BlockedBy: BlockersOf(issue)?.Select(blocker => blocker.IssueNumber).ToList() ?? [],
-            AwaitsPostmortem: IssueLifecyclePath.AwaitsPostmortem(issue, latestPostmortem, postmortems.Now));
+            AwaitsPostmortem: IssueLifecyclePath.AwaitsPostmortem(issue, latestPostmortem, postmortems.Now),
+            ConflictWaitsFor: conflictWaits.TryGetValue((issue.MonitoredRepositoryId, issue.IssueNumber), out int holder)
+                ? holder
+                : null);
     }
 
     private static string? QuestionPostStatusName(Issue issue) =>
@@ -1674,6 +1703,8 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases = await GetRunPhasesAsync(issues, cancellationToken);
         IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting =
             await GetCatchUpWaitingAsync(issues, cancellationToken);
+        IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int> conflictWaits =
+            await GetConflictWaitsAsync(issues, cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repositoryIds, cancellationToken);
         PostmortemStatuses postmortems = await GetPostmortemStatusesAsync(issueIds, now, cancellationToken);
@@ -1688,6 +1719,7 @@ internal sealed class IssueQueries(
                 runAggregates,
                 runPhases,
                 catchUpWaiting,
+                conflictWaits,
                 lifecycleSettings,
                 postmortems,
                 slotHolders))
