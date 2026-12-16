@@ -58,6 +58,18 @@ internal interface IIssueProvider
         => Task.FromResult(Result<BranchHead>.Fail(TrackerReadErrors.NotSupported()));
 
     /// <summary>
+    /// Reads where the repository's default branch points: its name, then its head, as
+    /// <see cref="GetBranchHeadAsync"/> reports it. The name is read each time rather than stored, so a rename is
+    /// followed at once.
+    /// </summary>
+    /// <remarks>Providers without a branch-head read keep this default, which fails with
+    /// <see cref="TrackerReadErrors.NotSupportedCode"/> without any provider call.</remarks>
+    Task<Result<BranchHead>> GetDefaultBranchHeadAsync(
+        RepositorySlug slug,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<BranchHead>.Fail(TrackerReadErrors.NotSupported()));
+
+    /// <summary>
     /// Reads the state of the pull/merge request at <paramref name="pullRequestUrl"/> as one closed value. An
     /// unrecognised provider state fails with <see cref="PullRequestStateErrors.UnrecognisedCode"/>, and an open
     /// pull request without a valid head commit with <see cref="PullRequestStateErrors.MissingHeadCode"/>.

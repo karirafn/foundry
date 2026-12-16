@@ -42,6 +42,7 @@ public sealed class GetIssueSummaryAsync_BoardFacts : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new StubMergeQueueQueries(),
+            new NullReviewConflictQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),

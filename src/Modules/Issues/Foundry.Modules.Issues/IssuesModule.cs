@@ -37,6 +37,7 @@ public static class IssuesModule
         services.AddScoped<ITriageFailedIssueQueries, TriageFailedIssueQueries>();
         services.AddScoped<IIssueMetricsQueries, IssueMetricsQueries>();
         services.AddScoped<ISpecWatchedIssueQueries, SpecWatchedIssueQueries>();
+        services.AddScoped<IReviewCycleQueries, ReviewCycleQueries>();
         services.AddScoped<IRepositoryRemovalBlockers, RepositoryRemovalBlockers>();
         services.AddScoped<InFlightWorkerCountQuery>();
         services.AddScoped<FreshBranchAdopter>();
@@ -89,6 +90,7 @@ public static class IssuesModule
         services.AddIntegrationEventHandler<RebaseResolved, RebaseResolvedHandler>();
         services.AddIntegrationEventHandler<MergeResolved, MergeResolvedHandler>();
         services.AddIntegrationEventHandler<MergeQueueChanged, MergeQueueChangedHandler>();
+        services.AddIntegrationEventHandler<ReviewConflictQueueChanged, ReviewConflictQueueChangedHandler>();
         services.AddIntegrationEventHandler<PostmortemStatusChanged, PostmortemStatusChangedHandler>();
         services.AddIntegrationEventHandler<AwaitingInputArrived, AwaitingInputArrivedHandler>();
         services.AddIntegrationEventHandler<TriageFailedIssueEdited, TriageFailedIssueEditedHandler>();

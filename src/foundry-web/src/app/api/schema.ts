@@ -1855,6 +1855,8 @@ export interface components {
             beforeReadyRounds?: null | number | string;
             /** Format: int32 */
             beforeReadyRoundLimit?: null | number | string;
+            /** Format: int32 */
+            conflictWaitsFor?: null | number | string;
         };
         IssueSummary: {
             /** Format: uuid */

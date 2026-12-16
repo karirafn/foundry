@@ -28,7 +28,7 @@ namespace Foundry.Modules.Monitoring.Features.Webhooks.Delivery;
 /// it is awaiting input with no merge request (its question lives on the issue thread)</description></item>
 /// <item><term><c>pipeline</c> (finished)</term><description>checks pass for the owning issue</description></item>
 /// <item><term><c>push</c></term><description>awaiting-input pass for the awaiting-input issue whose resume branch
-/// it moved</description></item>
+/// it moved; any other branch push, the repository's review conflict check</description></item>
 /// </list>
 /// GitLab has no event for issue links or protected branches, so neither the dependency pass (beyond a
 /// blocker closing) nor the branch-rules step is ever nudged from GitLab.

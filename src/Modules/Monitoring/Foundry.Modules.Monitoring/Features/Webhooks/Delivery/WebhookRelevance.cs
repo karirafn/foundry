@@ -53,7 +53,7 @@ internal sealed record AwaitingInputThread(int IssueNumber, string? PullRequestU
 /// issue is checks-pending; a finished checks delivery nudges the checks pass of its checks-pending
 /// owner, or else the review pass of its review owner whose checks verdict is not passed; a comment on an
 /// awaiting-input issue's question thread, or a push to an awaiting-input issue's resume branch nudges its
-/// awaiting-input pass; an edit of an issue nudges the listing plus every per-issue step watching that issue's
+/// awaiting-input pass, and a push to any other branch nudges the repository's review conflict check; an edit of an issue nudges the listing plus every per-issue step watching that issue's
 /// description (awaiting input on its own thread, failed triage, spec rewrite); an issue close of a blocker
 /// nudges the listing plus the dependency pass, and an issue close of a tracked issue also nudges every pass that owns
 /// a state's closure check; anything else maps to no key.
@@ -262,8 +262,10 @@ internal static partial class WebhookRelevance
 
     /// <summary>
     /// Maps a push to the awaiting-input pass of the issue whose resume branch it moved: a push while the issue waits
-    /// may be the answer (ADR 0096). GitHub and GitLab share the <c>ref</c> shape; a tag push, or a push to any other
-    /// branch, maps to <see langword="null"/>.
+    /// may be the answer (ADR 0096). A push to any other branch, which may be the default branch, maps to the
+    /// repository's review conflict check: neither provider's push payload names the default branch reliably, so the
+    /// check reads its head itself. GitHub and GitLab share the <c>ref</c> shape; a tag push maps to
+    /// <see langword="null"/>.
     /// </summary>
     internal static NudgeKey? MapPush(
         MonitoredRepositoryId repositoryId,
@@ -281,7 +283,7 @@ internal static partial class WebhookRelevance
         return tracked.AwaitingInput.FirstOrDefault(w => string.Equals(w.BranchName, branch, StringComparison.Ordinal))
             is { } waiting
             ? new NudgeKey(repositoryId, NudgePass.AwaitingInput, waiting.IssueNumber)
-            : null;
+            : new NudgeKey(repositoryId, NudgePass.ReviewConflict);
     }
 
     /// <summary>

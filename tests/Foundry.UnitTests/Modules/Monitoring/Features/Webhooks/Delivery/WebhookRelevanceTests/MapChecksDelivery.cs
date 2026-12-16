@@ -22,8 +22,8 @@ public sealed class MapChecksDelivery
     private static readonly WebhookTrackingContext Tracked = new(
         new HashSet<int> { 20, 30, 60 },
         [
-            new ReviewIssueInfo(20, "https://github.com/owner/repo/pull/21", At, null, ChecksPassed: true, IsPullRequestMarkedReady: false),
-            new ReviewIssueInfo(60, "https://github.com/owner/repo/pull/61", At, null, ChecksPassed: false, IsPullRequestMarkedReady: false),
+            new ReviewIssueInfo(20, "https://github.com/owner/repo/pull/21", At, null, ChecksPassed: true, IsPullRequestMarkedReady: false, "feat/20-fix", At, 0, 2),
+            new ReviewIssueInfo(60, "https://github.com/owner/repo/pull/61", At, null, ChecksPassed: false, IsPullRequestMarkedReady: false, "feat/60-fix", At, 0, 2),
         ],
         [new ChecksPendingIssueInfo(30, "https://github.com/owner/repo/pull/31", At, At)]);
 

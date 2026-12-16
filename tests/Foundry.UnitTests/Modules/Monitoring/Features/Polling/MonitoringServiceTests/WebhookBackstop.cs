@@ -9,6 +9,7 @@ using Foundry.Modules.Monitoring.Features.Providers.Checks;
 using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.Polling;
+using Foundry.Modules.Monitoring.Features.ReviewConflict;
 using Foundry.Modules.Monitoring.Features.Webhooks;
 using Foundry.Modules.Monitoring.Features.Webhooks.Delivery;
 using Foundry.Modules.Monitoring.Features.Webhooks.Ingress;
@@ -16,8 +17,10 @@ using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Modules.Monitoring.Features.Webhooks.Registration;
 using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Settings.Contracts.Queries;
+using Foundry.Modules.Workers.Contracts.Commands;
 using Foundry.Shared;
 using Foundry.Testing;
+using Foundry.UnitTests.Modules.Monitoring.Features.ReviewConflict;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -271,6 +274,50 @@ public sealed class WebhookBackstop : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ScheduledPoll_RunsTheReviewConflictCheckAsTheBackstopForALostPushDelivery()
+    {
+        // Arrange
+        await SeedRepoAsync(active: false, lastPolledAt: Now.AddMinutes(-5));
+        CountingIssueProvider provider = new([]) { DefaultBranchHead = Result<BranchHead>.Ok(new BranchHead.Present(ConflictDefaultHead)) };
+        RecordingCheckRebaser conflictChecks = new();
+        MonitoringService service = BuildService(BuildServiceProvider(
+            provider,
+            ingressConfigured: false,
+            reviewIssues: [ConflictReviewIssue],
+            conflictChecks: conflictChecks));
+
+        // Act
+        await service.ExecuteTickAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        conflictChecks.Checks.ShouldHaveSingleItem().CheckKey.ShouldBe($"{ConflictReviewIssue.VerifiedHeadSha}:{ConflictDefaultHead}");
+    }
+
+    [Fact]
+    public async Task WhenReviewConflictNudgeIsDue_RunsOnlyTheReviewConflictCheck()
+    {
+        // Arrange
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-1));
+        CountingIssueProvider provider = new([]) { DefaultBranchHead = Result<BranchHead>.Ok(new BranchHead.Present(ConflictDefaultHead)) };
+        RecordingCheckRebaser conflictChecks = new();
+        MonitoringService service = BuildService(BuildServiceProvider(
+            provider,
+            ingressConfigured: true,
+            reviewIssues: [ConflictReviewIssue],
+            conflictChecks: conflictChecks));
+        service.Scheduler.Add(new Nudge(new NudgeKey(repoId, NudgePass.ReviewConflict)), Now);
+
+        // Act
+        await service.ExecuteNudgesAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        conflictChecks.Checks.ShouldHaveSingleItem().IssueNumber.ShouldBe(ConflictReviewIssue.IssueNumber);
+        provider.GetDefaultBranchHeadCallCount.ShouldBe(1);
+        provider.TotalCalls.ShouldBe(0);
+        (await LoadAsync(repoId)).LastPolledAt.ShouldBe(Now.AddMinutes(-1));
+    }
+
+    [Fact]
     public async Task WhenListingNudgeIsDue_RunsOnlyListingPassWithoutStampingPollTime()
     {
         // Arrange
@@ -295,7 +342,7 @@ public sealed class WebhookBackstop : IAsyncDisposable
         MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-1));
         CountingIssueProvider provider = new([]) { PullRequest = new PullRequestState.Merged() };
         RecordingIntegrationEventDispatcher events = new();
-        ReviewIssueInfo review = new(20, "https://github.com/owner/repo/pull/21", Now.AddHours(-1), null, ChecksPassed: true, IsPullRequestMarkedReady: false);
+        ReviewIssueInfo review = new(20, "https://github.com/owner/repo/pull/21", Now.AddHours(-1), null, ChecksPassed: true, IsPullRequestMarkedReady: false, BranchName: "feat/branch", EnteredReviewAt: DateTimeOffset.UnixEpoch, RebaseConflictAttempts: 0, RebaseConflictAttemptLimit: 2);
         MonitoringService service = BuildService(BuildServiceProvider(
             provider,
             ingressConfigured: true,
@@ -737,6 +784,20 @@ public sealed class WebhookBackstop : IAsyncDisposable
         return repo.Id;
     }
 
+    private const string ConflictDefaultHead = "d000000000000000000000000000000000000001";
+
+    private static readonly ReviewIssueInfo ConflictReviewIssue = new(
+        30,
+        "https://github.com/owner/repo/pull/31",
+        Now.AddHours(-1),
+        "a000000000000000000000000000000000000030",
+        ChecksPassed: true,
+        IsPullRequestMarkedReady: true,
+        BranchName: "feat/30-thing",
+        EnteredReviewAt: Now.AddHours(-1),
+        RebaseConflictAttempts: 0,
+        RebaseConflictAttemptLimit: 2);
+
     private static RepositoryEligibility BranchRulesViolated() =>
         new RepositoryEligibility.Ineligible([EligibilityViolation.AllowForcePushes()]);
 
@@ -842,7 +903,8 @@ public sealed class WebhookBackstop : IAsyncDisposable
         bool registerWebhooks = false,
         FixedProviderFactory? factory = null,
         IReadOnlyList<ReviewIssueInfo>? reviewIssues = null,
-        IIntegrationEventDispatcher? integrationEvents = null)
+        IIntegrationEventDispatcher? integrationEvents = null,
+        RecordingCheckRebaser? conflictChecks = null)
     {
         SqliteConnection connection = _connection;
         ServiceCollection services = new();
@@ -875,6 +937,17 @@ public sealed class WebhookBackstop : IAsyncDisposable
         {
             services.AddSingleton(TimeProvider.System);
             services.AddScoped<WebhookRegistrar>();
+        }
+
+        if (conflictChecks is not null)
+        {
+            StubReviewCycleQueries reviewCycle = new();
+            reviewCycle.IssueNumbers.UnionWith((reviewIssues ?? []).Select(i => i.IssueNumber));
+            services.AddSingleton<IReviewCycleQueries>(reviewCycle);
+            services.AddSingleton<IBranchRebaser>(conflictChecks);
+            services.AddSingleton<IIntegrationEventProcessor>(new RecordingProcessor());
+            services.AddScoped<ReviewConflictQueueStore>();
+            services.AddScoped<ReviewConflictCheckStep>();
         }
 
         return services.BuildServiceProvider();

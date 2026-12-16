@@ -54,6 +54,7 @@ public sealed class GetIssueSummaryAsync_Postmortem : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(selfImprovementEnabled),
             new NullMergeQueueQueries(),
+            new NullReviewConflictQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             _postmortems,
             new StubPendingPostmortemQueries(),

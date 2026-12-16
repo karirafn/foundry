@@ -47,6 +47,7 @@ public sealed class GetIssueSummaryAsync_Lifecycle : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             _mergeQueue,
+            new NullReviewConflictQueries(),
             _settings,
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),

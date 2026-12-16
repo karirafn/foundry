@@ -76,6 +76,7 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             globalSettingsQueries,
             new NullMergeQueueQueries(),
+            new NullReviewConflictQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             _pendingPostmortems,

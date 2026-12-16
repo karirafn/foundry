@@ -23,8 +23,8 @@ public sealed class Map
     private static readonly WebhookTrackingContext Tracked = new(
         new HashSet<int> { 10, 20, 30, 40, 50, 60, 80, 90 },
         [
-            new ReviewIssueInfo(20, "https://gitlab.com/group/sub/project/-/merge_requests/21", At, null, ChecksPassed: true, IsPullRequestMarkedReady: false),
-            new ReviewIssueInfo(60, "https://gitlab.com/group/sub/project/-/merge_requests/61", At, null, ChecksPassed: false, IsPullRequestMarkedReady: false),
+            new ReviewIssueInfo(20, "https://gitlab.com/group/sub/project/-/merge_requests/21", At, null, ChecksPassed: true, IsPullRequestMarkedReady: false, "feat/20-fix", At, 0, 2),
+            new ReviewIssueInfo(60, "https://gitlab.com/group/sub/project/-/merge_requests/61", At, null, ChecksPassed: false, IsPullRequestMarkedReady: false, "feat/60-fix", At, 0, 2),
         ],
         [new ChecksPendingIssueInfo(30, "https://gitlab.com/group/sub/project/-/merge_requests/31", At, At)],
         new HashSet<int> { 77, 20 },
@@ -361,9 +361,17 @@ public sealed class Map
     [Theory]
     [InlineData("refs/heads/main")]
     [InlineData("refs/heads/feat/20-thing")]
-    [InlineData("refs/tags/feat/70-continue")]
-    public void WhenPushMovesNoAwaitingInputIssuesBranch_IsDropped(string pushedRef)
+    public void WhenPushMovesABranchFoundryDoesNotTrack_NudgesTheReviewConflictCheck(string pushedRef)
     {
+        MapEvent($$"""{"object_kind":"push","event_name":"push","ref":"{{pushedRef}}"}""")
+            .ShouldBe([new NudgeKey(RepoId, NudgePass.ReviewConflict)]);
+    }
+
+    [Fact]
+    public void WhenPushIsATag_IsDropped()
+    {
+        string pushedRef = "refs/tags/feat/70-continue";
+
         MapEvent($$"""{"object_kind":"push","event_name":"push","ref":"{{pushedRef}}"}""")
             .ShouldBeEmpty();
     }

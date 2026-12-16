@@ -60,6 +60,7 @@ public sealed class GetActiveIssueSummariesAsync_AwaitingPostmortem : IAsyncDisp
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
+            new NullReviewConflictQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             _postmortems,
             new StubPendingPostmortemQueries(),

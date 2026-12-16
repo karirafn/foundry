@@ -5,6 +5,7 @@ using Foundry.Modules.Monitoring.Features.Providers.Checks;
 using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.Providers.RootDirectory;
+using Foundry.Modules.Monitoring.Features.Providers.TrackerReads;
 using Foundry.Shared;
 
 namespace Foundry.Testing;
@@ -67,6 +68,17 @@ internal sealed class CountingIssueProvider : IIssueProvider
 
     /// <summary>When set, the listing call fails with this error instead of returning the configured issues.</summary>
     public Error? ListingError { get; set; }
+
+    /// <summary>What <see cref="GetDefaultBranchHeadAsync"/> answers; the interface's not-supported failure by default.</summary>
+    public Result<BranchHead> DefaultBranchHead { get; set; } = Result<BranchHead>.Fail(TrackerReadErrors.NotSupported());
+
+    public int GetDefaultBranchHeadCallCount { get; private set; }
+
+    public Task<Result<BranchHead>> GetDefaultBranchHeadAsync(RepositorySlug slug, CancellationToken cancellationToken)
+    {
+        GetDefaultBranchHeadCallCount++;
+        return Task.FromResult(DefaultBranchHead);
+    }
 
     public Task<Result<IssueListing>> GetIssuesAsync(
         RepositorySlug slug,

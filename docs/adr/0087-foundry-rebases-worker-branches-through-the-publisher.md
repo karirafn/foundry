@@ -37,10 +37,11 @@ Foundry, never the agent, rebases a pull request's branch onto the default branc
 - Rebases need Docker; an outage leaves the pull request in `rebase_pending` until it clears.
 - Every rebase pushes a new head, so CI runs again on it.
 - A merge commit on the branch is dropped; a conflict resolution it carried conflicts again and dispatches a `RebaseConflict` revision.
-- Pull requests waiting in `review` are not re-synced (ADR 0128).
+- Pull requests waiting in `review` are not re-synced unless they conflict (ADR 0128).
 
 ## Revisions
 - 2026-11-10 — A rebase conflict is resolved by rebasing, not by a merge commit; Foundry pushes the rewritten branch with a lease (ADR 0101)
 - 2026-11-14 — A pull request whose merge the provider refuses for being behind is rebased through a serialized catch-up queue (ADR 0111)
 - 2026-11-26 — A pull request a person could merge is rebased before it is marked ready (ADR 0128)
 - 2026-11-30 — The Publisher rebases with git, replacing the provider's server-side rebase (#825)
+- 2026-12-15 — A conflicting pull request waiting in review gets a conflict-fix revision, serialized per repository (#1688)
