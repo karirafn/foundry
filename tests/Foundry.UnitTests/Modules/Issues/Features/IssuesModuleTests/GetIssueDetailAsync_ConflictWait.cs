@@ -22,7 +22,6 @@ namespace Foundry.UnitTests.Modules.Issues.Features.IssuesModuleTests;
 public sealed class GetIssueDetailAsync_ConflictWait : IAsyncDisposable
 {
     private const int IssueNumber = 42;
-    private const int RoundLimit = 3;
 
     private static readonly MonitoredRepositoryId RepositoryId = MonitoredRepositoryId.New();
 
