@@ -28,6 +28,17 @@ public sealed class IssueImagesTests
     }
 
     [Fact]
+    public void LinksIn_FindsTheLinksOfPlainTextsOnceEachInTextOrder()
+    {
+        // Act
+        IReadOnlyList<string> links = IssueImages.LinksIn(
+            ["Body ![a](https://h/2.png)", "Comment <img src=\"https://h/1.png\"> and ![b](https://h/2.png)"]);
+
+        // Assert
+        links.ShouldBe(["https://h/2.png", "https://h/1.png"]);
+    }
+
+    [Fact]
     public void From_WritesEachDownloadAtItsPositionWithItsFormatsExtensionOwnedByTheWorker()
     {
         // Arrange

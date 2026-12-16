@@ -272,7 +272,7 @@ internal sealed class WorkerRunStart(
             runModel,
             sourceToken,
             postmortemInput: null,
-            await ReadIssueImagesAsync(claimed, cancellationToken),
+            await ReadIssueImagesAsync(SpecSubject.Of(claimed), issueContent, trackerContext, cancellationToken),
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -426,7 +426,7 @@ internal sealed class WorkerRunStart(
             runModel,
             sourceToken,
             input.Text,
-            IssueImages.None,
+            await ReadIssueImagesAsync(SpecSubject.Of(finished), issueContent, trackerContext, cancellationToken),
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -979,25 +979,24 @@ internal sealed class WorkerRunStart(
             error.Message);
     }
 
-    // Images are downloaded at dispatch and never stored, so a review run downloads those of the log's Requested rounds
-    // again. A revision reads its own comments first, so they come first under the per-run cap. A download that fails is
-    // named beside its comment; it never stops the run.
-    private async Task<IssueImages> ReadIssueImagesAsync(ClaimedIssueDispatch claimed, CancellationToken cancellationToken)
+    // Images are downloaded at dispatch and never stored, so every run downloads those of the texts it renders again.
+    // A download that fails is named beside its text; it never stops the run.
+    private async Task<IssueImages> ReadIssueImagesAsync(
+        SpecSubject subject,
+        IssueContent issueContent,
+        TrackerContext trackerContext,
+        CancellationToken cancellationToken)
     {
-        IEnumerable<ReviewComment> requested = (claimed.Clarifications ?? [])
-            .OfType<Clarification.Requested>()
-            .SelectMany(round => round.Comments);
-
-        (IEnumerable<ReviewComment> comments, string directory) = claimed.Context switch
+        (IReadOnlyList<ReviewComment> trigger, string directory) = subject.Claim?.Context switch
         {
             DispatchContext.Revision { Trigger: RevisionTrigger.ReviewFeedback feedback } =>
-                (feedback.Comments.Concat(requested), IssueImages.RevisionDirectory),
-            DispatchContext.Revision => (requested, IssueImages.RevisionDirectory),
-            DispatchContext.Review => (requested, IssueImages.ReviewDirectory),
+                (feedback.Comments, IssueImages.RevisionDirectory),
+            DispatchContext.Review => ([], IssueImages.ReviewDirectory),
             _ => ([], IssueImages.RevisionDirectory),
         };
 
-        IReadOnlyList<string> links = IssueImages.LinksIn(comments);
+        IReadOnlyList<string> links = IssueImages.LinksIn(
+            IssueImageTexts(trigger, issueContent, subject.Clarifications, trackerContext));
         if (links.Count == 0)
         {
             return IssueImages.None;
@@ -1006,14 +1005,14 @@ internal sealed class WorkerRunStart(
         Result<IReadOnlyList<IssueImageDownload>> result;
         try
         {
-            result = await reviewImageQueries.DownloadIssueImagesAsync(claimed.MonitoredRepositoryId, links, cancellationToken);
+            result = await reviewImageQueries.DownloadIssueImagesAsync(subject.MonitoredRepositoryId, links, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(
                 ex,
-                "Downloading the review comment images for issue #{IssueNumber} threw; the prompt names them as not fetched.",
-                claimed.IssueNumber);
+                "Downloading the issue images for issue #{IssueNumber} threw; the prompt names them as not fetched.",
+                subject.IssueNumber);
             return IssueImages.Unfetched(links, "the provider could not be reached");
         }
 
@@ -1021,8 +1020,8 @@ internal sealed class WorkerRunStart(
         {
             case Result<IReadOnlyList<IssueImageDownload>>.Failure failure:
                 logger.LogWarning(
-                    "Could not download the review comment images for issue #{IssueNumber}; the prompt names them as not fetched: {Error}",
-                    claimed.IssueNumber,
+                    "Could not download the issue images for issue #{IssueNumber}; the prompt names them as not fetched: {Error}",
+                    subject.IssueNumber,
                     failure.Error.Message);
                 return IssueImages.Unfetched(links, failure.Error.Message);
             case Result<IReadOnlyList<IssueImageDownload>>.Success success:
@@ -1031,6 +1030,28 @@ internal sealed class WorkerRunStart(
                 throw new UnreachableException();
         }
     }
+
+    // The per-run download cap keeps the first uploads in this order, so the texts a run acts on come first: the
+    // revision's own review feedback, the issue body, the clarification inputs and the thread newest first, then the
+    // Referenced Issue bodies as the prompt renders them, cut at their cap.
+    private static IEnumerable<string> IssueImageTexts(
+        IReadOnlyList<ReviewComment> trigger,
+        IssueContent issueContent,
+        IReadOnlyList<Clarification> clarifications,
+        TrackerContext trackerContext) =>
+        trigger.Select(comment => comment.Body)
+            .Append(issueContent.Body)
+            .Concat(clarifications.Reverse().SelectMany(ClarificationInputTexts))
+            .Concat(issueContent.Comments.Reverse().Select(comment => comment.Body))
+            .Concat(trackerContext.ReferencedIssues.Select(
+                referenced => SystemPromptBuilder.CapReferencedIssueBody(referenced.Body)));
+
+    private static IEnumerable<string> ClarificationInputTexts(Clarification round) => round switch
+    {
+        Clarification.Asked { Input: { } input } => input.Parts.OfType<InputPart.Comments>().Select(part => part.Text),
+        Clarification.Requested requested => requested.Comments.Select(comment => comment.Body),
+        _ => [],
+    };
 
     // Logs are read at dispatch rather than stored with the trigger, so log text never reaches the database. A log
     // that cannot be read leaves its check listed without one: a missing log never blocks a revision. The pipeline's

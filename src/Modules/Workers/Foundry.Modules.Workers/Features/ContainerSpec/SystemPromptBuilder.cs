@@ -182,7 +182,7 @@ internal static partial class SystemPromptBuilder
                 .Replace(RolePromptPlaceholders.IssueNumber, issueNumberStr, StringComparison.Ordinal)
                 .Replace(
                     RolePromptPlaceholders.IssueContent,
-                    WithTrackerContext(issueContent, trackerContext, trackerFit),
+                    WithTrackerContext(issueContent, trackerContext, trackerFit, images),
                     StringComparison.Ordinal);
 
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
@@ -204,7 +204,8 @@ internal static partial class SystemPromptBuilder
         }
 
         string encodedTitle = EncodeForXmlData(issue.Title);
-        string encodedBody = EncodeForXmlData(issue.Body.Replace("\r\n", "\n", StringComparison.Ordinal));
+        string normalisedBody = issue.Body.Replace("\r\n", "\n", StringComparison.Ordinal);
+        string encodedBody = EncodeForXmlData(WithImageLines(normalisedBody, images));
 
         IReadOnlyList<FailingJobLog> resolvedJobLogs = failingJobLogs ?? [];
 
@@ -228,7 +229,7 @@ internal static partial class SystemPromptBuilder
             resolvedJobLogs,
             TrackerFit.Minimal));
         int commentBudgetBytes = MaxSystemPromptBytes - 1 - scaffoldBytes - OmissionNoteReservedBytes;
-        List<string> admitted = AdmitNewestComments(issue.Comments, ref commentBudgetBytes);
+        List<string> admitted = AdmitNewestComments(issue.Comments, images, ref commentBudgetBytes);
 
         string admittedIssueContent = RenderIssueContent(
             FullIssueContentLead,
@@ -243,7 +244,7 @@ internal static partial class SystemPromptBuilder
                 Assemble(admittedIssueContent, fittedLog, context, resolvedJobLogs, TrackerFit.Minimal)),
             admitted.Count,
             issue.Comments.Count);
-        TrackerFit trackerFit = AllotTrackerContext(trackerContext, ref trackerSlackBytes);
+        TrackerFit trackerFit = AllotTrackerContext(trackerContext, images, ref trackerSlackBytes);
 
         string normalised = Assemble(admittedIssueContent, fittedLog, context, resolvedJobLogs, trackerFit);
 
@@ -325,8 +326,10 @@ internal static partial class SystemPromptBuilder
         string reviewFactsSection = review is null ? string.Empty : "\n\n" + RenderReviewFacts(review);
         string postmortemSection = postmortemInput is null ? string.Empty : "\n\n" + postmortemInput;
 
+        IssueImages images = commentImages ?? IssueImages.None;
+
         // A re-triage after answered questions (ADR 0097) reads the clarification log, as an implement run does.
-        IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], commentImages ?? IssueImages.None);
+        IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], images);
 
         string Assemble(string issueContent, IReadOnlyList<LogRound> fittedLog, TrackerFit trackerFit) =>
             (RestrictedSafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule)
@@ -334,7 +337,7 @@ internal static partial class SystemPromptBuilder
                     .Replace(RolePromptPlaceholders.IssueNumber, issueNumberStr, StringComparison.Ordinal)
                     .Replace(
                         RolePromptPlaceholders.IssueContent,
-                        WithTrackerContext(issueContent, trackerContext, trackerFit),
+                        WithTrackerContext(issueContent, trackerContext, trackerFit, images),
                         StringComparison.Ordinal)
                 + reviewFactsSection
                 + postmortemSection
@@ -364,14 +367,14 @@ internal static partial class SystemPromptBuilder
 
         AllotNewestInput(log, newestAnswered, fittedInputs, ref slackBytes);
 
-        string encodedBody = EncodeForXmlData(Allot(issue.Body, ref slackBytes));
+        string encodedBody = EncodeForXmlData(AllotWithImageLines(issue.Body, images, ref slackBytes));
 
         AllotOlderInputs(log, newestAnswered, fittedInputs, ref slackBytes);
 
-        List<string> admitted = AdmitNewestComments(issue.Comments, ref slackBytes);
+        List<string> admitted = AdmitNewestComments(issue.Comments, images, ref slackBytes);
 
         slackBytes = TrackerRoomAfterComments(slackBytes, admitted.Count, issue.Comments.Count);
-        TrackerFit trackerFit = AllotTrackerContext(trackerContext, ref slackBytes);
+        TrackerFit trackerFit = AllotTrackerContext(trackerContext, images, ref slackBytes);
 
         string prompt = Assemble(
             RenderIssueContent(
@@ -416,13 +419,16 @@ internal static partial class SystemPromptBuilder
         admittedCount < commentCount ? 0 : slackBytes;
 
     // The budget is drawn down by every admitted comment, so the caller keeps what is left.
-    private static List<string> AdmitNewestComments(IReadOnlyList<IssueContentComment> comments, ref int budgetBytes)
+    private static List<string> AdmitNewestComments(
+        IReadOnlyList<IssueContentComment> comments,
+        IssueImages images,
+        ref int budgetBytes)
     {
         List<string> admitted = [];
 
         for (int i = comments.Count - 1; i >= 0; i--)
         {
-            string rendered = RenderIssueComment(comments[i]);
+            string rendered = RenderIssueComment(comments[i], images);
             int renderedBytes = Encoding.UTF8.GetByteCount(rendered);
 
             if (renderedBytes > budgetBytes)
@@ -466,16 +472,23 @@ internal static partial class SystemPromptBuilder
         return sb.ToString();
     }
 
-    private static string RenderIssueComment(IssueContentComment comment)
+    // The comment's image lines are inside its element, so a comment shed for size takes its lines with it.
+    private static string RenderIssueComment(IssueContentComment comment, IssueImages images)
     {
         string id = comment.CommentId is { } commentId
             ? $" id=\"{commentId.ToString(CultureInfo.InvariantCulture)}\""
             : string.Empty;
         string createdAt = comment.CreatedAt.ToString("O", CultureInfo.InvariantCulture);
 
+        string body = comment.Body.Replace("\r\n", "\n", StringComparison.Ordinal);
+
         return $"<issue-comment{id} author=\"{EncodeForXmlAttribute(comment.Author)}\" created-at=\"{createdAt}\">\n"
-            + $"{EncodeForXmlData(comment.Body.Replace("\r\n", "\n", StringComparison.Ordinal))}\n</issue-comment>\n";
+            + $"{EncodeForXmlData(WithImageLines(body, images))}\n</issue-comment>\n";
     }
+
+    // A text's image lines end the text, so whatever sheds or cuts the text sheds or cuts them with it. A link a cut
+    // removed gets no line.
+    private static string WithImageLines(string text, IssueImages images) => text + images.LinesFor(text);
 
     private static int EncodedByteCount(string raw) => Encoding.UTF8.GetByteCount(EncodeForXmlData(raw));
 
@@ -519,6 +532,30 @@ internal static partial class SystemPromptBuilder
         string fitted = FitToEncodedBytes(raw, minimalBytes + Math.Max(0, slackBytes));
         slackBytes -= Math.Max(0, EncodedByteCount(fitted) - minimalBytes);
         return fitted;
+    }
+
+    // Allot, with the image lines of the links the kept text holds appended and paid from the same slack. A link cut
+    // away gets no line; each pass shrinks the text by what the lines overran, so the loop ends.
+    private static string AllotWithImageLines(string raw, IssueImages images, ref int slackBytes)
+    {
+        int minimalBytes = EncodedByteCount(MinimalForm(raw));
+        int budgetBytes = minimalBytes + Math.Max(0, slackBytes);
+        int textBudgetBytes = budgetBytes;
+
+        while (true)
+        {
+            string fitted = FitToEncodedBytes(raw, textBudgetBytes);
+            string withLines = WithImageLines(fitted, images);
+            int fittedBytes = EncodedByteCount(withLines);
+
+            if (fittedBytes <= budgetBytes || textBudgetBytes <= minimalBytes)
+            {
+                slackBytes -= Math.Max(0, fittedBytes - minimalBytes);
+                return withLines;
+            }
+
+            textBudgetBytes -= fittedBytes - budgetBytes;
+        }
     }
 
     // The newest round carrying person input (an answered round or a requested round, ADR 0126) is the one a re-run
@@ -1785,7 +1822,7 @@ internal static partial class SystemPromptBuilder
                     LogRoundKind.Asked,
                     asked.Questions,
                     asked.AskedAt,
-                    asked.Input is { } input ? Render(input) : null,
+                    asked.Input is { } input ? Render(input, images) : null,
                     asked.Decisions),
                 Clarification.Decided decided => new LogRound(
                     LogRoundKind.Decided,
@@ -1813,10 +1850,11 @@ internal static partial class SystemPromptBuilder
                 _ => comment.Body,
             } + images.LinesFor(comment.Body)));
 
-        private static string Render(ClarificationInput input) =>
+        // The answer's image lines follow its text, so they are cut with it.
+        private static string Render(ClarificationInput input, IssueImages images) =>
             string.Join("\n\n", input.Parts.Select(part => part switch
             {
-                InputPart.Comments comments => comments.Text,
+                InputPart.Comments comments => WithImageLines(comments.Text, images),
                 InputPart.DescriptionEdited => "The issue description was edited after the question was posted.",
                 InputPart.BranchUpdated { FromSha: { } fromSha } branchUpdated =>
                     $"Someone pushed to the branch after the question was posted: {fromSha}..{branchUpdated.ToSha}. "
