@@ -80,6 +80,7 @@ public static class IssuesModule
         services.AddIntegrationEventHandler<PullRequestMarkedReady, PullRequestMarkedReadyHandler>();
         services.AddIntegrationEventHandler<PullRequestChangesRequested, PullRequestChangesRequestedHandler>();
         services.AddIntegrationEventHandler<ProviderPullRequestHeadMoved, ProviderPullRequestHeadMovedHandler>();
+        services.AddIntegrationEventHandler<ReviewPullRequestConflicted, ReviewPullRequestConflictedHandler>();
         services.AddIntegrationEventHandler<ProviderPullRequestChecksPassed, ProviderPullRequestChecksPassedHandler>();
         services.AddIntegrationEventHandler<ChecksVerdictResolved, ChecksVerdictResolvedHandler>();
         services.AddIntegrationEventHandler<ChecksRetried, ChecksRetriedHandler>();
