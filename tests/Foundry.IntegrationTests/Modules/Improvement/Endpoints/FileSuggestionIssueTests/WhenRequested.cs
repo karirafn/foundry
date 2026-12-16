@@ -315,7 +315,10 @@ public sealed class WhenRequested : IAsyncDisposable
         await dbContext.SaveChangesAsync(Ct);
     }
 
-    /// <summary>Raises one open suggestion through intake, citing an entry of the target repository when there is one.</summary>
+    /// <summary>
+    /// Raises one suggestion through intake, citing an entry of the target repository when there is one, and opens it
+    /// with a <c>holds</c> verdict.
+    /// </summary>
     private async Task<Guid> SeedSuggestionAsync(Guid? target, string summary = "Runs guess the test command.")
     {
         MonitoredRepositoryId? repositoryId = target is { } id ? MonitoredRepositoryId.From(id) : null;
@@ -345,6 +348,7 @@ public sealed class WhenRequested : IAsyncDisposable
                 new Dictionary<Guid, DateTimeOffset>(),
                 RaisedAt));
         Suggestion suggestion = result.Raised.ShouldHaveSingleItem();
+        SuggestionVetting.Uphold(suggestion, RaisedAt);
 
         using IServiceScope scope = _factory.Services.CreateScope();
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();

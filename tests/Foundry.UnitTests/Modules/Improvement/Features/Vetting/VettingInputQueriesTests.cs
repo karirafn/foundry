@@ -36,13 +36,13 @@ public sealed class VettingInputQueriesTests : RetrospectiveDatabase
                 Proposing(Proposal(target: target, title: title)),
                 [Entry("e1", repositoryId: target)])
             .Raised.ShouldHaveSingleItem();
-        suggestion.EnterVetting(VettingAt, "routed through vetting", workerRunId: null).ShouldBeTrue();
+        suggestion.ClearIntegrationEvents();
         return suggestion;
     }
 
     private static Suggestion DismissedByPerson(string title)
     {
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.Dismiss(Text($"{title} is not wanted"), VettingAt).ShouldBeTrue();
         return suggestion;
     }
@@ -60,6 +60,7 @@ public sealed class VettingInputQueriesTests : RetrospectiveDatabase
     {
         Suggestion suggestion = TakeIn(ImprovementRole.Postmortem, Proposing(Proposal(title: title)), [Entry("e1")])
             .Raised.ShouldHaveSingleItem();
+        Uphold(suggestion, RaisedAt);
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, VettingAt).ShouldBeTrue();
         suggestion.CloseUnmerged(VettingAt.AddHours(2)).ShouldBeTrue();
         return suggestion;

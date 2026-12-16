@@ -17,7 +17,7 @@ namespace Foundry.IntegrationTests.Modules.Improvement.Endpoints.SuggestionsTest
 /// <summary>
 /// The suggestion list filtered to what one role run changed, through real wiring and the real database. A first
 /// audit raises four suggestions, a second audit withdraws one of them, and the audit under test raises one,
-/// re-sights one and withdraws one.
+/// re-sights one and withdraws one. Vetting upholds every raised suggestion in a run of its own.
 /// </summary>
 public sealed class WhenFilteredByRun : IAsyncLifetime, IAsyncDisposable
 {
@@ -197,6 +197,12 @@ public sealed class WhenFilteredByRun : IAsyncLifetime, IAsyncDisposable
                 new Dictionary<Guid, DateTimeOffset>(),
                 at));
         result.Drops.ShouldBeEmpty();
+
+        // Vetting upholds each raised suggestion in a run of its own, so a later verdict may withdraw it.
+        foreach (Suggestion raised in result.Raised)
+        {
+            SuggestionVetting.Uphold(raised, at);
+        }
 
         dbContext.Set<Suggestion>().AddRange(result.Raised);
         await dbContext.SaveChangesAsync(Ct);

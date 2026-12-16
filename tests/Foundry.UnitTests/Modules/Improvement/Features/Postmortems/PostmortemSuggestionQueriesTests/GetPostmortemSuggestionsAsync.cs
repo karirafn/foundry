@@ -54,11 +54,10 @@ public sealed class GetPostmortemSuggestionsAsync : PostmortemDatabase
     }
 
     [Fact]
-    public async Task WhenASuggestionIsInVetting_ReturnsItAsActiveWithItsState()
+    public async Task WhenIntakeRaisedASuggestionIntoVetting_ReturnsItAsActiveWithItsState()
     {
         // Arrange
-        Suggestion vetting = Raise(E1);
-        vetting.EnterVetting(RaisedAt.AddHours(1), "routed through vetting", workerRunId: null).ShouldBeTrue();
+        Suggestion vetting = RaiseInVetting(E1);
         await StoreAsync(vetting);
 
         // Act
@@ -146,12 +145,12 @@ public sealed class GetPostmortemSuggestionsAsync : PostmortemDatabase
     public async Task ReturnsOnlyRelevantSuggestionsForTheRepositoryAndFoundry_AndLeavesOutTheRest()
     {
         // Arrange
-        Suggestion foundryOpen = Raise(E1);
-        Suggestion repositoryOpen = Raise(E1, target: RepositoryId);
-        Suggestion otherRepository = Raise(E1, target: MonitoredRepositoryId.From(Guid.NewGuid()));
+        Suggestion foundryOpen = RaiseOpen(E1);
+        Suggestion repositoryOpen = RaiseOpen(E1, target: RepositoryId);
+        Suggestion otherRepository = RaiseOpen(E1, target: MonitoredRepositoryId.From(Guid.NewGuid()));
         Suggestion closedUnmerged = Filed(RaisedAt.AddDays(1));
         closedUnmerged.CloseUnmerged(RaisedAt.AddDays(2)).ShouldBeTrue();
-        Suggestion stale = Raise(E1);
+        Suggestion stale = RaiseOpen(E1);
         for (int verdict = 0; verdict < ImprovementThresholds.RetrospectivesUntilStale; verdict++)
         {
             stale.CountUncitedRetrospective(RaisedAt.AddDays(1), RoleRunId);
@@ -258,12 +257,14 @@ public sealed class GetPostmortemSuggestionsAsync : PostmortemDatabase
             ImprovementRole.Postmortem,
             Proposing(Proposal(benefit, [E1.Id.Value]) with { Summary = summary }),
             [E1]);
-        return result.Raised.ShouldHaveSingleItem();
+        Suggestion suggestion = result.Raised.ShouldHaveSingleItem();
+        Uphold(suggestion, RaisedAt);
+        return suggestion;
     }
 
     private static Suggestion Filed(DateTimeOffset at, string? summary = null)
     {
-        Suggestion suggestion = summary is null ? Raise(E1) : RaiseWith(summary);
+        Suggestion suggestion = summary is null ? RaiseOpen(E1) : RaiseWith(summary);
         suggestion.MarkIssueCreated(42, "https://github.com/owner/repo/issues/42", triggerLabelApplied: true, at).ShouldBeTrue();
         return suggestion;
     }
@@ -277,7 +278,7 @@ public sealed class GetPostmortemSuggestionsAsync : PostmortemDatabase
 
     private static Suggestion Dismissed(string reason, DateTimeOffset at)
     {
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         suggestion.Dismiss(Text(reason), at).ShouldBeTrue();
         return suggestion;
     }

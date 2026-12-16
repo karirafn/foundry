@@ -18,7 +18,7 @@ public sealed class StateTransitions
     public void WhenAnOpenSuggestionIsDismissed_RecordsThePreviousStateTheNewStateTheTimeAndTheReason()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
 
         // Act
         bool dismissed = suggestion.Dismiss(Text("Already planned"), ChangedAt);
@@ -39,7 +39,7 @@ public sealed class StateTransitions
     public void WhenAFiledIssueIsClosedUnmerged_RecordsTheReasonIssueClosed()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, ChangedAt);
 
         // Act
@@ -54,7 +54,7 @@ public sealed class StateTransitions
     public void WhenAMergedSuggestionIsMeasured_MovesToMeasured()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, ChangedAt);
         suggestion.MarkMerged(ChangedAt.AddDays(1), pullRequestUrl: null);
 
@@ -70,7 +70,8 @@ public sealed class StateTransitions
     public void WhenATransitionDoesNotStartFromItsState_ChangesNothing()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
+        int changesBefore = suggestion.StateHistory.Count;
 
         // Act
         bool merged = suggestion.MarkMerged(ChangedAt, pullRequestUrl: null);
@@ -79,6 +80,6 @@ public sealed class StateTransitions
         suggestion.ShouldSatisfyAllConditions(
             () => merged.ShouldBeFalse(),
             () => suggestion.State.ShouldBe(SuggestionState.Open),
-            () => suggestion.StateHistory.Count.ShouldBe(1));
+            () => suggestion.StateHistory.Count.ShouldBe(changesBefore));
     }
 }
