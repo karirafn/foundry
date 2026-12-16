@@ -123,6 +123,6 @@ public sealed class RenderingUiChanges
                 new DispatchContext.Fresh("feat/42-fix-the-layout"),
                 Issue,
                 timeoutMinutes: 120,
-                toolchain: toolchain)
+                toolchain: toolchain, defaultBranchHead: CommitShaFixtures.DefaultBranchHead)
             .ShouldBeOfType<Result<string>.Success>().Value;
 }

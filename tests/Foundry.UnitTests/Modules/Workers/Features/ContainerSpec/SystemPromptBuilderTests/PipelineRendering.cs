@@ -57,7 +57,7 @@ public sealed class PipelineRendering
                     new RevisionTrigger.InputProvided()),
                 Issue,
                 timeoutMinutes: 120,
-                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
                 pipeline: pipeline)
             .ShouldBeOfType<Result<string>.Success>().Value;
 

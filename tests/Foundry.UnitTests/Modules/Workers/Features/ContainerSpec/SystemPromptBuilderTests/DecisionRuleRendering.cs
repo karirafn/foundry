@@ -31,7 +31,7 @@ public sealed class DecisionRuleRendering
                 new DispatchContext.Fresh("feat/1-fix"),
                 Issue,
                 timeoutMinutes: 120,
-                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
                 decisionRule: decisionRule).ShouldBeOfType<Result<string>.Success>().Value
             : SystemPromptBuilder.BuildRestricted(
                 Principles,

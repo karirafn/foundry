@@ -53,7 +53,7 @@ public sealed class ReviewFindingsRendering
                 new DispatchContext.Revision("feat/1-fix", "https://github.com/o/r/pull/1", findings),
                 new IssueContent("Fix", "Body.", [], SpecHashFixtures.Any),
                 timeoutMinutes: 120,
-                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false))
+                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead)
             .ShouldBeOfType<Result<string>.Success>().Value;
 
     private static string Section(string prompt)

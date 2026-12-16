@@ -273,6 +273,7 @@ internal sealed class WorkerRunStart(
             sourceToken,
             postmortemInput: null,
             await ReadIssueImagesAsync(SpecSubject.Of(claimed), issueContent, trackerContext, cancellationToken),
+            prepared.Base.DefaultBranchHead,
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -427,6 +428,7 @@ internal sealed class WorkerRunStart(
             sourceToken,
             input.Text,
             await ReadIssueImagesAsync(SpecSubject.Of(finished), issueContent, trackerContext, cancellationToken),
+            prepared.Base.DefaultBranchHead,
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -1382,6 +1384,7 @@ internal sealed class WorkerRunStart(
         RunSourceToken sourceToken,
         string? postmortemInput,
         IssueImages commentImages,
+        CommitSha defaultBranchHead,
         CancellationToken cancellationToken)
     {
         if (catalog?.Content is not { } content || content.Find(startingRun.Role) is not { } role)
@@ -1430,6 +1433,7 @@ internal sealed class WorkerRunStart(
                 issueContent,
                 timeoutMinutes,
                 toolchain,
+                defaultBranchHead,
                 failingJobLogs,
                 subject.Clarifications,
                 trackerContext: trackerContext,
