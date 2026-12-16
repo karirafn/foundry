@@ -33,6 +33,13 @@ namespace Foundry.WebApi.Migrations
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_review_conflict_checks_slot_holder",
+                table: "review_conflict_checks",
+                column: "monitored_repository_id",
+                unique: true,
+                filter: "holds_slot = 1");
         }
 
         /// <inheritdoc />

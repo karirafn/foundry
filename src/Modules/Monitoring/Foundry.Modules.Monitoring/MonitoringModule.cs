@@ -252,6 +252,7 @@ public static class MonitoringModule
         services.AddIntegrationEventHandler<BranchRebaseCompleted, ReviewConflictCheckCompletedHandler>();
         services.AddIntegrationEventHandler<IssueFinished, ReviewConflictIssueFinishedHandler>();
         services.AddIntegrationEventHandler<IssueEnteredMergePending, ReviewConflictIssueEnteredMergePendingHandler>();
+        services.AddIntegrationEventHandler<IssueEnteredAwaitingInput, ReviewConflictIssueEnteredAwaitingInputHandler>();
 
         services.AddHostedService(sp => new MonitoringService(
             sp.GetRequiredService<IServiceScopeFactory>(),

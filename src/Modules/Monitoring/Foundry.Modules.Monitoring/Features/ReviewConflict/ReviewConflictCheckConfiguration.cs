@@ -9,9 +9,13 @@ namespace Foundry.Modules.Monitoring.Features.ReviewConflict;
 
 internal sealed class ReviewConflictCheckConfiguration : IEntityTypeConfiguration<ReviewConflictCheck>
 {
+    public const string TableName = "review_conflict_checks";
+
+    public const string SlotHolderIndexName = "ix_review_conflict_checks_slot_holder";
+
     public void Configure(EntityTypeBuilder<ReviewConflictCheck> builder)
     {
-        builder.ToTable("review_conflict_checks");
+        builder.ToTable(TableName);
 
         builder.HasKey(c => new { c.MonitoredRepositoryId, c.IssueNumber });
 
@@ -40,6 +44,13 @@ internal sealed class ReviewConflictCheckConfiguration : IEntityTypeConfiguratio
 
         builder.Property(c => c.CheckedAt)
             .HasColumnName("checked_at");
+
+        // The check and its completion handler each load and save the queue in their own scope, so both can find the
+        // slot free; the database lets only the first of them commit a holder.
+        builder.HasIndex(c => c.MonitoredRepositoryId)
+            .IsUnique()
+            .HasFilter("holds_slot = 1")
+            .HasDatabaseName(SlotHolderIndexName);
 
         builder.Ignore(c => c.CheckedPair);
 

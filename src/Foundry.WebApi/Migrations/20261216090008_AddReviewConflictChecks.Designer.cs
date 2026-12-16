@@ -1487,6 +1487,11 @@ namespace Foundry.WebApi.Migrations
 
                     b.HasKey("MonitoredRepositoryId", "IssueNumber");
 
+                    b.HasIndex("MonitoredRepositoryId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_review_conflict_checks_slot_holder")
+                        .HasFilter("holds_slot = 1");
+
                     b.ToTable("review_conflict_checks", (string)null);
                 });
 

@@ -187,4 +187,22 @@ public sealed class ReviewConflictCheckCompletedHandlerTests : IAsyncDisposable
         _fixture.Rows().ShouldBeEmpty();
         _fixture.Conflicted().ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task AConflictWhoseSlotAnotherCheckTookSinceTheLoad_WaitsForThatHolder()
+    {
+        // Arrange
+        _fixture.InReview(1);
+        _fixture.InReview(2, minutesAfterEntry: 5);
+        _fixture.ReviewCycle.BeforeNextRead = () => _fixture.TakeSlotInAnotherScopeAsync(1);
+
+        // Act
+        await _fixture.CompleteAsync(2, new BranchRebaseOutcome.Conflict(), checkKey: $"{Head(2)}:{DefaultHead}");
+
+        // Assert
+        List<ReviewConflictCheck> rows = _fixture.Rows();
+        rows.Select(r => (r.IssueNumber, r.HoldsSlot)).ShouldBe([(1, true), (2, false)]);
+        (await _fixture.Queries().GetConflictWaitsForAsync(_fixture.Repository.Id, 2, Head(2), TestContext.Current.CancellationToken))
+            .ShouldBe(1);
+    }
 }

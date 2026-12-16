@@ -74,21 +74,7 @@ internal sealed class ReviewConflictCheckCompletedHandler(
             return;
         }
 
-        LoadedReviewConflictQueue loaded = await store.LoadAsync(@event.RepositoryId, cancellationToken);
-        RecordedCheck recorded = loaded.Queue.Record(issue, pair, outcome, timeProvider.GetUtcNow());
-        if (recorded.IsNew)
-        {
-            store.Add(recorded.Row);
-        }
-
-        if (recorded.TookSlot)
-        {
-            await integrationEventDispatcher.DispatchAsync(
-                [new ReviewPullRequestConflicted(@event.RepositoryId, issue.IssueNumber, pair.PullRequestHeadSha)],
-                cancellationToken);
-        }
-
-        await store.SaveAsync(loaded, cancellationToken);
+        RecordedCheck recorded = await RecordAsync(@event.RepositoryId, reviewIssues, issue, pair, outcome, cancellationToken);
 
         logger.LogInformation(
             "Conflict check of issue #{IssueNumber} in repository {RepositoryId} found {Outcome}{SlotNote}.",
@@ -100,6 +86,46 @@ internal sealed class ReviewConflictCheckCompletedHandler(
         if (!recorded.TookSlot)
         {
             nudgeQueue.TryEnqueue(new Nudge(new NudgeKey(@event.RepositoryId, NudgePass.ReviewConflict)));
+        }
+    }
+
+    // A check that took the slot since this handler loaded the queue makes the save lose; loaded again, the slot reads
+    // held and the conflict waits. Losing twice leaves the event to the relay's retry.
+    private async Task<RecordedCheck> RecordAsync(
+        MonitoredRepositoryId repositoryId,
+        IReadOnlyList<ReviewIssueInfo> reviewIssues,
+        ReviewIssueInfo issue,
+        ReviewConflictPair pair,
+        ReviewConflictOutcome outcome,
+        CancellationToken cancellationToken)
+    {
+        const int maxAttempts = 2;
+        for (int attempt = 1; ; attempt++)
+        {
+            LoadedReviewConflictQueue loaded = await store.LoadAsync(repositoryId, cancellationToken);
+            RecordedCheck recorded = loaded.Queue.Record(reviewIssues, issue, pair, outcome, timeProvider.GetUtcNow());
+            if (recorded.IsNew)
+            {
+                store.Add(recorded.Row);
+            }
+
+            if (recorded.TookSlot)
+            {
+                await integrationEventDispatcher.DispatchAsync(
+                    [new ReviewPullRequestConflicted(repositoryId, issue.IssueNumber, pair.PullRequestHeadSha)],
+                    cancellationToken);
+            }
+
+            if (await store.SaveAsync(loaded, cancellationToken) is ReviewConflictSave.Saved)
+            {
+                return recorded;
+            }
+
+            if (attempt == maxAttempts)
+            {
+                throw new InvalidOperationException(
+                    $"Conflict check of issue #{issue.IssueNumber} in repository {repositoryId.Value} lost {maxAttempts} saves to concurrent checks.");
+            }
         }
     }
 

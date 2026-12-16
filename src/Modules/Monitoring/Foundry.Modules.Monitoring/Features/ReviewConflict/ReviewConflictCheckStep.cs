@@ -46,6 +46,8 @@ internal sealed class ReviewConflictCheckStep(
             await AdvanceAsync(repository, provider, loaded.Queue, reviewIssues, cancellationToken);
         }
 
+        // A lost save means a conflict check took the slot first: the waiting conflict this pass promoted stays waiting,
+        // and the discarded save took its ReviewPullRequestConflicted with it.
         await store.SaveAsync(loaded, cancellationToken);
     }
 

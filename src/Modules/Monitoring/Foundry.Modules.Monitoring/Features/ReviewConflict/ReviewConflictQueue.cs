@@ -101,10 +101,14 @@ internal sealed class ReviewConflictQueue
 
     /// <summary>
     /// Records what the check of <paramref name="pair"/> found for <paramref name="issue"/>. A conflict takes the slot
-    /// when the slot is free or already the issue's own, the issue has conflict-fix attempts left, and the checked head
-    /// is still its verified head; otherwise the conflict waits. A clean or up-to-date result leaves a held slot held.
+    /// when the slot is free or already the issue's own, the issue has conflict-fix attempts left, the checked head is
+    /// still its verified head, and no pull request that entered review before it waits with a conflict that could
+    /// take the slot itself (<see cref="Advance"/> sends that one first); otherwise the conflict waits. A clean or
+    /// up-to-date result leaves a held slot held. <paramref name="reviewIssues"/> must be every pull request of the
+    /// repository waiting in review.
     /// </summary>
     public RecordedCheck Record(
+        IReadOnlyList<ReviewIssueInfo> reviewIssues,
         ReviewIssueInfo issue,
         ReviewConflictPair pair,
         ReviewConflictOutcome outcome,
@@ -121,7 +125,9 @@ internal sealed class ReviewConflictQueue
             row.Record(pair, outcome, checkedAt);
         }
 
-        bool tookSlot = outcome is ReviewConflictOutcome.Conflict && CanTakeSlot(issue, pair);
+        bool tookSlot = outcome is ReviewConflictOutcome.Conflict
+            && CanTakeSlot(issue, pair)
+            && !HasOlderWaitingConflict(reviewIssues, issue, pair.DefaultHeadSha);
         if (tookSlot)
         {
             row.TakeSlot();
@@ -150,6 +156,21 @@ internal sealed class ReviewConflictQueue
         (SlotHolder is null || SlotHolder == issue.IssueNumber)
         && issue.RebaseConflictAttempts < issue.RebaseConflictAttemptLimit
         && string.Equals(issue.VerifiedHeadSha, pair.PullRequestHeadSha, StringComparison.Ordinal);
+
+    private bool HasOlderWaitingConflict(
+        IReadOnlyList<ReviewIssueInfo> reviewIssues,
+        ReviewIssueInfo issue,
+        string defaultHeadSha) =>
+        InCheckOrder(reviewIssues)
+            .TakeWhile(i => i.IssueNumber != issue.IssueNumber)
+            .Any(older =>
+            {
+                ReviewConflictPair olderPair = ReviewConflictPair.Of(older.VerifiedHeadSha!, defaultHeadSha);
+                return _rows.TryGetValue(older.IssueNumber, out ReviewConflictCheck? row)
+                    && row is { Outcome: ReviewConflictOutcome.Conflict, HoldsSlot: false }
+                    && row.IsFor(olderPair)
+                    && CanTakeSlot(older, olderPair);
+            });
 
     private static IEnumerable<ReviewIssueInfo> InCheckOrder(IEnumerable<ReviewIssueInfo> reviewIssues) =>
         reviewIssues

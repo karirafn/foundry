@@ -45,8 +45,12 @@ public sealed class ReviewConflictQueueRules
 
     private static ReviewConflictQueue Empty() => ReviewConflictQueue.From(RepositoryId, []);
 
-    private static RecordedCheck Conflict(ReviewConflictQueue queue, ReviewIssueInfo issue, string defaultHead = DefaultHead) =>
-        queue.Record(issue, PairOf(issue, defaultHead), ReviewConflictOutcome.Conflict, Now);
+    private static RecordedCheck Conflict(
+        ReviewConflictQueue queue,
+        ReviewIssueInfo issue,
+        string defaultHead = DefaultHead,
+        IReadOnlyList<ReviewIssueInfo>? inReview = null) =>
+        queue.Record(inReview ?? [issue], issue, PairOf(issue, defaultHead), ReviewConflictOutcome.Conflict, Now);
 
     [Fact]
     public void Record_OnePullRequestConflicting_TakesTheFreeSlot()
@@ -143,7 +147,7 @@ public sealed class ReviewConflictQueueRules
 
         // Act
         queue.Forget(new HashSet<int> { 1, 2 });
-        RecordedCheck recorded = queue.Record(fixedHolder, PairOf(fixedHolder), ReviewConflictOutcome.Clean, Now);
+        RecordedCheck recorded = queue.Record([fixedHolder, second], fixedHolder, PairOf(fixedHolder), ReviewConflictOutcome.Clean, Now);
 
         // Assert
         recorded.Row.HoldsSlot.ShouldBeTrue();
@@ -194,7 +198,7 @@ public sealed class ReviewConflictQueueRules
         // Arrange
         ReviewConflictQueue queue = Empty();
         ReviewIssueInfo checkedClean = Review(1);
-        queue.Record(checkedClean, PairOf(checkedClean), ReviewConflictOutcome.Clean, Now);
+        queue.Record([checkedClean], checkedClean, PairOf(checkedClean), ReviewConflictOutcome.Clean, Now);
         ReviewIssueInfo noHead = Review(2, minutesAfterEntry: 1) with { VerifiedHeadSha = null };
         ReviewIssueInfo notYetChecked = Review(3, minutesAfterEntry: 2);
 
@@ -229,6 +233,7 @@ public sealed class ReviewConflictQueueRules
 
         // Act
         RecordedCheck recorded = queue.Record(
+            [moved],
             moved,
             ReviewConflictPair.Of(Head(1), DefaultHead),
             ReviewConflictOutcome.Conflict,
@@ -254,5 +259,43 @@ public sealed class ReviewConflictQueueRules
         recorded.ShouldSatisfyAllConditions(
             () => recorded.TookSlot.ShouldBeTrue(),
             () => recorded.IsNew.ShouldBeFalse());
+    }
+
+    [Fact]
+    public void Record_WhenAnOlderWaitingConflictCanTakeTheFreeSlot_TheNewerConflictWaitsAndAdvanceSendsTheOlderFirst()
+    {
+        // Arrange
+        ReviewConflictQueue queue = Empty();
+        ReviewIssueInfo older = Review(2, minutesAfterEntry: 5);
+        ReviewIssueInfo newer = Review(3, minutesAfterEntry: 10);
+        Conflict(queue, Review(1));
+        Conflict(queue, older, inReview: [Review(1), older]);
+        queue.Forget(new HashSet<int> { 2, 3 });
+
+        // Act
+        RecordedCheck recorded = Conflict(queue, newer, inReview: [older, newer]);
+        ReviewConflictStep step = queue.Advance([older, newer], DefaultHead);
+
+        // Assert
+        recorded.TookSlot.ShouldBeFalse();
+        step.ShouldBeOfType<ReviewConflictStep.Fix>().Issue.IssueNumber.ShouldBe(2);
+        queue.WaitsFor(3, Head(3)).ShouldBe(2);
+    }
+
+    [Fact]
+    public void Record_WhenTheOlderWaitingConflictIsAtTheCap_TheNewerConflictTakesTheFreeSlot()
+    {
+        // Arrange
+        ReviewConflictQueue queue = Empty();
+        ReviewIssueInfo older = Review(2, minutesAfterEntry: 5, conflictAttempts: 2);
+        ReviewIssueInfo newer = Review(3, minutesAfterEntry: 10);
+        Conflict(queue, older, inReview: [older]);
+
+        // Act
+        RecordedCheck recorded = Conflict(queue, newer, inReview: [older, newer]);
+
+        // Assert
+        recorded.TookSlot.ShouldBeTrue();
+        queue.SlotHolder.ShouldBe(3);
     }
 }

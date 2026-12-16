@@ -122,10 +122,21 @@ internal sealed class StubReviewCycleQueries : IReviewCycleQueries
 {
     public HashSet<int> IssueNumbers { get; } = [];
 
-    public Task<IReadOnlySet<int>> GetReviewCycleIssueNumbersAsync(
+    /// <summary>Runs once, on the next read: a concurrent scope saving between this scope's load and save.</summary>
+    public Func<Task>? BeforeNextRead { get; set; }
+
+    public async Task<IReadOnlySet<int>> GetReviewCycleIssueNumbersAsync(
         MonitoredRepositoryId repositoryId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlySet<int>>(new HashSet<int>(IssueNumbers));
+        CancellationToken cancellationToken)
+    {
+        if (BeforeNextRead is { } concurrent)
+        {
+            BeforeNextRead = null;
+            await concurrent();
+        }
+
+        return new HashSet<int>(IssueNumbers);
+    }
 }
 
 /// <summary>An <see cref="IIssueProvider"/> that answers the default branch's head and counts the reads.</summary>

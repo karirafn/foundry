@@ -137,4 +137,27 @@ public sealed class RunAsync : IAsyncDisposable
             r => r.HoldsSlot.ShouldBeTrue());
         _fixture.Processor.Processed.OfType<ReviewConflictQueueChanged>().Last().IssueNumbers.ShouldBe([1, 2]);
     }
+
+    [Fact]
+    public async Task WhenAConcurrentCheckTakesTheFreeSlotFirst_TheWaitingConflictKeepsWaitingAndTheQueueStillLoads()
+    {
+        // Arrange
+        _fixture.InReview(1);
+        _fixture.InReview(2, minutesAfterEntry: 5);
+        await _fixture.RunStepAsync();
+        await _fixture.CompleteAsync(1, new BranchRebaseOutcome.Conflict());
+        _fixture.InRevision(1);
+        await _fixture.RunStepAsync();
+        await _fixture.CompleteAsync(2, new BranchRebaseOutcome.Conflict());
+        _fixture.LeftReview(1);
+        _fixture.InReview(3, minutesAfterEntry: 10);
+        _fixture.ReviewCycle.BeforeNextRead = () => _fixture.TakeSlotInAnotherScopeAsync(3);
+
+        // Act
+        await _fixture.RunStepAsync();
+        await _fixture.RunStepAsync();
+
+        // Assert
+        _fixture.Rows().Select(r => (r.IssueNumber, r.HoldsSlot)).ShouldBe([(2, false), (3, true)]);
+    }
 }

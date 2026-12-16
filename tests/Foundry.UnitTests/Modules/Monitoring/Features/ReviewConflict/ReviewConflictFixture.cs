@@ -15,6 +15,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using Shouldly;
+
 using Xunit;
 
 namespace Foundry.UnitTests.Modules.Monitoring.Features.ReviewConflict;
@@ -133,6 +135,32 @@ internal sealed class ReviewConflictFixture : IAsyncDisposable
                 outcome,
                 checkKey ?? Rebaser.Checks.Last(c => c.IssueNumber == number).CheckKey),
             TestContext.Current.CancellationToken);
+
+    /// <summary>
+    /// Records a conflict of issue <paramref name="number"/> that takes the free slot in a second scope on the same
+    /// database, the way a concurrent completion handler does.
+    /// </summary>
+    public async Task TakeSlotInAnotherScopeAsync(int number)
+    {
+        await using FoundryDbContext other = new(
+            new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite(_connection).Options);
+        ReviewConflictQueueStore store = new(other, ReviewCycle, Processor, NullLogger<ReviewConflictQueueStore>.Instance);
+        ReviewIssueInfo issue = IssueQueries.ReviewIssues.Single(i => i.IssueNumber == number);
+        LoadedReviewConflictQueue loaded = await store.LoadAsync(Repository.Id, TestContext.Current.CancellationToken);
+        RecordedCheck recorded = loaded.Queue.Record(
+            [issue],
+            issue,
+            ReviewConflictPair.Of(issue.VerifiedHeadSha!, DefaultHead),
+            ReviewConflictOutcome.Conflict,
+            Now);
+        recorded.TookSlot.ShouldBeTrue();
+        if (recorded.IsNew)
+        {
+            store.Add(recorded.Row);
+        }
+
+        (await store.SaveAsync(loaded, TestContext.Current.CancellationToken)).ShouldBe(ReviewConflictSave.Saved);
+    }
 
     public IReadOnlyList<ReviewPullRequestConflicted> Conflicted() =>
         Dispatcher.DispatchedEvents.OfType<ReviewPullRequestConflicted>().ToList();

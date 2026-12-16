@@ -26,7 +26,7 @@ public sealed class From
             RebaseConflictAttempts: 0,
             RebaseConflictAttemptLimit: 2);
         return ReviewConflictQueue.From(repositoryId, [])
-            .Record(issue, ReviewConflictPair.Of("aaaa", "bbbb"), ReviewConflictOutcome.Conflict, Now)
+            .Record([issue], issue, ReviewConflictPair.Of("aaaa", "bbbb"), ReviewConflictOutcome.Conflict, Now)
             .Row;
     }
 

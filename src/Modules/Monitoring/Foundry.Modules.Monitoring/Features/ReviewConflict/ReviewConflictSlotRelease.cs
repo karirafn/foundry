@@ -10,8 +10,10 @@ namespace Foundry.Modules.Monitoring.Features.ReviewConflict;
 
 /// <summary>
 /// Nudges the review conflict check when the slot holder leaves the review cycle, so the check frees the slot and
-/// moves on at once rather than on the next push or scheduled poll. Nudges never change state, so redelivery only adds
-/// a coalesced nudge; the scheduled poll frees a slot whose holder left any other way.
+/// moves on at once rather than on the next push or scheduled poll. It listens to every exit the Issues module announces
+/// (finished, merge pending, awaiting input); the scheduled poll frees a slot whose holder left unannounced (a failed
+/// review run, a transient failure retried automatically). Nudges never change state, so redelivery only adds a
+/// coalesced nudge.
 /// </summary>
 internal sealed class ReviewConflictSlotRelease(DbContext dbContext, WebhookNudgeQueue nudgeQueue)
 {
@@ -55,5 +57,14 @@ internal sealed class ReviewConflictIssueEnteredMergePendingHandler(ReviewConfli
     : IIntegrationEventHandler<IssueEnteredMergePending>
 {
     public Task HandleAsync(IssueEnteredMergePending @event, CancellationToken cancellationToken) =>
+        slotRelease.NudgeIfHolderAsync(@event.RepositoryId, @event.IssueNumber, cancellationToken);
+}
+
+/// <summary>A slot holder whose fix stops to ask a person questions leaves the review cycle: its slot frees.</summary>
+[IntegrationEventHandlerIdentity("Monitoring.ReviewConflictSlotReleaseOnAwaitingInput")]
+internal sealed class ReviewConflictIssueEnteredAwaitingInputHandler(ReviewConflictSlotRelease slotRelease)
+    : IIntegrationEventHandler<IssueEnteredAwaitingInput>
+{
+    public Task HandleAsync(IssueEnteredAwaitingInput @event, CancellationToken cancellationToken) =>
         slotRelease.NudgeIfHolderAsync(@event.RepositoryId, @event.IssueNumber, cancellationToken);
 }
