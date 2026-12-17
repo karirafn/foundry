@@ -468,6 +468,34 @@ public sealed class TickAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenAgentKilledBackoffHasElapsedUnderItsCap_TransitionsToQueued()
+    {
+        // Arrange
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        // Act
+        Issue? persisted = await TickAndReloadAsync(
+            FailedWith(FailureCategory.AgentKilled, now.AddMinutes(-1.5)), streak: 1, now);
+
+        // Assert
+        persisted.ShouldBeOfType<FreshQueuedIssue>();
+    }
+
+    [Fact]
+    public async Task WhenAgentKilledTwiceInARow_StaysFailed()
+    {
+        // Arrange
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        // Act
+        Issue? persisted = await TickAndReloadAsync(
+            FailedWith(FailureCategory.AgentKilled, now.AddMinutes(-1.5)), streak: 2, now);
+
+        // Assert
+        persisted.ShouldBeOfType<FailedIssue>();
+    }
+
+    [Fact]
     public async Task WhenProviderUnreachableFailedOneMinuteAgo_ItWaitsForItsTwoMinuteBackoff()
     {
         // Arrange

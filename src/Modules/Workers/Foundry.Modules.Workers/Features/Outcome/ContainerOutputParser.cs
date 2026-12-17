@@ -153,6 +153,8 @@ internal sealed partial class ContainerOutputParser(
 
     public LanguageLoads? ParseLanguageRules(string? fullLog) => LanguageRulesLineParser.Parse(fullLog);
 
+    public ClaudeSignaled? ParseClaudeSignaled(string? log) => ClaudeSignaledLineParser.Parse(log);
+
     public RunPlanUsage? ParsePlanUsage(string? fullLog)
     {
         if (string.IsNullOrWhiteSpace(fullLog))
