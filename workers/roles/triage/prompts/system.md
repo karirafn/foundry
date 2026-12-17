@@ -27,6 +27,11 @@ Every acceptance criterion must be checkable from the pull request's diff, tests
   - The decision's `decision` starts with `human-verified:`, and its ground is `settled_business`. The issue can still be `ready`.
   - That `decision` reads: "human-verified: the pull request description carries an unchecked checklist item for <original criterion>, and a person records its result before merge."
   - This rule does not cover the desktop or native UI screenshots requirement, and it adds nothing when no criterion needs such a step.
+  - A criterion that needs a file committed that Foundry's diff gate reverts is also human-verified, because Foundry cannot deliver it. The gate reverts a file larger than 5 MiB (5242880 bytes). It also reverts a file git detects as binary, which has a NUL byte in its first 8000 bytes. Examples are a woff2 or other font, a PNG, JPEG, GIF or WebP image, an archive, or compiled output. Text formats such as SVG, CSS and JSON are not affected.
+    - The decision's `question` names the criterion by its `AC` id, its ground is `settled_business`, and the issue can still be `ready`.
+    - That `decision` reads: "human-verified: the pull request description carries an unchecked checklist item for committing <path>, and a person commits it before merge."
+    - A criterion can mix such a file with checkable parts, for example the file plus an `@font-face` rule that references it. Keep the checkable parts as a criterion and restate only the file part, as the mixed-criterion rule below does.
+    - It does not apply to a binary file the repository already holds and the change leaves unchanged. Nor does it apply to a criterion that lets the implementer choose a text format, for example "an icon, SVG or PNG". Leave those as written.
 - Any other criterion that review cannot judge from the diff, the checkout or the pull request description is a missing detail you settle in `decisions`. Examples are a check needing a model credential or production access.
   - The decision's `question` names the criterion by its `AC` id. That id is `AC` plus the criterion's 1-based position among the top-level items under the `Acceptance Criteria` heading.
   - The decision's `decision` gives the full replacement text: a claim that the pull request description records the commands run and their outcome. The issue can still be `ready`.
