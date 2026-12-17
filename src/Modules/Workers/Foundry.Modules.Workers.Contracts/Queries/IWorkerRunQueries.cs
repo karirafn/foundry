@@ -12,6 +12,14 @@ public interface IWorkerRunQueries
         Guid workerRunId,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Every run of the issue, of any role, oldest first; empty for an issue with none. Runs created at the same instant
+    /// are ordered by run ID.
+    /// </summary>
+    Task<IReadOnlyList<IssueRunSummary>> GetRunsForIssueAsync(
+        Guid issueId,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyDictionary<Guid, RunAggregate>> GetRunAggregatesForIssuesAsync(
         IReadOnlyCollection<Guid> issueIds,
         CancellationToken cancellationToken);
