@@ -42,6 +42,16 @@ internal sealed class ReviewRunCompletedHandler(
             return;
         }
 
+        if (@event.Outcome is ReviewVerdictOutcome.ChangesRequested
+            && reviewing.ReviewFixAttempts < Issue.ReviewMaxFixRuns
+            && reviewing.GateRevertedPaths.Count > 0)
+        {
+            logger.LogInformation(
+                "Review requested changes on issue {IssueNumber} but the Diff gate reverted {RevertedPaths}; routing to a person instead of a fix run.",
+                reviewing.IssueNumber,
+                string.Join(", ", reviewing.GateRevertedPaths));
+        }
+
         Issue next = reviewing.ResolveVerdict(@event.Outcome, @event.PatchId, FindingsOf(@event), timeProvider.GetUtcNow());
         await db.TransitionAsync(reviewing, next, TransitionOrigin.Run(@event.WorkerRunId), domainEventDispatcher, cancellationToken);
     }
