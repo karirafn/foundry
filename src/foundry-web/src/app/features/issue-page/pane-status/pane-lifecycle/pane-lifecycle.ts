@@ -25,18 +25,28 @@ import { LifecycleRailComponent } from '../../../../shared/components/lifecycle-
 import { TaskListComponent } from '../../../../shared/components/task-list/task-list';
 import {
   TaskListItem,
+  formatElapsed,
   taskListItems,
   taskOrdinal,
 } from '../../../../shared/utils/agent-activity-format';
 import { LifecycleStep, currentStep } from '../../../issues/lifecycle.model';
+import { railView, stepStatusText } from '../../../../shared/components/lifecycle-rail/lifecycle-rail.model';
+
+/** The current step named under the rail: its label, its status with the time since, and where it sits. */
+export interface LifecycleCaption {
+  readonly label: string;
+  readonly status: string;
+  readonly position: string;
+}
 
 let nextId = 0;
 
 const TICK_MS = 1000;
 
 /**
- * The pane's Lifecycle section: the vertical rail, with the running Claude step's task checklist
- * nested under that step behind a Tasks toggle, open by default.
+ * The issue page's Lifecycle section: the full-width horizontal rail, a caption naming the current
+ * step (its label shows only once the rail drops its labels), and the running Claude step's task
+ * checklist behind a Tasks toggle, open by default.
  */
 @Component({
   selector: 'fd-pane-lifecycle',
@@ -90,6 +100,22 @@ export class PaneLifecycleComponent {
     return activity === null ? '' : `task ${taskOrdinal(activity)} of ${activity.tasks.length}`;
   });
 
+  protected readonly caption: Signal<LifecycleCaption | null> = computed(() => {
+    const steps = railView(this.lifecycle(), this.round(), null);
+    const index = steps.findIndex((s) => s.current);
+    if (index < 0) {
+      return null;
+    }
+    const enteredAt = this.enteredAt();
+    const elapsed = enteredAt === null ? null : formatElapsed(this.now() - Date.parse(enteredAt));
+    const step = `step ${index + 1} of ${steps.length}`;
+    return {
+      label: steps[index].label,
+      status: stepStatusText(steps[index], elapsed),
+      position: this.round() > 1 ? `Round ${this.round()}, ${step}` : `Step ${index + 1} of ${steps.length}`,
+    };
+  });
+
   protected readonly hasTasks: Signal<boolean> = computed(() => this.tasks().length > 0);
 
   // Open by default, and open again for each issue.
@@ -113,7 +139,7 @@ export class PaneLifecycleComponent {
         return;
       }
       untracked(() => {
-        const extra = this._host.querySelector('.rail__extra');
+        const extra = this._host.querySelector('.pane-lifecycle__tasks');
         if (extra !== null && extra.contains(this._document.activeElement)) {
           this.focusLost.emit();
         }

@@ -17,7 +17,7 @@ function ruleBody(css: string, selector: string): string {
 }
 
 describe('pane-facts stylesheet badge chips', () => {
-  const paneFactsPath = 'src/app/features/issue-pane/pane-facts/pane-facts.scss';
+  const paneFactsPath = 'src/app/features/issue-page/pane-facts/pane-facts.scss';
 
   it('gives the base .badge class its pill shape and typography', () => {
     // Act
@@ -31,7 +31,7 @@ describe('pane-facts stylesheet badge chips', () => {
 });
 
 describe('callout chip styles (#862)', () => {
-  const paneStatusPath = 'src/app/features/issue-pane/pane-status/pane-status.scss';
+  const paneStatusPath = 'src/app/features/issue-page/pane-status/pane-status.scss';
   const stateBadgePath = 'src/app/shared/components/state-badge/state-badge.scss';
 
   it.each(['.badge--retrying', '.badge--retry-exhausted', '.badge--failure-timed-out', '.badge--failed'])(

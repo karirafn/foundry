@@ -2,34 +2,33 @@ import {
   ChangeDetectionStrategy,
   Component,
   InputSignal,
-  OutputEmitterRef,
   Signal,
   computed,
   inject,
   input,
-  output,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { SafeHrefPipe } from '../../../../shared/pipes/safe-href.pipe';
+import { BOARD_ORIGIN } from '../../../issue-page/issue-origin';
 import { IssueActionRequest, IssueActionsService } from '../../../issues/issue-actions.service';
 import { NeedsItem, RowActionKind, RowActionSpec, rowAction } from '../../board.model';
 
 /**
  * The one primary control of a Needs you row: a provider link, an action run through
- * IssueActionsService (which shares its confirmation and pending state with the pane), or Review,
- * which opens the pane. It sits outside the row's title button, so activating it never opens the
- * pane unless it is Review.
+ * IssueActionsService (which shares its confirmation and pending state with the issue page), or
+ * Review, which links to the issue's page. It sits outside the row's title link, so activating it
+ * never opens the page unless it is Review.
  */
 @Component({
   selector: 'fd-row-action',
-  imports: [SafeHrefPipe],
+  imports: [RouterLink, SafeHrefPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './row-action.html',
   styleUrl: './row-action.scss',
 })
 export class RowActionComponent {
   readonly item: InputSignal<NeedsItem> = input.required<NeedsItem>();
-  /** Emits the Review button, so focus returns to it when the pane closes. */
-  readonly open: OutputEmitterRef<HTMLElement> = output<HTMLElement>();
+  protected readonly boardOrigin = BOARD_ORIGIN;
 
   private readonly _issueActions = inject(IssueActionsService);
 
@@ -37,7 +36,7 @@ export class RowActionComponent {
 
   private readonly _issueId: Signal<string> = computed(() => this.item().issue.id);
 
-  /** Any action on the issue is in flight, from this row or the pane: the button ignores clicks. */
+  /** Any action on the issue is in flight, from this row or the issue page: the button ignores clicks. */
   protected readonly busy: Signal<boolean> = computed(() =>
     this._issueActions.pending(this._issueId())(),
   );
@@ -50,7 +49,7 @@ export class RowActionComponent {
     );
   });
 
-  /** The failure of the action this row offers; another action's error belongs to the pane. */
+  /** The failure of the action this row offers; another action's error belongs to the issue page. */
   protected readonly error: Signal<string | null> = computed(() => {
     const spec = this.spec();
     const failure = this._issueActions.failure(this._issueId())();

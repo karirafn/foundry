@@ -1,0 +1,233 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  OnInit,
+  Signal,
+  WritableSignal,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
+import { DOCUMENT, Location } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Subscription, map } from 'rxjs';
+import { LoadOutcome, combineOutcomes } from '../../core/models/load-outcome';
+import { ConnectionGateComponent } from '../../shared/components/connection-gate/connection-gate';
+import { WORKING_STATES } from '../../shared/utils/issue-state';
+import { IssueDetail, IssueSummary } from '../issues/issue.model';
+import { IssueService, SAFE_ID_RE } from '../issues/issue.service';
+import { WorkerRunDetail } from '../workers/worker-run.model';
+import { WorkerRunService } from '../workers/worker-run.service';
+import { IssueOrigin, originOf } from './issue-origin';
+import { PaneActivityComponent } from './pane-activity/pane-activity';
+import { PaneClarificationsComponent } from './pane-clarifications/pane-clarifications';
+import { PaneFactsComponent } from './pane-facts/pane-facts';
+import { PaneHeaderComponent } from './pane-header/pane-header';
+import { PanePostmortemComponent } from './pane-postmortem/pane-postmortem';
+import { PaneReviewComponent } from './pane-review/pane-review';
+import { PaneStatusComponent } from './pane-status/pane-status';
+
+export const ISSUE_PAGE_TITLE_ID = 'issue-page-title';
+
+const ORIGIN_LINKS: Readonly<Record<IssueOrigin, { readonly label: string; readonly route: string }>> = {
+  board: { label: 'Board', route: '/' },
+  history: { label: 'History', route: '/issues' },
+};
+
+/**
+ * One issue's page at `/issues/:id`: the header, the lifecycle rail, the Now block with its actions,
+ * then the clarification log, the review, the facts, while a worker runs its activity, and the
+ * finished issue's post-mortem. It loads its own detail, so a deep link needs no board list, and
+ * refetches it on the issue's updates, a reconnect and the tab becoming visible.
+ */
+@Component({
+  selector: 'fd-issue-page',
+  imports: [
+    RouterLink,
+    ConnectionGateComponent,
+    PaneHeaderComponent,
+    PaneStatusComponent,
+    PaneClarificationsComponent,
+    PaneReviewComponent,
+    PaneFactsComponent,
+    PaneActivityComponent,
+    PanePostmortemComponent,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './issue-page.html',
+  styleUrl: './issue-page.scss',
+})
+export class IssuePageComponent implements OnInit {
+  protected readonly issueService = inject(IssueService);
+  private readonly _workerRunService = inject(WorkerRunService);
+  private readonly _route = inject(ActivatedRoute);
+  private readonly _router = inject(Router);
+  private readonly _location = inject(Location);
+  private readonly _document = inject(DOCUMENT);
+  private readonly _host: HTMLElement = inject(ElementRef<HTMLElement>).nativeElement;
+  private readonly _injector = inject(Injector);
+  private _destroyed = false;
+
+  protected readonly titleId = ISSUE_PAGE_TITLE_ID;
+
+  /** The `:id` route parameter. */
+  protected readonly issueId: Signal<string> = toSignal(
+    this._route.paramMap.pipe(map((params) => params.get('id') ?? '')),
+    { initialValue: this._route.snapshot.paramMap.get('id') ?? '' },
+  );
+
+  private readonly _validId: Signal<boolean> = computed(() => SAFE_ID_RE.test(this.issueId()));
+
+  /** The list the page was opened from, which the breadcrumb leads back to. */
+  protected readonly origin = ORIGIN_LINKS[
+    originOf(this._router.getCurrentNavigation()?.extras.state ?? this._location.getState())
+  ];
+
+  /** The loaded detail of this page's issue, or null while it loads. */
+  protected readonly detail: Signal<IssueDetail | null> = computed(() => {
+    const detail = this.issueService.issueDetail();
+    return detail?.id === this.issueId() ? detail : null;
+  });
+
+  /** The issue's summary: the live one on the board when the list holds it, else the loaded detail's own. */
+  protected readonly summary: Signal<IssueSummary | null> = computed(() => {
+    const id = this.issueId();
+    return this.issueService.issues().find((i) => i.id === id) ?? this.detail()?.summary ?? null;
+  });
+
+  protected readonly queuePosition: Signal<number | null> = computed(() => {
+    const index = this.issueService.eligibleQueuedIssues().findIndex((i) => i.id === this.issueId());
+    return index < 0 ? null : index + 1;
+  });
+
+  private readonly _run: WritableSignal<WorkerRunDetail | null> = signal(null);
+  protected readonly run: Signal<WorkerRunDetail | null> = this._run.asReadonly();
+
+  protected readonly pullRequestUrl: Signal<string | null> = computed(
+    () => this.summary()?.pullRequestUrl ?? this.run()?.publish?.pullRequestUrl ?? null);
+
+  /** Activity shows only while a worker runs: a working state that is not publishing. */
+  protected readonly showsActivity: Signal<boolean> = computed(() => {
+    const detail = this.detail();
+    if (detail === null || !WORKING_STATES.has(detail.state)) {
+      return false;
+    }
+    return (this.summary()?.publishPhase ?? null) === null;
+  });
+
+  // Whether a detail of this id has loaded since the page opened on it: a 404 after one reads as
+  // untracked, a 404 before one as not found.
+  private readonly _loadedOnce: WritableSignal<boolean> = linkedSignal({
+    source: this.issueId,
+    computation: () => false,
+  });
+
+  private readonly _missing: Signal<boolean> = computed(
+    () => this.issueService.selectedIssueId() === this.issueId() && this.issueService.detailMissing(),
+  );
+
+  protected readonly notFound: Signal<boolean> = computed(
+    () => !this._validId() || (this._missing() && !this._loadedOnce()),
+  );
+
+  protected readonly untracked: Signal<boolean> = computed(() => this._missing() && this._loadedOnce());
+
+  /** Refetched after a reconnect: the connection gate waits on it. */
+  protected readonly reload = async (): Promise<LoadOutcome> => {
+    const [detail, list] = await Promise.all([
+      this.issueService.refreshDetail(),
+      this.issueService.initialLoading() ? this.issueService.loadIssues() : Promise.resolve<LoadOutcome>('loaded'),
+    ]);
+    // An issue that is gone is a state the page shows, not a failed load.
+    return combineOutcomes([this.issueService.detailMissing() ? 'loaded' : detail, list]);
+  };
+
+  protected readonly upToDate = (): string => {
+    const number = this.summary()?.issueNumber;
+    return number === undefined ? 'Issue is up to date.' : `Issue #${number} is up to date.`;
+  };
+
+  constructor() {
+    effect(() => {
+      const id = this.issueId();
+      const valid = this._validId();
+      untracked(() => {
+        if (valid) {
+          if (this.issueService.selectedIssueId() !== id || this.issueService.issueDetail()?.id !== id) {
+            this.issueService.selectIssue(id);
+          }
+        } else if (this.issueService.selectedIssueId() !== null) {
+          this.issueService.selectIssue(null);
+        }
+        this._focusHeading();
+      });
+    });
+
+    effect(() => {
+      if (this.detail() !== null) {
+        untracked(() => this._loadedOnce.set(true));
+      }
+    });
+
+    // Each detail load refreshes the run, so its state follows the issue's.
+    let runSub: Subscription | null = null;
+    effect(() => {
+      const detail = this.detail();
+      const workerRunId = detail?.stateDetails?.workerRunId ?? null;
+      runSub?.unsubscribe();
+      runSub = null;
+      if (workerRunId === null) {
+        this._run.set(null);
+        return;
+      }
+      if (untracked(() => this._run())?.workerRunId !== workerRunId) {
+        this._run.set(null);
+      }
+      runSub = this._workerRunService.getDetail(workerRunId).subscribe((run) => this._run.set(run));
+    });
+
+    const onVisible = (): void => {
+      if (this._document.visibilityState === 'visible') {
+        void this.issueService.refreshDetail();
+      }
+    };
+    this._document.addEventListener('visibilitychange', onVisible);
+
+    inject(DestroyRef).onDestroy(() => {
+      this._destroyed = true;
+      runSub?.unsubscribe();
+      this._document.removeEventListener('visibilitychange', onVisible);
+      this.issueService.selectIssue(null);
+    });
+  }
+
+  ngOnInit(): void {
+    // A deep link arrives before any list: the queue position and the live summary need it.
+    if (this.issueService.initialLoading()) {
+      void this.issueService.loadIssues();
+    }
+  }
+
+  protected retry(): void {
+    this.issueService.loadDetail(this.issueId());
+  }
+
+  private _focusHeading(): void {
+    afterNextRender(
+      () => {
+        if (!this._destroyed) {
+          this._host.querySelector<HTMLElement>(`#${ISSUE_PAGE_TITLE_ID}`)?.focus({ preventScroll: true });
+        }
+      },
+      { injector: this._injector },
+    );
+  }
+}

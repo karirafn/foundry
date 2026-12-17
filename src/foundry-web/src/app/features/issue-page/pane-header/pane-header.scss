@@ -1,0 +1,85 @@
+@use '../../../../styles/controls' as *;
+
+:host {
+  display: block;
+}
+
+.pane-header__title {
+  color: var(--fd-text-primary);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0;
+  max-width: 62ch;
+  overflow-wrap: anywhere;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.pane-header__number {
+  color: var(--fd-text-secondary);
+  font-weight: 500;
+}
+
+.pane-header__meta {
+  align-items: baseline;
+  color: var(--fd-text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  gap: var(--fd-spacing-xs) var(--fd-spacing-lg);
+  margin-top: var(--fd-spacing-xs);
+}
+
+.pane-header__repo {
+  font-family: var(--fd-font-mono);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.pane-header__links {
+  display: contents;
+}
+
+.pane-header__link {
+  align-items: center;
+  color: var(--fd-text-link);
+  display: inline-flex;
+  gap: var(--fd-spacing-xs);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.pane-header__icon {
+  flex: none;
+}
+
+.pane-header__bar {
+  animation: fd-skeleton-shimmer 1.5s ease-in-out infinite;
+  background: linear-gradient(
+    90deg,
+    var(--fd-border-default) 0%,
+    var(--fd-bg-card-hover) 50%,
+    var(--fd-border-default) 100%
+  );
+  background-size: 200% 100%;
+  border-radius: var(--fd-radius-sm);
+  display: block;
+  height: 1.125rem;
+  margin-top: var(--fd-spacing-xs);
+  width: 80%;
+
+  &--short {
+    height: 0.875rem;
+    width: 4rem;
+  }
+}

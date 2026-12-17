@@ -1,10 +1,10 @@
 <section class="pane-activity" [attr.aria-labelledby]="headingId">
-  <h3 class="pane-activity__heading" [id]="headingId">
+  <h2 class="pane-activity__heading" [id]="headingId">
     <span class="pane-activity__title">Activity</span>
     @if (elapsed(); as e) {
       <span class="pane-activity__elapsed" [class.pane-activity__elapsed--silent]="e.silent">{{ e.text }}</span>
     }
-  </h3>
+  </h2>
 
   <!-- Always mounted; its text changes on step changes only. -->
   <p class="sr-only pane-activity__announcer" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>

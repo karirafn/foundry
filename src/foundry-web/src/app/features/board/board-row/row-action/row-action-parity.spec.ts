@@ -1,4 +1,4 @@
-import { buildCallout } from '../../../issue-pane/pane-callout.model';
+import { buildCallout } from '../../../issue-page/pane-callout.model';
 import { IssueDetail, IssueStateDetails, IssueSummary } from '../../../issues/issue.model';
 import { IssueState } from '../../../../shared/utils/issue-state';
 import { buildBoardGroups, rowAction } from '../../board.model';

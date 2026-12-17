@@ -33,7 +33,7 @@
             animate.enter="history-page__item--enter"
             [attr.data-issue-id]="issue.id"
           >
-            <fd-board-row [issue]="issue" (open)="selection.open(issue.id, $event)">
+            <fd-board-row [issue]="issue" origin="history">
               <span
                 rowLead
                 class="history-page__lead-tag"
@@ -82,17 +82,4 @@
 
   <!-- Always mounted so a change of text is announced. -->
   <span aria-live="polite" class="history-page__announcer sr-only">{{ announcement() }}</span>
-
-  <fd-side-sheet
-    [open]="selection.isOpen()"
-    [labelledBy]="paneTitleId"
-    [closeButton]="false"
-    (dismissed)="selection.close()"
-  >
-    <ng-template>
-      @if (selection.paneId(); as id) {
-        <fd-issue-pane [issueId]="id" [summary]="selection.summary()" (closed)="selection.close()" />
-      }
-    </ng-template>
-  </fd-side-sheet>
 </section>

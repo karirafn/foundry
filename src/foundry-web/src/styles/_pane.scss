@@ -1,4 +1,4 @@
-/// The issue pane's section-heading style: a small, uppercase, secondary-text h3 above each section.
+/// The issue page's section-heading style: a small, uppercase, secondary-text h2 above each section.
 @mixin pane-section-heading {
   color: var(--fd-text-secondary);
   font-size: 0.75rem;

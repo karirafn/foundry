@@ -23,7 +23,6 @@
             [issue]="item.issue"
             [phase]="item.phase"
             [moved]="item.moved"
-            (open)="open.emit({ id: item.issue.id, invoker: $event })"
           >
             <span rowLead class="needs-group__reason" [attr.data-tone]="item.reason.tone">{{
               item.reason.label
@@ -47,7 +46,6 @@
               <fd-row-action
                 rowAction
                 [item]="item"
-                (open)="open.emit({ id: item.issue.id, invoker: $event })"
               />
             }
           </fd-board-row>

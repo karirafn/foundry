@@ -1,0 +1,65 @@
+<fd-connection-gate [reload]="reload" [upToDate]="upToDate">
+  <ng-template>
+    <article class="issue-page" [attr.aria-labelledby]="titleId">
+      <nav class="issue-page__crumbs" aria-label="Breadcrumb">
+        <ol>
+          <li><a [routerLink]="origin.route">{{ origin.label }}</a></li>
+          <li aria-current="page">
+            @if (notFound()) {
+              Not found
+            } @else if (summary(); as s) {
+              #{{ s.issueNumber }}
+            } @else {
+              Issue
+            }
+          </li>
+        </ol>
+      </nav>
+
+      @if (notFound()) {
+        <div class="issue-page__missing">
+          <h1 [id]="titleId" class="issue-page__missing-title" tabindex="-1">Issue not found</h1>
+          <p>Foundry tracks no issue at this address.</p>
+          <p class="issue-page__missing-links">
+            <a routerLink="/">Go to the Board</a>
+            <a routerLink="/issues">Go to History</a>
+          </p>
+        </div>
+      } @else {
+        <fd-pane-header
+          [issue]="summary()"
+          [titleId]="titleId"
+          [pullRequestUrl]="pullRequestUrl()"
+          [author]="detail()?.author ?? null"
+        />
+
+        @if (untracked()) {
+          <p class="issue-page__untracked" role="status">This issue is no longer tracked.</p>
+        } @else {
+          <fd-pane-status
+            class="issue-page__now"
+            [detail]="detail()"
+            [run]="run()"
+            [summary]="summary()"
+            [queuePosition]="queuePosition()"
+            [error]="issueService.detailError()"
+            (retry)="retry()"
+          />
+          <div class="issue-page__body">
+            @if (issueService.detailError() === null) {
+              <fd-pane-clarifications [detail]="detail()" [providerType]="summary()?.providerType ?? ''" />
+              <fd-pane-review [reviewRunId]="detail()?.stateDetails?.reviewRunId ?? null" [run]="run()" />
+              <fd-pane-facts class="issue-page__facts" [detail]="detail()" [run]="run()" [summary]="summary()" />
+            }
+            @if (showsActivity()) {
+              <fd-pane-activity [issueId]="issueId()" [workerRunId]="detail()?.stateDetails?.workerRunId ?? null" />
+            }
+            @if (detail() !== null) {
+              <fd-pane-postmortem [issueId]="issueId()" [summary]="summary()" />
+            }
+          </div>
+        }
+      }
+    </article>
+  </ng-template>
+</fd-connection-gate>

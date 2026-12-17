@@ -1,7 +1,7 @@
 <fd-connection-gate [reload]="reload" [upToDate]="upToDate">
   <ng-template>
     <section class="board-page" aria-labelledby="board-heading">
-      <header class="board-page__header" [attr.inert]="sheetCoversBoard() ? '' : null">
+      <header class="board-page__header">
         <h1 #heading id="board-heading" class="board-page__heading" tabindex="-1">Board</h1>
         <fd-dispatch-controls />
       </header>
@@ -24,17 +24,12 @@
         </div>
       } @else {
         @let groups = board.groups();
-        <div
-          class="board"
-          [class.board--glided]="board.glided()"
-          [attr.inert]="sheetCoversBoard() ? '' : null"
-        >
+        <div class="board" [class.board--glided]="board.glided()">
           @if (groups.alerts.length > 0 || groups.needs.length > 0) {
             <fd-needs-group
               [alerts]="groups.alerts"
               [items]="groups.needs"
               [now]="now()"
-              (open)="openCard($event)"
             />
           }
           @let audit = groups.audit;
@@ -42,7 +37,6 @@
             [items]="groups.started"
             [audit]="audit?.band === 'started' ? audit : null"
             [now]="now()"
-            (open)="openCard($event)"
           />
           @if (groups.queue.length > 0 || audit?.band === 'queue') {
             <fd-queue-group
@@ -50,7 +44,6 @@
               [audit]="audit?.band === 'queue' ? audit : null"
               [orderStale]="issueService.queueOrderStale()"
               [now]="now()"
-              (open)="openCard($event)"
             />
           }
         </div>
@@ -60,23 +53,6 @@
       <div class="sr-only" role="status">{{ issueService.nextUpAnnouncement() }}</div>
       <div class="sr-only" role="status">{{ emptyAnnouncement() }}</div>
       <div class="sr-only" role="status">{{ staleQueueAnnouncement() }}</div>
-
-      <fd-side-sheet
-        [open]="selection.isOpen()"
-        [labelledBy]="paneTitleId"
-        [closeButton]="false"
-        (dismissed)="selection.close()"
-      >
-        <ng-template>
-          @if (selection.paneId(); as id) {
-            <fd-issue-pane
-              [issueId]="id"
-              [summary]="selection.summary()"
-              (closed)="selection.close()"
-            />
-          }
-        </ng-template>
-      </fd-side-sheet>
     </section>
   </ng-template>
 </fd-connection-gate>

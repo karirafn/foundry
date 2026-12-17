@@ -1,5 +1,6 @@
 @use '../../../../../styles/controls' as *;
 @use '../../../../../styles/pane' as *;
+@use '../../../../../styles/breakpoints' as *;
 
 :host {
   display: block;
@@ -9,12 +10,39 @@
 .pane-lifecycle__head {
   align-items: baseline;
   display: flex;
-  gap: var(--fd-spacing-sm);
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 
-.pane-lifecycle__heading {
-  @include pane-section-heading;
+.pane-lifecycle__caption {
+  color: var(--fd-text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  gap: 0 var(--fd-spacing-sm);
+  justify-content: center;
+  margin: var(--fd-spacing-sm) 0 0;
+}
+
+// The rail names every step until it compacts; then the caption names the current one.
+.pane-lifecycle__current {
+  display: none;
+  color: var(--fd-text-primary);
+  font-weight: 600;
+}
+
+@media (width < $rail-breakpoint) {
+  .pane-lifecycle__caption {
+    justify-content: flex-start;
+  }
+
+  .pane-lifecycle__current {
+    display: inline;
+  }
+}
+
+.pane-lifecycle__tasks {
+  margin-top: var(--fd-spacing-sm);
 }
 
 .pane-lifecycle__round {

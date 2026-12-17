@@ -29,7 +29,8 @@ import { SecretFindingsComponent } from '../../issues/secret-findings/secret-fin
 import { WorkerRunDetail } from '../../workers/worker-run.model';
 import { PaneActionsComponent } from '../pane-actions/pane-actions';
 import { PaneLifecycleComponent } from './pane-lifecycle/pane-lifecycle';
-import { PaneAction, PaneCallout, buildCallout } from '../pane-callout.model';
+import { CalloutLink, PaneAction, PaneCallout, buildCallout } from '../pane-callout.model';
+import { providerTerminology } from '../../../shared/utils/provider.util';
 
 let nextId = 0;
 
@@ -77,6 +78,13 @@ export class PaneStatusComponent {
       return null;
     }
     return { detail, callout: buildCallout(detail, this.run(), this.summary(), this.queuePosition()) };
+  });
+
+  /** The callout's links, less the pull request's: the page header already links it. */
+  protected readonly links: Signal<readonly CalloutLink[]> = computed(() => {
+    const links = this.view()?.callout.links ?? [];
+    const prLabel = `View ${providerTerminology(this.summary()?.providerType ?? '').prAbbrev}`;
+    return links.filter((link) => link.label !== prLabel);
   });
 
   protected readonly stageLabel: Signal<string | null> = computed(() => {

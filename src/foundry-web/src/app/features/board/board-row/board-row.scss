@@ -121,10 +121,11 @@
   overflow: hidden;
   padding: 0;
   text-align: start;
+  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 
-  // Stretches the button over the row, so the whole row opens the pane.
+  // Stretches the link over the row, so the whole row opens the issue's page.
   &::after {
     content: '';
     inset: 0;

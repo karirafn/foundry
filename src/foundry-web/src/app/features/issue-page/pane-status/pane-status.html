@@ -37,7 +37,7 @@
   @let c = v.callout;
   <div class="pane-callout" [class]="'pane-callout--' + c.tone">
     <div class="pane-callout__head">
-      <h3 #calloutTitle class="pane-callout__title" tabindex="-1">{{ c.title }}</h3>
+      <h2 #calloutTitle class="pane-callout__title" tabindex="-1">{{ c.title }}</h2>
       @if (c.chip; as chip) {
         <span
           class="badge"
@@ -53,7 +53,7 @@
     }
 
     @if (c.list; as list) {
-      <h4 class="pane-callout__list-heading" [id]="listHeadingId">{{ list.heading }}</h4>
+      <h3 class="pane-callout__list-heading" [id]="listHeadingId">{{ list.heading }}</h3>
       <ul class="pane-callout__list" [attr.aria-labelledby]="listHeadingId">
         @for (entry of list.items; track $index) {
           <li class="pane-callout__item">
@@ -112,9 +112,9 @@
       <p class="pane-callout__line pane-callout__note">{{ note }}</p>
     }
 
-    @if (c.links.length > 0) {
+    @if (links().length > 0) {
       <div class="pane-callout__links">
-        @for (link of c.links; track link.label) {
+        @for (link of links(); track link.label) {
           @if (link.route) {
             <a
               class="pane-callout__link"
