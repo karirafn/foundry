@@ -51,6 +51,18 @@ file static class WorkerRunValueConverters
             .HasColumnType("TEXT")
             .HasColumnName("published_commit_subjects");
 
+    private static readonly ValueConverter<RunPullRequestDescription?, string?> PullRequestDescriptionConverter = new(
+        description => description == null ? null : JsonSerializer.Serialize(description, SubjectsJsonOptions),
+        json => json == null ? null : JsonSerializer.Deserialize<RunPullRequestDescription>(json, SubjectsJsonOptions));
+
+    // Shared by UnpublishedRun and by CompletedRun and FailedRun, which keep the draft for a later revision run.
+    internal static void ConfigurePullRequestDescriptionDraft(PropertyBuilder<RunPullRequestDescription?> property) =>
+        property
+            .HasConversion(PullRequestDescriptionConverter)
+            .HasMaxLength(int.MaxValue)
+            .HasColumnType("TEXT")
+            .HasColumnName("pull_request_description");
+
     internal static readonly ValueConverter<BranchName, string> BranchNameConverter = new(
         bn => bn.Value,
         value => BranchName.From(value));
@@ -652,6 +664,8 @@ public sealed class CompletedRunConfiguration : IEntityTypeConfiguration<Complet
             .HasMaxLength(WorkerRunValueConverters.PullRequestSummaryMaxLength)
             .HasColumnName(WorkerRunValueConverters.PullRequestSummaryColumn);
 
+        WorkerRunValueConverters.ConfigurePullRequestDescriptionDraft(builder.Property(r => r.PullRequestDescriptionDraft));
+
         builder.OwnsOne(r => r.ResultSummary, summary =>
         {
             summary.Property(s => s.ResultText)
@@ -747,6 +761,8 @@ public sealed class FailedRunConfiguration : IEntityTypeConfiguration<FailedRun>
             .HasMaxLength(WorkerRunValueConverters.PullRequestSummaryMaxLength)
             .HasColumnName(WorkerRunValueConverters.PullRequestSummaryColumn);
 
+        WorkerRunValueConverters.ConfigurePullRequestDescriptionDraft(builder.Property(r => r.PullRequestDescriptionDraft));
+
         builder.OwnsOne(r => r.ResultSummary, summary =>
         {
             summary.Property(s => s.ResultText)
@@ -792,15 +808,10 @@ public sealed class FailedRunConfiguration : IEntityTypeConfiguration<FailedRun>
 public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<UnpublishedRun>
 {
     private const int StopReasonMaxLength = 20;
-    private static readonly JsonSerializerOptions SubjectsJsonOptions = new(JsonSerializerDefaults.Web);
 
     private static readonly ValueConverter<RunStopReason, string> StopReasonConverter = new(
         reason => ToStored(reason),
         value => FromStored(value));
-
-    private static readonly ValueConverter<RunPullRequestDescription?, string?> PullRequestDescriptionConverter = new(
-        description => description == null ? null : JsonSerializer.Serialize(description, SubjectsJsonOptions),
-        json => json == null ? null : JsonSerializer.Deserialize<RunPullRequestDescription>(json, SubjectsJsonOptions));
 
     public void Configure(EntityTypeBuilder<UnpublishedRun> builder)
     {
@@ -845,11 +856,7 @@ public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<Unpub
             .HasMaxLength(WorkerRunValueConverters.PullRequestSummaryMaxLength)
             .HasColumnName(WorkerRunValueConverters.PullRequestSummaryColumn);
 
-        builder.Property(r => r.PullRequestDescriptionDraft)
-            .HasConversion(PullRequestDescriptionConverter)
-            .HasMaxLength(int.MaxValue)
-            .HasColumnType("TEXT")
-            .HasColumnName("pull_request_description");
+        WorkerRunValueConverters.ConfigurePullRequestDescriptionDraft(builder.Property(r => r.PullRequestDescriptionDraft));
 
         builder.Property(r => r.ListedScreenshots)
             .HasConversion(ScreenshotValueConverters.ListedConverter, ScreenshotValueConverters.ListedComparer)
