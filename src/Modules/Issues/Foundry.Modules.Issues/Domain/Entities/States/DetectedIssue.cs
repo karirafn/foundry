@@ -21,6 +21,8 @@ public sealed class DetectedIssue : Issue
 
     public override string? TransitionCause => null;
 
+    public override TimeBucket TimeBucket => TimeBucket.FoundryCode;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Detected;
 
     public override RunKind? RunKind => ValueObjects.RunKind.Triage;

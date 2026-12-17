@@ -30,6 +30,8 @@ public sealed class MergePendingIssue : Issue
 
     public override string? TransitionCause => ChecksOutcome.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.FoundryCode;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Merge;
 
     public override RunKind? RunKind => null;

@@ -28,6 +28,8 @@ public sealed class ReviewFailedIssue : Issue, IReviewStepState, IAutoRetryableF
 
     public override string? TransitionCause => FailureCategory.Value;
 
+    public override TimeBucket TimeBucket => TimeBucket.You;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Review;
 
     public override RunKind? RunKind => null;

@@ -20,6 +20,8 @@ public sealed class CompletedIssue : Issue
 
     public override string? TransitionCause => null;
 
+    public override TimeBucket TimeBucket => TimeBucket.FoundryCode;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Done;
 
     public override RunKind? RunKind => null;
