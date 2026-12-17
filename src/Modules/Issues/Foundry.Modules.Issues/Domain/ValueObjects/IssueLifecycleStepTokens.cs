@@ -18,6 +18,7 @@ internal static class IssueLifecycleStepTokens
             IssueLifecycleStep.Checks => LifecycleStepInfo.ChecksStep,
             IssueLifecycleStep.ReviewQueued => LifecycleStepInfo.ReviewQueuedStep,
             IssueLifecycleStep.Review => LifecycleStepInfo.ReviewStep,
+            IssueLifecycleStep.MarkReady => LifecycleStepInfo.MarkReadyStep,
             IssueLifecycleStep.YourReview => LifecycleStepInfo.YourReviewStep,
             IssueLifecycleStep.Merge => LifecycleStepInfo.MergeStep,
             IssueLifecycleStep.Done => LifecycleStepInfo.DoneStep,

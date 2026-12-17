@@ -122,6 +122,21 @@ internal sealed class IssueQueries(
         return numbers.ToHashSet();
     }
 
+    public async Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+        MonitoredRepositoryId repositoryId,
+        CancellationToken cancellationToken)
+    {
+        return await db.Set<MarkReadyPendingIssue>()
+            .AsNoTracking()
+            .Where(i => i.MonitoredRepositoryId == repositoryId)
+            .Select(i => new MarkReadyPendingIssueInfo(
+                i.IssueNumber,
+                i.PullRequestUrl,
+                i.EnteredStateAt,
+                i.IsPullRequestMarkedReady))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
         MonitoredRepositoryId repositoryId,
         CancellationToken cancellationToken)
@@ -1023,6 +1038,7 @@ internal sealed class IssueQueries(
             ChecksPendingIssue => "checks_pending",
             RebasePendingIssue => "rebase_pending",
             MergePendingIssue => "merge_pending",
+            MarkReadyPendingIssue => "mark_ready_pending",
             AwaitingInputIssue => "awaiting_input",
             TriageQueuedIssue => "triage_queued",
             TriageInProgressIssue => "triage_in_progress",

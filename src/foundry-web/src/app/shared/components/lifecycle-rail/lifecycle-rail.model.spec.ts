@@ -65,11 +65,15 @@ describe('stepCopy', () => {
   });
 
   it('makes an unknown token a node, labelled in sentence case', () => {
-    expect(stepCopy('mark_ready')).toEqual({
-      label: 'Mark ready',
+    expect(stepCopy('deploy_preview')).toEqual({
+      label: 'Deploy preview',
       kind: 'node',
-      doing: 'Mark ready',
+      doing: 'Deploy preview',
     });
+  });
+
+  it('makes marking ready a wait the rail folds away', () => {
+    expect(stepCopy('mark_ready')).toMatchObject({ kind: 'wait' });
   });
 
   it('sentence-cases a token', () => {
@@ -105,6 +109,26 @@ describe('foldWaits', () => {
     // Assert
     expect(nodes.filter((n) => n.queued).map((n) => [n.step.step, n.step.status])).toEqual([
       [node, 'upcoming'],
+    ]);
+  });
+
+  it('folds a current mark_ready into the your_review node after it', () => {
+    // Arrange
+    const lifecycle = [
+      step('review', 'done', { actor: 'claude' }),
+      step('mark_ready', 'current', { phase: 'running' }),
+      step('your_review', 'upcoming', { actor: 'person' }),
+      step('merge', 'skipped'),
+    ];
+
+    // Act
+    const nodes = foldWaits(lifecycle, null);
+
+    // Assert
+    expect(nodes.map((n) => [n.step.step, n.queued])).toEqual([
+      ['review', false],
+      ['your_review', true],
+      ['merge', false],
     ]);
   });
 
@@ -290,7 +314,7 @@ describe('railView', () => {
     // Arrange
     const lifecycle = [
       ...IMPLEMENTING.slice(0, 5),
-      step('mark_ready', 'upcoming', { actor: 'person' }),
+      step('deploy_preview', 'upcoming', { actor: 'person' }),
     ];
 
     // Act
@@ -298,7 +322,7 @@ describe('railView', () => {
 
     // Assert
     expect(steps.at(-1)).toMatchObject({
-      label: 'Mark ready',
+      label: 'Deploy preview',
       actor: 'person',
       status: 'upcoming',
     });

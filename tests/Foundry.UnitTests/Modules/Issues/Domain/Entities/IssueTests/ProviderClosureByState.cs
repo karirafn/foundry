@@ -38,6 +38,7 @@ public sealed class ProviderClosureByState
             ["checks_pending"] = (() => new IssueBuilder().ChecksPending(), Complete, false, Fail),
             ["rebase_pending"] = (() => new IssueBuilder().RebasePending(), Complete, false, Fail),
             ["merge_pending"] = (() => new IssueBuilder().MergePending(), Complete, false, Fail),
+            ["mark_ready_pending"] = (() => new IssueBuilder().MarkReadyPending(), Complete, false, Fail),
             ["review_queued"] = (() => new IssueBuilder().ReviewQueued(), Complete, false, Fail),
             ["review_in_progress"] = (() => new IssueBuilder().ReviewInProgress(), Complete, false, Fail),
             ["review_failed"] = (() => new IssueBuilder().ReviewFailed(), Complete, false, Fail),

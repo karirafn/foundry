@@ -20,6 +20,7 @@ public sealed record LifecycleStepInfo(string Step, string Actor, string Status,
     public const string ChecksStep = "checks";
     public const string ReviewQueuedStep = "review_queued";
     public const string ReviewStep = "review";
+    public const string MarkReadyStep = "mark_ready";
     public const string YourReviewStep = "your_review";
     public const string MergeStep = "merge";
     public const string DoneStep = "done";

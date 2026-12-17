@@ -32,6 +32,7 @@ internal static class IssueStateRegistry
         ["checks_pending"] = typeof(ChecksPendingIssue),
         ["rebase_pending"] = typeof(RebasePendingIssue),
         ["merge_pending"] = typeof(MergePendingIssue),
+        ["mark_ready_pending"] = typeof(MarkReadyPendingIssue),
         ["awaiting_input"] = typeof(AwaitingInputIssue),
         ["triage_queued"] = typeof(TriageQueuedIssue),
         ["triage_in_progress"] = typeof(TriageInProgressIssue),
