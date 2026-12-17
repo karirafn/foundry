@@ -25,6 +25,8 @@ public sealed class ChecksPendingIssue : Issue
 
     public override string? TransitionCause => Reason.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.FoundryCode;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Checks;
 
     public override RunKind? RunKind => null;

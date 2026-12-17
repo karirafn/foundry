@@ -30,6 +30,8 @@ public sealed class RebasePendingIssue : Issue
 
     public override string? TransitionCause => Reason.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.FoundryCode;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Rebase;
 
     public override RunKind? RunKind => null;

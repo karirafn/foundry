@@ -30,6 +30,8 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
 
     public override string? TransitionCause => ChecksOutcome.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.ClaudeWorking;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Review;
 
     public override RunKind? RunKind => ValueObjects.RunKind.Review;

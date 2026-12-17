@@ -275,6 +275,9 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     /// </summary>
     public abstract string? TransitionCause { get; }
 
+    /// <summary>The time bucket this state's time counts toward when time is attributed by state.</summary>
+    public abstract TimeBucket TimeBucket { get; }
+
     /// <summary>
     /// Who caused the issue to enter this state, and the worker run that did, recorded on the step transition log.
     /// Not persisted on the issue: a state carries it only from its transition to the save that adds it.

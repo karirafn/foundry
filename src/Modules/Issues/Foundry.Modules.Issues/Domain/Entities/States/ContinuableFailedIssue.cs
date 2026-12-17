@@ -23,6 +23,8 @@ public sealed class ContinuableFailedIssue : Issue, IAutoRetryableFailedState
 
     public override string? TransitionCause => FailureCategory.Value;
 
+    public override TimeBucket TimeBucket => TimeBucket.You;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Implement;
 
     public override RunKind? RunKind => null;
