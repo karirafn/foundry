@@ -614,20 +614,20 @@ describe('PaneStatusComponent', () => {
       expect(text(el.querySelector('.pane-lifecycle__status'))).toBe('Running · 13m');
     });
 
-    it('shows a Round pill past the first round', () => {
+    it('names the round in the caption past the first round', () => {
       // Act
       const { el } = setup(issue('in_progress'), { summary: implementing({ round: 2 }) });
 
       // Assert
-      expect(text(el.querySelector('.pane-lifecycle__round'))).toBe('Round 2');
+      expect(text(el.querySelector('.pane-lifecycle__position'))).toMatch(/^Round 2, step \d+ of \d+$/);
     });
 
-    it('shows no Round pill in the first round', () => {
+    it('names no round in the caption in the first round', () => {
       // Act
       const { el } = setup(issue('in_progress'), { summary: implementing() });
 
       // Assert
-      expect(el.querySelector('.pane-lifecycle__round')).toBeNull();
+      expect(text(el.querySelector('.pane-lifecycle__position'))).toMatch(/^Step \d+ of \d+$/);
     });
 
     it.each([

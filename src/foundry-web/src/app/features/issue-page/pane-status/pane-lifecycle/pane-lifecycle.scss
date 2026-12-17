@@ -1,16 +1,9 @@
 @use '../../../../../styles/controls' as *;
-@use '../../../../../styles/pane' as *;
 @use '../../../../../styles/breakpoints' as *;
 
 :host {
   display: block;
   margin-bottom: var(--fd-spacing-md);
-}
-
-.pane-lifecycle__head {
-  align-items: baseline;
-  display: flex;
-  justify-content: flex-end;
 }
 
 .pane-lifecycle__caption {
@@ -43,15 +36,6 @@
 
 .pane-lifecycle__tasks {
   margin-top: var(--fd-spacing-sm);
-}
-
-.pane-lifecycle__round {
-  background: var(--fd-bg-working-subtle);
-  border-radius: 9999px;
-  color: var(--fd-accent-working);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  padding: 1px 8px;
 }
 
 .pane-lifecycle__toggle {

@@ -29,8 +29,11 @@ function isSuggestionsUrl(url: string): boolean {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
-  /** Board is the root path, so it is active only there; the open-issue query keeps it active. */
-  protected readonly boardMatch: IsActiveMatchOptions = {
+  /**
+   * Board and History are active only on their own lists, so neither lights up on an issue's page
+   * under `/issues/:id`.
+   */
+  protected readonly listMatch: IsActiveMatchOptions = {
     paths: 'exact',
     queryParams: 'ignored',
     matrixParams: 'ignored',

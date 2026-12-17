@@ -420,7 +420,7 @@ describe('IssuePageComponent', () => {
 
     // Assert
     expect(el.querySelector('fd-pane-lifecycle .pane-lifecycle__heading')?.textContent?.trim()).toBe('Lifecycle');
-    expect(el.querySelector('fd-pane-lifecycle .pane-lifecycle__round')?.textContent?.trim()).toBe('Round 2');
+    expect(el.querySelector('fd-pane-lifecycle .pane-lifecycle__position')?.textContent?.trim()).toBe('Round 2, step 2 of 3');
     const pr = Array.from(el.querySelectorAll('.pane-header__links a')).find((a) => a.textContent?.trim() === 'View PR');
     expect(pr?.getAttribute('href')).toBe('https://github.com/acme/api/pull/31');
   });

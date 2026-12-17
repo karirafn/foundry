@@ -1,15 +1,11 @@
 <section class="pane-lifecycle" [attr.aria-labelledby]="headingId">
-  <div class="pane-lifecycle__head">
-    <h2 class="pane-lifecycle__heading sr-only" [id]="headingId">Lifecycle</h2>
-    @if (round() > 1) {
-      <span class="pane-lifecycle__round">Round {{ round() }}</span>
-    }
-  </div>
+  <h2 class="pane-lifecycle__heading sr-only" [id]="headingId">Lifecycle</h2>
   <fd-lifecycle-rail [lifecycle]="lifecycle()" [round]="round()" />
   @if (caption(); as c) {
     <p class="pane-lifecycle__caption">
       <span class="pane-lifecycle__current">{{ c.label }}</span>
       <span class="pane-lifecycle__status">{{ c.status }}</span>
+      <span class="pane-lifecycle__dot" aria-hidden="true">·</span>
       <span class="pane-lifecycle__position">{{ c.position }}</span>
     </p>
   }
