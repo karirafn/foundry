@@ -64,7 +64,7 @@ export class IssuePaneComponent {
     return detail?.id === this.issueId() ? detail : null;
   });
 
-  /** The issue's summary: the live one on the page, else the one the page passed in. */
+  /** The issue's summary: the live one on the page, else the one the page passed in, else the loaded detail's own. */
   protected readonly liveSummary: Signal<IssueSummary | null> = computed(() => {
     const id = this.issueId();
     const live = this.issueService.issues().find((i) => i.id === id);
@@ -72,11 +72,11 @@ export class IssuePaneComponent {
       return live;
     }
     const summary = this.summary();
-    return summary?.id === id ? summary : null;
+    if (summary?.id === id) {
+      return summary;
+    }
+    return this.detail()?.summary ?? null;
   });
-
-  /** What the header names: the summary, else the loaded detail (whose fields include a summary's). */
-  protected readonly heading: Signal<IssueSummary | null> = computed(() => this.liveSummary() ?? this.detail());
 
   protected readonly queuePosition: Signal<number | null> = computed(() => {
     const index = this.issueService.eligibleQueuedIssues().findIndex((i) => i.id === this.issueId());
@@ -95,7 +95,7 @@ export class IssuePaneComponent {
     if (detail === null || !WORKING_STATES.has(detail.state)) {
       return false;
     }
-    return (this.liveSummary()?.publishPhase ?? detail.publishPhase ?? null) === null;
+    return (this.liveSummary()?.publishPhase ?? null) === null;
   });
 
   protected readonly untracked: Signal<boolean> = computed(

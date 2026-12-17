@@ -1792,6 +1792,7 @@ export interface components {
             implementDemand: null | components["schemas"]["ImplementDemand"];
             demandReason: null | string;
             demandEscalated: boolean;
+            summary: components["schemas"]["IssueSummary"];
         };
         IssueFilingResponse: {
             status: string;

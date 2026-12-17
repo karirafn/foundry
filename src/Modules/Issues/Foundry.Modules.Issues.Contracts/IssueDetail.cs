@@ -10,7 +10,8 @@ namespace Foundry.Modules.Issues.Contracts;
 /// <see cref="IssueSummary"/> run kind), and <see langword="null"/> when none is; while a run publishes, it is that run's kind.
 /// <paramref name="ImplementDemand"/> and <paramref name="DemandReason"/> are <see langword="null"/> unless the issue holds a
 /// ready triage verdict, so no demand is shown that triage never judged; <paramref name="DemandReason"/> is also
-/// <see langword="null"/> for a ready verdict that predates the reason.
+/// <see langword="null"/> for a ready verdict that predates the reason. <paramref name="Summary"/> is the issue as the
+/// board lists it, so a page opened without the board's lists still has its lifecycle and pull request.
 /// </summary>
 public sealed record IssueDetail(
     Guid Id,
@@ -29,7 +30,8 @@ public sealed record IssueDetail(
     string? RunKind,
     ImplementDemand? ImplementDemand,
     string? DemandReason,
-    bool DemandEscalated);
+    bool DemandEscalated,
+    IssueSummary Summary);
 
 /// <summary>
 /// One round of the issue's clarification log (ADR 0096), oldest first in <see cref="IssueDetail.Clarifications"/>:

@@ -22,14 +22,24 @@ const baseDetail: IssueDetail = {
   repositorySlug: 'owner/repo',
   detectedAt: '2026-01-01T00:00:00Z',
   url: 'https://github.com/owner/repo/issues/42',
-  stage: 'implement',
-  needsAction: false,
-  awaitsDispatch: true,
-  waitsOnBlockers: false,
   runKind: null,
-  repositoryId: 'repo-1',
-  enteredStateAt: '2026-01-01T00:00:00Z',
-  round: 1,
+  summary: {
+    id: 'abc123',
+    issueNumber: 42,
+    title: 'Enable dark mode',
+    state: 'queued',
+    repositorySlug: 'owner/repo',
+    detectedAt: '2026-01-01T00:00:00Z',
+    url: 'https://github.com/owner/repo/issues/42',
+    stage: 'implement',
+    needsAction: false,
+    awaitsDispatch: true,
+    waitsOnBlockers: false,
+    runKind: null,
+    repositoryId: 'repo-1',
+    enteredStateAt: '2026-01-01T00:00:00Z',
+    round: 1,
+  },
   author: 'dev',
   labels: [],
   stateDetails: null,
@@ -82,8 +92,7 @@ function runDetail(overrides: Partial<WorkerRunDetail> = {}): WorkerRunDetail {
 }
 
 function summaryWith(runStats: RunStats | null): IssueSummary {
-  const { author: _a, labels: _l, stateDetails: _s, kind: _k, triage: _t, ...summary } = baseDetail;
-  return { ...summary, runStats };
+  return { ...baseDetail.summary, runStats };
 }
 
 const verdict = (overrides: Partial<NonNullable<IssueDetail['triage']>> = {}): NonNullable<IssueDetail['triage']> => ({

@@ -133,12 +133,12 @@ class CalloutSource {
   ) {
     this.state = detail.state;
     this.details = detail.stateDetails;
-    this.providerType = summary?.providerType ?? detail.providerType ?? '';
+    this.providerType = summary?.providerType ?? detail.summary.providerType ?? '';
     this.providerName = providerDisplayName(this.providerType) || 'the provider';
     const terms = providerTerminology(this.providerType);
     this.pullRequest = terms.pullRequest.toLowerCase();
     this.prAbbrev = terms.prAbbrev;
-    this.pullRequestUrl = summary?.pullRequestUrl ?? detail.pullRequestUrl ?? run?.publish?.pullRequestUrl ?? null;
+    this.pullRequestUrl = summary?.pullRequestUrl ?? detail.summary.pullRequestUrl ?? run?.publish?.pullRequestUrl ?? null;
     this.publishPhase = this._publishPhase();
   }
 
@@ -200,7 +200,7 @@ class CalloutSource {
       return null;
     }
     const held = this.runIsHeld;
-    const phase = this.summary?.publishPhase ?? this.detail.publishPhase ?? null;
+    const phase = this.summary?.publishPhase ?? this.detail.summary.publishPhase ?? null;
     if (phase !== null) {
       return phase === 'retrying' && held ? 'held' : phase;
     }
@@ -519,7 +519,7 @@ function publishHeldCallout(src: CalloutSource): Draft {
     d.lines.push(`Unpublished work is discarded on ${medium(src.run.discardsAt)}.`);
   }
   if (heldBy !== null) {
-    d.links.push(heldLink(heldBy, src.detail.repositoryId));
+    d.links.push(heldLink(heldBy, src.detail.summary.repositoryId));
   }
   return d;
 }
@@ -1002,7 +1002,7 @@ export function buildCallout(
   if (run !== null && run.state === 'completed' && run.cancelRequestedAt !== null) {
     d.lines.push(CANCEL_NOTE);
   }
-  const eligibility = summary?.repositoryEligibilityStatus ?? detail.repositoryEligibilityStatus;
+  const eligibility = summary?.repositoryEligibilityStatus ?? detail.summary.repositoryEligibilityStatus;
   if (DISPATCH_WAITING_STATES.has(src.state) && (eligibility === 'ineligible' || eligibility === 'unreachable')) {
     d.lines.push(INELIGIBLE_LINE);
   }

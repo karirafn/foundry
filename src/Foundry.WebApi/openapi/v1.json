@@ -5998,7 +5998,8 @@
           "runKind",
           "implementDemand",
           "demandReason",
-          "demandEscalated"
+          "demandEscalated",
+          "summary"
         ],
         "type": "object",
         "properties": {
@@ -6092,6 +6093,9 @@
           },
           "demandEscalated": {
             "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/IssueSummary"
           }
         }
       },

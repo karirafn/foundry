@@ -149,7 +149,25 @@ internal sealed class StubIssueQueries(
             runKind,
             ImplementDemand: null,
             DemandReason: null,
-            DemandEscalated: false)));
+            DemandEscalated: false,
+            new IssueSummary(
+                issueId.Value,
+                issueNumber,
+                title,
+                "in_progress",
+                "owner/repo",
+                DateTimeOffset.UnixEpoch,
+                $"https://github.com/owner/repo/issues/{issueNumber}",
+                FailureClassification: null,
+                RepositoryEligibilityStatus: null,
+                RunStats: null,
+                Stage: IssueSummary.ImplementStage,
+                NeedsAction: false,
+                AwaitsDispatch: false,
+                RepositoryId: Guid.Empty,
+                WaitsOnBlockers: false,
+                EnteredStateAt: DateTimeOffset.UnixEpoch,
+                RunKind: runKind))));
 
     public Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

@@ -25,6 +25,8 @@ type PagedIssues = components['schemas']['PagedIssues'];
 // publishPhase (#787) is read defensively until the generated schema carries it.
 type GeneratedIssueSummary = components['schemas']['IssueSummary'] & { publishPhase?: string | null };
 type GeneratedTokenTotal = components['schemas']['TokenTotal'];
+/** A detail as served: its own fields are read as served, its summary is mapped as a board summary is. */
+type ServedIssueDetail = Omit<IssueDetail, 'summary'> & { summary: GeneratedIssueSummary };
 
 const LOAD_ISSUES_ERROR = 'Failed to load issues';
 const LOAD_RESOLVED_ERROR = 'Failed to load resolved issues';
@@ -335,7 +337,7 @@ export class IssueService {
     this._detailSub?.unsubscribe();
     this._detailErrorSignal.set(null);
     this.detailLoading.set(true);
-    this._detailSub = this._http.get<IssueDetail>(`/api/issues/${encodeURIComponent(id)}`).subscribe({
+    this._detailSub = this._getDetail(id).subscribe({
       next: (detail) => {
         const selected = this.selectedIssueId();
         if (selected !== null && selected !== id) {
@@ -361,7 +363,7 @@ export class IssueService {
 
   /** The issue's detail, read without touching the pane's; null when it cannot be loaded. */
   fetchDetail(id: string): Observable<IssueDetail | null> {
-    return this._http.get<IssueDetail>(`/api/issues/${encodeURIComponent(id)}`).pipe(
+    return this._getDetail(id).pipe(
       catchError((err: HttpErrorResponse) => {
         console.error(err);
         return of(null);
@@ -566,6 +568,12 @@ export class IssueService {
       result.push(this._toDomainIssueSummary(i, i.state));
     }
     return result;
+  }
+
+  private _getDetail(id: string): Observable<IssueDetail> {
+    return this._http.get<ServedIssueDetail>(`/api/issues/${encodeURIComponent(id)}`).pipe(
+      map((detail) => ({ ...detail, summary: this._toDomainIssueSummary(detail.summary, detail.state) })),
+    );
   }
 
   // Maps a generated schema IssueSummary to the domain IssueSummary. Callers must pass the state
