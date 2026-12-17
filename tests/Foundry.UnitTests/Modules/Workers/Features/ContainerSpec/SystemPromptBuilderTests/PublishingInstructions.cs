@@ -194,10 +194,10 @@ public sealed class PublishingInstructions
 
         // Assert
         prompt.ShouldSatisfyAllConditions(
-            () => prompt.ShouldContain("Foundry's diff gate reverts every file you add or change that git detects as binary (a NUL byte in its first 8000 bytes"),
-            () => prompt.ShouldContain("larger than 5 MiB. Text formats such as SVG, CSS or JSON pass."),
+            () => prompt.ShouldContain("Foundry's diff gate reverts every file you add or change that is binary or larger than 5 MiB. Git detects binary by a NUL byte in a file's first 8000 bytes"),
+            () => prompt.ShouldContain("or compiled output. Text formats such as SVG, CSS or JSON pass."),
             () => prompt.ShouldContain("Do not commit such a file."),
-            () => prompt.ShouldContain("`- [ ] A person commits <path> before merge`, with the file's source, size and sha256 (when known) in `notes`"),
+            () => prompt.ShouldContain("`- [ ] A person commits <path> before merge`. Put the file's source, size and sha256 (when known) in `notes`"),
             () => prompt.ShouldContain("Never commit again a file that a `chore: revert files blocked by the Foundry diff gate` commit on the branch reverted; carry its `attention` item instead."));
     }
 
