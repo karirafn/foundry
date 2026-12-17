@@ -1,3 +1,4 @@
+import { Router, provideRouter } from '@angular/router';
 import { Component, WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -44,18 +45,19 @@ function view(summary: IssueSummary): ItemView<NeedsItem> {
   imports: [BoardRowComponent, RowActionComponent],
   template: `
     @for (item of items(); track item.issue.id) {
-      <fd-board-row [issue]="item.issue" (open)="rowOpens = rowOpens + 1">
+      <fd-board-row [issue]="item.issue">
         <span rowExplanation>{{ item.explanation }}</span>
-        <fd-row-action rowAction [item]="item" (open)="reviewInvokers.push($event)" />
+        <fd-row-action rowAction [item]="item" />
       </fd-board-row>
     }
   `,
 })
 class HostComponent {
   readonly items: WritableSignal<readonly ItemView<NeedsItem>[]> = signal([]);
-  rowOpens = 0;
-  readonly reviewInvokers: HTMLElement[] = [];
 }
+
+@Component({ template: '' })
+class BlankComponent {}
 
 function fakeIssueService() {
   return {
@@ -79,6 +81,7 @@ function render(...summaries: IssueSummary[]): Harness {
   const issues = fakeIssueService();
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([{ path: 'issues/:id', component: BlankComponent }]),
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: IssueService, useValue: issues },
@@ -247,31 +250,34 @@ describe('RowActionComponent', () => {
     post.flush(null);
   });
 
-  it('never opens the pane when an action button is activated', () => {
+  it('never opens the issue page when an action button is activated', async () => {
     // Arrange
     const { el, fixture } = render(issue('a', { state: 'failed' }));
 
     // Act
     control(el)!.click();
     fixture.detectChanges();
+    await fixture.whenStable();
 
     // Assert
-    expect(fixture.componentInstance.rowOpens).toBe(0);
-    expect(fixture.componentInstance.reviewInvokers).toEqual([]);
+    expect(TestBed.inject(Router).url).toBe('/');
   });
 
-  it('opens the pane from Review, with the button as its invoker', () => {
+  it("links Review to the issue's page, leading back to the Board", async () => {
     // Arrange
     const { el, fixture } = render(issue('a', { state: 'publish_blocked' }));
-    const button = control(el)!;
+    const link = control(el)!;
 
     // Act
-    button.click();
+    link.click();
+    await fixture.whenStable();
 
     // Assert
-    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
-    expect(fixture.componentInstance.reviewInvokers).toEqual([button]);
-    expect(fixture.componentInstance.rowOpens).toBe(0);
+    expect(link.tagName).toBe('A');
+    expect(link.getAttribute('href')).toBe('/issues/a');
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/issues/a');
+    expect(router.lastSuccessfulNavigation()?.extras.state).toEqual({ origin: 'board' });
   });
 
   it('shows the pending label and busy state on the acting row only', () => {

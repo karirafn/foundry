@@ -88,7 +88,7 @@ async function setup(url = '/'): Promise<Harness> {
   TestBed.configureTestingModule({
     imports: [BoardPageComponent],
     providers: [
-      provideRouter([]),
+      provideRouter([{ path: 'issues/:id', children: [] }]),
       provideLocationMocks(),
       provideHttpClient(),
       provideHttpClientTesting(),
@@ -450,7 +450,7 @@ describe('BoardPageComponent', () => {
       expect(text(card.querySelector('time'))).toBe('waiting 12m');
     });
 
-    it('opens the pane from its title and offers one action after it', async () => {
+    it("links its title to the issue's page and offers one action after it", async () => {
       // Act
       const { el } = await loaded([
         item('n', 42, { title: 'Add retry', state: 'failed', needsAction: true }),
@@ -458,13 +458,12 @@ describe('BoardPageComponent', () => {
 
       // Assert
       const card = el.querySelector('.needs-group__rows fd-board-row')!;
+      const title = card.querySelector('a.board-row__title')!;
+      expect(title.getAttribute('aria-label')).toBe('Add retry, #42');
+      expect(title.getAttribute('href')).toBe('/issues/n');
       const buttons = card.querySelectorAll('button:not([hidden])');
-      expect(buttons).toHaveLength(2);
-      expect(buttons[0].getAttribute('aria-label')).toBe('Add retry, #42');
-      expect(buttons[0].getAttribute('aria-haspopup')).toBe('dialog');
-      expect(buttons[1].getAttribute('aria-label')).toBe('Retry issue #42');
-      expect(buttons[1].hasAttribute('aria-haspopup')).toBe(false);
-      expect(card.querySelector('a')).toBeNull();
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].getAttribute('aria-label')).toBe('Retry issue #42');
     });
 
     it('opens a ready merge request in a new tab from its row action', async () => {
@@ -481,7 +480,7 @@ describe('BoardPageComponent', () => {
 
       // Assert
       const link = el.querySelector<HTMLAnchorElement>(
-        '[aria-label="Issues that need you"] fd-board-row a',
+        '[aria-label="Issues that need you"] fd-board-row a.row-action__btn',
       )!;
       expect(link.getAttribute('href')).toBe('https://gitlab.com/acme/api/-/merge_requests/3');
       expect(link.getAttribute('target')).toBe('_blank');
@@ -505,7 +504,7 @@ describe('BoardPageComponent', () => {
 
       // Assert
       const link = el.querySelector<HTMLAnchorElement>(
-        '[aria-label="Issues that need you"] fd-board-row a',
+        '[aria-label="Issues that need you"] fd-board-row a.row-action__btn',
       )!;
       expect(link.getAttribute('href')).toBe('https://github.com/acme/api/pull/3');
       expect(text(link)).toBe('Open PR ↗');
@@ -585,7 +584,7 @@ describe('BoardPageComponent', () => {
       expect(text(row.querySelector('fd-issue-ref .issue-ref__number'))).toBe('#3');
       expect(text(row.querySelector('.board-row__marker'))).toBe('Implementing · 12m');
       expect(row.querySelector('fd-lifecycle-bar')).not.toBeNull();
-      expect(row.querySelector('a')).toBeNull();
+      expect(row.querySelectorAll('a')).toHaveLength(1);
     });
 
     it('reads In progress in the marker of a row with no lifecycle', async () => {
@@ -827,7 +826,7 @@ describe('BoardPageComponent', () => {
 
       // Assert
       const row = el.querySelector('fd-board-row')!;
-      const button = row.querySelector('button')!;
+      const button = row.querySelector('a.board-row__title')!;
       expect(button.getAttribute('aria-label')).toBe('Fix alerts, #32');
       const repo = row.querySelector('fd-issue-ref.board-row__repo')!;
       expect(repo.id).toBe('board-row-i-repo');
@@ -1193,288 +1192,31 @@ describe('BoardPageComponent', () => {
       // Assert
       expect(announced(h)).toBe('Board is up to date. Nothing needs you.');
     });
-
-    it('reopens the pane when its issue is still on the board', async () => {
-      // Arrange
-      const h = await loaded([item('f', 142)], '/?issue=f');
-      h.httpMock.match('/api/issues/f');
-
-      // Act
-      await reconnect(h, [item('f', 142)]);
-
-      // Assert
-      h.httpMock.match('/api/issues/f');
-      expect(TestBed.inject(Router).url).toBe('/?issue=f');
-      expect(h.el.querySelector('[role="dialog"]')).not.toBeNull();
-    });
-
-    it('leaves the URL alone when the board is left while it reloads', async () => {
-      // Arrange
-      const h = await loaded([item('f', 142), item('g', 7)], '/?issue=f');
-      h.httpMock.match('/api/issues/f');
-      h.gate.phase.set('reconnecting');
-      await h.render();
-      h.gate.phase.set('reloading');
-      await h.render();
-      const reloading = h.gate.registered!();
-      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
-
-      // Act
-      h.fixture.destroy();
-      h.httpMock.expectOne('/api/issues').flush({ items: [item('g', 7)], nextCursor: null });
-      await reloading;
-
-      // Assert
-      expect(navigate).not.toHaveBeenCalled();
-    });
-
-    it('closes the pane and says so when its issue left the board', async () => {
-      // Arrange
-      const h = await loaded([item('f', 142), item('g', 7)], '/?issue=f');
-      h.httpMock.match('/api/issues/f');
-
-      // Act
-      await reconnect(h, [item('g', 7)]);
-
-      // Assert
-      expect(TestBed.inject(Router).url).toBe('/');
-      expect(h.el.querySelector('[role="dialog"].side-sheet:not(.side-sheet--leave)')).toBeNull();
-      expect(announced(h)).toBe(
-        'Issue #142 is no longer on the board. Board is up to date. Nothing needs you.',
-      );
-    });
   });
 
-  describe('pane', () => {
-    async function openCard(h: Harness, id: string): Promise<HTMLButtonElement> {
-      const button = h.el.querySelector(`[data-issue-id="${id}"] button`) as HTMLButtonElement;
-      button.click();
-      await h.render();
-      return button;
-    }
-
-    it('opens the issue detail in a dialog headed by the issue', async () => {
+  describe('rows', () => {
+    it("links each row's title to its issue's page, leading back to the Board", async () => {
       // Arrange
       const h = await loaded([item('f', 142, { title: 'Add retry' })]);
+      const link = h.el.querySelector('[data-issue-id="f"] a.board-row__title') as HTMLAnchorElement;
 
       // Act
-      await openCard(h, 'f');
+      link.click();
+      await h.render();
 
       // Assert
-      h.httpMock.expectOne('/api/issues/f');
-      const dialog = h.el.querySelector('[role="dialog"]')!;
-      expect(dialog.querySelector('h2')?.textContent?.trim()).toBe('#142 Add retry');
-      // The status layer leads the pane and shows its skeleton until the detail lands (#862).
-      expect(dialog.querySelector('fd-pane-status')).not.toBeNull();
+      expect(link.getAttribute('href')).toBe('/issues/f');
+      const router = TestBed.inject(Router);
+      expect(router.url).toBe('/issues/f');
+      expect(router.lastSuccessfulNavigation()?.extras.state).toEqual({ origin: 'board' });
     });
 
-    it('moves focus into the pane when it opens', async () => {
-      // Arrange
+    it('renders no side sheet', async () => {
+      // Act
       const h = await loaded([item('f', 142)]);
 
-      // Act
-      await openCard(h, 'f');
-
       // Assert
-      h.httpMock.expectOne('/api/issues/f');
-      expect(document.activeElement?.id).toBe('issue-pane-title');
-    });
-
-    it('returns focus to the card when Escape closes it', async () => {
-      // Arrange
-      const h = await loaded([item('f', 142)]);
-      const button = await openCard(h, 'f');
-      h.httpMock.expectOne('/api/issues/f');
-
-      // Act
-      document.activeElement!.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-      );
-      await h.render();
-
-      // Assert
-      expect(document.activeElement).toBe(button);
-    });
-
-    it('closes on a click outside it', async () => {
-      // Arrange
-      const h = await loaded([item('f', 142)]);
-      await openCard(h, 'f');
-      h.httpMock.expectOne('/api/issues/f');
-
-      // Act
-      h.el.querySelector('h1')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      await h.render();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      await h.render();
-
-      // Assert
-      expect(h.el.querySelector('[role="dialog"].side-sheet:not(.side-sheet--leave)')).toBeNull();
-    });
-
-    it('puts the open issue in the URL', async () => {
-      // Arrange
-      const h = await loaded([item('f', 142)]);
-
-      // Act
-      await openCard(h, 'f');
-
-      // Assert
-      h.httpMock.expectOne('/api/issues/f');
-      expect(TestBed.inject(Router).url).toBe('/?issue=f');
-    });
-
-    it('closes on browser Back and returns focus to the card', async () => {
-      // Arrange
-      const h = await loaded([item('f', 142)]);
-      const button = await openCard(h, 'f');
-      h.httpMock.expectOne('/api/issues/f');
-
-      // Act
-      TestBed.inject(Location).back();
-      await h.render();
-
-      // Assert
-      expect(TestBed.inject(Router).url).toBe('/');
-      expect(h.el.querySelector('[role="dialog"].side-sheet:not(.side-sheet--leave)')).toBeNull();
-      expect(document.activeElement).toBe(button);
-    });
-
-    it('removes the parameter when the close button closes it', async () => {
-      // Arrange
-      const h = await loaded([item('f', 142)]);
-      await openCard(h, 'f');
-      h.httpMock.expectOne('/api/issues/f');
-
-      // Act
-      (h.el.querySelector('button[aria-label="Close issue details"]') as HTMLButtonElement).click();
-      await h.render();
-
-      // Assert
-      expect(TestBed.inject(Router).url).toBe('/');
-    });
-
-    it('swaps without adding a history entry, so Back closes the pane', async () => {
-      // Arrange
-      const h = await loaded([item('a', 1), item('b', 2)]);
-      await openCard(h, 'a');
-      h.httpMock.expectOne('/api/issues/a');
-      await openCard(h, 'b');
-      h.httpMock.expectOne('/api/issues/b');
-      expect(TestBed.inject(Router).url).toBe('/?issue=b');
-
-      // Act
-      TestBed.inject(Location).back();
-      await h.render();
-
-      // Assert
-      expect(TestBed.inject(Router).url).toBe('/');
-    });
-
-    it('moves focus to the heading when it swaps', async () => {
-      // Arrange
-      const h = await loaded([item('a', 1), item('b', 2, { title: 'Second' })]);
-      await openCard(h, 'a');
-      h.httpMock.expectOne('/api/issues/a');
-
-      // Act
-      await openCard(h, 'b');
-      h.httpMock.expectOne('/api/issues/b');
-
-      // Assert
-      expect(document.activeElement?.id).toBe('issue-pane-title');
-      expect(document.activeElement?.textContent?.trim()).toBe('#2 Second');
-    });
-
-    it('reopens from a deep link once the board has loaded', async () => {
-      // Arrange
-      const h = await setup('/?issue=f');
-      expect(h.el.querySelector('[role="dialog"]')).toBeNull();
-
-      // Act
-      h.httpMock
-        .expectOne('/api/issues')
-        .flush({ items: [item('f', 142, { title: 'Linked' })], nextCursor: null });
-      await h.render();
-
-      // Assert
-      h.httpMock.expectOne('/api/issues/f');
-      expect(h.el.querySelector('[role="dialog"] h2')?.textContent?.trim()).toBe('#142 Linked');
-      expect(TestBed.inject(Router).url).toBe('/?issue=f');
-    });
-
-    it('removes a deep link to an issue not on the board and opens nothing', async () => {
-      // Act
-      const h = await loaded([item('f', 142)], '/?issue=gone');
-
-      // Assert
-      h.httpMock.expectNone('/api/issues/gone');
-      expect(h.el.querySelector('[role="dialog"]')).toBeNull();
-      expect(TestBed.inject(Router).url).toBe('/');
-    });
-
-    it('stays open on an issue that completes while it is open', async () => {
-      // Arrange
-      const h = await loaded([item('f', 142, { title: 'Add retry' })]);
-      await openCard(h, 'f');
-      h.httpMock.expectOne('/api/issues/f');
-
-      // Act
-      hubHandlers.get('IssueUpdated')!(
-        item('f', 142, { title: 'Add retry', state: 'completed', stage: 'done' }),
-      );
-      await h.render();
-
-      // Assert
-      h.httpMock.match('/api/issues/f');
-      expect(h.el.querySelector('[role="dialog"] h2')?.textContent?.trim()).toBe('#142 Add retry');
-      expect(TestBed.inject(Router).url).toBe('/?issue=f');
-    });
-
-    it('returns focus to the card when it moved from Started to Queue as blocked', async () => {
-      // Arrange
-      const h = await loaded([item('f', 142)]);
-      await openCard(h, 'f');
-      h.httpMock.expectOne('/api/issues/f');
-      TestBed.inject(IssueService).issues.set([
-        item('f', 142, {
-          state: 'blocked',
-          awaitsDispatch: true,
-          runKind: 'fresh',
-          waitsOnBlockers: true,
-        }) as never,
-      ]);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      await h.render();
-
-      // Act
-      document.activeElement!.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-      );
-      await h.render();
-
-      // Assert
-      h.httpMock.match('/api/issues/f');
-      expect(document.activeElement).toBe(
-        h.el.querySelector('#board-band-queue')!.closest('section')!.querySelector('[data-issue-id="f"] button'),
-      );
-    });
-
-    it('swaps to another card without closing', async () => {
-      // Arrange
-      const h = await loaded([item('a', 1, { title: 'First' }), item('b', 2, { title: 'Second' })]);
-      await openCard(h, 'a');
-      h.httpMock.expectOne('/api/issues/a');
-
-      // Act
-      h.el
-        .querySelector('[data-issue-id="b"] button')!
-        .dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      await openCard(h, 'b');
-
-      // Assert
-      h.httpMock.expectOne('/api/issues/b');
-      expect(h.el.querySelector('[role="dialog"] h2')?.textContent?.trim()).toBe('#2 Second');
+      expect(h.el.querySelector('fd-side-sheet, [role="dialog"]')).toBeNull();
     });
   });
 });

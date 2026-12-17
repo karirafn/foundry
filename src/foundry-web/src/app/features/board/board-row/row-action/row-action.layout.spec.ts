@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
@@ -59,6 +60,7 @@ class HostComponent {
 function render(classification = 'timeout', retryError: string | null = null): HTMLElement {
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
       {
         provide: WorkerSignalRService,
         useValue: { activeAgentCount: signal(0), agentActivityForIssue: () => null },

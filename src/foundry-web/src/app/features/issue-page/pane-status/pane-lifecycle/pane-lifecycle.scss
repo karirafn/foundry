@@ -1,0 +1,81 @@
+@use '../../../../../styles/controls' as *;
+@use '../../../../../styles/breakpoints' as *;
+
+:host {
+  display: block;
+  margin-bottom: var(--fd-spacing-md);
+}
+
+.pane-lifecycle__caption {
+  color: var(--fd-text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  gap: 0 var(--fd-spacing-sm);
+  justify-content: center;
+  margin: var(--fd-spacing-sm) 0 0;
+}
+
+// The rail names every step until it compacts; then the caption names the current one.
+.pane-lifecycle__current {
+  display: none;
+  color: var(--fd-text-primary);
+  font-weight: 600;
+}
+
+@media (width < $rail-breakpoint) {
+  .pane-lifecycle__caption {
+    justify-content: flex-start;
+  }
+
+  .pane-lifecycle__current {
+    display: inline;
+  }
+}
+
+.pane-lifecycle__tasks {
+  margin-top: var(--fd-spacing-sm);
+}
+
+.pane-lifecycle__toggle {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--fd-border-default);
+  border-radius: var(--fd-radius-sm);
+  color: var(--fd-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  gap: 2px;
+  margin-bottom: var(--fd-spacing-xs);
+  min-height: 32px;
+  padding: 0 var(--fd-spacing-sm);
+
+  &:hover {
+    color: var(--fd-text-primary);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  @media (any-pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+.pane-lifecycle__chevron {
+  transition: transform 160ms ease;
+
+  [aria-expanded='true'] > & {
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}

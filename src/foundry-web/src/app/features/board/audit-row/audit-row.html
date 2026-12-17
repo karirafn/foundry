@@ -2,7 +2,7 @@
   titleText="Audit"
   ariaLabel="Audit, open Suggestions"
   [moved]="audit().moved"
-  (open)="pressed()"
+  (pressed)="pressed()"
 >
   <span rowLead class="audit-row__lead">
     <fd-slot-pip [filled]="holdsSlot()" />

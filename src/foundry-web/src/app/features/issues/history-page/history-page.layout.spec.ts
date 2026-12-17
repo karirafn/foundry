@@ -116,6 +116,7 @@ describe('history rows beside a board row', () => {
     'puts %s at the same x-position as a Pipeline row',
     async (selector) => {
       // Arrange
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
       const fixture = TestBed.createComponent(RowsHostComponent);
       fixture.detectChanges();
       const el = fixture.nativeElement as HTMLElement;

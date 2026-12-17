@@ -29,7 +29,6 @@
             [phase]="item.phase"
             [moved]="item.moved"
             [showRound]="true"
-            (open)="open.emit({ id: item.issue.id, invoker: $event })"
           >
             <span rowLead class="started-group__lead">
               <fd-slot-pip class="started-group__row-pip" [filled]="item.issue.holdsSlot === true" />

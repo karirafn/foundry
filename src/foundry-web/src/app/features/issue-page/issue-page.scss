@@ -1,0 +1,122 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
+
+:host {
+  display: block;
+}
+
+.issue-page {
+  margin: 0 auto;
+  max-width: 1200px;
+  padding: var(--fd-spacing-xl) 1.75rem var(--fd-spacing-3xl);
+}
+
+.issue-page__crumbs {
+  color: var(--fd-text-secondary);
+  font-size: 0.8125rem;
+  margin-bottom: var(--fd-spacing-md);
+
+  ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--fd-spacing-xs);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  li + li::before {
+    content: '›';
+    margin-right: var(--fd-spacing-xs);
+  }
+
+  a {
+    color: var(--fd-text-link);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+  }
+}
+
+.issue-page__now {
+  display: block;
+  margin-top: var(--fd-spacing-xl);
+}
+
+.issue-page__untracked {
+  color: var(--fd-text-secondary);
+  font-size: 0.875rem;
+  margin: var(--fd-spacing-xl) 0 0;
+}
+
+// One column on narrow screens; on wide ones the facts sit beside the sections.
+.issue-page__body {
+  margin-top: var(--fd-spacing-xl);
+
+  > * {
+    display: block;
+    min-width: 0;
+  }
+
+  @media (width >= $issue-page-columns-breakpoint) {
+    align-items: start;
+    column-gap: var(--fd-spacing-3xl);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-rows: auto auto auto 1fr;
+
+    > * {
+      grid-column: 1;
+    }
+
+    > .issue-page__facts {
+      grid-column: 2;
+      grid-row: 1 / span 4;
+    }
+  }
+}
+
+.issue-page__missing {
+  max-width: 62ch;
+}
+
+.issue-page__missing-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin: 0 0 var(--fd-spacing-sm);
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.issue-page__missing p {
+  color: var(--fd-text-secondary);
+  font-size: 0.875rem;
+  margin: 0 0 var(--fd-spacing-sm);
+}
+
+.issue-page__missing-links {
+  display: flex;
+  gap: var(--fd-spacing-lg);
+
+  a {
+    color: var(--fd-text-link);
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+  }
+}
+
+@media (width < $rail-breakpoint) {
+  .issue-page {
+    padding: var(--fd-spacing-lg) var(--fd-spacing-lg) var(--fd-spacing-3xl);
+  }
+}

@@ -534,19 +534,13 @@ export function repoName(slug: string): string {
   return segments[segments.length - 1] || slug;
 }
 
-/** A card or row asked to open the issue pane; `invoker` takes focus back when it closes. */
-export interface CardOpened {
-  readonly id: string;
-  readonly invoker: HTMLElement;
-}
-
-/** The actions a Needs you row runs in place; a subset of what the pane offers. */
+/** The actions a Needs you row runs in place; a subset of what the issue page offers. */
 export type RowActionKind =
   'retry_issue' | 'retry_triage' | 'retry_review' | 'fix_checks' | 'retry_publish' | 'retry_post';
 
 /**
  * The one primary control a Needs you row carries: a provider link opened in a new tab, an action
- * run through IssueActionsService, or `open`, which opens the pane for actions that need its context.
+ * run through IssueActionsService, or `open`, which opens the issue page for actions that need its context.
  * `ariaLabel` starts with the visible label.
  */
 export type RowActionSpec =

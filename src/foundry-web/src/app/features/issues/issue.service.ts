@@ -218,6 +218,10 @@ export class IssueService {
   readonly queueOrderStale: Signal<boolean> = this._queueOrderStaleSignal.asReadonly();
 
   private _detailSub: Subscription | null = null;
+  // A refresh asked for while a detail request was in flight, and who waits on each request.
+  private _detailQueued = false;
+  private _detailWaiters: ((outcome: LoadOutcome) => void)[] = [];
+  private _queuedDetailWaiters: ((outcome: LoadOutcome) => void)[] = [];
   private _reconcileDebounceHandle: ReturnType<typeof setTimeout> | null = null;
   private _reconcileIntervalHandle: ReturnType<typeof setInterval> | null = null;
   private _resolvedRequestToken = 0;
@@ -333,8 +337,15 @@ export class IssueService {
     );
   }
 
+  /**
+   * Loads the issue's detail, cancelling a detail request already in flight; the request it starts
+   * also stands in for a refresh queued behind the cancelled one.
+   */
   loadDetail(id: string): void {
     this._detailSub?.unsubscribe();
+    this._detailQueued = false;
+    this._detailWaiters.push(...this._queuedDetailWaiters);
+    this._queuedDetailWaiters = [];
     this._detailErrorSignal.set(null);
     this.detailLoading.set(true);
     this._detailSub = this._getDetail(id).subscribe({
@@ -347,6 +358,7 @@ export class IssueService {
         this.detailLoading.set(false);
         this._detailErrorSignal.set(null);
         this._detailMissingSignal.set(false);
+        this._detailSettled(id, 'loaded');
       },
       error: (err: HttpErrorResponse) => {
         const selected = this.selectedIssueId();
@@ -357,11 +369,50 @@ export class IssueService {
         this.detailLoading.set(false);
         this._detailErrorSignal.set(LOAD_DETAIL_ERROR);
         this._detailMissingSignal.set(err.status === 404);
+        this._detailSettled(id, 'failed');
       },
     });
   }
 
-  /** The issue's detail, read without touching the pane's; null when it cannot be loaded. */
+  /**
+   * Refetches the selected issue's detail, coalesced: with no request in flight it starts one;
+   * with one in flight it queues a single follow-up, run once that request settles. Resolves once
+   * a request started after this call has settled.
+   */
+  refreshDetail(): Promise<LoadOutcome> {
+    const id = this.selectedIssueId();
+    if (id === null) {
+      return Promise.resolve('loaded');
+    }
+    return new Promise<LoadOutcome>((resolve) => {
+      if (this._detailSub !== null && !this._detailSub.closed) {
+        this._detailQueued = true;
+        this._queuedDetailWaiters.push(resolve);
+        return;
+      }
+      this._detailWaiters.push(resolve);
+      this.loadDetail(id);
+    });
+  }
+
+  // Nothing is left to load once the selection clears, so whoever waits is released.
+  private _resolveDetailWaiters(): void {
+    const waiters = [...this._detailWaiters, ...this._queuedDetailWaiters];
+    this._detailWaiters = [];
+    this._queuedDetailWaiters = [];
+    waiters.forEach((resolve) => resolve('loaded'));
+  }
+
+  private _detailSettled(id: string, outcome: LoadOutcome): void {
+    const waiters = this._detailWaiters;
+    this._detailWaiters = [];
+    if (this._detailQueued) {
+      this.loadDetail(id);
+    }
+    waiters.forEach((resolve) => resolve(outcome));
+  }
+
+  /** The issue's detail, read without touching the page's; null when it cannot be loaded. */
   fetchDetail(id: string): Observable<IssueDetail | null> {
     return this._getDetail(id).pipe(
       catchError((err: HttpErrorResponse) => {
@@ -379,8 +430,12 @@ export class IssueService {
     this._detailMissingSignal.set(false);
 
     if (id === null) {
+      this._detailSub?.unsubscribe();
+      this._detailQueued = false;
       this.selectedIssueId.set(null);
       this.issueDetail.set(null);
+      this.detailLoading.set(false);
+      this._resolveDetailWaiters();
       return;
     }
 
@@ -462,11 +517,11 @@ export class IssueService {
     );
   }
 
-  // A board row acts on issues the pane does not show; reloading those would replace the pane's detail
+  // A board row acts on issues the page does not show; reloading those would replace the page's detail
   // request, and IssueUpdated delivers the row's new summary anyway.
   private _reloadIfOpen(id: string): void {
     if (this.selectedIssueId() === id) {
-      this.loadDetail(id);
+      void this.refreshDetail();
     }
   }
 
@@ -518,7 +573,7 @@ export class IssueService {
     }
 
     if (this.selectedIssueId() === updated.id) {
-      this.loadDetail(updated.id);
+      void this.refreshDetail();
     }
 
     this._scheduleDebouncedReconcile();
