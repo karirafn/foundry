@@ -614,7 +614,7 @@ audit_target() {
 # merge and revert commits excluded), then one line per file the Diff gate reverted, then one line per generic
 # finding (a match of a rule tagged foundry-generic, which is pushed for review; #956), sorted:
 #   FOUNDRY_RUN_COMMIT <sha> <subject>
-#   FOUNDRY_REVERTED_FILE reason=binary|oversized size=<bytes> path=<path>
+#   FOUNDRY_REVERTED_FILE reason=binary|oversized size=<bytes> blob=<blob id> sha256=<hex> mode=<mode> restored=<blob id>|none commit=<sha> path=<path>
 #   FOUNDRY_GENERIC_FINDING commit=<sha> line=<n> rule=<rule id> path=<path>
 # and, for published only, by one line per screenshot SCREENSHOTS names (see upload_screenshots):
 #   FOUNDRY_SCREENSHOT file=<name> url=<url>|error=<kind>
@@ -1220,8 +1220,9 @@ is_binary_blob() {
 # before them, in one commit on top of new_tip, and sets publish_tip to it (new_tip when nothing is blocked). The
 # content before the run is <D> for a rebased tip and <base> otherwise: restoring a rebased tip to <base> would undo
 # the default branch's own change to the path. A file that did not exist there is deleted; a deletion is never
-# gated. Each reverted file is listed for the result:
-#   FOUNDRY_REVERTED_FILE reason=binary|oversized size=<bytes> path=<path; the last field, may hold spaces>
+# gated. Each reverted file is listed for the result, identifying the reverted bytes (blob, sha256 and mode of the path
+# at new_tip, and commit=new_tip, which holds them) and the blob the revert put back (none when it deleted the path):
+#   FOUNDRY_REVERTED_FILE reason=binary|oversized size=<bytes> blob=<blob id> sha256=<hex> mode=<mode> restored=<blob id>|none commit=<sha> path=<path; the last field, may hold spaces>
 revert_blocked_files() {
     publish_tip="$new_tip"
     : > "$reverted_lines"
@@ -1242,6 +1243,7 @@ revert_blocked_files() {
         # shellcheck disable=SC2086 # entry is "<mode> <type> <sha>".
         set -- $entry
         [ "$2" = blob ] || continue
+        mode="$1"
         blob="$3"
         before="$(tree_entry "$restore_point" "$path")"
         # Unchanged from the content before the run (changed, then changed back).
@@ -1258,14 +1260,20 @@ revert_blocked_files() {
             continue
         fi
 
-        printf 'FOUNDRY_REVERTED_FILE reason=%s size=%s path=%s\n' "$reason" "$size" "$path" >> "$reverted_lines"
+        sha256="$(scratch_git cat-file blob "$blob" | sha256sum)" \
+            || publish_failed transient "hashing the blocked file $path failed"
+        sha256="${sha256%% *}"
         # shellcheck disable=SC2086 # before is "<mode> <type> <sha>".
         set -- $before
         if [ "${2:-}" = blob ]; then
+            restored="$3"
             printf '%s %s\t%s\000' "$1" "$3" "$path" >> "$gate_index_info"
         else
+            restored=none
             printf '0 %s\t%s\000' "$ZERO_SHA" "$path" >> "$gate_index_info"
         fi
+        printf 'FOUNDRY_REVERTED_FILE reason=%s size=%s blob=%s sha256=%s mode=%s restored=%s commit=%s path=%s\n' \
+            "$reason" "$size" "$blob" "$sha256" "$mode" "$restored" "$new_tip" "$path" >> "$reverted_lines"
     done < "$gate_paths"
 
     if [ ! -s "$reverted_lines" ]; then
@@ -1284,7 +1292,7 @@ revert_blocked_files() {
     {
         printf '%s\n\n' "$DIFF_GATE_REVERT_SUBJECT"
         printf '%s\n\n' "Foundry's diff gate restored these files to their content before the run:"
-        sed 's/^FOUNDRY_REVERTED_FILE reason=\([a-z]*\) size=\([0-9]*\) path=\(.*\)$/- \3 (\1, \2 bytes)/' "$reverted_lines"
+        sed 's/^FOUNDRY_REVERTED_FILE reason=\([a-z]*\) size=\([0-9]*\) blob=[0-9a-f]* sha256=\([0-9a-f]*\) mode=[0-7]* restored=[0-9a-fnoe]* commit=[0-9a-f]* path=\(.*\)$/- \4 (\1, \2 bytes, sha256 \3)/' "$reverted_lines"
     } > "$gate_message"
 
     # Dated like the run tip, so publishing the same Run bundle again builds the same commit.

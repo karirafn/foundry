@@ -1747,6 +1747,17 @@ reverted_files() {
     grep '^FOUNDRY_REVERTED_FILE ' <<< "$output" || true
 }
 
+# expected_reverted <reason> <size> <path> <restored blob|none> — the line the gate prints for <path> the worker wrote,
+# reverted by the run branch's head commit; blob and sha256 are computed from the worker's file, the commit is the
+# revert commit's parent.
+expected_reverted() {
+    local head
+    head="$(remote_sha "$RUN_BRANCH")"
+    printf 'FOUNDRY_REVERTED_FILE reason=%s size=%s blob=%s sha256=%s mode=100644 restored=%s commit=%s path=%s' \
+        "$1" "$2" "$("$REAL_GIT" hash-object "$WORKER/$3")" "$(sha256sum "$WORKER/$3" | cut -d' ' -f1)" \
+        "$4" "$(remote_git rev-parse "$head^")" "$3"
+}
+
 generic_findings() {
     grep '^FOUNDRY_GENERIC_FINDING ' <<< "$output" || true
 }
@@ -2760,7 +2771,22 @@ SCANNER
     [ "$(remote_git show -s --format='%an <%ae>|%cn <%ce>' "$head")" = "$ACCOUNT_NAME <$ACCOUNT_EMAIL>|$ACCOUNT_NAME <$ACCOUNT_EMAIL>" ]
     ! remote_git cat-file -e "$head:assets/logo.png" 2> /dev/null
     remote_git cat-file -e "$head:a.txt"
-    [ "$(reverted_files)" = "FOUNDRY_REVERTED_FILE reason=binary size=$(wc -c < "$WORKER/assets/logo.png") path=assets/logo.png" ]
+    [ "$(reverted_files)" = "$(expected_reverted binary "$(wc -c < "$WORKER/assets/logo.png")" assets/logo.png none)" ]
+}
+
+@test "publish: the revert commit lists each reverted file with its reason, size and sha256" {
+    start_run
+    write_binary assets/logo.png
+    wcommit_bytes assets/logo.png "add logo"
+    worker_bundle
+
+    publish
+
+    [ "$status" -eq 0 ]
+    local head
+    head="$(remote_sha "$RUN_BRANCH")"
+    remote_git show -s --format=%B "$head" | grep -qxF -- \
+        "- assets/logo.png (binary, $(wc -c < "$WORKER/assets/logo.png") bytes, sha256 $(sha256sum "$WORKER/assets/logo.png" | cut -d' ' -f1))"
 }
 
 @test "publish: the revert commit is not listed among the run commits" {
@@ -2785,7 +2811,7 @@ SCANNER
     publish
 
     [ "$status" -eq 0 ]
-    [ "$(reverted_files)" = "FOUNDRY_REVERTED_FILE reason=oversized size=$((DIFF_GATE_MAX_FILE_BYTES + 1)) path=data/dump.sql" ]
+    [ "$(reverted_files)" = "$(expected_reverted oversized "$((DIFF_GATE_MAX_FILE_BYTES + 1))" data/dump.sql none)" ]
     ! remote_git cat-file -e "$(remote_sha "$RUN_BRANCH"):data/dump.sql" 2> /dev/null
 }
 
@@ -2811,7 +2837,7 @@ SCANNER
     publish
 
     [ "$status" -eq 0 ]
-    [ "$(reverted_files)" = "FOUNDRY_REVERTED_FILE reason=binary size=$((DIFF_GATE_MAX_FILE_BYTES + 4)) path=big.bin" ]
+    [ "$(reverted_files)" = "$(expected_reverted binary "$((DIFF_GATE_MAX_FILE_BYTES + 4))" big.bin none)" ]
 }
 
 @test "publish: a changed file is restored to its content at the run's base" {
@@ -2826,7 +2852,8 @@ SCANNER
 
     [ "$status" -eq 0 ]
     [ "$(remote_git show "$(remote_sha "$RUN_BRANCH"):notes.txt")" = "original notes" ]
-    reverted_files | grep -qx "FOUNDRY_REVERTED_FILE reason=binary size=[0-9]* path=notes.txt"
+    [ "$(reverted_files)" = "$(expected_reverted binary "$(wc -c < "$WORKER/notes.txt")" notes.txt \
+        "$(remote_git rev-parse "$(remote_sha "$RUN_BRANCH"):notes.txt")")" ]
 }
 
 @test "publish: a rebased run restores a reverted file to the default branch, keeping the default branch's change" {
@@ -2925,7 +2952,8 @@ SCANNER
     publish
 
     [ "$status" -eq 0 ]
-    reverted_files | grep -qx "FOUNDRY_REVERTED_FILE reason=binary size=[0-9]* path=docs/my image.png"
+    [ "$(reverted_files)" = "$(expected_reverted binary "$(wc -c < "$WORKER/docs/my image.png")" "docs/my image.png" none)" ]
+    remote_git show -s --format=%B "$(remote_sha "$RUN_BRANCH")" | grep -q '^- docs/my image.png (binary, [0-9]* bytes, sha256 [0-9a-f]\{64\})$'
     ! remote_git cat-file -e "$(remote_sha "$RUN_BRANCH"):docs/my image.png" 2> /dev/null
 }
 

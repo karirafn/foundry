@@ -10178,7 +10178,9 @@
         "required": [
           "path",
           "reason",
-          "sizeBytes"
+          "sizeBytes",
+          "sha256",
+          "fileUrl"
         ],
         "type": "object",
         "properties": {
@@ -10195,6 +10197,18 @@
               "string"
             ],
             "format": "int64"
+          },
+          "sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fileUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
