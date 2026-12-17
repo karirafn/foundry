@@ -83,6 +83,7 @@ internal static class DeclaredTransitionCauses
         FailureCategory.PackageRestoreFailedToken,
         FailureCategory.TransientApiErrorToken,
         FailureCategory.StartInterruptedToken,
+        FailureCategory.AgentKilledToken,
         FailureCategory.CreditsExhaustedToken,
         FailureCategory.ModelUnavailableToken,
         FailureCategory.PrClosedToken,

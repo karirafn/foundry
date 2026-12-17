@@ -14,7 +14,8 @@ internal static class RunFailureClassifier
     private const string HeuristicBootstrapDetail =
         "stage=unknown (no result line; container terminated before producing output)";
 
-    // SIGKILL (128 + 9) and SIGTERM (128 + 15): a docker kill/stop issued outside Foundry.
+    // SIGKILL (128 + 9) and SIGTERM (128 + 15): a docker kill/stop issued outside Foundry, or a signal sent from inside
+    // the container.
     private const int SigKillExitCode = 137;
 
     private const int SigTermExitCode = 143;
@@ -56,8 +57,10 @@ internal static class RunFailureClassifier
 
         return parseResult switch
         {
-            ContainerOutputParseResult.NoResultLine => ClassifyNoResultLine(status, agentStarted: false),
-            ContainerOutputParseResult.AgentStartedNoResultLine => ClassifyNoResultLine(status, agentStarted: true),
+            ContainerOutputParseResult.NoResultLine =>
+                ClassifyNoResultLine(containerOutputParser, status, containerOutput, agentStarted: false),
+            ContainerOutputParseResult.AgentStartedNoResultLine =>
+                ClassifyNoResultLine(containerOutputParser, status, containerOutput, agentStarted: true),
             _ => new FailureReason.NonZeroExit(status?.ExitCode ?? -1, errorText),
         };
     }
@@ -115,11 +118,16 @@ internal static class RunFailureClassifier
     }
 
     /// <summary>
-    /// Classifies a run that ended without a result line. Containers killed or removed outside
-    /// Foundry are container errors. Otherwise a run whose agent started is a plain non-zero exit,
-    /// and one whose agent never started is a bootstrap failure.
+    /// Classifies a run that ended without a result line. A container killed by a signal is an agent kill when the
+    /// entrypoint's <c>FOUNDRY_CLAUDE_SIGNALED</c> line reports Claude died of it with no OOM kill, and otherwise, like
+    /// a container removed outside Foundry, a container error. Otherwise a run whose agent started is a plain non-zero
+    /// exit, and one whose agent never started is a bootstrap failure.
     /// </summary>
-    private static FailureReason ClassifyNoResultLine(WorkerStatus? status, bool agentStarted)
+    private static FailureReason ClassifyNoResultLine(
+        IContainerOutputParser containerOutputParser,
+        WorkerStatus? status,
+        string? containerOutput,
+        bool agentStarted)
     {
         if (status is null)
         {
@@ -134,11 +142,19 @@ internal static class RunFailureClassifier
 
         if (status.ExitCode is SigKillExitCode or SigTermExitCode)
         {
-            return new FailureReason.ContainerError(WorkerOutcomeResolver.TerminatedOutsideFoundryMessage);
+            return ClassifySignaled(containerOutputParser.ParseClaudeSignaled(containerOutput));
         }
 
         return agentStarted
             ? new FailureReason.NonZeroExit(status.ExitCode ?? -1)
             : new FailureReason.WorkerBootstrapFailed(HeuristicBootstrapDetail);
     }
+
+    // The entrypoint's TERM handler prints no marker, so a container stop by Foundry or an operator has none.
+    private static FailureReason ClassifySignaled(ClaudeSignaled? marker) => marker switch
+    {
+        null => new FailureReason.ContainerError(WorkerOutcomeResolver.TerminatedOutsideFoundryMessage),
+        { OomKill: > 0 } => new FailureReason.ContainerError(WorkerOutcomeResolver.OutOfMemoryMessage),
+        _ => new FailureReason.AgentKilled(marker.Signal),
+    };
 }

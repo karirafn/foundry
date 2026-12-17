@@ -23,6 +23,7 @@ public sealed record FailureCategory
     public const string PackageRestoreFailedToken = "package_restore_failed";
     public const string TransientApiErrorToken = "transient_api_error";
     public const string StartInterruptedToken = "start_interrupted";
+    public const string AgentKilledToken = "agent_killed";
     public const string CreditsExhaustedToken = "credits_exhausted";
     public const string ModelUnavailableToken = "model_unavailable";
     public const string PrClosedToken = "pr_closed";
@@ -147,6 +148,18 @@ public sealed record FailureCategory
         StartInterruptedToken,
         AutomaticRetrySchedule.Create(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1)));
 
+    /// <summary>
+    /// The run's Claude process died of a signal sent from inside the container, neither the kernel OOM killer nor a
+    /// container stop.
+    /// </summary>
+    /// <remarks>
+    /// Nothing lasting causes it, so it retries on the short schedule; the streak cap hands an agent that kills Claude
+    /// on every run to a person.
+    /// </remarks>
+    public static readonly FailureCategory AgentKilled = new(
+        AgentKilledToken,
+        AutomaticRetrySchedule.Create(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1)));
+
     public static readonly FailureCategory CreditsExhausted = new(CreditsExhaustedToken);
     public static readonly FailureCategory ModelUnavailable = new(ModelUnavailableToken);
     public static readonly FailureCategory PrClosed = new(PrClosedToken);
@@ -193,6 +206,7 @@ public sealed record FailureCategory
         PackageRestoreFailed,
         TransientApiError,
         StartInterrupted,
+        AgentKilled,
         CreditsExhausted,
         ModelUnavailable,
         PrClosed,
