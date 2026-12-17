@@ -129,6 +129,33 @@ public sealed partial class PublishAsync : WorkerDispatchServiceTestBase
     }
 
     [Fact]
+    public async Task APublishedRunWithRevertedFiles_CarriesTheirPathsInItsPublishFacts()
+    {
+        // Arrange
+        SeedPublishingRun(new RunExit(0, OomKilled: false, RunStopReason.Exited, DateTimeOffset.UtcNow));
+        FakePublisher publisher = new FakePublisher().WithPublishResults(new PublishResult.Published(
+            Head,
+            1,
+            ["feat: a"],
+            [
+                new RevertedFile("assets/font.woff2", RevertedFileReason.Binary, 120),
+                new RevertedFile("data/dump.json", RevertedFileReason.Oversized, 9_000_000),
+            ],
+            []));
+        StubPostExitProviderQueries provider = new(
+            hasCommits: true,
+            mergeRequest: new MergeRequestByBranch(MergeRequestPresence.Open, "https://github.com/owner/repo/pull/7"));
+
+        // Act
+        await RunPublisherAsync(publisher, provider);
+
+        // Assert
+        _events.Captured.OfType<WorkerRunCompletedEvent>().ShouldHaveSingleItem()
+            .Publish.ShouldNotBeNull()
+            .RevertedPaths.ShouldBe(["assets/font.woff2", "data/dump.json"]);
+    }
+
+    [Fact]
     public async Task AFailedRun_PublishesToTheBranchWithoutOpeningAPullRequest()
     {
         // Arrange

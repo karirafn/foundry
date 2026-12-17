@@ -470,7 +470,8 @@ internal sealed class WorkerOutcomeApplier(
                 pullRequestUrl,
                 unpublished.Divergence?.SideBranch.Value,
                 unpublished.PublishedBranchCommitCount ?? 0,
-                unpublished.Divergence?.Reason)
+                unpublished.Divergence?.Reason,
+                [.. unpublished.RevertedFiles.Select(file => file.Path)])
             : null;
 
     private static TriageResult ToTriageResult(TriageVerdict verdict) => verdict switch

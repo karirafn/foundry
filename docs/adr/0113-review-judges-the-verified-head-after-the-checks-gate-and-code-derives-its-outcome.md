@@ -33,7 +33,7 @@ The review run happens after the checks gate, on the head the gate verified, and
   Only a missing verdict, one that fails the schema, or a run with no supplied facts is `verdict_invalid`.
 - **Routing** — `approved` goes to `merge_pending` when `MergeWhenChecksPass` is on, otherwise to `review`.
   `approved_for_person` always goes to `review`.
-  `changes_requested` starts a revision with the new `RevisionTrigger.ReviewFindings` while `ReviewFixAttempts` (on the `Issue` base) is below 2, and goes to `review` once that budget is spent.
+  `changes_requested` starts a revision with the new `RevisionTrigger.ReviewFindings` while `ReviewFixAttempts` (on the `Issue` base) is below 2 and the Diff gate has reverted no file since the last person-started round (`GateRevertedPaths` is empty), and goes to `review` otherwise, since no run can restore a reverted file.
   A person-triggered round resets the budget.
 - **An approval carries across an unchanged change** — each verdict stores the zero-context patch-id of the reviewed diff (`git diff -U0 <merge-base>..<head> | git patch-id --stable`).
   When a later review's prepare step reports the same id as the issue's latest `approved` or `approved_for_person` verdict, code completes that review as carried, bound to the new head, without starting Claude, and routes as the original verdict did.
@@ -77,3 +77,4 @@ The review run happens after the checks gate, on the head the gate verified, and
 - 2026-11-30 — A verdict that breaks a consistency rule is adjusted instead of rejected, and an adjusted verdict never derives Approved (#1404)
 - 2026-12-04 — The reviewer answers each dimension `checked | not_applicable`; code derives the recorded `clear | findings | not_applicable` status from the findings, so a dimension can no longer disagree with them (#1518)
 - 2026-12-11 — Dispatch order amended by [ADR 0141](0141-started-work-takes-slots-first-post-mortems-included.md): started work ranks first by `StartedAt`, post-mortems included, and the run-kind order applies to unstarted issues and equal starts (#1628)
+- 2026-12-17 — A `changes_requested` review goes to `review` without a fix run while the Diff gate has reverted a file since the last person-started round (#1726)

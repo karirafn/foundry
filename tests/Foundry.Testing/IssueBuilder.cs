@@ -30,6 +30,7 @@ public sealed class IssueBuilder
     private DateTimeOffset _detectedAt = DateTimeOffset.UtcNow;
     private KindClassification _kindClassification = KindClassification.Unclassified;
     private IReadOnlyList<int> _blockedBy = [];
+    private IReadOnlyList<string> _gateRevertedPaths = [];
 
     private WorkerRunId _workerRunId = WorkerRunId.New();
     private string _branchName = "feat/1-test";
@@ -118,6 +119,9 @@ public sealed class IssueBuilder
     /// <summary>Records blockers on the issue from detection, which every later state carries forward.</summary>
     public IssueBuilder WithBlockedBy(IEnumerable<int> value) { _blockedBy = [.. value]; return this; }
 
+    /// <summary>The paths the Diff gate reverted in the implement run, which every later state carries forward.</summary>
+    public IssueBuilder WithGateRevertedPaths(IEnumerable<string> value) { _gateRevertedPaths = [.. value]; return this; }
+
     public DetectedIssue Detected()
     {
         DetectedIssue detected = DetectedIssue.Detect(
@@ -165,7 +169,12 @@ public sealed class IssueBuilder
     public TriageBlockedIssue TriageBlockedFromTriage(TriageVerdict.Blocked verdict) =>
         TriageInProgress().MarkBlocked(verdict, _transitionedAt);
 
-    public InProgressIssue InProgress() => FreshQueued().Claim(_workerRunId, _transitionedAt);
+    public InProgressIssue InProgress()
+    {
+        InProgressIssue inProgress = FreshQueued().Claim(_workerRunId, _transitionedAt);
+        inProgress.RecordGateRevertedPaths(_gateRevertedPaths);
+        return inProgress;
+    }
 
     public ReviewIssue Review() => ChecksPending().ToReview(_checksOutcome, _verifiedHeadSha, _transitionedAt);
 

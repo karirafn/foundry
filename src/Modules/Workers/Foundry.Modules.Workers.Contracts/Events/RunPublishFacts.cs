@@ -15,9 +15,17 @@ namespace Foundry.Modules.Workers.Contracts;
 /// Why the run's work went to <paramref name="DivergedSideBranch"/>; set only with it. Absent from events recorded before
 /// the reason was kept, which read as <see cref="BranchDivergenceReason.BranchMoved"/>.
 /// </param>
+/// <param name="RevertedPaths">
+/// The files the Diff gate reverted before the push. Absent from events recorded before the paths were kept, which read
+/// as none.
+/// </param>
 public sealed record RunPublishFacts(
     string? PushedHeadSha,
     string? PullRequestUrl,
     string? DivergedSideBranch,
     int BranchCommitCount,
-    BranchDivergenceReason? DivergenceReason = null);
+    BranchDivergenceReason? DivergenceReason = null,
+    IReadOnlyList<string>? RevertedPaths = null)
+{
+    public IReadOnlyList<string> RevertedPaths { get; init; } = RevertedPaths ?? [];
+}

@@ -215,6 +215,13 @@ public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
             .HasDefaultValue(0)
             .HasColumnName("review_fix_attempts");
 
+        builder.Property(i => i.GateRevertedPaths)
+            .HasConversion(labelsConverter, labelsComparer)
+            .HasMaxLength(int.MaxValue)
+            .HasColumnType("TEXT")
+            .HasDefaultValueSql("'[]'")
+            .HasColumnName("gate_reverted_paths");
+
         builder.Property(i => i.ChecksFixAttempts)
             .IsRequired()
             .HasDefaultValue(0)
