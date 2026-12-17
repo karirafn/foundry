@@ -1,3 +1,4 @@
+using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
@@ -81,8 +82,9 @@ public sealed class PersistRevertedFiles : IAsyncDisposable
     {
         // Arrange
         WorkerRunId id = await SeedPublishedAsync([new RevertedFile("logo.png", RevertedFileReason.Binary, 12)]);
-        await _dbContext.Database.ExecuteSqlRawAsync(
-            "UPDATE worker_runs SET reverted_files = '[{\"path\":\"logo.png\",\"reason\":\"binary\",\"sizeBytes\":12}]'",
+        string storedBeforeTheIdentity = """[{"path":"logo.png","reason":"binary","sizeBytes":12}]""";
+        await _dbContext.Database.ExecuteSqlAsync(
+            $"UPDATE worker_runs SET reverted_files = {storedBeforeTheIdentity}",
             TestContext.Current.CancellationToken);
 
         // Act

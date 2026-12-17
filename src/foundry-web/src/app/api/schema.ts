@@ -2710,6 +2710,8 @@ export interface components {
             reason: string;
             /** Format: int64 */
             sizeBytes: number | string;
+            sha256: null | string;
+            fileUrl: null | string;
         };
         WorkerRunReviewCriterion: {
             id: string;
