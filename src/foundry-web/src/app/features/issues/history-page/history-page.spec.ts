@@ -54,6 +54,7 @@ const mockDetail = {
   labels: [],
   stateDetails: null,
   clarifications: [],
+  summary: completed,
 };
 
 /** A workers hub whose current activity is empty, as the pane's post-mortem section loads it. */

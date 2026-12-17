@@ -330,7 +330,15 @@ export interface MergeWaitDetails {
   waitingForIssueNumber: number | null;
 }
 
-export interface IssueDetail extends IssueSummary {
+export interface IssueDetail {
+  id: string;
+  issueNumber: number;
+  title: string;
+  state: IssueState;
+  repositorySlug: string;
+  detectedAt: string;
+  url: string;
+  runKind: RunKind | null;
   author: string;
   labels: string[];
   stateDetails: IssueStateDetails | null;
@@ -345,6 +353,8 @@ export interface IssueDetail extends IssueSummary {
   demandEscalated: boolean;
   /** The clarification log, oldest round first; empty when no run asked. */
   clarifications: Clarification[];
+  /** The issue as the board lists it, so a detail loaded without the board's lists still has its lifecycle and PR/MR. */
+  summary: IssueSummary;
 }
 
 // Live states: a worker is running: implementing, revising, triaging or reviewing.

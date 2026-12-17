@@ -85,6 +85,7 @@ function summary(c: ParityCase): IssueSummary {
 function detail(c: ParityCase): IssueDetail {
   return {
     ...summary(c),
+    summary: summary(c),
     author: 'dev',
     labels: [],
     stateDetails: {

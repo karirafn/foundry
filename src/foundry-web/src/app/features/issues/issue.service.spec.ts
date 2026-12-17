@@ -34,6 +34,11 @@ const mockSummary: IssueSummary = {
   round: 1,
 };
 
+/** A detail as the API serves it: the summary's fields with the summary embedded. */
+function served<T extends object>(summary: T): T & { summary: T } {
+  return { ...summary, summary };
+}
+
 function setupWithCapturingSignalR(callbacks: Record<string, (data: IssueSummary) => void>, reconnectCallbacks: Array<() => void>) {
   const capturingSignalR = {
     on: (method: string, cb: (data: IssueSummary) => void) => { callbacks[method] = cb; },
@@ -232,7 +237,7 @@ describe('IssueService', () => {
     const result = firstValueFrom(service.fetchIssueNumber('abc123'));
 
     // Act
-    httpMock.expectOne('/api/issues/abc123').flush({ ...mockSummary, issueNumber: 77 });
+    httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary, issueNumber: 77 }));
 
     // Assert
     expect(await result).toBe(77);
@@ -256,6 +261,7 @@ describe('IssueService', () => {
     // Arrange
     const detail: IssueDetail = {
       ...mockSummary,
+      summary: mockSummary,
       author: 'dev',
       labels: ['bug'],
       kind: { source: 'unclassified', kind: null, conflictingTriageKind: null },
@@ -283,8 +289,60 @@ describe('IssueService', () => {
     req.flush(detail);
 
     // Assert
-    expect(service.issueDetail()).toEqual(detail);
+    expect(service.issueDetail()).toEqual({ ...detail, summary: expect.objectContaining(mockSummary) });
     expect(service.detailLoading()).toBe(false);
+  });
+
+  describe('the summary a detail carries', () => {
+    const servedDetail = {
+      ...mockSummary,
+      author: 'dev',
+      labels: [],
+      kind: { source: 'unclassified', kind: null, conflictingTriageKind: null },
+      triage: null,
+      implementDemand: null,
+      demandReason: null,
+      demandEscalated: false,
+      clarifications: [],
+      stateDetails: null,
+      summary: {
+        ...mockSummary,
+        round: '2',
+        pullRequestUrl: 'https://github.com/owner/repo/pull/9',
+        lifecycle: [
+          { step: 'triage', actor: 'claude', status: 'current', phase: 'running' },
+          { step: 'mark_ready', actor: 'robot', status: 'paused', phase: 'sleeping' },
+        ],
+      },
+    };
+    const narrowedLifecycle = [
+      { step: 'triage', actor: 'claude', status: 'current', phase: 'running' },
+      { step: 'mark_ready', actor: 'code', status: 'upcoming', phase: null },
+    ];
+
+    it('is mapped as a board summary is when the pane loads the detail', () => {
+      // Act
+      service.loadDetail('abc123');
+      httpMock.expectOne('/api/issues/abc123').flush(servedDetail);
+
+      // Assert
+      const summary = service.issueDetail()?.summary;
+      expect(summary?.lifecycle).toEqual(narrowedLifecycle);
+      expect(summary?.round).toBe(2);
+      expect(summary?.pullRequestUrl).toBe('https://github.com/owner/repo/pull/9');
+    });
+
+    it('is mapped as a board summary is when the detail is fetched', async () => {
+      // Act
+      const result = firstValueFrom(service.fetchDetail('abc123'));
+      httpMock.expectOne('/api/issues/abc123').flush(servedDetail);
+
+      // Assert
+      const summary = (await result)?.summary;
+      expect(summary?.lifecycle).toEqual(narrowedLifecycle);
+      expect(summary?.round).toBe(2);
+      expect(summary?.pullRequestUrl).toBe('https://github.com/owner/repo/pull/9');
+    });
   });
 
   // Revision fields mapping: loadDetail preserves revisionTriggerKind and checksFixAttempts
@@ -293,6 +351,7 @@ describe('IssueService', () => {
     const triggerKind: RevisionTriggerKind = 'failed_checks';
     const detail: IssueDetail = {
       ...mockSummary,
+      summary: mockSummary,
       author: 'dev',
       labels: [],
       kind: { source: 'unclassified', kind: null, conflictingTriageKind: null },
@@ -333,14 +392,14 @@ describe('IssueService', () => {
 
     // Assert (before flush, loading is true)
     expect(service.detailLoading()).toBe(true);
-    httpMock.expectOne('/api/issues/abc123').flush({});
+    httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
   });
 
   // Cycle 6: selectIssue(null) clears the selection
   it('should clear the selection when selectIssue is called with null', () => {
     // Arrange — first select
     service.selectIssue('abc123');
-    httpMock.expectOne('/api/issues/abc123').flush({ ...mockSummary });
+    httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
     expect(service.selectedIssueId()).toBe('abc123');
 
     // Act — clear
@@ -361,30 +420,30 @@ describe('IssueService', () => {
     // Assert
     expect(service.selectedIssueId()).toBe('abc123');
     expect(service.detailLoading()).toBe(true);
-    httpMock.expectOne('/api/issues/abc123').flush({ ...mockSummary });
+    httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
   });
 
   // Cycle 8: selectIssue — switch from one to another
   it('should switch to a new issue when selectIssue is called with a different id', () => {
     // Arrange
     service.selectIssue('abc123');
-    httpMock.expectOne('/api/issues/abc123').flush({ ...mockSummary });
+    httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
 
     // Act
     service.selectIssue('def456');
 
     // Assert
     expect(service.selectedIssueId()).toBe('def456');
-    httpMock.expectOne('/api/issues/def456').flush({ ...mockSummary, id: 'def456' });
+    httpMock.expectOne('/api/issues/def456').flush(served({ ...mockSummary, id: 'def456' }));
   });
 
   // Cycle 8b: selectIssue — switching clears stale detail immediately
   it('should clear issueDetail and set detailLoading to true immediately when switching to a different issue', () => {
     // Arrange — expand first issue and let its detail load
-    const ineligibleDetail = { ...mockSummary, state: 'ineligible' };
+    const ineligibleDetail = served({ ...mockSummary, state: 'ineligible' });
     service.selectIssue('abc123');
     httpMock.expectOne('/api/issues/abc123').flush(ineligibleDetail);
-    expect(service.issueDetail()).toEqual(ineligibleDetail);
+    expect(service.issueDetail()).toEqual({ ...ineligibleDetail, summary: expect.objectContaining(ineligibleDetail.summary) });
 
     // Act — switch to a different issue (do NOT flush the second request yet)
     service.selectIssue('def456');
@@ -394,14 +453,14 @@ describe('IssueService', () => {
     expect(service.detailLoading()).toBe(true);
 
     // Cleanup
-    httpMock.expectOne('/api/issues/def456').flush({ ...mockSummary, id: 'def456' });
+    httpMock.expectOne('/api/issues/def456').flush(served({ ...mockSummary, id: 'def456' }));
   });
 
   // Cycle 8c: selectIssue — rapid switching does not leak stale state
   it('should not retain stale detail when rapidly switching between issues', () => {
     // Arrange — expand first issue, let detail load
     service.selectIssue('abc123');
-    httpMock.expectOne('/api/issues/abc123').flush({ ...mockSummary, state: 'ineligible' });
+    httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary, state: 'ineligible' }));
     expect(service.issueDetail()).not.toBeNull();
 
     // Act — switch to issue B without waiting for response, then switch to issue C
@@ -414,7 +473,7 @@ describe('IssueService', () => {
     expect(service.detailLoading()).toBe(true);
 
     // Cleanup — the def456 request was cancelled by unsubscribe; only ghi789 is still in flight
-    httpMock.expectOne('/api/issues/ghi789').flush({ ...mockSummary, id: 'ghi789' });
+    httpMock.expectOne('/api/issues/ghi789').flush(served({ ...mockSummary, id: 'ghi789' }));
   });
 
   // Cycle 8d: late-arriving detail response for a previous issue must not overwrite current detail
@@ -425,6 +484,7 @@ describe('IssueService', () => {
     const detailB: IssueDetail = {
       ...mockSummary,
       id: 'def456',
+      summary: { ...mockSummary, id: 'def456' },
       author: 'dev',
       labels: [],
       kind: { source: 'unclassified', kind: null, conflictingTriageKind: null },
@@ -449,7 +509,7 @@ describe('IssueService', () => {
     // Expand B so its detail is loaded first
     service.selectIssue('def456');
     httpMock.expectOne('/api/issues/def456').flush(detailB);
-    expect(service.issueDetail()).toEqual(detailB);
+    expect(service.issueDetail()).toEqual({ ...detailB, summary: expect.objectContaining(detailB.summary) });
 
     // Simulate an in-flight loadDetail for issue A (e.g. triggered by a SignalR event before
     // the user switched), but do not flush it yet
@@ -461,10 +521,10 @@ describe('IssueService', () => {
     service.selectedIssueId.set('def456');
 
     // Act — the stale response for issue A now arrives
-    reqA.flush({ ...mockSummary, id: 'abc123' });
+    reqA.flush(served({ ...mockSummary, id: 'abc123' }));
 
     // Assert — issue B's detail is still shown; the stale A response was discarded by the guard
-    expect(service.issueDetail()).toEqual(detailB);
+    expect(service.issueDetail()).toEqual({ ...detailB, summary: expect.objectContaining(detailB.summary) });
     expect(service.selectedIssueId()).toBe('def456');
   });
 
@@ -513,14 +573,14 @@ describe('IssueService', () => {
     const { svc, http } = setupWithCapturingSignalR(callbacks, []);
 
     svc.selectIssue('abc123');
-    http.expectOne('/api/issues/abc123').flush({ ...mockSummary });
+    http.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
     expect(svc.selectedIssueId()).toBe('abc123');
 
     // Act — signal update for the currently expanded issue
     callbacks['IssueUpdated']({ ...mockSummary, state: 'in_progress' });
 
     // Assert — a second detail fetch is triggered
-    http.expectOne('/api/issues/abc123').flush({ ...mockSummary, state: 'in_progress' });
+    http.expectOne('/api/issues/abc123').flush(served({ ...mockSummary, state: 'in_progress' }));
     http.verify();
   });
 
@@ -667,7 +727,7 @@ describe('IssueService', () => {
 
     // Assert
     expect(service.detailMissing()).toBe(false);
-    httpMock.expectOne('/api/issues/def456').flush({ ...mockSummary, id: 'def456' });
+    httpMock.expectOne('/api/issues/def456').flush(served({ ...mockSummary, id: 'def456' }));
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 404, url: '/api/issues/abc123' }));
   });
 
@@ -822,7 +882,7 @@ describe('IssueService', () => {
 
   function openPane(id: string): void {
     service.selectIssue(id);
-    httpMock.expectOne(`/api/issues/${id}`).flush({ ...mockSummary, id });
+    httpMock.expectOne(`/api/issues/${id}`).flush(served({ ...mockSummary, id }));
   }
 
   it("should fetch an issue's detail without changing the pane's", () => {
@@ -832,7 +892,7 @@ describe('IssueService', () => {
 
     // Act
     service.fetchDetail('abc123').subscribe((v) => (result.value = v));
-    httpMock.expectOne('/api/issues/abc123').flush({ ...mockSummary, id: 'abc123' });
+    httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary, id: 'abc123' }));
 
     // Assert
     expect(result.value).toMatchObject({ id: 'abc123' });
@@ -888,7 +948,7 @@ describe('IssueService', () => {
     const req = httpMock.expectOne('/api/issues/abc123/retry');
     expect(req.request.method).toBe('POST');
     req.flush({});
-    httpMock.expectOne('/api/issues/abc123').flush({});
+    httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
     expect(result.value).toBeNull();
   });
 
@@ -908,7 +968,7 @@ describe('IssueService', () => {
 
     // Act — loadDetail is triggered after success
     const req = httpMock.expectOne('/api/issues/abc123');
-    req.flush({ ...mockSummary });
+    req.flush(served({ ...mockSummary }));
 
     // Assert
     expect(req.request.method).toBe('GET');
@@ -942,7 +1002,7 @@ describe('IssueService', () => {
     const req = httpMock.expectOne('/api/issues/abc123/retry-fresh');
     expect(req.request.method).toBe('POST');
     req.flush({});
-    httpMock.expectOne('/api/issues/abc123').flush({});
+    httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
     expect(result.value).toBeNull();
   });
 
@@ -1238,7 +1298,7 @@ describe('IssueService (band transitions)', () => {
     // Arrange
     vi.useFakeTimers();
     service.selectIssue('issue-1');
-    httpMock.expectOne('/api/issues/issue-1').flush({ ...activeSummary });
+    httpMock.expectOne('/api/issues/issue-1').flush(served({ ...activeSummary }));
     expect(service.selectedIssueId()).toBe('issue-1');
 
     // Act — trigger an IssueUpdated event for the expanded issue
@@ -1251,7 +1311,7 @@ describe('IssueService (band transitions)', () => {
 
     // Assert — detail refetch triggered
     const detailReq = httpMock.expectOne('/api/issues/issue-1');
-    detailReq.flush({ ...activeSummary, state: 'in_progress' });
+    detailReq.flush(served({ ...activeSummary, state: 'in_progress' }));
     expect(service.issueDetail()).toBeTruthy();
 
     vi.useRealTimers();
@@ -2742,7 +2802,7 @@ describe('IssueService (triage actions)', () => {
       it(`POSTs to /api/issues/{id}/${c.path}, emits null and reloads the detail on success`, () => {
         // Arrange
         service.selectIssue('abc123');
-        httpMock.expectOne('/api/issues/abc123').flush({ ...mockSummary });
+        httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
         let result: string | null | undefined;
         c.call(service, 'abc123').subscribe((v) => (result = v));
 
@@ -2755,7 +2815,7 @@ describe('IssueService (triage actions)', () => {
         expect(result).toBeNull();
         const reload = httpMock.expectOne('/api/issues/abc123');
         expect(reload.request.method).toBe('GET');
-        reload.flush({ ...mockSummary });
+        reload.flush(served({ ...mockSummary }));
       });
 
       it('emits the 409 message when the issue is in the wrong state', () => {
@@ -3362,28 +3422,28 @@ describe('IssueService board placement (#851)', () => {
 
     // Assert
     expect(svc.selectedIssueId()).toBe('p1');
-    http.expectOne('/api/issues/p1').flush({ ...placedItem });
+    http.expectOne('/api/issues/p1').flush(served({ ...placedItem }));
   });
 
   it('selectIssue keeps the issue open when selected again', () => {
     // Arrange
     const { svc, http } = setup();
     svc.selectIssue('p1');
-    http.expectOne('/api/issues/p1').flush({ ...placedItem });
+    http.expectOne('/api/issues/p1').flush(served({ ...placedItem }));
 
     // Act
     svc.selectIssue('p1');
 
     // Assert
     expect(svc.selectedIssueId()).toBe('p1');
-    http.expectOne('/api/issues/p1').flush({ ...placedItem });
+    http.expectOne('/api/issues/p1').flush(served({ ...placedItem }));
   });
 
   it('selectIssue(null) clears the selection and the detail', () => {
     // Arrange
     const { svc, http } = setup();
     svc.selectIssue('p1');
-    http.expectOne('/api/issues/p1').flush({ ...placedItem });
+    http.expectOne('/api/issues/p1').flush(served({ ...placedItem }));
 
     // Act
     svc.selectIssue(null);

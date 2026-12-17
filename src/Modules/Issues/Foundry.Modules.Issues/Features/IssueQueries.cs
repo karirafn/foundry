@@ -542,6 +542,11 @@ internal sealed class IssueQueries(
             return null;
         }
 
+        return await BuildSummaryAsync(issue, cancellationToken);
+    }
+
+    private async Task<IssueSummary> BuildSummaryAsync(Issue issue, CancellationToken cancellationToken)
+    {
         HashSet<MonitoredRepositoryId> repoIds = [issue.MonitoredRepositoryId];
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryDisplayInfo> displayInfos = await slugQueries.GetRepositoryDisplayInfoAsync(
             repoIds,
@@ -812,6 +817,7 @@ internal sealed class IssueQueries(
         stateDetails = await WithConflictWaitAsync(issue, stateDetails, cancellationToken);
         stateDetails = await WithReminderDueAsync(issue, stateDetails, cancellationToken);
         stateDetails = WithLatestReview(issue, stateDetails);
+        IssueSummary summary = await BuildSummaryAsync(issue, cancellationToken);
 
         return new IssueDetail(
             Id: issue.Id.Value,
@@ -830,7 +836,8 @@ internal sealed class IssueQueries(
             RunKind: RunKindName(issue.RunKind),
             ImplementDemand: issue.TriageVerdict is TriageVerdict.Ready ? issue.ImplementDemand : null,
             DemandReason: (issue.TriageVerdict as TriageVerdict.Ready)?.DemandReason,
-            DemandEscalated: issue.DemandEscalated);
+            DemandEscalated: issue.DemandEscalated,
+            Summary: summary);
     }
 
     /// <summary>

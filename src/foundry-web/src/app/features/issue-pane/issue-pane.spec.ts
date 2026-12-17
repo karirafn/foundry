@@ -28,7 +28,7 @@ const summary: IssueSummary = {
   round: 1,
 };
 
-// The detail as the API sends it: it carries none of the summary's placement or provider fields.
+// The detail as the API sends it: its own fields, with the issue's summary embedded.
 const detail = {
   id: 'f',
   issueNumber: 142,
@@ -46,6 +46,7 @@ const detail = {
   demandReason: null,
   demandEscalated: false,
   clarifications: [],
+  summary,
 };
 
 const runningRun = {
@@ -365,6 +366,33 @@ describe('IssuePaneComponent', () => {
     const heading = el.querySelector('h2#issue-pane-title')!;
     expect(heading.getAttribute('aria-busy')).toBeNull();
     expect(heading.textContent?.trim()).toBe('#142 Add retry to the webhook relay');
+  });
+
+  it('renders the lifecycle and pull request link from the detail on a deep link without a board summary', async () => {
+    // Arrange
+    const { el, httpMock, render } = await setup(false);
+
+    // Act
+    httpMock.expectOne('/api/issues/f').flush({
+      ...detail,
+      summary: {
+        ...summary,
+        round: 2,
+        pullRequestUrl: 'https://github.com/acme/api/pull/31',
+        lifecycle: [
+          { step: 'implement', actor: 'claude', status: 'done', phase: null },
+          { step: 'publish', actor: 'code', status: 'current', phase: 'running' },
+          { step: 'checks', actor: 'code', status: 'upcoming', phase: null },
+        ],
+      },
+    });
+    await render();
+
+    // Assert
+    expect(el.querySelector('fd-pane-lifecycle .pane-lifecycle__heading')?.textContent?.trim()).toBe('Lifecycle');
+    expect(el.querySelector('fd-pane-lifecycle .pane-lifecycle__round')?.textContent?.trim()).toBe('Round 2');
+    const pr = Array.from(el.querySelectorAll('.pane-header__links a')).find((a) => a.textContent?.trim() === 'View PR');
+    expect(pr?.getAttribute('href')).toBe('https://github.com/acme/api/pull/31');
   });
 
   it('says the issue is no longer tracked when its detail is gone', async () => {
