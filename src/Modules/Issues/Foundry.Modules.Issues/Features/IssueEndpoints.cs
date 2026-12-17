@@ -14,6 +14,7 @@ internal static class IssueEndpoints
         GetIssues.Endpoint.Map(group);
         GetIssueCounts.Endpoint.Map(group);
         GetIssueById.Endpoint.Map(group);
+        Timeline.GetIssueTimeline.Endpoint.Map(group);
         RetryIssue.Endpoint.Map(group);
         RetryIssueFresh.Endpoint.Map(group);
         RetryTriage.Endpoint.Map(group);

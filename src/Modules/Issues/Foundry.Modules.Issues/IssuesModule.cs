@@ -13,6 +13,7 @@ using Foundry.Modules.Issues.Features.Metrics;
 using Foundry.Modules.Issues.Features.ProviderReactions;
 using Foundry.Modules.Issues.Features.RepositoryReactions;
 using Foundry.Modules.Issues.Features.StateChanges;
+using Foundry.Modules.Issues.Features.Timeline;
 using Foundry.Modules.Issues.Features.TransientRetry;
 using Foundry.Modules.Issues.Features.WorkerReactions;
 using Foundry.Modules.Monitoring.Contracts;
@@ -34,6 +35,7 @@ public static class IssuesModule
         services.AddScoped<IIssueQueries, IssueQueries>();
         services.AddScoped<IFinishedIssueQueries, FinishedIssueQueries>();
         services.AddScoped<IssueStepTransitionQueries>();
+        services.AddScoped<IssueTimelineQueries>();
         services.AddScoped<ITriageFailedIssueQueries, TriageFailedIssueQueries>();
         services.AddScoped<IIssueMetricsQueries, IssueMetricsQueries>();
         services.AddScoped<ISpecWatchedIssueQueries, SpecWatchedIssueQueries>();

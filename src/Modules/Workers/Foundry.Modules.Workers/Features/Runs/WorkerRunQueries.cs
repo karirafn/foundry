@@ -118,7 +118,8 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             Effort: NullIfEmpty(run.Effort),
             FailureCategory: run is FailedRun failedRun ? failedRun.Reason.CategoryToken : null,
             // The same rule GetWorkerRunLogAsync serves a log by: a stored transcript, else kept container output.
-            HasStoredLog: hasTranscript || !string.IsNullOrEmpty(ContainerOutputOf(run)));
+            HasStoredLog: hasTranscript || !string.IsNullOrEmpty(ContainerOutputOf(run)),
+            CarriedFromRunId: run.ReviewVerdict?.CarriedFrom?.RunId);
     }
 
     private static string StateOf(WorkerRun run) => run switch

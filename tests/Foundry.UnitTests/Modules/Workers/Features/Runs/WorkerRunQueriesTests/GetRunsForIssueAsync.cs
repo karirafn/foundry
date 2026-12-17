@@ -278,6 +278,53 @@ public sealed class GetRunsForIssueAsync : IAsyncDisposable
         run.HasStoredLog.ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task ACarriedOverReview_NamesTheRunItWasCarriedFrom()
+    {
+        // Arrange
+        IssueId issueId = IssueId.New();
+        WorkerRunId sourceRunId = WorkerRunId.New();
+        StartingRun starting = StartingRun.Begin(issueId, WorkerRunId.New(), WorkerRole.Review);
+        starting.RecordSuppliedReviewFacts(new SuppliedReviewFacts(
+            PullRequestUrl.From("https://github.com/acme/app/pull/7"),
+            CommitSha.From("fedcba9876543210fedcba9876543210fedcba98"),
+            patchId: null,
+            classifiedPaths: [],
+            criteria: [],
+            addedLines: []));
+        RecordedReviewVerdict carried = new(
+            "Summary.",
+            [],
+            [],
+            [],
+            new ReviewTests(ReviewTestsAssessment.Adequate, "Covered.", []),
+            ReviewVerdictOutcome.Approved,
+            "fedcba9876543210fedcba9876543210fedcba98",
+            "patch-id",
+            CarriedFrom: new ReviewCarry(sourceRunId, "0123456789abcdef0123456789abcdef01234567"));
+        await SeedAsync(starting.CompleteCarried(carried), Base);
+
+        // Act
+        IssueRunSummary run = (await GetRunsAsync(issueId)).ShouldHaveSingleItem();
+
+        // Assert
+        run.CarriedFromRunId.ShouldBe(sourceRunId);
+    }
+
+    [Fact]
+    public async Task ARunThatWasNotCarried_NamesNoSourceRun()
+    {
+        // Arrange
+        IssueId issueId = IssueId.New();
+        await SeedAsync(CompletedWithOutput(issueId, containerOutput: null), Base);
+
+        // Act
+        IssueRunSummary run = (await GetRunsAsync(issueId)).ShouldHaveSingleItem();
+
+        // Assert
+        run.CarriedFromRunId.ShouldBeNull();
+    }
+
     private static CompletedRun CompletedWithOutput(IssueId issueId, string? containerOutput) =>
         StartingRun.Begin(issueId, WorkerRunId.New())
             .Activate(ContainerId.From("container-1"), Branch, MonitoredRepositoryId.New())

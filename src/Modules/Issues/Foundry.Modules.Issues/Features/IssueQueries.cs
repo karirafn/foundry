@@ -916,7 +916,7 @@ internal sealed class IssueQueries(
             _ => throw new InvalidOperationException($"Unknown clarification round {round.GetType().Name}."),
         })];
 
-    private static List<ClarificationDecisionDetails> BuildDecisionDetails(IReadOnlyList<TriageDecision> decisions) =>
+    internal static List<ClarificationDecisionDetails> BuildDecisionDetails(IReadOnlyList<TriageDecision> decisions) =>
         [.. decisions.Select(decision => new ClarificationDecisionDetails(
             decision.Question,
             decision.Decision,
@@ -928,7 +928,7 @@ internal sealed class IssueQueries(
             },
             decision.Evidence))];
 
-    private static InputPartDetails BuildInputPartDetails(ProviderUrl issueUrl, InputPart part) =>
+    internal static InputPartDetails BuildInputPartDetails(ProviderUrl issueUrl, InputPart part) =>
         part switch
         {
             InputPart.Comments comments => new InputPartDetails.Comments(comments.Text),
@@ -1168,7 +1168,7 @@ internal sealed class IssueQueries(
         return [.. issue.BlockedBy.Select(number => new BlockerDetails(number, verdict?.ReasonFor(number)))];
     }
 
-    private static IssueStateDetails? BuildStateDetails(Issue issue, TransientRetryDetails? transientRetry) =>
+    internal static IssueStateDetails? BuildStateDetails(Issue issue, TransientRetryDetails? transientRetry) =>
         issue switch
         {
             BlockedIssue blocked => new IssueStateDetails(
