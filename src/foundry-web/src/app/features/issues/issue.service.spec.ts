@@ -3453,3 +3453,113 @@ describe('IssueService board placement (#851)', () => {
     expect(svc.issueDetail()).toBeNull();
   });
 });
+
+describe('IssueService (coalesced detail refresh)', () => {
+  function setup() {
+    const callbacks: Record<string, (data: IssueSummary) => void> = {};
+    const { svc, http } = setupWithCapturingSignalR(callbacks, []);
+    svc.selectIssue('abc123');
+    return { svc, http, callbacks, update: () => callbacks['IssueUpdated']({ ...mockSummary, state: 'queued' }) };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('keeps the request in flight and queues one follow-up when updates arrive meanwhile', () => {
+    // Arrange
+    vi.useFakeTimers();
+    const { http, update } = setup();
+    const first = http.expectOne('/api/issues/abc123');
+
+    // Act
+    update();
+    update();
+    update();
+
+    // Assert
+    expect(first.cancelled).toBe(false);
+    http.expectNone('/api/issues/abc123');
+    first.flush(served(mockSummary));
+    http.expectOne('/api/issues/abc123').flush(served(mockSummary));
+    http.expectNone('/api/issues/abc123');
+  });
+
+  it('starts a request at once when none is in flight', () => {
+    // Arrange
+    vi.useFakeTimers();
+    const { http, update } = setup();
+    http.expectOne('/api/issues/abc123').flush(served(mockSummary));
+
+    // Act
+    update();
+
+    // Assert
+    http.expectOne('/api/issues/abc123');
+  });
+
+  it('resolves a refresh once the queued request it waits on settles', async () => {
+    // Arrange
+    const { svc, http } = setup();
+    const first = http.expectOne('/api/issues/abc123');
+    let settled = false;
+    const refresh = svc.refreshDetail().then((outcome) => {
+      settled = true;
+      return outcome;
+    });
+
+    // Act
+    first.flush(served(mockSummary));
+    await Promise.resolve();
+    const settledAfterFirst = settled;
+    http.expectOne('/api/issues/abc123').flush(served(mockSummary));
+
+    // Assert
+    expect(settledAfterFirst).toBe(false);
+    await expect(refresh).resolves.toBe('loaded');
+  });
+
+  it('resolves a refresh as failed when its request fails', async () => {
+    // Arrange
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { svc, http } = setup();
+    http.expectOne('/api/issues/abc123').flush(served(mockSummary));
+
+    // Act
+    const refresh = svc.refreshDetail();
+    http.expectOne('/api/issues/abc123').flush('boom', { status: 500, statusText: 'Server Error' });
+
+    // Assert
+    await expect(refresh).resolves.toBe('failed');
+  });
+
+  it('cancels the request in flight and drops the queued follow-up when another issue is selected', () => {
+    // Arrange
+    vi.useFakeTimers();
+    const { svc, http, update } = setup();
+    const first = http.expectOne('/api/issues/abc123');
+    update();
+
+    // Act
+    svc.selectIssue('def456');
+    http.expectOne('/api/issues/def456').flush(served({ ...mockSummary, id: 'def456' }));
+
+    // Assert
+    expect(first.cancelled).toBe(true);
+    http.expectNone('/api/issues/abc123');
+  });
+
+  it('releases a waiting refresh when the selection clears', async () => {
+    // Arrange
+    const { svc, http } = setup();
+    const first = http.expectOne('/api/issues/abc123');
+    const refresh = svc.refreshDetail();
+
+    // Act
+    svc.selectIssue(null);
+
+    // Assert
+    expect(first.cancelled).toBe(true);
+    await expect(refresh).resolves.toBe('loaded');
+  });
+});

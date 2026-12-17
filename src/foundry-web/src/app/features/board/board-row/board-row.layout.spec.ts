@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { page } from 'vitest/browser';
@@ -83,6 +84,7 @@ class HostComponent {
 }
 
 function render(): HTMLElement {
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(HostComponent);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;

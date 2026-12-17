@@ -128,9 +128,9 @@ describe('PaneClarificationsComponent', () => {
     // Assert
     const section = el.querySelector('section')!;
     const heading = el.querySelector(`#${section.getAttribute('aria-labelledby')}`);
-    expect(heading?.tagName.toLowerCase()).toBe('h3');
+    expect(heading?.tagName.toLowerCase()).toBe('h2');
     expect(text(heading)).toBe('Clarifications');
-    expect(Array.from(el.querySelectorAll('h4')).map(text)).toEqual(['Round 1', 'Round 2']);
+    expect(Array.from(el.querySelectorAll('h3')).map(text)).toEqual(['Round 1', 'Round 2']);
     expect(Array.from(el.querySelectorAll('.pane-clarifications__chip')).map(text)).toEqual(['Answered', 'Open']);
   });
 

@@ -1,4 +1,7 @@
 import { Component, signal } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { FakeConnectionGate, provideFakeConnectionGate } from '../../core/testing/fake-connection-gate';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -8,7 +11,7 @@ import { SettingsService } from '../../core/services/settings.service';
 import { WorkerSignalRService } from '../../core/services/worker-signalr.service';
 import { IssueSummary } from '../issues/issue.model';
 import { IssueService } from '../issues/issue.service';
-import { IssuePaneComponent } from './issue-pane';
+import { IssuePageComponent } from './issue-page';
 
 const summary: IssueSummary = {
   id: 'f',
@@ -78,22 +81,28 @@ const runningRun = {
   toolchain: null,
 };
 
-@Component({
-  imports: [IssuePaneComponent],
-  template: `<fd-issue-pane [issueId]="issueId()" [summary]="summary()" (closed)="closes = closes + 1" />`,
-})
-class HostComponent {
-  readonly issueId = signal('f');
-  readonly summary = signal<IssueSummary | null>(summary);
-  closes = 0;
+@Component({ template: '' })
+class BlankComponent {}
+
+interface SetupOptions {
+  /** The board list already holds the issue's summary (the page was opened from the board). */
+  readonly listed?: boolean;
+  readonly url?: string;
+  readonly state?: Record<string, unknown>;
 }
 
-async function setup(withSummary = true) {
+async function setup({ listed = true, url = '/issues/f', state }: SetupOptions = {}) {
+  const gate = new FakeConnectionGate();
   TestBed.configureTestingModule({
-    imports: [HostComponent],
     providers: [
+      provideRouter([
+        { path: '', pathMatch: 'full', component: BlankComponent },
+        { path: 'issues', component: BlankComponent },
+        { path: 'issues/:id', component: IssuePageComponent },
+      ]),
       provideHttpClient(),
       provideHttpClientTesting(),
+      provideFakeConnectionGate(gate),
       { provide: SettingsService, useValue: { settings: signal(null), loadSettings: () => Promise.resolve() } },
       {
         provide: IssueSignalRService,
@@ -117,35 +126,44 @@ async function setup(withSummary = true) {
   });
   const service = TestBed.inject(IssueService);
   const httpMock = TestBed.inject(HttpTestingController);
-  const fixture = TestBed.createComponent(HostComponent);
-  if (!withSummary) {
-    fixture.componentInstance.summary.set(null);
+  if (listed) {
+    service.issues.set([summary]);
+    service.initialLoading.set(false);
   }
-  document.body.appendChild(fixture.nativeElement);
-  service.selectIssue('f');
+  const harness = await RouterTestingHarness.create();
+  document.body.appendChild(harness.fixture.nativeElement);
+  const router = TestBed.inject(Router);
   const render = async () => {
-    fixture.detectChanges();
-    await fixture.whenStable();
+    harness.detectChanges();
+    await harness.fixture.whenStable();
   };
-  await render();
-  return { fixture, host: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, service, httpMock, render };
+  const navigate = async (to: string, navigationState?: Record<string, unknown>) => {
+    await router.navigateByUrl(to, { state: navigationState });
+    await render();
+  };
+  await navigate(url, state);
+  return { harness, el: harness.routeNativeElement as HTMLElement, service, httpMock, render, navigate, gate };
 }
 
-describe('IssuePaneComponent', () => {
+const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+
+describe('IssuePageComponent', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
 
-  it('heads the pane with the issue number and title from the summary', async () => {
+  it('heads the page with one h1 of the issue number and title from the summary', async () => {
     // Act
     const { el, httpMock } = await setup();
 
     // Assert
     httpMock.expectOne('/api/issues/f');
-    const heading = el.querySelector('h2#issue-pane-title')!;
-    expect(heading.textContent?.trim()).toBe('#142 Add retry to the webhook relay');
-    expect(heading.getAttribute('title')).toBe('Add retry to the webhook relay');
-    expect(heading.getAttribute('tabindex')).toBe('-1');
+    const headings = el.querySelectorAll('h1');
+    expect(headings.length).toBe(1);
+    expect(headings[0].id).toBe('issue-page-title');
+    expect(text(headings[0])).toBe('#142 Add retry to the webhook relay');
+    expect(headings[0].getAttribute('title')).toBe('Add retry to the webhook relay');
+    expect(headings[0].getAttribute('tabindex')).toBe('-1');
   });
 
   it('renders the header, then the status, then the facts', async () => {
@@ -161,6 +179,18 @@ describe('IssuePaneComponent', () => {
       n.tagName.toLowerCase());
     expect(layers).toEqual(['fd-pane-header', 'fd-pane-status', 'fd-pane-facts']);
     expect(el.querySelector('fd-pane-facts dl')).not.toBeNull();
+  });
+
+  it('shows the author on the header line once the detail lands', async () => {
+    // Arrange
+    const { el, httpMock, render } = await setup();
+
+    // Act
+    httpMock.expectOne('/api/issues/f').flush(detail);
+    await render();
+
+    // Assert
+    expect(text(el.querySelector('.pane-header__author'))).toBe('Opened by dev');
   });
 
   it('renders the clarifications between the status and the facts, and updates them when the detail reloads', async () => {
@@ -249,8 +279,8 @@ describe('IssuePaneComponent', () => {
 
   it.each(['publishing', 'retrying'] as const)('hides the activity while the run is %s', async (publishPhase) => {
     // Arrange
-    const { el, host, httpMock, render } = await setup();
-    host.summary.set({ ...summary, publishPhase });
+    const { el, httpMock, render, service } = await setup();
+    service.issues.set([{ ...summary, publishPhase }]);
 
     // Act
     httpMock.expectOne('/api/issues/f').flush(detail);
@@ -345,32 +375,32 @@ describe('IssuePaneComponent', () => {
 
   it('shows a busy heading without a summary until the detail lands', async () => {
     // Act
-    const { el, httpMock } = await setup(false);
+    const { el, httpMock } = await setup({ listed: false });
 
     // Assert
     httpMock.expectOne('/api/issues/f');
-    const heading = el.querySelector('h2#issue-pane-title')!;
+    const heading = el.querySelector('h1#issue-page-title')!;
     expect(heading.getAttribute('aria-busy')).toBe('true');
     expect(heading.textContent?.trim()).toBe('Loading issue…');
   });
 
   it('heads the pane from the detail when there is no summary', async () => {
     // Arrange
-    const { el, httpMock, render } = await setup(false);
+    const { el, httpMock, render } = await setup({ listed: false });
 
     // Act
     httpMock.expectOne('/api/issues/f').flush(detail);
     await render();
 
     // Assert
-    const heading = el.querySelector('h2#issue-pane-title')!;
+    const heading = el.querySelector('h1#issue-page-title')!;
     expect(heading.getAttribute('aria-busy')).toBeNull();
     expect(heading.textContent?.trim()).toBe('#142 Add retry to the webhook relay');
   });
 
   it('renders the lifecycle and pull request link from the detail on a deep link without a board summary', async () => {
     // Arrange
-    const { el, httpMock, render } = await setup(false);
+    const { el, httpMock, render } = await setup({ listed: false });
 
     // Act
     httpMock.expectOne('/api/issues/f').flush({
@@ -395,12 +425,40 @@ describe('IssuePaneComponent', () => {
     expect(pr?.getAttribute('href')).toBe('https://github.com/acme/api/pull/31');
   });
 
-  it('says the issue is no longer tracked when its detail is gone', async () => {
+  it('loads the issue list on a deep link that arrives before any list', async () => {
+    // Act
+    const { httpMock } = await setup({ listed: false });
+
+    // Assert
+    httpMock.expectOne('/api/issues/f');
+    httpMock.expectOne((req) => req.url === '/api/issues');
+  });
+
+  it('shows the queue position once the list holds the issue as queued', async () => {
     // Arrange
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { el, httpMock, render } = await setup();
+    const { el, httpMock, render } = await setup({ listed: false });
+    httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'queued', summary: { ...summary, state: 'queued' } });
 
     // Act
+    httpMock.expectOne((req) => req.url === '/api/issues').flush({
+      items: [{ ...summary, state: 'queued', repositoryEligibilityStatus: 'eligible' }],
+      nextCursor: null,
+    });
+    await render();
+
+    // Assert
+    expect(el.querySelector('.pane-callout')?.textContent).toContain('Next up.');
+  });
+
+  it('says the issue is no longer tracked when its detail is gone after it loaded', async () => {
+    // Arrange
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { el, httpMock, render, service } = await setup();
+    httpMock.expectOne('/api/issues/f').flush(detail);
+    await render();
+
+    // Act
+    service.loadDetail('f');
     httpMock.expectOne('/api/issues/f').flush('Not Found', { status: 404, statusText: 'Not Found' });
     await render();
 
@@ -410,32 +468,131 @@ describe('IssuePaneComponent', () => {
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 404 }));
   });
 
-  it('has a named close button that asks to close the pane', async () => {
+  it('shows not found with links to the Board and History when the first load answers 404', async () => {
     // Arrange
-    const { el, host, httpMock } = await setup();
-    httpMock.expectOne('/api/issues/f');
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { el, httpMock, render } = await setup({ listed: false, url: '/issues/gone' });
 
     // Act
-    (el.querySelector('button[aria-label="Close issue details"]') as HTMLButtonElement).click();
-
-    // Assert
-    expect(host.closes).toBe(1);
-  });
-
-  it('moves focus to the heading when it swaps to another issue', async () => {
-    // Arrange
-    const { host, httpMock, render, service } = await setup();
-    httpMock.expectOne('/api/issues/f');
-
-    // Act
-    service.selectIssue('g');
-    host.summary.set({ ...summary, id: 'g', issueNumber: 7, title: 'Second' });
-    host.issueId.set('g');
+    httpMock.expectOne('/api/issues/gone').flush('Not Found', { status: 404, statusText: 'Not Found' });
     await render();
 
     // Assert
+    expect(text(el.querySelector('h1'))).toBe('Issue not found');
+    expect(el.textContent).not.toContain('no longer tracked');
+    expect(Array.from(el.querySelectorAll('.issue-page__missing a')).map((a) => a.getAttribute('href'))).toEqual(['/', '/issues']);
+  });
+
+  it('shows not found for a malformed id without asking the server', async () => {
+    // Act
+    const { el, httpMock } = await setup({ url: '/issues/not%20an%20id' });
+
+    // Assert
+    httpMock.expectNone((req) => req.url.startsWith('/api/issues/'));
+    expect(text(el.querySelector('h1'))).toBe('Issue not found');
+  });
+
+  it('leads with a breadcrumb back to the Board by default', async () => {
+    // Act
+    const { el, httpMock } = await setup();
+
+    // Assert
+    httpMock.expectOne('/api/issues/f');
+    const crumbs = el.querySelector('nav[aria-label="Breadcrumb"]')!;
+    expect(text(crumbs)).toBe('Board #142');
+    expect(crumbs.querySelector('a')?.getAttribute('href')).toBe('/');
+    expect(crumbs.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('#142');
+    expect(crumbs.compareDocumentPosition(el.querySelector('h1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('leads back to History when opened from History', async () => {
+    // Act
+    const { el, httpMock } = await setup({ state: { origin: 'history' } });
+
+    // Assert
+    httpMock.expectOne('/api/issues/f');
+    const crumbs = el.querySelector('nav[aria-label="Breadcrumb"]')!;
+    expect(text(crumbs)).toBe('History #142');
+    expect(crumbs.querySelector('a')?.getAttribute('href')).toBe('/issues');
+  });
+
+  it('leaves the pull request link out of the Now block, since the header links it', async () => {
+    // Arrange
+    const { el, httpMock, render, service } = await setup();
+    service.issues.set([{ ...summary, state: 'review', pullRequestUrl: 'https://github.com/acme/api/pull/7' }]);
+
+    // Act
+    httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'review' });
+    await render();
+
+    // Assert
+    expect(Array.from(el.querySelectorAll('.pane-callout a')).map((a) => a.textContent?.trim())).not.toContain('View PR');
+    expect(Array.from(el.querySelectorAll('.pane-header__links a')).map((a) => a.textContent?.trim())).toContain('View PR');
+  });
+
+  it('refetches its detail when the tab becomes visible again', async () => {
+    // Arrange
+    const { httpMock } = await setup();
+    httpMock.expectOne('/api/issues/f').flush(detail);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+
+    // Act
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    // Assert
+    httpMock.expectOne('/api/issues/f');
+  });
+
+  it('refetches its detail when the connection gate reloads after a reconnect', async () => {
+    // Arrange
+    const { httpMock, gate } = await setup();
+    httpMock.expectOne('/api/issues/f').flush(detail);
+
+    // Act
+    const outcome = gate.registered!();
+    httpMock.expectOne('/api/issues/f').flush(detail);
+
+    // Assert
+    await expect(outcome).resolves.toBe('loaded');
+  });
+
+  it('cancels the previous detail request when the id changes', async () => {
+    // Arrange
+    const { httpMock, navigate } = await setup();
+    const first = httpMock.expectOne('/api/issues/f');
+
+    // Act
+    await navigate('/issues/g');
+
+    // Assert
+    expect(first.cancelled).toBe(true);
     httpMock.expectOne('/api/issues/g');
-    expect(document.activeElement?.id).toBe('issue-pane-title');
+  });
+
+  it('clears the selected issue when the page is left', async () => {
+    // Arrange
+    const { httpMock, navigate, service } = await setup();
+    httpMock.expectOne('/api/issues/f');
+
+    // Act
+    await navigate('/issues');
+
+    // Assert
+    expect(service.selectedIssueId()).toBeNull();
+  });
+
+  it('moves focus to the heading when it opens another issue', async () => {
+    // Arrange
+    const { httpMock, navigate, service } = await setup();
+    httpMock.expectOne('/api/issues/f');
+    service.issues.set([summary, { ...summary, id: 'g', issueNumber: 7, title: 'Second' }]);
+
+    // Act
+    await navigate('/issues/g');
+
+    // Assert
+    httpMock.expectOne('/api/issues/g');
+    expect(document.activeElement?.id).toBe('issue-page-title');
     expect(document.activeElement?.textContent?.trim()).toBe('#7 Second');
   });
 });

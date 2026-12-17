@@ -328,7 +328,7 @@ describe('PaneStatusComponent', () => {
     // Assert
     expect(callouts().length).toBe(1);
     expect(callout().classList.contains('pane-callout--error')).toBe(true);
-    const title = callout().querySelector('h3.pane-callout__title');
+    const title = callout().querySelector('h2.pane-callout__title');
     expect(text(title)).toBe('Run failed');
     expect(title?.getAttribute('tabindex')).toBe('-1');
     expect(text(callout())).toContain('Exit code 1');
@@ -408,19 +408,16 @@ describe('PaneStatusComponent', () => {
     ]);
   });
 
-  it('links the pull request from a review callout in a new tab', () => {
+  it('leaves the pull request link out of a review callout, since the page header links it', () => {
     // Act
     const { callout } = setup(issue('review'), {
       summary: summary({ state: 'review', pullRequestUrl: 'https://github.com/acme/api/pull/7' }),
     });
 
     // Assert
-    const link = callout().querySelector('.pane-callout__links a');
-    expect(text(link)).toBe('View PR');
-    expect(link?.getAttribute('href')).toBe('https://github.com/acme/api/pull/7');
-    expect(link?.getAttribute('target')).toBe('_blank');
-    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(link?.getAttribute('aria-label')).toBe('View pull request for issue #42');
+    const labels = Array.from(callout().querySelectorAll('a')).map((a) => text(a));
+    expect(labels).not.toContain('View PR');
+    expect(callout().querySelector('a[href="https://github.com/acme/api/pull/7"]')).toBeNull();
   });
 
   it('links a held publish to the settings page that clears its cause, in the same tab', () => {
@@ -573,13 +570,14 @@ describe('PaneStatusComponent', () => {
       vi.useRealTimers();
     });
 
-    it('shows the vertical rail between the status line and the callout', () => {
+    it('shows the horizontal rail between the status line and the callout', () => {
       // Act
       const { el } = setup(issue('in_progress'), { summary: implementing() });
 
       // Assert
       const section = el.querySelector('fd-pane-lifecycle section')!;
-      expect(text(section.querySelector('h3'))).toBe('Lifecycle');
+      expect(text(section.querySelector('h2'))).toBe('Lifecycle');
+      expect(section.querySelector('fd-lifecycle-rail')?.getAttribute('data-orientation')).toBe('horizontal');
       const order = Array.from(el.querySelectorAll('.pane-status__line, fd-pane-lifecycle, .pane-callout'));
       expect(order.map((n) => n.localName === 'fd-pane-lifecycle' ? 'rail' : n.className.split(' ')[0])).toEqual([
         'pane-status__line',
@@ -589,12 +587,16 @@ describe('PaneStatusComponent', () => {
       expect(section.querySelector('fd-lifecycle-rail ol[aria-label="Lifecycle"]')).not.toBeNull();
     });
 
-    it("shows the current step's status with the time since the issue entered it", () => {
+    it("names the current step in a caption under the rail, with its status, the time since the issue entered it and its place", () => {
       // Act
       const { el } = setup(issue('in_progress'), { summary: implementing() });
 
       // Assert
-      expect(text(el.querySelector('li[aria-current="step"] .rail__status'))).toBe('Running · 12m');
+      const caption = el.querySelector('fd-pane-lifecycle .pane-lifecycle__caption')!;
+      expect(caption.previousElementSibling?.localName).toBe('fd-lifecycle-rail');
+      expect(text(caption.querySelector('.pane-lifecycle__current'))).toBe('Implement');
+      expect(text(caption.querySelector('.pane-lifecycle__status'))).toBe('Running · 12m');
+      expect(text(caption.querySelector('.pane-lifecycle__position'))).toMatch(/^Step \d+ of \d+$/);
     });
 
     it('ticks the elapsed time while a step is current', async () => {
@@ -609,7 +611,7 @@ describe('PaneStatusComponent', () => {
       await render();
 
       // Assert
-      expect(text(el.querySelector('li[aria-current="step"] .rail__status'))).toBe('Running · 13m');
+      expect(text(el.querySelector('.pane-lifecycle__status'))).toBe('Running · 13m');
     });
 
     it('shows a Round pill past the first round', () => {
@@ -649,17 +651,17 @@ describe('PaneStatusComponent', () => {
       expect(el.querySelector('fd-pane-lifecycle')).toBeNull();
     });
 
-    it("nests the agent's tasks under the running Claude step, expanded behind a toggle", () => {
+    it("shows the running Claude step's tasks under the rail, expanded behind a toggle", () => {
       // Act
       const { el } = setup(issue('in_progress'), { summary: implementing(), activity: agentActivity() });
 
       // Assert
-      const current = el.querySelector('li[aria-current="step"]')!;
-      const toggle = current.querySelector<HTMLButtonElement>('button.pane-lifecycle__toggle')!;
+      const tasks = el.querySelector('fd-pane-lifecycle .pane-lifecycle__tasks')!;
+      const toggle = tasks.querySelector<HTMLButtonElement>('button.pane-lifecycle__toggle')!;
       expect(text(toggle)).toBe('Tasks, task 2 of 3');
       expect(toggle.getAttribute('aria-expanded')).toBe('true');
       const list = el.querySelector(`[id="${toggle.getAttribute('aria-controls')}"]`) as HTMLElement;
-      expect(current.contains(list)).toBe(true);
+      expect(tasks.contains(list)).toBe(true);
       expect(list.closest('[hidden]')).toBeNull();
       expect(Array.from(list.querySelectorAll('li')).map((li) => li.getAttribute('data-state'))).toEqual([
         'done',

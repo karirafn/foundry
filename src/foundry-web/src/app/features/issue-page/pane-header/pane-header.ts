@@ -16,7 +16,7 @@ import { IssueSummary } from '../../issues/issue.model';
   template: `
     <header class="pane-header">
       @if (issue(); as i) {
-        <h1 [id]="titleId()" class="pane-header__title" tabindex="-1">
+        <h1 [id]="titleId()" class="pane-header__title" tabindex="-1" [attr.title]="i.title">
           <span class="pane-header__number">#{{ i.issueNumber }}</span>&ngsp;<span
             class="pane-header__title-text"
             >{{ i.title }}</span

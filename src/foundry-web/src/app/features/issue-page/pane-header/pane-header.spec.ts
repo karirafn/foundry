@@ -21,24 +21,23 @@ const summary: IssueSummary = {
   round: 1,
 };
 
-function setup(issue: IssueSummary | null, pullRequestUrl: string | null = null) {
+function setup(issue: IssueSummary | null, pullRequestUrl: string | null = null, author: string | null = null) {
   const fixture = TestBed.createComponent(PaneHeaderComponent);
   fixture.componentRef.setInput('issue', issue);
-  fixture.componentRef.setInput('titleId', 'issue-pane-title');
+  fixture.componentRef.setInput('titleId', 'issue-page-title');
   fixture.componentRef.setInput('pullRequestUrl', pullRequestUrl);
-  let closes = 0;
-  fixture.componentInstance.closed.subscribe(() => closes++);
+  fixture.componentRef.setInput('author', author);
   fixture.detectChanges();
-  return { el: fixture.nativeElement as HTMLElement, closes: () => closes };
+  return { el: fixture.nativeElement as HTMLElement };
 }
 
 describe('PaneHeaderComponent', () => {
-  it('heads the pane with the issue number and title, keeping the full title in its title attribute', () => {
+  it('heads the page with the issue number and title, keeping the full title in its title attribute', () => {
     // Act
     const { el } = setup(summary);
 
     // Assert
-    const heading = el.querySelector('h2#issue-pane-title');
+    const heading = el.querySelector('h1#issue-page-title');
     expect(heading?.textContent?.trim()).toBe('#142 Add retry to the webhook relay');
     expect(heading?.getAttribute('title')).toBe('Add retry to the webhook relay');
     expect(heading?.getAttribute('tabindex')).toBe('-1');
@@ -101,20 +100,32 @@ describe('PaneHeaderComponent', () => {
     const { el } = setup(null);
 
     // Assert
-    const heading = el.querySelector('h2#issue-pane-title');
+    const heading = el.querySelector('h1#issue-page-title');
     expect(heading?.getAttribute('aria-busy')).toBe('true');
     expect(heading?.textContent?.trim()).toBe('Loading issue…');
     expect(heading?.querySelectorAll('.pane-header__bar').length).toBe(2);
   });
 
-  it('has a named close button that asks to close the pane', () => {
-    // Arrange
-    const { el, closes } = setup(summary);
-
+  it('puts the repository, the author and the links on one line under the heading', () => {
     // Act
-    (el.querySelector('button[aria-label="Close issue details"]') as HTMLButtonElement).click();
+    const { el } = setup(summary, 'https://github.com/acme/api/pull/7', 'dev');
 
     // Assert
-    expect(closes()).toBe(1);
+    const meta = el.querySelector('.pane-header__meta')!;
+    expect(meta.previousElementSibling?.tagName).toBe('H1');
+    expect(Array.from(meta.querySelectorAll('.pane-header__repo, .pane-header__author, a')).map((n) => n.textContent?.trim())).toEqual([
+      'acme/api',
+      'Opened by dev',
+      'View issue',
+      'View PR',
+    ]);
+  });
+
+  it('has no close button', () => {
+    // Act
+    const { el } = setup(summary);
+
+    // Assert
+    expect(el.querySelector('button')).toBeNull();
   });
 });

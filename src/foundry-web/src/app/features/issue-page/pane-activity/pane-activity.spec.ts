@@ -86,7 +86,7 @@ describe('PaneActivityComponent', () => {
     // Assert
     const section = el.querySelector('section')!;
     const heading = el.querySelector(`#${section.getAttribute('aria-labelledby')}`);
-    expect(heading?.tagName.toLowerCase()).toBe('h3');
+    expect(heading?.tagName.toLowerCase()).toBe('h2');
     expect(text(heading?.querySelector('.pane-activity__title'))).toBe('Activity');
   });
 

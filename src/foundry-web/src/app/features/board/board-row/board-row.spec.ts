@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { Component, Signal, computed, inject } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -41,7 +42,7 @@ class StaticHostComponent {
 }
 
 function render(summary: IssueSummary): HTMLElement {
-  TestBed.configureTestingModule({});
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture: ComponentFixture<StaticHostComponent> = TestBed.createComponent(StaticHostComponent);
   fixture.componentInstance.issue = summary;
   fixture.detectChanges();
@@ -145,6 +146,7 @@ describe('BoardRowComponent conflict wait badge on a live update', () => {
     const callbacks: Record<string, (data: IssueSummary) => void> = {};
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         {

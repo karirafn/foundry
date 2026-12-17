@@ -112,14 +112,14 @@ describe('PaneReviewComponent', () => {
     expect(el.querySelector('section')).toBeNull();
   });
 
-  it('heads the section with a Review h3 that names it', () => {
+  it('heads the section with a Review h2 that names it', () => {
     // Act
     const { el } = setup('review-run-1');
 
     // Assert
     const section = el.querySelector('section')!;
     const heading = el.querySelector(`#${section.getAttribute('aria-labelledby')}`);
-    expect(heading?.tagName.toLowerCase()).toBe('h3');
+    expect(heading?.tagName.toLowerCase()).toBe('h2');
     expect(text(heading)).toBe('Review');
   });
 
