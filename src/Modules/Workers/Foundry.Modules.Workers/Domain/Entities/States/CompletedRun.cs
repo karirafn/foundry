@@ -73,6 +73,18 @@ public sealed class CompletedRun : WorkerRun
     public DateTimeOffset? PublishedAt { get; private set; }
 
     /// <summary>
+    /// The subjects of the commits the Publisher pushed, oldest first, kept from the unpublished state that reached this
+    /// one; empty for a run that pushed none or ended before runs kept them.
+    /// </summary>
+    public IReadOnlyList<string> PublishedCommitSubjects { get; private set; } = [];
+
+    /// <summary>
+    /// The verdict's <c>pullRequest.summary</c> as the run wrote it, kept from the unpublished state that reached this one;
+    /// <see langword="null"/> when it wrote none or ended without publishing.
+    /// </summary>
+    public string? PullRequestSummary { get; private set; }
+
+    /// <summary>
     /// Why posting the review comment on the run's pull request failed (ADR 0113); <see langword="null"/> when it was
     /// posted, for any other run, and for a review recorded before review comments were posted. A failed post is only
     /// recorded: it never changes how the review routes its issue and is not retried.
@@ -117,6 +129,8 @@ public sealed class CompletedRun : WorkerRun
             StartedAt = publishing.StartedAt,
             ExitedAt = publishing.ExitedAt,
             PublishedAt = publishing.PublishedAt,
+            PublishedCommitSubjects = publishing.PublishedCommitSubjects,
+            PullRequestSummary = publishing.PullRequestSummary,
             ContainerOutput = containerOutput,
         };
 

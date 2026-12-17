@@ -29,6 +29,28 @@ file static class WorkerRunValueConverters
     internal const string ExitedAtColumn = "exited_at";
     internal const string PublishedAtColumn = "published_at";
 
+    // Shared by UnpublishedRun and by CompletedRun and FailedRun, which keep what the run published.
+    internal const string PullRequestSummaryColumn = "pull_request_summary";
+    internal const int PullRequestSummaryMaxLength = 1000;
+
+    private static readonly JsonSerializerOptions SubjectsJsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static readonly ValueConverter<IReadOnlyList<string>, string> SubjectsConverter = new(
+        subjects => JsonSerializer.Serialize(subjects, SubjectsJsonOptions),
+        json => JsonSerializer.Deserialize<List<string>>(json, SubjectsJsonOptions) ?? new List<string>());
+
+    private static readonly ValueComparer<IReadOnlyList<string>> SubjectsComparer = new(
+        (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+        subjects => subjects.Aggregate(0, (hash, subject) => HashCode.Combine(hash, subject)),
+        subjects => subjects.ToList());
+
+    internal static void ConfigurePublishedCommitSubjects(PropertyBuilder<IReadOnlyList<string>> property) =>
+        property
+            .HasConversion(SubjectsConverter, SubjectsComparer)
+            .HasMaxLength(int.MaxValue)
+            .HasColumnType("TEXT")
+            .HasColumnName("published_commit_subjects");
+
     internal static readonly ValueConverter<BranchName, string> BranchNameConverter = new(
         bn => bn.Value,
         value => BranchName.From(value));
@@ -624,6 +646,12 @@ public sealed class CompletedRunConfiguration : IEntityTypeConfiguration<Complet
         builder.Property(r => r.PublishedAt)
             .HasColumnName(WorkerRunValueConverters.PublishedAtColumn);
 
+        WorkerRunValueConverters.ConfigurePublishedCommitSubjects(builder.Property(r => r.PublishedCommitSubjects));
+
+        builder.Property(r => r.PullRequestSummary)
+            .HasMaxLength(WorkerRunValueConverters.PullRequestSummaryMaxLength)
+            .HasColumnName(WorkerRunValueConverters.PullRequestSummaryColumn);
+
         builder.OwnsOne(r => r.ResultSummary, summary =>
         {
             summary.Property(s => s.ResultText)
@@ -713,6 +741,12 @@ public sealed class FailedRunConfiguration : IEntityTypeConfiguration<FailedRun>
         builder.Property(r => r.PublishedAt)
             .HasColumnName(WorkerRunValueConverters.PublishedAtColumn);
 
+        WorkerRunValueConverters.ConfigurePublishedCommitSubjects(builder.Property(r => r.PublishedCommitSubjects));
+
+        builder.Property(r => r.PullRequestSummary)
+            .HasMaxLength(WorkerRunValueConverters.PullRequestSummaryMaxLength)
+            .HasColumnName(WorkerRunValueConverters.PullRequestSummaryColumn);
+
         builder.OwnsOne(r => r.ResultSummary, summary =>
         {
             summary.Property(s => s.ResultText)
@@ -758,22 +792,11 @@ public sealed class FailedRunConfiguration : IEntityTypeConfiguration<FailedRun>
 public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<UnpublishedRun>
 {
     private const int StopReasonMaxLength = 20;
-    private const int PullRequestSummaryMaxLength = 1000;
-
     private static readonly JsonSerializerOptions SubjectsJsonOptions = new(JsonSerializerDefaults.Web);
 
     private static readonly ValueConverter<RunStopReason, string> StopReasonConverter = new(
         reason => ToStored(reason),
         value => FromStored(value));
-
-    private static readonly ValueConverter<IReadOnlyList<string>, string> SubjectsConverter = new(
-        subjects => JsonSerializer.Serialize(subjects, SubjectsJsonOptions),
-        json => JsonSerializer.Deserialize<List<string>>(json, SubjectsJsonOptions) ?? new List<string>());
-
-    private static readonly ValueComparer<IReadOnlyList<string>> SubjectsComparer = new(
-        (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
-        subjects => subjects.Aggregate(0, (hash, subject) => HashCode.Combine(hash, subject)),
-        subjects => subjects.ToList());
 
     private static readonly ValueConverter<RunPullRequestDescription?, string?> PullRequestDescriptionConverter = new(
         description => description == null ? null : JsonSerializer.Serialize(description, SubjectsJsonOptions),
@@ -819,8 +842,8 @@ public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<Unpub
             .HasColumnName("container_output");
 
         builder.Property(r => r.PullRequestSummary)
-            .HasMaxLength(PullRequestSummaryMaxLength)
-            .HasColumnName("pull_request_summary");
+            .HasMaxLength(WorkerRunValueConverters.PullRequestSummaryMaxLength)
+            .HasColumnName(WorkerRunValueConverters.PullRequestSummaryColumn);
 
         builder.Property(r => r.PullRequestDescriptionDraft)
             .HasConversion(PullRequestDescriptionConverter)
@@ -839,11 +862,7 @@ public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<Unpub
         builder.Property(r => r.FailedPublishAttempts)
             .HasColumnName("failed_publish_attempts");
 
-        builder.Property(r => r.PublishedCommitSubjects)
-            .HasConversion(SubjectsConverter, SubjectsComparer)
-            .HasMaxLength(int.MaxValue)
-            .HasColumnType("TEXT")
-            .HasColumnName("published_commit_subjects");
+        WorkerRunValueConverters.ConfigurePublishedCommitSubjects(builder.Property(r => r.PublishedCommitSubjects));
 
         builder.Property(r => r.PublishedAt)
             .HasColumnName(WorkerRunValueConverters.PublishedAtColumn);

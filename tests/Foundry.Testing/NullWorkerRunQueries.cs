@@ -11,6 +11,11 @@ public sealed class NullWorkerRunQueries(int consecutiveTransientRuns = 0) : IWo
         CancellationToken cancellationToken)
         => Task.FromResult(Result<WorkerRunDetail>.Fail(new Error("Test.NotFound", "Not found")));
 
+    public Task<IReadOnlyList<IssueRunSummary>> GetRunsForIssueAsync(
+        Guid issueId,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<IssueRunSummary>>([]);
+
     public Task<WorkerRunLogResult> GetWorkerRunLogAsync(
         Guid workerRunId,
         CancellationToken cancellationToken)

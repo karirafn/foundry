@@ -102,6 +102,40 @@ public sealed record WorkerRunDetail(
     /// a commit in its version or a run recorded before runs kept it.
     /// </summary>
     public string? FoundryCommit { get; init; }
+
+    /// <summary>
+    /// The subjects of the commits the run's publish pushed, oldest first; <see langword="null"/> when it pushed none, or
+    /// for a run that finished before terminal runs kept them.
+    /// </summary>
+    public IReadOnlyList<string>? PublishedCommitSubjects { get; init; }
+
+    /// <summary>
+    /// The one-line pull request summary the run's verdict wrote, when it is a valid one (a single line of at most 72
+    /// characters), as untrusted model text; <see langword="null"/> when it wrote none or an invalid one, or for a run
+    /// that finished before terminal runs kept it.
+    /// </summary>
+    public string? PullRequestSummary { get; init; }
+
+    /// <summary>The model written to the run's settings; <see langword="null"/> when none was written or it is unknown.</summary>
+    public string? Model { get; init; }
+
+    /// <summary>The effort written to the run's settings; <see langword="null"/> when none was written or it is unknown.</summary>
+    public string? Effort { get; init; }
+
+    /// <summary>When the run was claimed.</summary>
+    public DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>
+    /// When the run's container started; <see langword="null"/> until it starts, and for a run that never started one,
+    /// such as a carried-over review or a bootstrap failure.
+    /// </summary>
+    public DateTimeOffset? StartedAt { get; init; }
+
+    /// <summary>
+    /// When the run ended: the container's exit for a run still publishing, else when it completed or failed;
+    /// <see langword="null"/> while it starts or runs.
+    /// </summary>
+    public DateTimeOffset? EndedAt { get; init; }
 }
 
 /// <summary>

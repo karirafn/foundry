@@ -4705,6 +4705,19 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("published_at");
 
+                    b.Property<string>("PublishedCommitSubjects")
+                        .IsRequired()
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(2147483647)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("published_commit_subjects");
+
+                    b.Property<string>("PullRequestSummary")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("pull_request_summary");
+
                     b.Property<string>("PullRequestUrl")
                         .HasMaxLength(2000)
                         .IsUnicode(false)
@@ -4778,6 +4791,19 @@ namespace Foundry.WebApi.Migrations
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("TEXT")
                         .HasColumnName("published_at");
+
+                    b.Property<string>("PublishedCommitSubjects")
+                        .IsRequired()
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(2147483647)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("published_commit_subjects");
+
+                    b.Property<string>("PullRequestSummary")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("pull_request_summary");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -4912,6 +4938,7 @@ namespace Foundry.WebApi.Migrations
 
                     b.Property<string>("PublishedCommitSubjects")
                         .IsRequired()
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasMaxLength(2147483647)
                         .HasColumnType("TEXT")
                         .HasColumnName("published_commit_subjects");
@@ -4926,6 +4953,7 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnName("pull_request_settled_at");
 
                     b.Property<string>("PullRequestSummary")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT")
                         .HasColumnName("pull_request_summary");

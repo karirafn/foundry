@@ -2664,6 +2664,16 @@ export interface components {
             dependencyScan?: null | components["schemas"]["WorkerRunDependencyScan"];
             kind?: null | string;
             foundryCommit?: null | string;
+            publishedCommitSubjects?: null | string[];
+            pullRequestSummary?: null | string;
+            model?: null | string;
+            effort?: null | string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            startedAt?: null | string;
+            /** Format: date-time */
+            endedAt?: null | string;
         };
         WorkerRunFrictionItem: {
             category: string;
