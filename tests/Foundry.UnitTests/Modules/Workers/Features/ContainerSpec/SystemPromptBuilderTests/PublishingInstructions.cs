@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
@@ -179,6 +182,37 @@ public sealed class PublishingInstructions
             () => exitIndex.ShouldBeGreaterThan(commitIndex),
             () => testIndex.ShouldBeGreaterThan(exitIndex),
             () => section.ShouldContain("DOCKER_HOST"));
+    }
+
+    [Theory]
+    [InlineData("fresh")]
+    [InlineData("review-feedback")]
+    public void WhenBuilt_ThePublishingSectionStatesTheDiffGateRule(string variant)
+    {
+        // Act
+        string prompt = BuildPrompt(variant);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("Foundry's diff gate reverts every file you add or change that is binary or larger than 5 MiB. Git detects binary by a NUL byte in a file's first 8000 bytes"),
+            () => prompt.ShouldContain("or compiled output. Text formats such as SVG, CSS or JSON pass."),
+            () => prompt.ShouldContain("Do not commit such a file."),
+            () => prompt.ShouldContain("`- [ ] A person commits <path> before merge`. Put the file's source, size and sha256 (when known) in `notes`"),
+            () => prompt.ShouldContain("Never commit again a file that a `chore: revert files blocked by the Foundry diff gate` commit on the branch reverted; carry its `attention` item instead."));
+    }
+
+    [Fact]
+    public void WhenBuilt_TheDiffGateConstantsMatchThePublisherScript()
+    {
+        // Arrange
+        string script = File.ReadAllText(Path.Combine(RepositoryRoot.WorkersDirectory, "publisher", "publisher.sh"));
+        Match bytes = Regex.Match(script, @"^DIFF_GATE_MAX_FILE_BYTES=(\d+)\s*$", RegexOptions.Multiline);
+        Match subject = Regex.Match(script, "^DIFF_GATE_REVERT_SUBJECT=\"([^\"]+)\"\\s*$", RegexOptions.Multiline);
+
+        // Assert
+        (bytes.Success && subject.Success).ShouldBeTrue();
+        SystemPromptBuilder.DiffGateMaxFileBytes.ShouldBe(long.Parse(bytes.Groups[1].Value, CultureInfo.InvariantCulture));
+        SystemPromptBuilder.DiffGateRevertSubject.ShouldBe(subject.Groups[1].Value);
     }
 
     [Fact]

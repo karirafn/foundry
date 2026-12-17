@@ -839,6 +839,12 @@ internal static partial class SystemPromptBuilder
     // Stands in for the role's ask-or-decide rule in DescribeSections; a role card that does not carry it shows it excluded.
     internal const string DecisionsSlot = "{decisions}";
 
+    // Mirrors DIFF_GATE_MAX_FILE_BYTES in workers/publisher/publisher.sh.
+    internal const long DiffGateMaxFileBytes = 5242880;
+
+    // Mirrors DIFF_GATE_REVERT_SUBJECT in workers/publisher/publisher.sh.
+    internal const string DiffGateRevertSubject = "chore: revert files blocked by the Foundry diff gate";
+
     // The worker holds no provider credential (ADR 0100): it commits, and the Publisher pushes the run's commits only
     // when they descend from the branch's base, or from the default branch once rebased onto it (ADR 0101).
     private static string BuildPublishingSection(int timeoutMinutes, string defaultBranchHead)
@@ -853,6 +859,9 @@ internal static partial class SystemPromptBuilder
             - {RenderNoFetchFact(defaultBranchHead)}
             - Describe the change in your verdict's `pullRequest`. Give a one-line `summary` of at most {PullRequestSummary.MaxLength.ToString(CultureInfo.InvariantCulture)} characters. Give `changes` (1–{PullRequestDescription.MaxChanges.ToString(CultureInfo.InvariantCulture)} lines of at most {PullRequestDescription.ItemMaxLength.ToString(CultureInfo.InvariantCulture)} characters: what the change does) and `verification` (1–{PullRequestDescription.MaxVerification.ToString(CultureInfo.InvariantCulture)} such lines: what you ran and its result). Add, only when they apply, a `cause` (at most {PullRequestDescription.CauseMaxLength.ToString(CultureInfo.InvariantCulture)} characters: for a fix, what failed and why). Add `attention` (at most {PullRequestDescription.MaxAttention.ToString(CultureInfo.InvariantCulture)} lines of at most {PullRequestDescription.AttentionItemMaxLength.ToString(CultureInfo.InvariantCulture)} characters: only what a reviewer must check before merging). Add Markdown `notes` (at most {PullRequestDescription.NotesMaxLength.ToString(CultureInfo.InvariantCulture)} characters, shown collapsed). Foundry lays out the pull request text and links the issue.
             - `pullRequest` describes the whole change on the branch as it stands after your commits, not only this run's commits. It repeats every `attention` item that still applies, because Foundry may replace the pull request description with it.
+            - Before pushing, Foundry's diff gate reverts every file you add or change that is binary or larger than {(DiffGateMaxFileBytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture)} MiB. Git detects binary by a NUL byte in a file's first 8000 bytes, as in fonts, bitmap pictures, archives or compiled output. Text formats such as SVG, CSS or JSON pass. Deleting a file is not gated.
+            - Do not commit such a file. When the issue needs one, leave it out. Add the `attention` item `- [ ] A person commits <path> before merge`. Put the file's source, size and sha256 (when known) in `notes`.
+            - Never commit again a file that a `{DiffGateRevertSubject}` commit on the branch reverted; carry its `attention` item instead. Leave a file a person already committed unchanged, and name any needed change to it in `attention`.
             - You have roughly {timeoutMinutes.ToString(CultureInfo.InvariantCulture)} minutes of wall-clock budget for this run; commit your work and exit before it runs out so the run does not time out.
             """;
     }
