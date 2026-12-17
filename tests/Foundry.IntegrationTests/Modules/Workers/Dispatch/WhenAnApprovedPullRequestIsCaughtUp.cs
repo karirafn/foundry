@@ -344,6 +344,11 @@ public sealed class WhenAnApprovedPullRequestIsCaughtUp : IAsyncDisposable
             Foundry.Modules.Workers.Features.Publisher.Rebase.RebaseRequest request,
             CancellationToken cancellationToken) =>
             throw new InvalidOperationException("A review run rebases nothing.");
+
+        public Task<Foundry.Modules.Workers.Features.Publisher.Restore.RestoreOutcome> RestoreAsync(
+            Foundry.Modules.Workers.Features.Publisher.Restore.RestoreRequest request,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FixedHostEntryResolver : IWorkerHostEntryResolver
