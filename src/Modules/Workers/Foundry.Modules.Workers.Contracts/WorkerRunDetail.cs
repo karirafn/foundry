@@ -191,8 +191,12 @@ public sealed record WorkerRunSecretFinding(string Path, int Line, string Commit
 /// <summary>A finding an operator confirmed as a false positive. There is deliberately no member for the matched value.</summary>
 public sealed record WorkerRunConfirmedFinding(string Path, int Line, string RuleId);
 
-/// <summary>A file the Diff gate reverted; <c>Reason</c> is <c>oversized</c> or <c>binary</c>.</summary>
-public sealed record WorkerRunRevertedFile(string Path, string Reason, long SizeBytes);
+/// <summary>
+/// A file the Diff gate reverted; <c>Reason</c> is <c>oversized</c> or <c>binary</c>. <c>Sha256</c> identifies the
+/// reverted bytes and <c>FileUrl</c> links to them at the run commit; both are null for a file recorded without its
+/// identity, and <c>FileUrl</c> also for a run without a pull request.
+/// </summary>
+public sealed record WorkerRunRevertedFile(string Path, string Reason, long SizeBytes, string? Sha256, string? FileUrl);
 
 /// <summary>What publishing the run pushed (ADR 0100); provider URLs are built by the API.</summary>
 public sealed record WorkerRunPublishDetail(

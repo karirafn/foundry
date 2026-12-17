@@ -1004,7 +1004,12 @@ file static class DiffGateValueConverters
             RevertedFileReason.Binary => "binary",
             _ => throw new ArgumentOutOfRangeException(nameof(file), file.Reason, "Unknown reverted-file reason."),
         },
-        file.SizeBytes);
+        file.SizeBytes,
+        file.BlobId,
+        file.Sha256,
+        file.Mode,
+        file.RestoredBlobId,
+        file.Commit?.Value);
 
     private static List<RevertedFile> FromRows(List<RevertedFileRow>? rows) =>
         rows?.Select(row => new RevertedFile(
@@ -1015,7 +1020,19 @@ file static class DiffGateValueConverters
                 "binary" => RevertedFileReason.Binary,
                 _ => throw new InvalidOperationException($"Unknown stored reverted-file reason: {row.Reason}"),
             },
-            row.SizeBytes)).ToList() ?? [];
+            row.SizeBytes,
+            IdentityOf(row))).ToList() ?? [];
+
+    // A row stored before the Publisher reported the identity has none of its fields.
+    private static RevertedFileIdentity? IdentityOf(RevertedFileRow row) =>
+        row.BlobId is null
+            ? null
+            : new RevertedFileIdentity(
+                row.BlobId,
+                row.Sha256 ?? throw new InvalidOperationException("A stored reverted file with a blob id has no sha256."),
+                row.Mode ?? throw new InvalidOperationException("A stored reverted file with a blob id has no mode."),
+                row.RestoredBlobId,
+                CommitSha.From(row.Commit ?? throw new InvalidOperationException("A stored reverted file with a blob id has no commit.")));
 
     private static SecretFindingRow ToRow(SecretFinding finding) =>
         new(finding.Path, finding.Line, finding.Commit.Value, finding.RuleId);
@@ -1023,7 +1040,15 @@ file static class DiffGateValueConverters
     private static List<SecretFinding> FromRows(List<SecretFindingRow>? rows) =>
         rows?.Select(row => new SecretFinding(row.Path, row.Line, CommitSha.From(row.Commit), row.RuleId)).ToList() ?? [];
 
-    private sealed record RevertedFileRow(string Path, string Reason, long SizeBytes);
+    private sealed record RevertedFileRow(
+        string Path,
+        string Reason,
+        long SizeBytes,
+        string? BlobId = null,
+        string? Sha256 = null,
+        string? Mode = null,
+        string? RestoredBlobId = null,
+        string? Commit = null);
 
     private sealed record SecretFindingRow(string Path, int Line, string Commit, string RuleId);
 }

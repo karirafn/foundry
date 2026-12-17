@@ -213,7 +213,8 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
 
         return detail with
         {
-            RevertedFiles = [.. run.RevertedFiles.Select(RevertedFileOf)],
+            RevertedFiles = [.. run.RevertedFiles.Select(file =>
+                RevertedFileOf(file, run is CompletedRun completed ? completed.PullRequestUrl?.Value : null))],
             FalsePositivesConfirmedAt = run.FalsePositivesConfirmedAt,
             ConfirmedFindings = [.. run.ConfirmedFindings.Select(finding =>
                 new WorkerRunConfirmedFinding(finding.Path, finding.Line, finding.RuleId))],
@@ -327,7 +328,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
         };
     }
 
-    private static WorkerRunRevertedFile RevertedFileOf(RevertedFile file) =>
+    private static WorkerRunRevertedFile RevertedFileOf(RevertedFile file, string? pullRequestUrl) =>
         new(
             file.Path,
             file.Reason switch
@@ -336,7 +337,9 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
                 RevertedFileReason.Binary => "binary",
                 _ => throw new UnreachableException($"Unknown {nameof(RevertedFileReason)}: {file.Reason}"),
             },
-            file.SizeBytes);
+            file.SizeBytes,
+            file.Sha256,
+            file.Identity is { } identity ? ProviderUrls.FileUrl(pullRequestUrl, identity.Commit, file.Path) : null);
 
     private static WorkerRunDetail MapUnpublished(UnpublishedRun run, string state, WorkerRunPublishRetryDetail? publishRetry)
     {
