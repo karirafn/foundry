@@ -21,7 +21,7 @@ The script runs `claude` with the same flags as the first invocation in `workers
 
 ```bash
 claude -p "$WORKER_PROMPT" \
-    --append-system-prompt "$SYSTEM_PROMPT" \
+    --append-system-prompt-file "$SYSTEM_PROMPT_FILE" \
     --dangerously-skip-permissions \
     --output-format stream-json \
     --verbose \
@@ -32,7 +32,7 @@ claude -p "$WORKER_PROMPT" \
 - `$SCHEMA` is `workers/roles/implement/verdict.schema.json` with the `$defs` of
   `workers/roles/shared/verdict.defs.json` merged in, by the same `jq` program as the entrypoint's
   `prepare_role_verdict_schema`.
-- `$WORKER_PROMPT` and `$SYSTEM_PROMPT` are short synthetic prompts asking for a one-sentence reply
+- `$WORKER_PROMPT` and the contents of `$SYSTEM_PROMPT_FILE` are short synthetic prompts asking for a one-sentence reply
   and the verdict `done` with its `pullRequest` text, and the CLI runs in an empty scratch directory, so no repository or issue
   content can enter the transcript.
 - The role and C# LSP plugin arguments are omitted: they add tools, not output format.

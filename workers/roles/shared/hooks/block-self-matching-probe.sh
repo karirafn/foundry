@@ -125,5 +125,6 @@ Track the background run another way:
       and later test it with: kill -0 "$(cat run.pid)"
   (2) append a completion marker: cmd > run.log 2>&1; echo "EXIT=$?" >> run.log
       and later wait for: grep -q '^EXIT=' run.log
+To stop a process you started, kill it by its saved PID: cmd & echo $! > run.pid, then kill "$(cat run.pid)". Never select processes to stop by command-line text (ps | grep | kill, pkill -f).
 MESSAGE
 exit 2

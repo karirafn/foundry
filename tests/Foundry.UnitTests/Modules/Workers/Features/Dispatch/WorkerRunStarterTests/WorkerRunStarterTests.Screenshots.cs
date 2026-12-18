@@ -5,6 +5,7 @@ using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Shared;
 using Foundry.UnitTests.Fakes.Workers;
+using Foundry.Testing;
 
 using Shouldly;
 
@@ -28,7 +29,7 @@ public sealed partial class HandleAsync
         await sut.HandleAsync(BuildEvent(screenshots: ScreenshotRequirement.Required), TestContext.Current.CancellationToken);
 
         // Assert
-        orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"]
+        orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt()
             .ShouldContain(SystemPromptBuilder.PullRequestScreenshotsSectionMarker);
         (await DispatchedRunAsync()).ScreenshotRequirement.ShouldBe(ScreenshotRequirement.Required);
     }
@@ -53,7 +54,7 @@ public sealed partial class HandleAsync
             TestContext.Current.CancellationToken);
 
         // Assert
-        orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"]
+        orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt()
             .ShouldNotContain(SystemPromptBuilder.PullRequestScreenshotsSectionMarker);
         (await DispatchedRunAsync()).ScreenshotRequirement.ShouldBe(ScreenshotRequirement.None);
     }
@@ -72,7 +73,7 @@ public sealed partial class HandleAsync
         await sut.HandleAsync(BuildEvent(), TestContext.Current.CancellationToken);
 
         // Assert
-        orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"]
+        orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt()
             .ShouldNotContain(SystemPromptBuilder.PullRequestScreenshotsSectionMarker);
         (await DispatchedRunAsync()).ScreenshotRequirement.ShouldBe(ScreenshotRequirement.None);
     }

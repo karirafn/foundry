@@ -802,7 +802,6 @@ else
     : "${ISSUE_NUMBER:?ISSUE_NUMBER is required}"
 fi
 : "${WORKER_PROMPT:?WORKER_PROMPT is required}"
-: "${SYSTEM_PROMPT:?SYSTEM_PROMPT is required}"
 : "${WORKER_ROLE:?WORKER_ROLE is required}"
 : "${WORKER_CAPABILITY:?WORKER_CAPABILITY is required}"
 
@@ -825,25 +824,20 @@ prepare_role_plugins "$WORKER_ROLES_DIR" "$WORKER_ROLE" || exit 1
 prepare_role_verdict_schema "$WORKER_ROLES_DIR" "$WORKER_ROLE" || exit 1
 prepare_capability_profile "$WORKER_CAPABILITY" || exit 1
 
-# Guard: SYSTEM_PROMPT must not exceed the Linux kernel MAX_ARG_STRLEN limit.
-# A single argv/env string above this ceiling makes execve fail with E2BIG,
-# producing an opaque "Argument list too long" error before claude starts.
-# The C# builder caps at 120 000 bytes (design ceiling); this shell guard is
-# the last-line-of-defence at the true kernel limit so any drift or caller
-# bypass is caught with an explicit diagnostic before any clone work.
-readonly MAX_SYSTEM_PROMPT_BYTES=131071
-sys_prompt_bytes=$(printf '%s' "$SYSTEM_PROMPT" | wc -c)
-if [[ "$sys_prompt_bytes" -ge "$MAX_SYSTEM_PROMPT_BYTES" ]]; then
-    echo "ERROR: SYSTEM_PROMPT exceeds the kernel MAX_ARG_STRLEN ceiling of ${MAX_SYSTEM_PROMPT_BYTES} bytes (actual: ${sys_prompt_bytes} bytes). Reduce the prompt before dispatching." >&2
-    exit 1
-fi
-unset sys_prompt_bytes
-
 # The worker holds no provider credential (ADR 0100): the Publisher fetched the
 # repository before this container started and left it as a git bundle on the
 # run's Hand-off volume, which is cloned here.  FOUNDRY_HANDOFF_DIR only
 # redirects the volume's mount point for the bats suite.
 readonly HANDOFF_DIR="${FOUNDRY_HANDOFF_DIR:-/handoff}"
+# Foundry uploads the system prompt as a file rather than an env var or argv, so
+# no process command line carries issue text an agent's `ps | grep` could match
+# (ADR 0138).  There is no fallback: a missing file means Foundry and the image
+# disagree on how the prompt travels.
+readonly SYSTEM_PROMPT_FILE="$HANDOFF_DIR/in/system-prompt.md"
+if [[ ! -s "$SYSTEM_PROMPT_FILE" ]]; then
+    fail_bootstrap "system-prompt" "system prompt file $SYSTEM_PROMPT_FILE is missing or empty; rebuild the worker image"
+    exit 1
+fi
 readonly BASE_BUNDLE="$HANDOFF_DIR/in/base.bundle"
 # A run with no subject reads its input from in/audit and, when the Publisher
 # could bundle them, the source from in/source.bundle and a target repository's
@@ -1416,7 +1410,7 @@ on_sigterm() {
 trap on_sigterm TERM
 
 run_claude -p "$WORKER_PROMPT" \
-    --append-system-prompt "$SYSTEM_PROMPT" \
+    --append-system-prompt-file "$SYSTEM_PROMPT_FILE" \
     "${CAPABILITY_CLAUDE_ARGS[@]}" \
     "${REVIEW_CLAUDE_ARGS[@]}" \
     "${IMAGES_CLAUDE_ARGS[@]}" \
@@ -1432,7 +1426,7 @@ run_status=$CLAUDE_STATUS
 
 if is_transient_api_error "$(cat "$CLAUDE_OUTPUT_FILE")"; then
     echo "Transient API error detected — resuming session once via claude -c" >&2
-    # Resume the most recent conversation in cwd.  --append-system-prompt is
+    # Resume the most recent conversation in cwd.  --append-system-prompt-file is
     # intentionally omitted: -c restores the original session (system prompt
     # included) and re-appending would duplicate it.  The C# LSP decision is
     # reused as-is (plugins are not part of the session); no second restore.

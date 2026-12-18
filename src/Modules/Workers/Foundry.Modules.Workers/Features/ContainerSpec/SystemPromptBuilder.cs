@@ -9,15 +9,14 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
-using Foundry.Shared.Infrastructure.Docker;
 
 namespace Foundry.Modules.Workers.Features.ContainerSpec;
 
 internal static partial class SystemPromptBuilder
 {
-    // The prompt is one env string and one argv string of claude, so it stays under MAX_ARG_STRLEN with headroom for
-    // the SYSTEM_PROMPT= prefix and drift (ADR 0071).
-    internal const int MaxSystemPromptBytes = IDockerContainerRuntime.MaxArgStringBytes - 11_071;
+    // Bounds what one run's prompt spends of the model's context on issue and repository facts (ADR 0071); the
+    // prompt travels as a file (ADR 0138), so no kernel limit applies to it.
+    internal const int MaxSystemPromptBytes = 120_000;
 
     // Each failing job contributes at most this many bytes of its log tail: a failure's cause is
     // usually near the end of the log, and the cap keeps one noisy job from crowding out the others.

@@ -781,7 +781,6 @@ internal sealed class WorkerRunStart(
         ClaudeCodeSettingsSnapshot claudeCode = await settingsQueries.GetClaudeCodeSettingsAsync(cancellationToken);
         Dictionary<string, string> envVars = new()
         {
-            ["SYSTEM_PROMPT"] = SystemPromptBuilder.BuildWithoutIssue(role.SystemPromptTemplate),
             ["WORKER_PROMPT"] = role.TaskPromptTemplate,
             ["WORKER_ROLE"] = role.Role.Name,
             ["WORKER_CAPABILITY"] = role.Capability.ToName(),
@@ -835,6 +834,7 @@ internal sealed class WorkerRunStart(
             CpuLimit = limits.CpuLimit,
             PidsLimit = limits.PidsLimit,
             VolumeMounts = volumeMounts,
+            Files = SystemPromptInput.Files(SystemPromptBuilder.BuildWithoutIssue(role.SystemPromptTemplate)),
         }));
     }
 
@@ -1523,7 +1523,6 @@ internal sealed class WorkerRunStart(
         {
             ["CLONE_URL"] = subject.CloneUrl.ToString(),
             ["ISSUE_NUMBER"] = subject.IssueNumber.ToString(CultureInfo.InvariantCulture),
-            ["SYSTEM_PROMPT"] = systemPrompt,
             ["WORKER_PROMPT"] = workerPrompt,
             ["WORKER_ROLE"] = role.Role.Name,
             ["WORKER_CAPABILITY"] = role.Capability.ToName(),
@@ -1605,7 +1604,7 @@ internal sealed class WorkerRunStart(
             CpuLimit = limits.CpuLimit,
             PidsLimit = limits.PidsLimit,
             VolumeMounts = volumeMounts,
-            Files = [.. commentImages.Files, .. PipelineFilesOf(reviewPrompt, revisionPipeline)],
+            Files = [.. SystemPromptInput.Files(systemPrompt), .. commentImages.Files, .. PipelineFilesOf(reviewPrompt, revisionPipeline)],
             // The worker reaches the Package Source Proxy at host.docker.internal. Docker Desktop maps that name to its own
             // Windows-host address (192.168.65.254 and an IPv6 twin), not to the WSL2 distro Foundry may run in, so the
             // resolver picks the entry per dispatch instead of always using host-gateway.

@@ -132,11 +132,11 @@ public sealed class WhenAReviewIsClaimed : IAsyncDisposable
             () => environment.ShouldNotContainKey("GIT_PAT"),
             () => environment.ShouldNotContainKey("GH_TOKEN"),
             () => environment.ShouldNotContainKey("GITLAB_TOKEN"),
-            () => environment["SYSTEM_PROMPT"].ShouldContain("## Review facts"),
-            () => environment["SYSTEM_PROMPT"].ShouldContain($"Reviewed commit: {HeadSha}"),
-            () => environment["SYSTEM_PROMPT"].ShouldContain("AC1: Retries three times"),
-            () => environment["SYSTEM_PROMPT"].ShouldContain("AC2: Logs each retry"),
-            () => environment["SYSTEM_PROMPT"].ShouldContain("| M | production | src/Retry.cs |"));
+            () => spec.SystemPrompt().ShouldContain("## Review facts"),
+            () => spec.SystemPrompt().ShouldContain($"Reviewed commit: {HeadSha}"),
+            () => spec.SystemPrompt().ShouldContain("AC1: Retries three times"),
+            () => spec.SystemPrompt().ShouldContain("AC2: Logs each retry"),
+            () => spec.SystemPrompt().ShouldContain("| M | production | src/Retry.cs |"));
 
         WorkerRun run = await GetWorkerRunAsync(ct);
         WorkerRunId runId = run.ShouldBeOfType<ActiveRun>().Id;
@@ -179,7 +179,7 @@ public sealed class WhenAReviewIsClaimed : IAsyncDisposable
         request.ReviewCommit.Value.ShouldBe(HeadSha);
 
         WorkerContainerSpec spec = _containers.StartedSpecs.ShouldHaveSingleItem();
-        spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldContain(
+        spec.SystemPrompt().ShouldContain(
             $"SF1: High Newtonsoft.Json 12.0.1 {VulnerableAdvisory} in src/App/App.csproj");
 
         WorkerRun run = await GetWorkerRunAsync(ct);

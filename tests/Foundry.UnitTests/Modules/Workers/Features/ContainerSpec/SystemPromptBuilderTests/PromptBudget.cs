@@ -1,5 +1,4 @@
 using Foundry.Modules.Workers.Features.ContainerSpec;
-using Foundry.Shared.Infrastructure.Docker;
 
 using Shouldly;
 
@@ -10,12 +9,12 @@ namespace Foundry.UnitTests.Modules.Workers.Features.ContainerSpec.SystemPromptB
 public sealed class PromptBudget
 {
     [Fact]
-    public void TheSystemPromptBudget_StaysBelowTheRuntimesArgStringLimit()
+    public void TheSystemPromptBudget_Is120000Bytes()
     {
         // Act
         int budget = SystemPromptBuilder.MaxSystemPromptBytes;
 
         // Assert
-        budget.ShouldBeLessThan(IDockerContainerRuntime.MaxArgStringBytes);
+        budget.ShouldBe(120_000);
     }
 }

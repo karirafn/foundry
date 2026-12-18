@@ -132,6 +132,8 @@ setup() {
     export FOUNDRY_HANDOFF_DIR="$BATS_TEST_TMPDIR/handoff"
     /bin/mkdir -p "$FOUNDRY_HANDOFF_DIR/in"
     : > "$FOUNDRY_HANDOFF_DIR/in/base.bundle"
+    # Foundry uploads the run's system prompt as a file on the same volume.
+    printf 'test-system' > "$FOUNDRY_HANDOFF_DIR/in/system-prompt.md"
 
     # Inside a live worker the passwd home holds the rootless dockerd's runtime dir, so
     # answer `getent passwd <uid>` with a per-test home (see make_fake_getent).
@@ -477,7 +479,6 @@ EOF
     export ANTHROPIC_API_KEY="test-key"
     export CLONE_URL="https://github.com/example/repo"
     export WORKER_PROMPT="test-prompt"
-    export SYSTEM_PROMPT="test-system"
     export ISSUE_NUMBER="1"
     export CLAUDE_SETTINGS_JSON=""
 
@@ -505,7 +506,6 @@ set_required_env() {
     export ANTHROPIC_API_KEY="test-key"
     export CLONE_URL="https://github.com/example/repo"
     export WORKER_PROMPT="test-prompt"
-    export SYSTEM_PROMPT="test-system"
     export ISSUE_NUMBER="1"
     export CLAUDE_SETTINGS_JSON=""
 }
@@ -890,7 +890,6 @@ set_required_env_no_auth() {
     unset CLAUDE_CODE_OAUTH_TOKEN
     export CLONE_URL="https://github.com/example/repo"
     export WORKER_PROMPT="test-prompt"
-    export SYSTEM_PROMPT="test-system"
     export ISSUE_NUMBER="1"
     export CLAUDE_SETTINGS_JSON=""
 }
@@ -1593,7 +1592,6 @@ EOF
     unset ANTHROPIC_API_KEY
     export CLONE_URL="https://github.com/example/repo"
     export WORKER_PROMPT="test-prompt"
-    export SYSTEM_PROMPT="test-system"
     export ISSUE_NUMBER="1"
 
     run bash "$ENTRYPOINT"
@@ -1707,7 +1705,7 @@ EOF
     make_fake_claude
     make_fake_git
     # No auth and no required env at all: the managed-settings failure must come first.
-    unset ANTHROPIC_API_KEY CLONE_URL GIT_PAT WORKER_PROMPT SYSTEM_PROMPT ISSUE_NUMBER
+    unset ANTHROPIC_API_KEY CLONE_URL GIT_PAT WORKER_PROMPT ISSUE_NUMBER
     export FAKE_MANAGED_STAT="missing"
     printf '{}' > "$HOME/.claude/settings.json"
 
@@ -1721,83 +1719,98 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
-# SYSTEM_PROMPT byte-size guard tests
+# System prompt file tests
 # ---------------------------------------------------------------------------
 #
-# The kernel MAX_ARG_STRLEN (131071 bytes) limits individual env/argv strings
-# passed via execve. Env vars at or above this size cannot be passed to a child
-# process, so tests must fake `wc` to simulate oversized counts without needing
-# to export a physically oversized string.
+# Foundry uploads the system prompt to in/system-prompt.md on the Hand-off volume
+# so no process command line carries issue text: an agent that stops a process
+# by matching `ps` output would otherwise match claude itself.
 
-# Helper: write a fake `wc` that returns a controlled byte count for stdin.
-# The fake responds to `wc -c` by printing the value from WC_FAKE_BYTES.
-# All other wc invocations fall through to the real binary.
-make_fake_wc_bytes() {
-    local fake_count="$1"
-    cat > "$FAKE_BIN_DIR/wc" <<EOF
+# Write a fake claude that records its argv and, while it runs, every process's
+# command line as `ps -eo args` lists it.
+make_fake_claude_record_ps() {
+    local args_file="$BATS_TEST_TMPDIR/claude_args"
+    local ps_file="$BATS_TEST_TMPDIR/ps_args"
+    cat > "$FAKE_BIN_DIR/claude" <<EOF
 #!/bin/bash
-if [[ "\${1:-}" == "-c" ]]; then
-    printf '%s\n' "${fake_count}"
-else
-    exec /usr/bin/wc "\$@"
-fi
+printf '%s\n' "\$*" >> "${args_file}"
+ps -eo args > "${ps_file}"
+printf '%s\n' '{"is_error":false,"result":"Completed","subtype":"success","type":"result"}'
+exit 0
 EOF
-    chmod +x "$FAKE_BIN_DIR/wc"
+    chmod +x "$FAKE_BIN_DIR/claude"
 }
 
-@test "oversized SYSTEM_PROMPT exits non-zero before reaching claude" {
-    make_fake_claude
-    make_fake_git
-    # Fake wc -c to report 131071 bytes — at the ceiling
-    make_fake_wc_bytes 131071
+@test "system prompt: claude gets the prompt file's path and no process command line carries its text" {
     set_required_env
+    make_fake_git
+    make_fake_claude_record_ps
+    printf 'You are working on PROMPT-ONLY-MARKER-7f3c.' > "$FOUNDRY_HANDOFF_DIR/in/system-prompt.md"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    local args
+    args="$(head -n 1 "$BATS_TEST_TMPDIR/claude_args")"
+    [[ "$args" == *"--append-system-prompt-file $FOUNDRY_HANDOFF_DIR/in/system-prompt.md"* ]]
+    [[ "$args" != *"--append-system-prompt "* ]]
+    grep -q 'claude' "$BATS_TEST_TMPDIR/ps_args"
+    ! grep -q 'PROMPT-ONLY-MARKER-7f3c' "$BATS_TEST_TMPDIR/ps_args"
+}
+
+@test "system prompt: the transient-retry resume passes no system prompt" {
+    set_required_env
+    make_fake_git
+    make_fake_claude_transient_then_success
+
+    run bash "$ENTRYPOINT"
+
+    local args
+    args="$(cat "$BATS_TEST_TMPDIR/claude_resume_args")"
+    [[ "$args" =~ (^| )-c( |$) ]]
+    [[ "$args" != *"--append-system-prompt"* ]]
+}
+
+@test "system prompt: a missing prompt file fails bootstrap before cloning" {
+    set_required_env
+    make_fake_claude
+    make_fake_git_clone_fail
+    rm "$FOUNDRY_HANDOFF_DIR/in/system-prompt.md"
 
     run bash "$ENTRYPOINT"
 
     [ "$status" -ne 0 ]
     [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=system-prompt detail=system prompt file $FOUNDRY_HANDOFF_DIR/in/system-prompt.md is missing or empty; rebuild the worker image"* ]]
+    [[ "$output" != *"stage=clone"* ]]
 }
 
-@test "oversized SYSTEM_PROMPT emits diagnostic naming the ceiling and actual size" {
-    make_fake_claude
-    make_fake_git
-    # Fake wc -c to report 145000 bytes — clearly over the ceiling
-    make_fake_wc_bytes 145000
+@test "system prompt: an empty prompt file fails bootstrap before cloning" {
     set_required_env
+    make_fake_claude
+    make_fake_git_clone_fail
+    : > "$FOUNDRY_HANDOFF_DIR/in/system-prompt.md"
 
     run bash "$ENTRYPOINT"
-
-    # Diagnostic must name both the ceiling (131071) and the actual byte size
-    [[ "$output" == *"131071"* ]]
-    [[ "$output" == *"145000"* ]]
-}
-
-@test "SYSTEM_PROMPT byte-count uses bytes not chars: wc -c called even in UTF-8 locale" {
-    make_fake_claude
-    make_fake_git
-    # Fake wc -c to report 196608 bytes — 65536 three-byte '€' chars.
-    # In a UTF-8 locale ${#SYSTEM_PROMPT} would return 65536 (chars, under the limit)
-    # while wc -c returns 196608 (bytes, over the limit).
-    # The guard must use the byte count to reject this.
-    make_fake_wc_bytes 196608
-    set_required_env
-
-    run env LC_ALL=C.utf8 bash "$ENTRYPOINT"
 
     [ "$status" -ne 0 ]
-    [[ "$output" == *"131071"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=system-prompt detail=system prompt file $FOUNDRY_HANDOFF_DIR/in/system-prompt.md is missing or empty; rebuild the worker image"* ]]
+    [[ "$output" != *"stage=clone"* ]]
 }
 
-@test "SYSTEM_PROMPT at one byte under the limit passes the guard and reaches claude" {
+@test "system prompt: a SYSTEM_PROMPT env var is no fallback for a missing prompt file" {
+    set_required_env
     make_fake_claude
     make_fake_git
-    # Fake wc -c to report 131070 bytes — one below the 131071 ceiling
-    make_fake_wc_bytes 131070
-    set_required_env
+    rm "$FOUNDRY_HANDOFF_DIR/in/system-prompt.md"
+    export SYSTEM_PROMPT="test-system"
 
     run bash "$ENTRYPOINT"
 
-    [ -f "$BATS_TEST_TMPDIR/claude_called" ]
+    [ "$status" -ne 0 ]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=system-prompt"* ]]
 }
 
 # ---------------------------------------------------------------------------
@@ -3155,7 +3168,7 @@ FAKE
 
     [ "$status" -eq 0 ]
     local plugins="--plugin-dir $FOUNDRY_ROLES_DIR/implement --plugin-dir $FOUNDRY_ROLES_DIR/shared"
-    [ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args")" = "-p test-prompt --append-system-prompt test-system --dangerously-skip-permissions --output-format stream-json --verbose --max-turns 300 $plugins" ]
+    [ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args")" = "-p test-prompt --append-system-prompt-file $FOUNDRY_HANDOFF_DIR/in/system-prompt.md --dangerously-skip-permissions --output-format stream-json --verbose --max-turns 300 $plugins" ]
     [ "$(sed -n 2p "$BATS_TEST_TMPDIR/claude_args")" = "-c -p test-prompt --dangerously-skip-permissions --output-format stream-json --verbose --max-turns 300 $plugins" ]
 }
 

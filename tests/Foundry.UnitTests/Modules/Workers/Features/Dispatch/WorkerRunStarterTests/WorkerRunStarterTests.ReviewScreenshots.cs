@@ -7,6 +7,7 @@ using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Shared;
+using Foundry.Testing;
 
 using Shouldly;
 
@@ -83,7 +84,7 @@ public sealed partial class HandleAsync
         WorkerContainerSpec spec = await StartReviewAsync(issueId, screenshotsVolumeExists: true);
 
         // Assert
-        string systemPrompt = spec.EnvironmentVariables["SYSTEM_PROMPT"];
+        string systemPrompt = spec.SystemPrompt();
         spec.ShouldSatisfyAllConditions(
             () => spec.VolumeMounts.ShouldContain(
                 new VolumeMount($"foundry-screenshots-{issueId.Value}", "/handoff/in/review/screenshots", ReadOnly: true)),
@@ -103,7 +104,7 @@ public sealed partial class HandleAsync
         WorkerContainerSpec spec = await StartReviewAsync(issueId, screenshotsVolumeExists: true);
 
         // Assert
-        spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldContain("<screenshots>\nnew.png: New\n</screenshots>");
+        spec.SystemPrompt().ShouldContain("<screenshots>\nnew.png: New\n</screenshots>");
     }
 
     [Fact]
@@ -119,7 +120,7 @@ public sealed partial class HandleAsync
         // Assert
         spec.ShouldSatisfyAllConditions(
             () => spec.VolumeMounts.ShouldNotContain(mount => mount.ContainerPath == "/handoff/in/review/screenshots"),
-            () => spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldNotContain(ScreenshotsSection));
+            () => spec.SystemPrompt().ShouldNotContain(ScreenshotsSection));
     }
 
     [Fact]
@@ -136,6 +137,6 @@ public sealed partial class HandleAsync
         // Assert
         spec.ShouldSatisfyAllConditions(
             () => spec.VolumeMounts.ShouldNotContain(mount => mount.ContainerPath == "/handoff/in/review/screenshots"),
-            () => spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldNotContain(ScreenshotsSection));
+            () => spec.SystemPrompt().ShouldNotContain(ScreenshotsSection));
     }
 }
