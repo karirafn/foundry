@@ -201,7 +201,7 @@ public sealed partial class HandleAsync
         await sut.HandleAsync(BuildReviewEvent(), TestContext.Current.CancellationToken);
 
         // Assert
-        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"];
+        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt();
         systemPrompt.ShouldSatisfyAllConditions(
             () => systemPrompt.ShouldContain("You are reviewing issue #42."),
             () => systemPrompt.ShouldContain("## Review facts"),
@@ -225,7 +225,7 @@ public sealed partial class HandleAsync
             TestContext.Current.CancellationToken);
 
         // Assert
-        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"];
+        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt();
         systemPrompt.ShouldSatisfyAllConditions(
             () => contentQueries.PullRequestRequests.ShouldBe([(repositoryId, ReviewedPullRequest)]),
             () => systemPrompt.ShouldContain(
@@ -253,7 +253,7 @@ public sealed partial class HandleAsync
         // Assert
         WorkerRun run = await _dbContext.Set<WorkerRun>().AsNoTracking()
             .SingleAsync(candidate => candidate.Id == runId, TestContext.Current.CancellationToken);
-        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"];
+        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt();
         run.ShouldSatisfyAllConditions(
             () => run.ShouldBeOfType<ActiveRun>(),
             () => systemPrompt.ShouldContain(

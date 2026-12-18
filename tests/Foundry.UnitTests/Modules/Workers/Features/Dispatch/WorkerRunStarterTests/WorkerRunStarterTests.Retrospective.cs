@@ -8,6 +8,7 @@ using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
+using Foundry.Shared.Infrastructure.Docker;
 using Foundry.Testing;
 using Foundry.UnitTests.Fakes.Improvement;
 using Foundry.UnitTests.Fakes.Workers;
@@ -140,9 +141,35 @@ public sealed partial class HandleAsync
             .StartRetrospectiveAsync(RetrospectiveAuditId, RunningCommit, TestContext.Current.CancellationToken);
 
         // Assert
-        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"];
+        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt();
         systemPrompt.ShouldStartWith("IMPORTANT SAFETY RULES");
         systemPrompt.ShouldEndWith(RetrospectiveSystemPrompt);
+    }
+
+    [Fact]
+    public async Task WhenARetrospectiveStarts_ItsSystemPromptTravelsAsAFileAndNotInTheEnvironment()
+    {
+        // Arrange
+        StubWorkerOrchestrator orchestrator = new(succeeds: true, containerId: "retrospective-1");
+
+        // Act
+        await RetrospectivePipeline(Input(new RetrospectiveSource.Unavailable(SourceUnavailableReasons.RepositoryUnset)), new FakePublisher(), orchestrator)
+            .StartRetrospectiveAsync(RetrospectiveAuditId, RunningCommit, TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerContainerSpec spec = orchestrator.LastSpec.ShouldNotBeNull();
+        spec.ShouldSatisfyAllConditions(
+            () => spec.EnvironmentVariables.ShouldNotContainKey("SYSTEM_PROMPT"),
+            () => spec.Files.ShouldBe(
+            [
+                new ContainerFile.Directory("/handoff/in", 1000, 1000, 0b111_101_101),
+                new ContainerFile.Regular(
+                    "/handoff/in/system-prompt.md",
+                    SystemPromptBuilder.BuildWithoutIssue(RetrospectiveSystemPrompt),
+                    1000,
+                    1000,
+                    0b110_100_100),
+            ]));
     }
 
     [Fact]

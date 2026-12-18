@@ -62,7 +62,7 @@ public sealed partial class HandleAsync
         WorkerContainerSpec spec = await StartRevisionAsync(images);
 
         // Assert
-        spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldContain(
+        spec.SystemPrompt().ShouldContain(
             $"- The header overlaps: ![shot]({IssueImage})\n  Image: /handoff/in/images/1.png (from {IssueImage})");
     }
 
@@ -77,9 +77,9 @@ public sealed partial class HandleAsync
 
         // Assert
         spec.ShouldSatisfyAllConditions(
-            () => spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldContain(
+            () => spec.SystemPrompt().ShouldContain(
                 $"Image {IssueImage} could not be fetched: no answer within 30 seconds"),
-            () => spec.Files.ShouldBeEmpty());
+            () => spec.Files.OfType<ContainerFile.Bytes>().ShouldBeEmpty());
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed partial class HandleAsync
         WorkerContainerSpec spec = await StartRevisionAsync(images);
 
         // Assert
-        spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldContain(
+        spec.SystemPrompt().ShouldContain(
             $"Image {IssueImage} could not be fetched: No credential covers the repository.");
     }
 
@@ -141,7 +141,7 @@ public sealed partial class HandleAsync
         WorkerContainerSpec spec = orchestrator.LastSpec.ShouldNotBeNull();
         spec.ShouldSatisfyAllConditions(
             () => spec.Files.OfType<ContainerFile.Bytes>().ShouldHaveSingleItem().Path.ShouldBe("/handoff/in/review/images/1.png"),
-            () => spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldContain(
+            () => spec.SystemPrompt().ShouldContain(
                 $"Image: /handoff/in/review/images/1.png (from {IssueImage})"));
     }
 
@@ -160,7 +160,7 @@ public sealed partial class HandleAsync
     private static void ShouldHoldTheBodyImageIn(WorkerContainerSpec spec, string directory) =>
         spec.ShouldSatisfyAllConditions(
             () => spec.Files.OfType<ContainerFile.Bytes>().ShouldHaveSingleItem().Path.ShouldBe($"{directory}/1.png"),
-            () => spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldContain(
+            () => spec.SystemPrompt().ShouldContain(
                 $"It overflows: ![shot]({IssueImage})\nImage: {directory}/1.png (from {IssueImage})\n</issue-body>"));
 
     [Fact]

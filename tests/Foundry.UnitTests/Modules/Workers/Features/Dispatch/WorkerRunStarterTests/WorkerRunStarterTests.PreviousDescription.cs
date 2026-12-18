@@ -51,7 +51,7 @@ public sealed partial class HandleAsync
 
         await sut.HandleAsync(BuildEvent(issueId: issueId, context: context), TestContext.Current.CancellationToken);
 
-        return (orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"], contentQueries);
+        return (orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt(), contentQueries);
     }
 
     [Fact]
