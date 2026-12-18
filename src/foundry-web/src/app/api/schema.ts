@@ -345,6 +345,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gets an issue's Timeline: its history folded into rounds and entries, with time per bucket */
+        get: operations["GetIssueTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/{id}/retry": {
         parameters: {
             query?: never;
@@ -1914,6 +1931,14 @@ export interface components {
             /** Format: int32 */
             conflictWaitsFor?: null | number | string;
         };
+        IssueTimeline: {
+            rounds: components["schemas"]["TimelineRound"][];
+            /** Format: date-time */
+            recordedSince: null | string;
+            timeBuckets: null | components["schemas"]["TimelineTimeBuckets"];
+            /** Format: uuid */
+            focusRunId: null | string;
+        };
         LanguageRuleEntry: {
             name: string;
             language: string;
@@ -2346,6 +2371,107 @@ export interface components {
         };
         TakeoverValidationResponse: {
             invalidNamespaces: string[];
+        };
+        TimelineEntry: components["schemas"]["TimelineEntryTimelineEntryRun"] | components["schemas"]["TimelineEntryTimelineEntrySteps"] | components["schemas"]["TimelineEntryTimelineEntryPerson"];
+        TimelineEntryTimelineEntryPerson: {
+            /** @enum {string} */
+            kind?: "person";
+            /** Format: date-time */
+            at: string;
+            action: string;
+            actor: null | string;
+            state: null | string;
+            cause: null | string;
+            question: null | components["schemas"]["TimelineQuestionRound"];
+            feedback: null | components["schemas"]["ClarificationFeedbackDetails"];
+            decisions: components["schemas"]["ClarificationDecisionDetails"][];
+        };
+        TimelineEntryTimelineEntryRun: {
+            /** @enum {string} */
+            kind?: "run";
+            /** Format: uuid */
+            workerRunId: string;
+            role: string;
+            runKind: null | string;
+            state: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            endedAt: null | string;
+            /** Format: int64 */
+            durationMs: null | number | string;
+            /** Format: double */
+            totalCostUsd: null | number | string;
+            /** Format: int64 */
+            inputTokens: null | number | string;
+            /** Format: int32 */
+            outputTokens: null | number | string;
+            model: null | string;
+            effort: null | string;
+            failureCategory: null | string;
+            hasStoredLog: boolean;
+            carriedOver: boolean;
+            /** Format: uuid */
+            carriedFromRunId: null | string;
+            decisions: components["schemas"]["ClarificationDecisionDetails"][];
+        };
+        TimelineEntryTimelineEntrySteps: {
+            /** @enum {string} */
+            kind?: "steps";
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: null | string;
+            /** Format: int64 */
+            durationMs: null | number | string;
+            loops: components["schemas"]["TimelineStepLoop"][];
+        };
+        TimelineQuestionRound: {
+            questions: components["schemas"]["InputQuestion"][];
+            /** Format: date-time */
+            askedAt: string;
+            /** Format: date-time */
+            answeredAt: null | string;
+            input: null | components["schemas"]["InputPartDetails"][];
+        };
+        TimelineRound: {
+            /** Format: int32 */
+            number: null | number | string;
+            cause: null | string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: null | string;
+            /** Format: int32 */
+            runCount: number | string;
+            /** Format: double */
+            totalCostUsd: number | string;
+            current: boolean;
+            unrecorded: boolean;
+            entries: components["schemas"]["TimelineEntry"][];
+        };
+        TimelineStep: {
+            state: string;
+            cause: null | string;
+        };
+        TimelineStepLoop: {
+            steps: components["schemas"]["TimelineStep"][];
+            /** Format: int32 */
+            count: number | string;
+        };
+        TimelineTimeBuckets: {
+            /** Format: int64 */
+            claudeWorking: number | string;
+            /** Format: int64 */
+            foundryCode: number | string;
+            /** Format: int64 */
+            waiting: number | string;
+            /** Format: int64 */
+            you: number | string;
+            /** Format: int64 */
+            downtimeExcludedMs: number | string;
         };
         TokenExpirySummary: {
             status: string;
@@ -3463,6 +3589,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetIssueTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTimeline"];
                 };
             };
             /** @description Not Found */

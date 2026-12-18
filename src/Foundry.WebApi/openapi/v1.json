@@ -977,6 +977,48 @@
         }
       }
     },
+    "/api/issues/{id}/timeline": {
+      "get": {
+        "tags": [
+          "Issues"
+        ],
+        "summary": "Gets an issue's Timeline: its history folded into rounds and entries, with time per bucket",
+        "operationId": "GetIssueTimeline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueTimeline"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/issues/{id}/retry": {
       "post": {
         "tags": [
@@ -6693,6 +6735,47 @@
           }
         }
       },
+      "IssueTimeline": {
+        "required": [
+          "rounds",
+          "recordedSince",
+          "timeBuckets",
+          "focusRunId"
+        ],
+        "type": "object",
+        "properties": {
+          "rounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineRound"
+            }
+          },
+          "recordedSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "timeBuckets": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TimelineTimeBuckets"
+              }
+            ]
+          },
+          "focusRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "LanguageRuleEntry": {
         "required": [
           "name",
@@ -8504,6 +8587,481 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "TimelineEntry": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/TimelineEntryTimelineEntryRun"
+          },
+          {
+            "$ref": "#/components/schemas/TimelineEntryTimelineEntrySteps"
+          },
+          {
+            "$ref": "#/components/schemas/TimelineEntryTimelineEntryPerson"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "run": "#/components/schemas/TimelineEntryTimelineEntryRun",
+            "steps": "#/components/schemas/TimelineEntryTimelineEntrySteps",
+            "person": "#/components/schemas/TimelineEntryTimelineEntryPerson"
+          }
+        }
+      },
+      "TimelineEntryTimelineEntryPerson": {
+        "required": [
+          "at",
+          "action",
+          "actor",
+          "state",
+          "cause",
+          "question",
+          "feedback",
+          "decisions"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "person"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cause": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "question": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TimelineQuestionRound"
+              }
+            ]
+          },
+          "feedback": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClarificationFeedbackDetails"
+              }
+            ]
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClarificationDecisionDetails"
+            }
+          }
+        }
+      },
+      "TimelineEntryTimelineEntryRun": {
+        "required": [
+          "workerRunId",
+          "role",
+          "runKind",
+          "state",
+          "createdAt",
+          "startedAt",
+          "endedAt",
+          "durationMs",
+          "totalCostUsd",
+          "inputTokens",
+          "outputTokens",
+          "model",
+          "effort",
+          "failureCategory",
+          "hasStoredLog",
+          "carriedOver",
+          "carriedFromRunId",
+          "decisions"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "run"
+            ],
+            "type": "string"
+          },
+          "workerRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "runKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "durationMs": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "totalCostUsd": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "inputTokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "outputTokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effort": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failureCategory": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasStoredLog": {
+            "type": "boolean"
+          },
+          "carriedOver": {
+            "type": "boolean"
+          },
+          "carriedFromRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClarificationDecisionDetails"
+            }
+          }
+        }
+      },
+      "TimelineEntryTimelineEntrySteps": {
+        "required": [
+          "startedAt",
+          "endedAt",
+          "durationMs",
+          "loops"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "steps"
+            ],
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "durationMs": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "loops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineStepLoop"
+            }
+          }
+        }
+      },
+      "TimelineQuestionRound": {
+        "required": [
+          "questions",
+          "askedAt",
+          "answeredAt",
+          "input"
+        ],
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputQuestion"
+            }
+          },
+          "askedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "answeredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "input": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InputPartDetails"
+            }
+          }
+        }
+      },
+      "TimelineRound": {
+        "required": [
+          "number",
+          "cause",
+          "startedAt",
+          "endedAt",
+          "runCount",
+          "totalCostUsd",
+          "current",
+          "unrecorded",
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "cause": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "runCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalCostUsd": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "unrecorded": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEntry"
+            }
+          }
+        }
+      },
+      "TimelineStep": {
+        "required": [
+          "state",
+          "cause"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "cause": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TimelineStepLoop": {
+        "required": [
+          "steps",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineStep"
+            }
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "TimelineTimeBuckets": {
+        "required": [
+          "claudeWorking",
+          "foundryCode",
+          "waiting",
+          "you",
+          "downtimeExcludedMs"
+        ],
+        "type": "object",
+        "properties": {
+          "claudeWorking": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "foundryCode": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "waiting": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "you": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "downtimeExcludedMs": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },

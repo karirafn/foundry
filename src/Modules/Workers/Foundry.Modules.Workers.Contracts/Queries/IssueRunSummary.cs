@@ -8,7 +8,8 @@ namespace Foundry.Modules.Workers.Contracts.Queries;
 /// else when it completed or failed, and <see langword="null"/> while it starts or runs. The telemetry is
 /// <see langword="null"/> unless the run completed or failed with a result summary; <c>InputTokens</c> is billable
 /// input. <c>FailureCategory</c> is set on a failed run only. <c>HasStoredLog</c> is whether the run's log can be
-/// read: a Run Transcript is stored, or the run kept its container output.
+/// read: a Run Transcript is stored, or the run kept its container output. <c>CarriedFromRunId</c> is set on a review
+/// run that completed by carrying an earlier approval to an unchanged patch, and names the review that judged it.
 /// </summary>
 public sealed record IssueRunSummary(
     WorkerRunId WorkerRunId,
@@ -25,4 +26,5 @@ public sealed record IssueRunSummary(
     string? Model,
     string? Effort,
     string? FailureCategory,
-    bool HasStoredLog);
+    bool HasStoredLog,
+    WorkerRunId? CarriedFromRunId = null);
