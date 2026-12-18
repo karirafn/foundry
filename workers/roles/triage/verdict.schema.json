@@ -22,7 +22,7 @@
       "enum": ["routine", "demanding"]
     },
     "demandReason": {
-      "description": "One line naming the rubric trigger that applies, or none. Required with outcome ready. Only with outcome ready, in at most 200 characters.",
+      "description": "One line naming the rubric trigger that applies, or none, in at most 200 characters. Required with outcome ready. Only with outcome ready.",
       "type": "string",
       "minLength": 1,
       "maxLength": 200,
@@ -34,7 +34,7 @@
       "enum": ["required", "none"]
     },
     "screenshotsReason": {
-      "description": "One line naming the screenshots trigger that applies, or why none is owed. Required with outcome ready. Only with outcome ready, in at most 200 characters.",
+      "description": "One line naming the screenshots trigger that applies, or why none is owed, in at most 200 characters. Required with outcome ready. Only with outcome ready.",
       "type": "string",
       "minLength": 1,
       "maxLength": 200,
