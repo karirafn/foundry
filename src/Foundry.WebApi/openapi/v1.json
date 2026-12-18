@@ -8828,6 +8828,7 @@
           "startedAt",
           "endedAt",
           "durationMs",
+          "bucket",
           "loops"
         ],
         "properties": {
@@ -8856,6 +8857,12 @@
               "string"
             ],
             "format": "int64"
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "loops": {
             "type": "array",
