@@ -45,6 +45,7 @@ public sealed class GetIssueSnapshotsAsync : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
     }
 

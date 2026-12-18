@@ -56,6 +56,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
     }
 
@@ -382,6 +383,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
 
         // Act
@@ -434,6 +436,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
 
         // Act
@@ -484,6 +487,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
 
         // Act
@@ -532,6 +536,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
 
         // Act
@@ -584,6 +589,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
 
         // Act
@@ -631,6 +637,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
 
         // Act
@@ -667,6 +674,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
 
         Result<IssueDetail> result = await sut.GetIssueDetailAsync(issue.Id, TestContext.Current.CancellationToken);

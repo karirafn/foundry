@@ -167,7 +167,9 @@ internal sealed class StubIssueQueries(
                 RepositoryId: Guid.Empty,
                 WaitsOnBlockers: false,
                 EnteredStateAt: DateTimeOffset.UnixEpoch,
-                RunKind: runKind))));
+                RunKind: runKind),
+            RevertedFileOffers: [],
+            RevertedFileRestore: null)));
 
     public Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

@@ -92,6 +92,7 @@ public sealed class RunAsync : IAsyncDisposable
                 new NullRepositoryLifecycleSettingsQueries(),
                 new StubPostmortemStatusQueries(),
                 new StubPendingPostmortemQueries(),
+                new StubRevertedFileRestoreQueries(),
                 TimeProvider.System),
             new AwaitingInputCommands(_dbContext, NullLogger<AwaitingInputCommands>.Instance),
             _dbContext,

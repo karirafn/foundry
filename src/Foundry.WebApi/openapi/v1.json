@@ -1339,6 +1339,81 @@
         }
       }
     },
+    "/api/issues/{id}/allow-reverted-files": {
+      "post": {
+        "tags": [
+          "Issues"
+        ],
+        "summary": "Asks Foundry to restore files the Diff gate reverted on a review issue",
+        "operationId": "AllowRevertedFiles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowRevertedFilesRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/issues/{id}/skip-triage": {
       "post": {
         "tags": [
@@ -4094,6 +4169,30 @@
           }
         }
       },
+      "AllowRevertedFilesRequestBody": {
+        "required": [
+          "paths",
+          "headSha"
+        ],
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "headSha": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ApplyBranchRulesResponse": {
         "required": [
           "repository",
@@ -6041,7 +6140,9 @@
           "implementDemand",
           "demandReason",
           "demandEscalated",
-          "summary"
+          "summary",
+          "revertedFileOffers",
+          "revertedFileRestore"
         ],
         "type": "object",
         "properties": {
@@ -6138,6 +6239,22 @@
           },
           "summary": {
             "$ref": "#/components/schemas/IssueSummary"
+          },
+          "revertedFileOffers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevertedFileOfferDetails"
+            }
+          },
+          "revertedFileRestore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevertedFileRestoreDetails"
+              }
+            ]
           }
         }
       },
@@ -6481,6 +6598,12 @@
               "string"
             ],
             "format": "int32"
+          },
+          "verifiedHeadSha": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7905,6 +8028,148 @@
               {
                 "$ref": "#/components/schemas/AuditSnapshot"
               }
+            ]
+          }
+        }
+      },
+      "RevertedFileOfferDetails": {
+        "required": [
+          "path",
+          "reason",
+          "sizeBytes",
+          "sha256",
+          "fileUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "fileUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RevertedFileRestoreDetails": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsPending"
+          },
+          {
+            "$ref": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsRefused"
+          },
+          {
+            "$ref": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsFailed"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "status",
+          "mapping": {
+            "pending": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsPending",
+            "refused": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsRefused",
+            "failed": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsFailed"
+          }
+        }
+      },
+      "RevertedFileRestoreDetailsRevertedFileRestoreDetailsFailed": {
+        "required": [
+          "reasons"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "failed"
+            ],
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevertedFileRestoreReasonDetails"
+            }
+          }
+        }
+      },
+      "RevertedFileRestoreDetailsRevertedFileRestoreDetailsPending": {
+        "required": [
+          "requestedAt",
+          "files"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "files": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RevertedFileRestoreDetailsRevertedFileRestoreDetailsRefused": {
+        "required": [
+          "reasons"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "refused"
+            ],
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevertedFileRestoreReasonDetails"
+            }
+          }
+        }
+      },
+      "RevertedFileRestoreReasonDetails": {
+        "required": [
+          "reason",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }

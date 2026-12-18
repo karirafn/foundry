@@ -64,6 +64,7 @@ public sealed class GetActiveIssueSummariesAsync_AwaitingPostmortem : IAsyncDisp
             new NullRepositoryLifecycleSettingsQueries(),
             _postmortems,
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             new FakeTimeProvider(now));
 
     private CompletedIssue SeedCompleted(
