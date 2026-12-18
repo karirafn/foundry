@@ -2426,6 +2426,7 @@ export interface components {
             endedAt: null | string;
             /** Format: int64 */
             durationMs: null | number | string;
+            bucket: null | string;
             loops: components["schemas"]["TimelineStepLoop"][];
         };
         TimelineQuestionRound: {

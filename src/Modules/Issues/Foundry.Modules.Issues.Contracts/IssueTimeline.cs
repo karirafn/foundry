@@ -125,12 +125,15 @@ public abstract record TimelineEntry
     /// Consecutive transitions Foundry code made with no run between them, from <paramref name="StartedAt"/> until the
     /// next entry began; <paramref name="EndedAt"/> and <paramref name="DurationMs"/> are <see langword="null"/> while the
     /// issue is still in the last of them. <paramref name="Loops"/> are the steps in order, a stretch that repeated
-    /// back to back given once with its repeat count.
+    /// back to back given once with its repeat count. <paramref name="Bucket"/> is the Time Bucket every step counts
+    /// toward (<c>claude_working</c>, <c>foundry_code</c>, <c>waiting</c> or <c>you</c>), and <see langword="null"/>
+    /// when the steps' state is one no state type declares.
     /// </summary>
     public sealed record Steps(
         DateTimeOffset StartedAt,
         DateTimeOffset? EndedAt,
         long? DurationMs,
+        string? Bucket,
         IReadOnlyList<TimelineStepLoop> Loops) : TimelineEntry
     {
         public bool Equals(Steps? other) =>
@@ -138,6 +141,7 @@ public abstract record TimelineEntry
             && StartedAt == other.StartedAt
             && EndedAt == other.EndedAt
             && DurationMs == other.DurationMs
+            && Bucket == other.Bucket
             && Loops.SequenceEqual(other.Loops);
 
         public override int GetHashCode() => HashCode.Combine(StartedAt, EndedAt, Loops.Count);
