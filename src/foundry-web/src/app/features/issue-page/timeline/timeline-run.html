@@ -135,6 +135,13 @@
             }
           }
 
+          @if (r.resultText) {
+            <div class="timeline-run__result">
+              <h4 class="timeline-run__label">Run result</h4>
+              <p class="timeline-run__text">{{ r.resultText }}</p>
+            </div>
+          }
+
           <details class="timeline-run__details" (toggle)="detailsToggled($event)">
             <summary>Run details</summary>
             @if (details().length > 0) {

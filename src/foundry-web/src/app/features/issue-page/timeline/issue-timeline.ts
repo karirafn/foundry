@@ -12,6 +12,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -115,6 +116,8 @@ export class IssueTimelineComponent {
   /** Whether a worker runs for the issue now, which makes its open run live. */
   readonly working: InputSignal<boolean> = input<boolean>(false);
   readonly providerType: InputSignal<string> = input<string>('');
+  /** The loaded Timeline, or null while it loads or after the issue changes; the side column's Spend reads it. */
+  readonly timelineChange = output<IssueTimeline | null>();
 
   protected readonly headingId = `issue-timeline-heading-${nextId++}`;
   protected readonly legend: readonly { readonly tone: SpineTone; readonly label: string }[] = (
@@ -254,6 +257,11 @@ export class IssueTimelineComponent {
   protected readonly announcement: Signal<string> = this._announcement.asReadonly();
 
   constructor() {
+    effect(() => {
+      const timeline = this._timeline();
+      untracked(() => this.timelineChange.emit(timeline));
+    });
+
     const timer = setInterval(() => this._now.set(Date.now()), CLOCK_TICK_MS);
 
     // The first clarifications an issue shows are not a change, and a detail reload (null in between) keeps the last

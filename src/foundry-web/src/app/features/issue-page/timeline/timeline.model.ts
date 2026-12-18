@@ -83,10 +83,21 @@ export interface TimelineRound {
   readonly entries: readonly TimelineEntry[];
 }
 
+/** Milliseconds per Time Bucket, with Foundry's downtime already subtracted; `downtimeExcludedMs` is what was. */
+export interface TimelineTimeBuckets {
+  readonly claudeWorking: number;
+  readonly foundryCode: number;
+  readonly waiting: number;
+  readonly you: number;
+  readonly downtimeExcludedMs: number;
+}
+
 /** `GET /api/issues/{id}/timeline`: rounds newest first, each round's entries oldest first. */
 export interface IssueTimeline {
   readonly rounds: readonly TimelineRound[];
   readonly recordedSince: string | null;
+  /** Null when the transition log does not cover the issue's life. */
+  readonly timeBuckets: TimelineTimeBuckets | null;
   readonly focusRunId: string | null;
 }
 

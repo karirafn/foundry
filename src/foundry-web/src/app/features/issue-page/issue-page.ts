@@ -27,10 +27,14 @@ import { IssueService, SAFE_ID_RE } from '../issues/issue.service';
 import { WorkerRunDetail } from '../workers/worker-run.model';
 import { WorkerRunService } from '../workers/worker-run.service';
 import { IssueOrigin, originOf } from './issue-origin';
-import { PaneFactsComponent } from './pane-facts/pane-facts';
 import { PaneHeaderComponent } from './pane-header/pane-header';
 import { PaneStatusComponent } from './pane-status/pane-status';
+import { ClassificationGroupComponent } from './side-column/classification-group';
+import { MergeRequestGroupComponent } from './side-column/merge-request-group';
+import { RelationsGroupComponent } from './side-column/relations-group';
+import { SpendGroupComponent } from './side-column/spend-group';
 import { IssueTimelineComponent } from './timeline/issue-timeline';
+import { IssueTimeline } from './timeline/timeline.model';
 
 export const ISSUE_PAGE_TITLE_ID = 'issue-page-title';
 
@@ -41,7 +45,7 @@ const ORIGIN_LINKS: Readonly<Record<IssueOrigin, { readonly label: string; reado
 
 /**
  * One issue's page at `/issues/:id`: the header, the lifecycle rail, the Now block with its actions,
- * then the Timeline beside the facts. It loads its own detail, so a deep link needs no board list, and
+ * then the Timeline beside the Merge request, Spend, Classification and Relations groups. It loads its own detail, so a deep link needs no board list, and
  * refetches it on the issue's updates, a reconnect and the tab becoming visible.
  */
 @Component({
@@ -52,7 +56,10 @@ const ORIGIN_LINKS: Readonly<Record<IssueOrigin, { readonly label: string; reado
     PaneHeaderComponent,
     PaneStatusComponent,
     IssueTimelineComponent,
-    PaneFactsComponent,
+    MergeRequestGroupComponent,
+    SpendGroupComponent,
+    ClassificationGroupComponent,
+    RelationsGroupComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './issue-page.html',
@@ -100,6 +107,9 @@ export class IssuePageComponent implements OnInit {
     const index = this.issueService.eligibleQueuedIssues().findIndex((i) => i.id === this.issueId());
     return index < 0 ? null : index + 1;
   });
+
+  /** The Timeline the timeline component loaded, which the Spend group's bar reads; null while it loads. */
+  protected readonly timeline: WritableSignal<IssueTimeline | null> = signal(null);
 
   private readonly _run: WritableSignal<WorkerRunDetail | null> = signal(null);
   protected readonly run: Signal<WorkerRunDetail | null> = this._run.asReadonly();

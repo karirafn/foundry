@@ -166,7 +166,7 @@ describe('pane clarifications layout', () => {
 const WIDE_TABLE = [
   `| ${Array.from({ length: 8 }, (_, i) => `Column heading ${i}`).join(' | ')} |`,
   `|${' --- |'.repeat(8)}`,
-  `| ${Array.from({ length: 8 }, (_, i) => `value-without-breaks-${i}`).join(' | ')} |`,
+  `| ${Array.from({ length: 8 }, (_, i) => `valuewithoutbreaks${i}`).join(' | ')} |`,
 ].join('\n');
 
 const DECIDED: IssueDetail = {

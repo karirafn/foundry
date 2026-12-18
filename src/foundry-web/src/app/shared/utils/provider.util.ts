@@ -48,3 +48,10 @@ export function checksUrl(pullRequestUrl: string): string {
   }
   return pullRequestUrl;
 }
+
+// Both providers end an issue URL in its number within the repository (GitHub `/issues/N`, GitLab `/-/issues/N`),
+// so the holder's page is the row's URL with that number swapped.
+export function siblingIssueUrl(url: string, issueNumber: number): string | null {
+  const match = /^(.*\/)\d+\/?$/.exec(url);
+  return match === null ? null : `${match[1]}${issueNumber}`;
+}

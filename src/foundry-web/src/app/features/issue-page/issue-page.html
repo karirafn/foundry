@@ -47,13 +47,27 @@
           />
           <div class="issue-page__body">
             @if (issueService.detailError() === null) {
+              <fd-merge-request-group
+                class="issue-page__pr"
+                [detail]="detail()"
+                [run]="run()"
+                [summary]="summary()"
+              />
+              <fd-spend-group class="issue-page__spend" [summary]="summary()" [timeline]="timeline()" />
               <fd-issue-timeline
                 [issueId]="issueId()"
                 [detail]="detail()"
                 [working]="showsActivity()"
                 [providerType]="summary()?.providerType ?? ''"
+                (timelineChange)="timeline.set($event)"
               />
-              <fd-pane-facts class="issue-page__facts" [detail]="detail()" [run]="run()" [summary]="summary()" />
+              <fd-classification-group class="issue-page__classification" [detail]="detail()" />
+              <fd-relations-group
+                class="issue-page__relations"
+                [detail]="detail()"
+                [summary]="summary()"
+                [knownIssues]="issueService.issues()"
+              />
             }
           </div>
         }
