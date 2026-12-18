@@ -63,8 +63,9 @@ public sealed class WhenIssueExists : IAsyncDisposable
             () => timeline.FocusRunId.ShouldBe(runId.Value),
             () => timeline.Rounds.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
                 round => (round.Number, round.Cause, round.Current).ShouldBe((1, TimelineRound.FirstRunCause, true)),
-                round => round.Entries.OfType<TimelineEntry.Steps>().ShouldHaveSingleItem().Loops
-                    .ShouldBe([new TimelineStepLoop([new TimelineStep("queued", null)], 1)]),
+                round => round.Entries.OfType<TimelineEntry.Steps>().ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+                    steps => steps.Bucket.ShouldBe("waiting"),
+                    steps => steps.Loops.ShouldBe([new TimelineStepLoop([new TimelineStep("queued", null)], 1)])),
                 round => round.Entries.OfType<TimelineEntry.Run>().ShouldHaveSingleItem().ShouldSatisfyAllConditions(
                     run => run.WorkerRunId.ShouldBe(runId.Value),
                     run => run.State.ShouldBe("starting"))));

@@ -227,7 +227,7 @@ internal static class IssueTimelineComposer
             for (int i = 0; i < log.Count; i++)
             {
                 bool brokenByRun = fold.Count > 0 && runs.Any(run => run.CreatedAt > log[fold[^1]].EnteredAt && run.CreatedAt <= log[i].EnteredAt);
-                if (fold.Count > 0 && (brokenByRun || groupOfTransition[fold[0]] != groupOfTransition[i]))
+                if (fold.Count > 0 && (brokenByRun || groupOfTransition[fold[0]] != groupOfTransition[i] || BucketOf(log[fold[0]]) != BucketOf(log[i])))
                 {
                     Flush(fold);
                 }
@@ -258,6 +258,7 @@ internal static class IssueTimelineComposer
                 startedAt,
                 endedAt,
                 endedAt is { } end ? (long)(end - startedAt).TotalMilliseconds : null,
+                BucketOf(log[fold[0]]) is { } bucket ? TimeBucketTokens.ToToken(bucket) : null,
                 FoldLoops([.. fold.Select(i => new TimelineStep(log[i].State, log[i].Cause))]));
             placed.Add(new Placed(groupOfTransition[fold[0]], startedAt, Rank: 1, steps));
             fold.Clear();
@@ -283,6 +284,9 @@ internal static class IssueTimelineComposer
             }
         }
     }
+
+    private static TimeBucket? BucketOf(TimelineTransition transition) =>
+        BucketByState.TryGetValue(transition.State, out TimeBucket bucket) ? bucket : null;
 
     private static bool CoversWholeLife(IReadOnlyList<TimelineTransition> log) => log.Count > 0 && log[0].State == DetectedState;
 

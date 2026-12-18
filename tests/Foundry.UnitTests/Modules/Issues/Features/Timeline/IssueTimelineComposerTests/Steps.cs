@@ -34,14 +34,70 @@ public sealed class Steps
         IssueTimeline timeline = Compose(log, [Run(runId, T0.AddMinutes(1))]);
 
         // Assert
-        TimelineEntry.Steps folded = timeline.Rounds[0].Entries.OfType<TimelineEntry.Steps>().Last();
-        folded.ShouldBe(new TimelineEntry.Steps(
-            T0.AddMinutes(10),
-            T0.AddMinutes(25),
-            15 * 60_000,
-            [new TimelineStepLoop(
-                [new TimelineStep("rebase_pending", "after_run"), new TimelineStep("checks_pending", "after_run"), new TimelineStep("review_queued", "passed")],
-                1)]));
+        TimelineEntry.Steps[] steps = [.. timeline.Rounds[0].Entries.OfType<TimelineEntry.Steps>().TakeLast(2)];
+        steps.ShouldBe(
+        [
+            new TimelineEntry.Steps(
+                T0.AddMinutes(10),
+                T0.AddMinutes(20),
+                10 * 60_000,
+                "foundry_code",
+                [new TimelineStepLoop([new TimelineStep("rebase_pending", "after_run"), new TimelineStep("checks_pending", "after_run")], 1)]),
+            new TimelineEntry.Steps(
+                T0.AddMinutes(20),
+                T0.AddMinutes(25),
+                5 * 60_000,
+                "waiting",
+                [new TimelineStepLoop([new TimelineStep("review_queued", "passed")], 1)]),
+        ]);
+    }
+
+    [Fact]
+    public void AMixedFold_SplitsIntoWaitingFoundryCodeAndYouEntries()
+    {
+        // Arrange
+        TimelineTransition[] log =
+        [
+            Entered("detected", T0),
+            Entered("review_queued", T0.AddMinutes(1)),
+            Entered("rebase_pending", T0.AddMinutes(3)),
+            Entered("checks_pending", T0.AddMinutes(4)),
+            Entered("review", T0.AddMinutes(6)),
+        ];
+
+        // Act
+        IssueTimeline timeline = Compose(log);
+
+        // Assert
+        timeline.Rounds[0].Entries.OfType<TimelineEntry.Steps>()
+            .Select(steps => (steps.Bucket, steps.StartedAt, steps.EndedAt, steps.DurationMs))
+            .ShouldBe(
+            [
+                ("foundry_code", T0, (DateTimeOffset?)T0.AddMinutes(1), (long?)60_000),
+                ("waiting", T0.AddMinutes(1), T0.AddMinutes(3), 120_000),
+                ("foundry_code", T0.AddMinutes(3), T0.AddMinutes(6), 180_000),
+                ("you", T0.AddMinutes(6), null, null),
+            ]);
+    }
+
+    [Fact]
+    public void AnUnknownToken_HasNoBucketAndNeverFoldsWithAKnownNeighbour()
+    {
+        // Arrange
+        TimelineTransition[] log =
+        [
+            Entered("detected", T0),
+            Entered("newer_state", T0.AddMinutes(1)),
+            Entered("newer_state", T0.AddMinutes(2)),
+            Entered("checks_pending", T0.AddMinutes(3)),
+        ];
+
+        // Act
+        IssueTimeline timeline = Compose(log);
+
+        // Assert
+        timeline.Rounds[0].Entries.OfType<TimelineEntry.Steps>().Select(steps => steps.Bucket)
+            .ShouldBe(["foundry_code", null, "foundry_code"]);
     }
 
     [Fact]
@@ -62,6 +118,7 @@ public sealed class Steps
 
         // Assert
         TimelineEntry.Steps folded = timeline.Rounds[0].Entries.OfType<TimelineEntry.Steps>().ShouldHaveSingleItem();
+        folded.Bucket.ShouldBe("foundry_code");
         folded.Loops.ShouldBe(
         [
             new TimelineStepLoop([new TimelineStep("detected", null)], 1),
@@ -79,7 +136,10 @@ public sealed class Steps
         IssueTimeline timeline = Compose(log);
 
         // Assert
-        TimelineEntry.Steps folded = timeline.Rounds[0].Entries.OfType<TimelineEntry.Steps>().ShouldHaveSingleItem();
+        TimelineEntry.Steps[] all = [.. timeline.Rounds[0].Entries.OfType<TimelineEntry.Steps>()];
+        all.Length.ShouldBe(2);
+        all[0].EndedAt.ShouldBe(T0.AddMinutes(1));
+        TimelineEntry.Steps folded = all[1];
         (folded.EndedAt, folded.DurationMs).ShouldBe(((DateTimeOffset?)null, (long?)null));
     }
 
@@ -100,7 +160,7 @@ public sealed class Steps
 
         // Assert
         timeline.Rounds[0].Entries.Select(entry => entry.GetType()).ShouldBe(
-            [typeof(TimelineEntry.Steps), typeof(TimelineEntry.Run), typeof(TimelineEntry.Steps)]);
+            [typeof(TimelineEntry.Steps), typeof(TimelineEntry.Steps), typeof(TimelineEntry.Run), typeof(TimelineEntry.Steps)]);
     }
 
     [Fact]
@@ -132,7 +192,8 @@ public sealed class Steps
         IssueTimeline timeline = Compose(log);
 
         // Assert
-        timeline.Rounds[0].Entries.OfType<TimelineEntry.Steps>().ShouldHaveSingleItem().Loops.SelectMany(loop => loop.Steps)
-            .ShouldContain(new TimelineStep("newer_state", "newer_cause"));
+        TimelineEntry.Steps unknown = timeline.Rounds[0].Entries.OfType<TimelineEntry.Steps>()
+            .Single(steps => steps.Loops.SelectMany(loop => loop.Steps).Contains(new TimelineStep("newer_state", "newer_cause")));
+        unknown.Bucket.ShouldBeNull();
     }
 }
