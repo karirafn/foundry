@@ -32,7 +32,7 @@ public sealed class NeverUsed : IssueMetricsQueriesFixture
         beyondEver.Tokens.ShouldNotContain("branch_diverged");
         ever.Tokens.ShouldNotContain("checks_pending");
         ever.Tokens.ShouldContain("branch_diverged");
-        (beyondEver.DeclaredCount, ever.DeclaredCount).ShouldBe((29, 29));
+        (beyondEver.DeclaredCount, ever.DeclaredCount).ShouldBe((30, 30));
     }
 
     [Fact]

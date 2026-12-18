@@ -38,6 +38,7 @@ public sealed class TimeBucketByState
         ("checks_pending (after run)", () => new IssueBuilder().ChecksPending(), TimeBucket.FoundryCode),
         ("checks_pending (catch up)", () => new IssueBuilder().RebasePendingForCatchUp().MarkChecksPending(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow), TimeBucket.FoundryCode),
         ("merge_pending", () => new IssueBuilder().MergePending(), TimeBucket.FoundryCode),
+        ("mark_ready_pending", () => new IssueBuilder().MarkReadyPending(), TimeBucket.FoundryCode),
         ("failed", () => new IssueBuilder().WithFailureCategory(FailureCategory.TimedOut).Failed(), TimeBucket.You),
         ("continuable_failed", () => new IssueBuilder().WithFailureCategory(FailureCategory.UsageLimited).ContinuableFailed(), TimeBucket.You),
         ("revision_failed", () => new IssueBuilder().WithFailureCategory(FailureCategory.TurnLimit).RevisionFailed(), TimeBucket.You),

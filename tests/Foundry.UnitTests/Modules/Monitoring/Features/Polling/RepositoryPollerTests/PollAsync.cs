@@ -2755,6 +2755,11 @@ public sealed class PollAsync : IAsyncDisposable
 
             Task.FromResult(_queuedRevisions);
 
+        public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<MarkReadyPendingIssueInfo>>([]);
+
         public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)

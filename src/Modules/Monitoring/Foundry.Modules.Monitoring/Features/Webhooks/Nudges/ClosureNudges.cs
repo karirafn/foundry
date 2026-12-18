@@ -15,6 +15,9 @@ internal static class ClosureNudges
         ["review_queued"] = NudgePass.Review,
         ["review_in_progress"] = NudgePass.Review,
         ["review_failed"] = NudgePass.Review,
+
+        // A mark-ready-pending issue goes on to review within seconds, where the review pass reads its closure.
+        ["mark_ready_pending"] = NudgePass.Review,
         ["checks_pending"] = NudgePass.Checks,
         ["rebase_pending"] = NudgePass.Rebase,
         ["merge_pending"] = NudgePass.Merge,

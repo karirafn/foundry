@@ -679,6 +679,14 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("entered_state_at");
 
+                    b.Property<string>("GateRevertedPaths")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2147483647)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("gate_reverted_paths")
+                        .HasDefaultValueSql("'[]'");
+
                     b.Property<bool>("HasPersonFeedback")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")

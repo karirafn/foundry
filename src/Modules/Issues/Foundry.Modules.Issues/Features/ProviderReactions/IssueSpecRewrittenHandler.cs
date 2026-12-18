@@ -55,6 +55,7 @@ internal sealed class IssueSpecRewrittenHandler(
             ContinuationQueuedIssue continuationQueued => continuationQueued.RetriageRewrittenSpec(now),
             ContinuationBlockedIssue continuationBlocked => continuationBlocked.RetriageRewrittenSpec(now),
             ReviewIssue review => review.RetriageRewrittenSpec(now),
+            MarkReadyPendingIssue markReadyPending => markReadyPending.RetriageRewrittenSpec(now),
             RevisionFailedIssue revisionFailed => revisionFailed.RetriageRewrittenSpec(now),
             _ => null,
         };

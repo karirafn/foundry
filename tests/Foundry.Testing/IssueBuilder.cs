@@ -178,6 +178,13 @@ public sealed class IssueBuilder
 
     public ReviewIssue Review() => ChecksPending().ToReview(_checksOutcome, _verifiedHeadSha, _transitionedAt);
 
+    /// <summary>
+    /// Builds a <see cref="MarkReadyPendingIssue"/>: the checks gate resolved the configured outcome on the configured
+    /// verified head, and Foundry is marking the draft pull request ready before review (ADR 0120).
+    /// </summary>
+    public MarkReadyPendingIssue MarkReadyPending() =>
+        MarkReadyPendingIssue.FromChecksPending(ChecksPending(), _checksOutcome, _verifiedHeadSha, _transitionedAt);
+
     public RevisionQueuedIssue RevisionQueued() =>
         Review().Revise(_reviewComments, _transitionedAt, _omittedCommentCount, _newestCommentAt);
 

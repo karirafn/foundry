@@ -196,6 +196,30 @@ public sealed class ReviewIssue : Issue
     }
 
     /// <summary>
+    /// The mark-ready step resolved (ADR 0120): the issue enters review with everything it carried while its pull
+    /// request was being marked ready, unchanged.
+    /// </summary>
+    internal static ReviewIssue FromMarkReadyPending(
+        MarkReadyPendingIssue source,
+        DateTimeOffset transitionedAt)
+    {
+        ReviewIssue review = new(source.Id, transitionedAt);
+        review.CopySharedPropertiesFrom(source);
+        review.WorkerRunId = source.WorkerRunId;
+        review.BranchName = source.BranchName;
+        review.PullRequestUrl = source.PullRequestUrl;
+        review.FeedbackCutoffAt = source.FeedbackCutoffAt;
+        review.ChecksOutcome = source.ChecksOutcome;
+        review.RebaseOutcome = source.RebaseOutcome;
+        review.RebaseConflictAttempts = source.RebaseConflictAttempts;
+        review.VerifiedHeadSha = source.VerifiedHeadSha;
+        review.ReviewOutcome = source.ReviewOutcome;
+        review.MergeOutcome = source.MergeOutcome;
+        review.AutoMerge = source.AutoMerge;
+        return review;
+    }
+
+    /// <summary>
     /// New commits reached the pull request after its checks verdict: the issue goes back to the checks gate,
     /// which reads the verdict again against the new head.
     /// </summary>

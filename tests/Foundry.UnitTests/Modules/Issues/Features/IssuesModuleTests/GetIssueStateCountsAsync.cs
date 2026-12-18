@@ -146,7 +146,7 @@ public sealed class GetIssueStateCountsAsync : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WhenAllKnownStatesRequested_AllTwentyNineStatesAreKeys()
+    public async Task WhenAllKnownStatesRequested_AllThirtyStatesAreKeys()
     {
         // Arrange — no seeded data; all counts should be zero
 
@@ -160,7 +160,7 @@ public sealed class GetIssueStateCountsAsync : IAsyncDisposable
             .Concat(IssueStateRegistry.Resolved)
             .ToHashSet();
 
-        result.Counts.Count.ShouldBe(29);
+        result.Counts.Count.ShouldBe(30);
         foreach (string state in allKnownStates)
         {
             result.Counts.ShouldContainKey(state);

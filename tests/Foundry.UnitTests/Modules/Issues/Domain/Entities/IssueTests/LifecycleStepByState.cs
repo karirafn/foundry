@@ -39,6 +39,7 @@ public sealed class LifecycleStepByState
         ["rebase_pending"] = () => new IssueBuilder().RebasePending(),
         ["checks_pending"] = () => new IssueBuilder().ChecksPending(),
         ["merge_pending"] = () => new IssueBuilder().MergePending(),
+        ["mark_ready_pending"] = () => new IssueBuilder().MarkReadyPending(),
         ["failed"] = () => new IssueBuilder().Failed(),
         ["continuable_failed"] = () => new IssueBuilder().ContinuableFailed(),
         ["revision_failed"] = () => new IssueBuilder().RevisionFailed(),
@@ -101,6 +102,7 @@ public sealed class LifecycleStepByState
         ("awaiting_input (revision)", null, false, IssueLifecycleStep.Implement, LifecycleActor.Claude, LifecyclePhase.NeedsYou),
         ("awaiting_input (continuation)", null, false, IssueLifecycleStep.Implement, LifecycleActor.Claude, LifecyclePhase.NeedsYou),
         ("awaiting_input (fresh)", null, false, IssueLifecycleStep.Implement, LifecycleActor.Claude, LifecyclePhase.NeedsYou),
+        ("mark_ready_pending", null, false, IssueLifecycleStep.MarkReady, LifecycleActor.Code, LifecyclePhase.Running),
         ("review", null, false, IssueLifecycleStep.YourReview, LifecycleActor.Person, LifecyclePhase.NeedsYou),
         ("completed", null, false, IssueLifecycleStep.Done, LifecycleActor.Code, null),
     ];

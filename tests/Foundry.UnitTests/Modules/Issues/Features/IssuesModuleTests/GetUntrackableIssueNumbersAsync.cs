@@ -561,6 +561,7 @@ public sealed class GetUntrackableIssueNumbersAsync : IAsyncDisposable
         ("checks_pending", b => b.ChecksPending()),
         ("rebase_pending", b => b.RebasePending()),
         ("merge_pending", b => b.MergePending()),
+        ("mark_ready_pending", b => b.MarkReadyPending()),
         ("review_queued", b => b.ReviewQueued()),
         ("review_in_progress", b => b.ReviewInProgress()),
         ("review_failed", b => b.ReviewFailed()),

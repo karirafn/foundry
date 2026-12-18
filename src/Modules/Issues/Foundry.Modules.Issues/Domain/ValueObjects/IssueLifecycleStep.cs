@@ -17,6 +17,7 @@ public enum IssueLifecycleStep
     Checks,
     ReviewQueued,
     Review,
+    MarkReady,
     YourReview,
     Merge,
     Done,

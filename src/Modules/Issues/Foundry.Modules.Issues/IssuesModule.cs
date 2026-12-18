@@ -91,6 +91,7 @@ public static class IssuesModule
         services.AddIntegrationEventHandler<ChecksInfrastructureRetried, ChecksInfrastructureRetriedHandler>();
         services.AddIntegrationEventHandler<ChecksRetryRestarted, ChecksRetryRestartedHandler>();
         services.AddIntegrationEventHandler<RebaseResolved, RebaseResolvedHandler>();
+        services.AddIntegrationEventHandler<MarkReadyResolved, MarkReadyResolvedHandler>();
         services.AddIntegrationEventHandler<MergeResolved, MergeResolvedHandler>();
         services.AddIntegrationEventHandler<MergeQueueChanged, MergeQueueChangedHandler>();
         services.AddIntegrationEventHandler<ReviewConflictQueueChanged, ReviewConflictQueueChangedHandler>();
@@ -122,6 +123,7 @@ public static class IssuesModule
         services.AddScoped<IDomainEventHandler<IssueChecksPending>, IssueChecksPendingNudgeBridge>();
         AddIssueStateChangedHandler<IssueRebasePending>(services);
         AddIssueStateChangedHandler<IssueMergePending>(services);
+        AddIssueStateChangedHandler<IssueMarkReadyPending>(services);
         AddIssueStateChangedHandler<IssueAwaitingInput>(services);
         AddIssueStateChangedHandler<IssueTriageQueued>(services);
         AddIssueStateChangedHandler<IssueTriageInProgress>(services);
@@ -135,6 +137,7 @@ public static class IssuesModule
         services.AddScoped<IDomainEventHandler<IssueAwaitingInput>, IssueAwaitingInputNudgeBridge>();
         services.AddScoped<IDomainEventHandler<IssueRebasePending>, IssueRebasePendingNudgeBridge>();
         services.AddScoped<IDomainEventHandler<IssueMergePending>, IssueMergePendingNudgeBridge>();
+        services.AddScoped<IDomainEventHandler<IssueMarkReadyPending>, IssueMarkReadyPendingNudgeBridge>();
         services.AddScoped<IDomainEventHandler<IssueInReview>, IssueReviewNudgeBridge>();
         services.AddScoped<IDomainEventHandler<IssueTriageQueued>, IssueTriageQueuedNudgeBridge>();
         services.AddScoped<IDomainEventHandler<TriageBlockersNamed>, TriageBlockersFoundBridge>();
