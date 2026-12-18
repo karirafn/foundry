@@ -32,7 +32,7 @@ Foundry holds every package source credential and serves private Package Sources
 
 ## Consequences
 
-- `dotnet tool restore` does not honour `RestoreConfigFile` and still reads the repository's own config, so a tool manifest restored through a private Package Source fails in the worker.
+- `dotnet tool restore` still ignores `RestoreConfigFile`, so the entrypoint restores a root tool manifest once at worker start with `--configfile` pointing at the generated config; a failure is logged without stopping the run.
 - Inside a worker, restore follows the default branch's root `nuget.config`; an agent's edit to that file on its branch has no effect until it merges, though CI honours it.
 - A Package Source declared only in a nested `nuget.config` is not detected or proxied.
 
@@ -40,3 +40,4 @@ Foundry holds every package source credential and serves private Package Sources
 - 2026-11-18 — The `host.docker.internal:host-gateway` entry was false from the start on Docker Desktop with Foundry in WSL2; the entry is now chosen per dispatch (#1122).
 - 2026-11-19 — Added the missing consequence that a GitLab group feed serves downloads from project-level paths, which the proxy re-points and forwards only for URLs the feed's registration index lists.
 - 2026-12-10 — transient check failures get a one-hour grace before they block; refusals still block at once (#1608)
+- 2026-12-18 — the entrypoint restores the root dotnet tool manifest through the generated config at worker start (#1767)
