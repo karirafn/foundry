@@ -4,6 +4,7 @@ using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Eligibility;
+using Foundry.Modules.Monitoring.Features.MarkReady;
 using Foundry.Modules.Monitoring.Features.Providers;
 using Foundry.Modules.Monitoring.Features.Providers.Checks;
 using Foundry.Modules.Monitoring.Features.Providers.Comments;
@@ -363,6 +364,49 @@ public sealed class WebhookBackstop : IAsyncDisposable
             .ShouldBe(new ProviderIssueClosed(repoId, 20, PullRequestMerged: true));
         (await LoadMissedChangesAsync()).ShouldBeEmpty();
         (await LoadAsync(repoId)).WebhookStatus.ShouldBe(WebhookStatus.Active);
+    }
+
+    [Fact]
+    public async Task WhenMarkReadyNudgeIsDue_RunsTheMarkReadyStepForTheIssue()
+    {
+        // Arrange — the pull request already reads non-draft.
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-1));
+        CountingIssueProvider provider = new([]);
+        RecordingIntegrationEventDispatcher events = new();
+        MonitoringService service = BuildService(BuildServiceProvider(
+            provider,
+            ingressConfigured: true,
+            integrationEvents: events,
+            markReadyPending: [new MarkReadyPendingIssueInfo(20, "https://github.com/owner/repo/pull/21", Now, false)]));
+        service.Scheduler.Add(new Nudge(new NudgeKey(repoId, NudgePass.MarkReady, 20)), Now);
+
+        // Act
+        await service.ExecuteNudgesAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        provider.GetPullRequestStateCallCount.ShouldBe(1);
+        events.Events.ShouldHaveSingleItem().ShouldBe(new MarkReadyResolved(repoId, 20, Marked: true));
+        (await LoadAsync(repoId)).LastPolledAt.ShouldBe(Now.AddMinutes(-1));
+    }
+
+    [Fact]
+    public async Task WhenAScheduledPollRuns_TheMarkReadyStepRunsAsTheBackstop()
+    {
+        // Arrange
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-5));
+        CountingIssueProvider provider = new([]);
+        RecordingIntegrationEventDispatcher events = new();
+        MonitoringService service = BuildService(BuildServiceProvider(
+            provider,
+            ingressConfigured: false,
+            integrationEvents: events,
+            markReadyPending: [new MarkReadyPendingIssueInfo(20, "https://github.com/owner/repo/pull/21", Now, false)]));
+
+        // Act
+        await service.ExecuteTickAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        events.Events.OfType<MarkReadyResolved>().ShouldHaveSingleItem().ShouldBe(new MarkReadyResolved(repoId, 20, Marked: true));
     }
 
     private static async Task RunDeliveryAsync(
@@ -904,7 +948,8 @@ public sealed class WebhookBackstop : IAsyncDisposable
         FixedProviderFactory? factory = null,
         IReadOnlyList<ReviewIssueInfo>? reviewIssues = null,
         IIntegrationEventDispatcher? integrationEvents = null,
-        RecordingCheckRebaser? conflictChecks = null)
+        RecordingCheckRebaser? conflictChecks = null,
+        IReadOnlyList<MarkReadyPendingIssueInfo>? markReadyPending = null)
     {
         SqliteConnection connection = _connection;
         ServiceCollection services = new();
@@ -913,7 +958,10 @@ public sealed class WebhookBackstop : IAsyncDisposable
             new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite(connection).Options));
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<FoundryDbContext>());
         services.AddLogging();
-        services.AddScoped<IIssueQueries>(_ => new StubIssueQueries(dispatchCandidates ?? new HashSet<int>(), reviewIssues ?? []));
+        services.AddScoped<IIssueQueries>(_ => new StubIssueQueries(
+            dispatchCandidates ?? new HashSet<int>(),
+            reviewIssues ?? [],
+            markReadyPending ?? []));
         services.AddScoped<IDomainEventDispatcher, NullDomainEventDispatcher>();
         services.AddScoped<IIntegrationEventDispatcher>(_ => integrationEvents ?? new NullIntegrationEventDispatcher());
         services.AddScoped<IRepositoryEligibilityEvaluator>(_ => new FixedRepositoryEligibilityEvaluator(eligibilityAfterEvaluation));
@@ -937,6 +985,11 @@ public sealed class WebhookBackstop : IAsyncDisposable
         {
             services.AddSingleton(TimeProvider.System);
             services.AddScoped<WebhookRegistrar>();
+        }
+
+        if (markReadyPending is not null)
+        {
+            services.AddScoped<MarkReadyStep>();
         }
 
         if (conflictChecks is not null)
@@ -1028,7 +1081,10 @@ public sealed class WebhookBackstop : IAsyncDisposable
             => Task.FromResult<IReadOnlyList<string>>([]);
     }
 
-    private sealed class StubIssueQueries(IReadOnlySet<int> dispatchCandidates, IReadOnlyList<ReviewIssueInfo> reviewIssues) : IIssueQueries
+    private sealed class StubIssueQueries(
+        IReadOnlySet<int> dispatchCandidates,
+        IReadOnlyList<ReviewIssueInfo> reviewIssues,
+        IReadOnlyList<MarkReadyPendingIssueInfo> markReadyPending) : IIssueQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -1067,7 +1123,7 @@ public sealed class WebhookBackstop : IAsyncDisposable
         public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<MarkReadyPendingIssueInfo>>([]);
+            => Task.FromResult(markReadyPending);
 
         public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
             MonitoredRepositoryId repositoryId,

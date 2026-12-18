@@ -7,6 +7,7 @@ using Foundry.Modules.Monitoring.Features.AccountTokenChecks;
 using Foundry.Modules.Monitoring.Features.AwaitingInput;
 using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Eligibility;
+using Foundry.Modules.Monitoring.Features.MarkReady;
 using Foundry.Modules.Monitoring.Features.Merge;
 using Foundry.Modules.Monitoring.Features.PackageSources;
 using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
@@ -216,6 +217,7 @@ internal sealed class MonitoringService : PeriodicBackgroundService
         // Optional: hosts (and tests) without the rebase step poll exactly as before.
         RebaseStep? rebaseStep = scope.ServiceProvider.GetService<RebaseStep>();
         MergeStep? mergeStep = scope.ServiceProvider.GetService<MergeStep>();
+        MarkReadyStep? markReadyStep = scope.ServiceProvider.GetService<MarkReadyStep>();
         AwaitingInputStep? awaitingInputStep = scope.ServiceProvider.GetService<AwaitingInputStep>();
         TriageFailedEditStep? triageFailedEditStep = scope.ServiceProvider.GetService<TriageFailedEditStep>();
         SpecRewriteStep? specRewriteStep = scope.ServiceProvider.GetService<SpecRewriteStep>();
@@ -304,6 +306,13 @@ internal sealed class MonitoringService : PeriodicBackgroundService
             if (mergeStep is not null)
             {
                 await mergeStep.RunAsync(repo, resolvedProvider.Provider, issueNumber: null, now, cancellationToken);
+            }
+
+            // The scheduled poll is also the mark-ready step's backstop (ADR 0120): it marks pull requests ready
+            // whose nudges were lost, so no issue stays in mark-ready-pending.
+            if (markReadyStep is not null)
+            {
+                await markReadyStep.RunAsync(repo, resolvedProvider.Provider, issueNumber: null, now, cancellationToken);
             }
 
             // The scheduled poll is also the awaiting-input step's backstop (ADR 0096): it posts questions whose
@@ -395,6 +404,7 @@ internal sealed class MonitoringService : PeriodicBackgroundService
         RepositoryPoller poller = scope.ServiceProvider.GetRequiredService<RepositoryPoller>();
         RebaseStep? rebaseStep = scope.ServiceProvider.GetService<RebaseStep>();
         MergeStep? mergeStep = scope.ServiceProvider.GetService<MergeStep>();
+        MarkReadyStep? markReadyStep = scope.ServiceProvider.GetService<MarkReadyStep>();
         AwaitingInputStep? awaitingInputStep = scope.ServiceProvider.GetService<AwaitingInputStep>();
         TriageFailedEditStep? triageFailedEditStep = scope.ServiceProvider.GetService<TriageFailedEditStep>();
         SpecRewriteStep? specRewriteStep = scope.ServiceProvider.GetService<SpecRewriteStep>();
@@ -427,6 +437,7 @@ internal sealed class MonitoringService : PeriodicBackgroundService
                     poller,
                     rebaseStep,
                     mergeStep,
+                    markReadyStep,
                     awaitingInputStep,
                     triageFailedEditStep,
                     specRewriteStep,
@@ -454,6 +465,7 @@ internal sealed class MonitoringService : PeriodicBackgroundService
         RepositoryPoller poller,
         RebaseStep? rebaseStep,
         MergeStep? mergeStep,
+        MarkReadyStep? markReadyStep,
         AwaitingInputStep? awaitingInputStep,
         TriageFailedEditStep? triageFailedEditStep,
         SpecRewriteStep? specRewriteStep,
@@ -534,6 +546,14 @@ internal sealed class MonitoringService : PeriodicBackgroundService
                 if (mergeStep is not null)
                 {
                     await mergeStep.RunAsync(repo, provider, key.IssueNumber, now, cancellationToken);
+                }
+
+                break;
+
+            case NudgePass.MarkReady:
+                if (markReadyStep is not null)
+                {
+                    await markReadyStep.RunAsync(repo, provider, key.IssueNumber, now, cancellationToken);
                 }
 
                 break;

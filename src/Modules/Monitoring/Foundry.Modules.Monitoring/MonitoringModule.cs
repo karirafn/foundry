@@ -20,6 +20,7 @@ using Foundry.Modules.Monitoring.Features.PackageSourceProxy;
 using Foundry.Modules.Monitoring.Features.PackageSources;
 using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 using Foundry.Modules.Monitoring.Features.Polling;
+using Foundry.Modules.Monitoring.Features.MarkReady;
 using Foundry.Modules.Monitoring.Features.Merge;
 using Foundry.Modules.Monitoring.Features.Rebase;
 using Foundry.Modules.Monitoring.Features.ReviewConflict;
@@ -169,6 +170,7 @@ public static class MonitoringModule
         services.AddScoped<RepositoryPoller>();
         services.AddScoped<RebaseStep>();
         services.AddScoped<MergeStep>();
+        services.AddScoped<MarkReadyStep>();
         services.AddScoped<IMergeQueueQueries>(sp => new MergeQueueQueries(
             sp.GetRequiredService<DbContext>(),
             () => sp.GetRequiredService<IIssueQueries>()));
@@ -242,6 +244,7 @@ public static class MonitoringModule
         services.AddIntegrationEventHandler<IssueEnteredTriageQueue, IssueEnteredTriageQueueHandler>();
         services.AddIntegrationEventHandler<SuggestionIssueRequested, SuggestionIssueRequestedHandler>();
         services.AddIntegrationEventHandler<IssueEnteredMergePending, IssueEnteredMergePendingHandler>();
+        services.AddIntegrationEventHandler<IssueEnteredMarkReadyPending, IssueEnteredMarkReadyPendingHandler>();
         services.AddIntegrationEventHandler<IssueEnteredReview, IssueEnteredReviewHandler>();
         services.AddIntegrationEventHandler<IssueEnteredAwaitingInput, IssueEnteredAwaitingInputHandler>();
         services.AddIntegrationEventHandler<TriageBlockersFound, TriageBlockersFoundHandler>();
