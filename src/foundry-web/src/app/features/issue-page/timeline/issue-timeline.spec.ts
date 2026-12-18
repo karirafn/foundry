@@ -547,6 +547,24 @@ describe('IssueTimelineComponent opened runs', () => {
     expect(text(body.firstElementChild)).toContain('The run timed out.');
   });
 
+  it('shows the run result in its opened content', () => {
+    // Act
+    const { body } = openRun({}, { resultText: 'Implemented the retry and its tests.' });
+
+    // Assert
+    const result = body.querySelector('.timeline-run__result');
+    expect(text(result?.querySelector('.timeline-run__label'))).toBe('Run result');
+    expect(text(result?.querySelector('.timeline-run__text'))).toBe('Implemented the retry and its tests.');
+  });
+
+  it('leaves the run result out when the run has none', () => {
+    // Act
+    const { body } = openRun({}, {});
+
+    // Assert
+    expect(body.querySelector('.timeline-run__result')).toBeNull();
+  });
+
   it('folds model, tokens and cost under Run details, and says when the log is no longer kept', () => {
     // Act
     const { body } = openRun({}, { model: 'Opus', effort: 'high', friction: [{ category: 'missing_context', note: 'No docs.' }] });

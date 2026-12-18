@@ -1,9 +1,23 @@
-import { ChangeDetectionStrategy, Component, InputSignal, Signal, computed, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  InputSignal,
+  Signal,
+  WritableSignal,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { IssueSummary } from '../../issues/issue.model';
 import { IssueTimeline } from '../timeline/timeline.model';
 import { SpendView, spendView } from './side-column.model';
 
 let nextId = 0;
+
+// Wall time is shown to the minute; an open round's grows while the page is open.
+const CLOCK_TICK_MS = 15_000;
 
 /** Runs, cost, tokens and wall time, with a bar of where the time went when the Timeline can say. */
 @Component({
@@ -49,5 +63,11 @@ export class SpendGroupComponent {
   readonly timeline: InputSignal<IssueTimeline | null> = input<IssueTimeline | null>(null);
 
   protected readonly headingId = `side-spend-${nextId++}`;
-  protected readonly view: Signal<SpendView | null> = computed(() => spendView(this.summary(), this.timeline(), Date.now()));
+  private readonly _now: WritableSignal<number> = signal(Date.now());
+  protected readonly view: Signal<SpendView | null> = computed(() => spendView(this.summary(), this.timeline(), this._now()));
+
+  constructor() {
+    const timer = setInterval(() => this._now.set(Date.now()), CLOCK_TICK_MS);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
 }

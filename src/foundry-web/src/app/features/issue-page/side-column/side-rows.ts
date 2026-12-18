@@ -2,14 +2,13 @@ import { ChangeDetectionStrategy, Component, InputSignal, input } from '@angular
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { SafeHrefPipe } from '../../../shared/pipes/safe-href.pipe';
-import { RevertedFilesComponent } from '../../issues/reverted-files/reverted-files';
 import { SideRow } from './side-column.model';
 
 /** A side-column group's rows as a `dt`/`dd` list. */
 @Component({
   selector: 'fd-side-rows',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, SafeHrefPipe, RevertedFilesComponent],
+  imports: [DatePipe, RouterLink, SafeHrefPipe],
   templateUrl: './side-rows.html',
   styleUrl: './side-group.scss',
 })

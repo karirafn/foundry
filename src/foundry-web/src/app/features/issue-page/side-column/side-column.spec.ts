@@ -1,7 +1,7 @@
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClassificationGroupComponent } from './classification-group';
 import { MergeRequestGroupComponent } from './merge-request-group';
 import { RelationsGroupComponent } from './relations-group';
@@ -81,6 +81,31 @@ describe('side column groups', () => {
     // Assert
     expect(el.querySelector('fd-spend-group [role="img"]')).toBeNull();
     expect(el.querySelector('fd-spend-group .side-group__downtime')).toBeNull();
+  });
+
+  describe('across the clock tick', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('advances the wall time of an open round without buckets', () => {
+      // Arrange
+      vi.useFakeTimers({ now: Date.parse('2026-01-01T05:00:00Z') });
+      TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([])] });
+      const fixture = TestBed.createComponent(HostComponent);
+      fixture.componentInstance.timeline = timelineWith(null);
+      fixture.detectChanges();
+      const wall = (): string | undefined =>
+        (fixture.nativeElement as HTMLElement).querySelector('fd-spend-group dd')?.textContent?.trim();
+      expect(wall()).toBe('5h 0m');
+
+      // Act
+      vi.advanceTimersByTime(60_000);
+      fixture.detectChanges();
+
+      // Assert
+      expect(wall()).toBe('5h 1m');
+    });
   });
 
   it('shows classification and relations rows with their links', async () => {

@@ -27,11 +27,6 @@
         <dt>{{ r.key }}</dt>
         <dd><time [attr.datetime]="r.iso">{{ r.iso | date: 'medium' }}</time></dd>
       }
-      @case ('reverted_files') {
-        <!-- fd-reverted-files shows its own key; the dt names the row for screen readers. -->
-        <dt class="sr-only">{{ r.key }}</dt>
-        <dd class="side-group__full"><fd-reverted-files [files]="r.files" /></dd>
-      }
       @case ('kind') {
         <dt>{{ r.key }}</dt>
         <dd>

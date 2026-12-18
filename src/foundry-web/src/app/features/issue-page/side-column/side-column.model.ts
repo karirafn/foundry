@@ -5,7 +5,7 @@ import {
   IssueSummary,
   RunStats,
 } from '../../issues/issue.model';
-import { RevertedFile, WorkerRunDetail } from '../../workers/worker-run.model';
+import { WorkerRunDetail } from '../../workers/worker-run.model';
 import { MAX_CHECKS_FIX_ATTEMPTS, MAX_REBASE_CONFLICT_ATTEMPTS } from '../../../shared/utils/issue-state';
 import { rebaseOutcomeLabel } from '../../issues/rebase-outcome.format';
 import { formatDuration, formatTokenTotal } from '../../issues/run-stats.format';
@@ -49,7 +49,6 @@ export type SideRow =
       readonly title: string | null;
     }
   | { readonly type: 'date'; readonly key: string; readonly iso: string }
-  | { readonly type: 'reverted_files'; readonly key: string; readonly files: readonly RevertedFile[] }
   | {
       readonly type: 'kind';
       readonly key: string;
@@ -141,9 +140,6 @@ export function mergeRequestRows(
     attempts('Checks fixes', s?.checksFixAttempts, MAX_CHECKS_FIX_ATTEMPTS),
     attempts('Conflict fixes', s?.rebaseConflictAttempts, MAX_REBASE_CONFLICT_ATTEMPTS),
     text('Rebase', rebaseOutcomeLabel(s?.rebaseOutcome, s?.rebaseSkippedReason)),
-    run !== null && run.revertedFiles.length > 0
-      ? { type: 'reverted_files', key: 'Reverted files', files: run.revertedFiles }
-      : null,
     date('Feedback cutoff', s?.feedbackCutoffAt),
     date('Failed at', s?.failedAt),
     date('Completed', s?.completedAt),

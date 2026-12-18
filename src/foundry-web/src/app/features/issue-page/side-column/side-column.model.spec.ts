@@ -36,8 +36,7 @@ describe('mergeRequestRows', () => {
 
     // Assert
     expect(keys(rows)).toEqual([
-      'Status', 'Branch', 'Head', 'Link', 'Checks', 'Checks fixes', 'Conflict fixes', 'Rebase', 'Reverted files',
-      'Feedback cutoff', 'Failed at', 'Completed',
+      'Status', 'Branch', 'Head', 'Link', 'Checks', 'Checks fixes', 'Conflict fixes', 'Rebase', 'Feedback cutoff', 'Failed at', 'Completed',
     ]);
     expect(rows.find((r) => r.key === 'Head')).toMatchObject({
       type: 'link',
