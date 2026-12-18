@@ -36,7 +36,7 @@
           "target": { "$ref": "#/$defs/target" },
           "title": { "type": "string", "minLength": 1, "maxLength": 120 },
           "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
-          "change": { "description": "What to change, concretely.", "type": "string", "minLength": 1, "maxLength": 1500 },
+          "change": { "description": "What to change, concretely, in at most 1500 characters.", "type": "string", "minLength": 1, "maxLength": 1500 },
           "acceptanceCriteria": { "$ref": "#/$defs/acceptanceCriteria" },
           "type": { "type": "string", "enum": ["feature", "bug", "refactor", "documentation"] },
           "benefit": { "description": "1 (little) to 5 (large).", "type": "integer", "minimum": 1, "maximum": 5 },
@@ -59,7 +59,7 @@
           "suggestionId": { "$ref": "#/$defs/suggestionId" },
           "evidence": { "$ref": "#/$defs/evidence" },
           "reRaiseReason": {
-            "description": "What changed since the suggestion closed. Required when citing a closed suggestion.",
+            "description": "What changed since the suggestion closed. Required when citing a closed suggestion, in at most 300 characters.",
             "type": "string",
             "minLength": 1,
             "maxLength": 300
@@ -84,7 +84,7 @@
           },
           "evidence": { "$ref": "#/$defs/evidence" },
           "supersededBy": {
-            "description": "The id of the open suggestion that replaces this one. Required for superseded.",
+            "description": "The id of the open suggestion that replaces this one. Required for superseded, in at most 100 characters.",
             "type": "string",
             "minLength": 1,
             "maxLength": 100
@@ -97,7 +97,7 @@
             "items": { "type": "string", "minLength": 1, "maxLength": 300 }
           },
           "note": {
-            "description": "One sentence on what in the files implements the suggestion. Required for implemented, and only then.",
+            "description": "One sentence on what in the files implements the suggestion. Required for implemented, and only then, in at most 200 characters.",
             "type": "string",
             "minLength": 1,
             "maxLength": 200
@@ -147,7 +147,7 @@
         ],
         "properties": {
           "revertOf": {
-            "description": "The id of the merged suggestion to revert.",
+            "description": "The id of the merged suggestion to revert, in at most 100 characters.",
             "type": "string",
             "minLength": 1,
             "maxLength": 100
@@ -155,7 +155,7 @@
           "target": { "$ref": "#/$defs/target" },
           "title": { "type": "string", "minLength": 1, "maxLength": 120 },
           "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
-          "change": { "description": "What to change, concretely.", "type": "string", "minLength": 1, "maxLength": 1500 },
+          "change": { "description": "What to change, concretely, in at most 1500 characters.", "type": "string", "minLength": 1, "maxLength": 1500 },
           "acceptanceCriteria": { "$ref": "#/$defs/acceptanceCriteria" },
           "type": { "type": "string", "enum": ["feature", "bug", "refactor", "documentation"] },
           "benefit": { "description": "1 (little) to 5 (large).", "type": "integer", "minimum": 1, "maximum": 5 },
@@ -174,7 +174,7 @@
       "pattern": "^(foundry|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
     },
     "suggestionId": {
-      "description": "The id of a suggestion from suggestions.json.",
+      "description": "The id of a suggestion from suggestions.json, in at most 100 characters.",
       "type": "string",
       "minLength": 1,
       "maxLength": 100

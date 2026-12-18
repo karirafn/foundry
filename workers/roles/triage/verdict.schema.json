@@ -22,7 +22,7 @@
       "enum": ["routine", "demanding"]
     },
     "demandReason": {
-      "description": "One line naming the rubric trigger that applies, or none. Required with outcome ready. Only with outcome ready.",
+      "description": "One line naming the rubric trigger that applies, or none. Required with outcome ready. Only with outcome ready, in at most 200 characters.",
       "type": "string",
       "minLength": 1,
       "maxLength": 200,
@@ -34,7 +34,7 @@
       "enum": ["required", "none"]
     },
     "screenshotsReason": {
-      "description": "One line naming the screenshots trigger that applies, or why none is owed. Required with outcome ready. Only with outcome ready.",
+      "description": "One line naming the screenshots trigger that applies, or why none is owed. Required with outcome ready. Only with outcome ready, in at most 200 characters.",
       "type": "string",
       "minLength": 1,
       "maxLength": 200,
@@ -53,14 +53,14 @@
         "required": ["question", "decision", "ground", "evidence"],
         "properties": {
           "question": {
-            "description": "The question you settled, on one line.",
+            "description": "The question you settled, on one line, in at most 120 characters.",
             "type": "string",
             "minLength": 1,
             "maxLength": 120,
             "pattern": "^[^\\r\\n]+$"
           },
           "decision": {
-            "description": "The answer itself: a value, a table or a rule, never an instruction to edit the issue.",
+            "description": "The answer itself: a value, a table or a rule, never an instruction to edit the issue, in at most 1000 characters.",
             "type": "string",
             "minLength": 1,
             "maxLength": 1000
@@ -100,7 +100,7 @@
             "type": "integer"
           },
           "reason": {
-            "description": "Why the work needs this issue to land first.",
+            "description": "Why the work needs this issue to land first, in at most 500 characters.",
             "type": "string",
             "minLength": 1,
             "maxLength": 500
