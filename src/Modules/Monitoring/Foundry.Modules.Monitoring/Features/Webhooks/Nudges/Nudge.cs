@@ -29,6 +29,9 @@ internal enum NudgePass
     /// <summary>The merge step for one issue: merge its pull request after its checks passed (ADR 0105).</summary>
     Merge,
 
+    /// <summary>The mark-ready step for one issue: mark its draft pull request ready before review (ADR 0120).</summary>
+    MarkReady,
+
     /// <summary>The awaiting-input step for one issue: post its questions, or read replies (ADR 0096).</summary>
     AwaitingInput,
 

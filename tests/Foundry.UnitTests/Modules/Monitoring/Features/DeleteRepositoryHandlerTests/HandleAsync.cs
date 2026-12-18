@@ -278,6 +278,7 @@ public sealed class HandleAsync : IAsyncDisposable
         {
             _dbContext.Set<IssueWatch>().Add(IssueWatch.Start(id, 1, baselineBodyHash: null, baselineHead: null));
             _dbContext.Set<PendingMerge>().Add(PendingMerge.Start(id, 1, Now));
+            _dbContext.Set<PendingMarkReady>().Add(PendingMarkReady.Start(id, 1, Now));
             _dbContext.Set<PendingRebase>().Add(PendingRebase.Start(id, 1, Now));
             _dbContext.Set<PostedComment>().Add(PostedComment.Record(
                 id,
@@ -297,6 +298,8 @@ public sealed class HandleAsync : IAsyncDisposable
         (await _dbContext.Set<IssueWatch>().Select(w => w.MonitoredRepositoryId).ToListAsync(CancellationToken.None))
             .ShouldBe([kept.Id]);
         (await _dbContext.Set<PendingMerge>().Select(m => m.MonitoredRepositoryId).ToListAsync(CancellationToken.None))
+            .ShouldBe([kept.Id]);
+        (await _dbContext.Set<PendingMarkReady>().Select(m => m.MonitoredRepositoryId).ToListAsync(CancellationToken.None))
             .ShouldBe([kept.Id]);
         (await _dbContext.Set<PendingRebase>().Select(r => r.MonitoredRepositoryId).ToListAsync(CancellationToken.None))
             .ShouldBe([kept.Id]);

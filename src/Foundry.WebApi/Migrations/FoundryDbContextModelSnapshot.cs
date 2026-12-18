@@ -1344,6 +1344,37 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("package_source_probes", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.PendingMarkReady", b =>
+                {
+                    b.Property<Guid>("MonitoredRepositoryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("monitored_repository_id");
+
+                    b.Property<int>("IssueNumber")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("issue_number");
+
+                    b.Property<DateTimeOffset>("EnteredMarkReadyPendingAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entered_mark_ready_pending_at");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<int>("TransientFailures")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("transient_failures");
+
+                    b.HasKey("MonitoredRepositoryId", "IssueNumber");
+
+                    b.ToTable("pending_mark_readies", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.PendingMerge", b =>
                 {
                     b.Property<Guid>("MonitoredRepositoryId")
@@ -6025,6 +6056,15 @@ namespace Foundry.WebApi.Migrations
                     b.HasOne("Foundry.Modules.Monitoring.Domain.Entities.PackageSource", null)
                         .WithMany("Probes")
                         .HasForeignKey("PackageSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Foundry.Modules.Monitoring.Domain.Entities.PendingMarkReady", b =>
+                {
+                    b.HasOne("Foundry.Modules.Monitoring.Domain.Entities.MonitoredRepository", null)
+                        .WithMany()
+                        .HasForeignKey("MonitoredRepositoryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
