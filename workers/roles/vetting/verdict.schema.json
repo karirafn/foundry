@@ -32,7 +32,7 @@
       "properties": {
         "title": { "type": "string", "minLength": 1, "maxLength": 120 },
         "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
-        "change": { "description": "What to change, concretely.", "type": "string", "minLength": 1, "maxLength": 1500 },
+        "change": { "description": "What to change, concretely, in at most 1500 characters.", "type": "string", "minLength": 1, "maxLength": 1500 },
         "acceptanceCriteria": {
           "description": "Given, When, Then lines a reviewer can check.",
           "type": "array",

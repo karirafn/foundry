@@ -7,7 +7,7 @@
       "$ref": "#/$defs/friction"
     },
     "summary": {
-      "description": "What the change does and your overall judgment of it, in one or two short plain sentences.",
+      "description": "What the change does and your judgment, in at most 300 characters.",
       "type": "string",
       "minLength": 1,
       "maxLength": 300
@@ -61,7 +61,7 @@
             }
           },
           "body": {
-            "description": "What is wrong and what would fix it, in one short plain line without Markdown.",
+            "description": "What is wrong and what would fix it, in one short plain line without Markdown, in at most 300 characters.",
             "type": "string",
             "minLength": 1,
             "maxLength": 300,
@@ -106,7 +106,7 @@
             "enum": ["met", "unmet", "not_verifiable", "covered_by_checks"]
           },
           "evidence": {
-            "description": "Where the change meets or misses the criterion (a file or test), or why it cannot be verified, in one short plain line.",
+            "description": "Where the change meets or misses the criterion (a file or test), or why it cannot be verified, in one short plain line, in at most 200 characters.",
             "type": "string",
             "maxLength": 200,
             "pattern": "^[^\\r\\n]+$"
@@ -123,7 +123,7 @@
                 "minLength": 1
               },
               "quote": {
-                "description": "One line copied verbatim from the job's log excerpt file.",
+                "description": "One line copied verbatim from the job's log excerpt file, in at most 500 characters.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 500,
@@ -146,7 +146,7 @@
           "enum": ["adequate", "missing", "not_needed"]
         },
         "reason": {
-          "description": "Why you judged the tests that way, in one short plain line.",
+          "description": "Why you judged the tests that way, in one short plain line, in at most 200 characters.",
           "type": "string",
           "maxLength": 200,
           "pattern": "^[^\\r\\n]+$"
@@ -181,7 +181,7 @@
             "enum": ["blocking", "advisory", "not_exploitable"]
           },
           "evidence": {
-            "description": "Where the code reaches or avoids the affected API (a file or call), in one short plain line.",
+            "description": "Where the code reaches or avoids the affected API (a file or call), in one short plain line, in at most 200 characters.",
             "type": "string",
             "maxLength": 200,
             "pattern": "^[^\\r\\n]+$"
@@ -202,7 +202,7 @@
           "enum": ["checked", "not_applicable"]
         },
         "note": {
-          "description": "What you checked for this dimension, in a sentence or two.",
+          "description": "What you checked for this dimension, in a sentence or two, in at most 500 characters.",
           "type": "string",
           "maxLength": 500
         }
