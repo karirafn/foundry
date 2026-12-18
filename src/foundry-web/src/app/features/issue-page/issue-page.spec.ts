@@ -234,6 +234,95 @@ describe('IssuePageComponent', () => {
     expect(el.querySelector('fd-classification-group dl')).not.toBeNull();
   });
 
+  describe('next that needs you', () => {
+    const needing = (id: string, issueNumber: number, enteredStateAt: string, extra: Partial<IssueSummary> = {}): IssueSummary => ({
+      ...summary,
+      id,
+      issueNumber,
+      needsAction: true,
+      enteredStateAt,
+      ...extra,
+    });
+    const nextLink = (el: Element) => el.querySelector<HTMLAnchorElement>('.issue-page__next a');
+
+    it('links the first of the Board needs order, with the count of the others', async () => {
+      // Arrange
+      const { el, service, httpMock, render } = await setup();
+      service.issues.set([
+        summary,
+        needing('b', 2, '2026-01-02T00:00:00Z'),
+        needing('a', 1, '2026-01-01T00:00:00Z'),
+        needing('c', 3, '2026-01-03T00:00:00Z'),
+      ]);
+      httpMock.expectOne('/api/issues/f');
+
+      // Act
+      await render();
+
+      // Assert
+      expect(text(nextLink(el))).toBe('Next that needs you: #1');
+      expect(nextLink(el)?.getAttribute('href')).toBe('/issues/a');
+      expect(text(el.querySelector('.issue-page__next-count'))).toBe('2 more');
+    });
+
+    it('excludes the viewed issue', async () => {
+      // Arrange
+      const { el, service, httpMock, render } = await setup();
+      service.issues.set([needing('f', 142, '2026-01-01T00:00:00Z'), needing('b', 2, '2026-01-02T00:00:00Z')]);
+      httpMock.expectOne('/api/issues/f');
+
+      // Act
+      await render();
+
+      // Assert
+      expect(nextLink(el)?.getAttribute('href')).toBe('/issues/b');
+      expect(el.querySelector('.issue-page__next-count')).toBeNull();
+    });
+
+    it('is hidden when no other issue needs action', async () => {
+      // Arrange
+      const { el, service, httpMock, render } = await setup();
+      service.issues.set([needing('f', 142, '2026-01-01T00:00:00Z'), needing('r', 5, '2026-01-01T00:00:00Z', { needsAction: false, state: 'review_failed' })]);
+      httpMock.expectOne('/api/issues/f');
+
+      // Act
+      await render();
+
+      // Assert
+      expect(el.querySelector('.issue-page__next')).toBeNull();
+    });
+
+    it('appears once the list loads on a deep link', async () => {
+      // Arrange
+      const { el, service, httpMock, render } = await setup({ listed: false });
+      httpMock.expectOne('/api/issues/f');
+      expect(el.querySelector('.issue-page__next')).toBeNull();
+
+      // Act
+      service.issues.set([needing('b', 2, '2026-01-02T00:00:00Z')]);
+      service.initialLoading.set(false);
+      await render();
+
+      // Assert
+      expect(nextLink(el)?.getAttribute('href')).toBe('/issues/b');
+    });
+
+    it('advances when the next issue stops needing action', async () => {
+      // Arrange
+      const { el, service, httpMock, render } = await setup();
+      service.issues.set([needing('a', 1, '2026-01-01T00:00:00Z'), needing('b', 2, '2026-01-02T00:00:00Z')]);
+      httpMock.expectOne('/api/issues/f');
+      await render();
+
+      // Act
+      service.issues.update((list) => list.map((i) => (i.id === 'a' ? { ...i, needsAction: false } : i)));
+      await render();
+
+      // Assert
+      expect(nextLink(el)?.getAttribute('href')).toBe('/issues/b');
+    });
+  });
+
   it('shows the author on the header line once the detail lands', async () => {
     // Arrange
     const { el, httpMock, render } = await setup();
