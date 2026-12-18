@@ -2,6 +2,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Location } from '@angular/common';
+import { provideLocationMocks } from '@angular/common/testing';
 import { ActivatedRoute } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
@@ -104,6 +106,7 @@ function setup(options: { fragment?: string | null; working?: boolean; issueDeta
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
+      provideLocationMocks(),
       { provide: ActivatedRoute, useValue: { fragment: new BehaviorSubject(options.fragment ?? null) } },
       {
         provide: WorkerSignalRService,
@@ -222,6 +225,19 @@ describe('IssueTimelineComponent', () => {
     expect(text(heads(el)[0])).toBe('Fix checks Failed: Mystery token Opus 25m 0s $0.66');
   });
 
+  it('names Claude as the holder of a run entry in text, not by its colour alone', () => {
+    // Arrange
+    const { el, load } = setup();
+
+    // Act
+    load(timeline([round(1, [run()], { current: true })]));
+
+    // Assert
+    const entry = el.querySelector('.timeline__entry')!;
+    expect(entry.classList).toContain('timeline__tone--claude');
+    expect(text(entry.querySelector('.timeline__holder'))).toBe('Claude');
+  });
+
   it('shows a steps entry as one line with its count, holder and duration, coloured by its bucket', () => {
     // Arrange
     const { el, load } = setup();
@@ -266,8 +282,58 @@ describe('IssueTimelineComponent', () => {
 
     // Assert
     expect(text(el.querySelector('.timeline-run__line'))).toBe('Review carried over: the patch was unchanged');
-    expect(el.querySelector('.timeline-run--carried a')?.getAttribute('href')).toBe('#run-r1');
     expect(heads(el)).toEqual([]);
+  });
+
+  it('links a carried-over review to its source run on the issue page itself, not the app root', () => {
+    // Arrange
+    const { el, load } = setup();
+    TestBed.inject(Location).go('/issues/f');
+
+    // Act
+    load(timeline([round(1, [run({ workerRunId: 'r2', role: 'review', carriedOver: true, carriedFromRunId: 'r1' })], { current: true })]));
+
+    // Assert
+    expect(el.querySelector('.timeline-run--carried a')?.getAttribute('href')).toBe('/issues/f#run-r1');
+  });
+
+  it('opens a carried-over review\'s source run in place, expanding its folded round, when its link is clicked', async () => {
+    // Arrange
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { fixture, el, load } = setup();
+    load(timeline([
+      round(2, [run({ workerRunId: 'r2', role: 'review', carriedOver: true, carriedFromRunId: 'r1' })], { current: true }),
+      round(1, [run({ workerRunId: 'r1', role: 'review' })]),
+    ]));
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+
+    // Act
+    el.querySelector('.timeline-run--carried a')!.dispatchEvent(click);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // Assert
+    expect(click.defaultPrevented).toBe(true);
+    expect(el.querySelectorAll('.timeline__round-head')[1].getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('#run-r1 .timeline-run__head')?.getAttribute('aria-expanded')).toBe('true');
+    expect(scroll).toHaveBeenCalled();
+  });
+
+  it('leaves a modified click on a carried-over review\'s link to the browser', () => {
+    // Arrange
+    const { el, load } = setup();
+    load(timeline([
+      round(2, [run({ workerRunId: 'r2', role: 'review', carriedOver: true, carriedFromRunId: 'r1' })], { current: true }),
+      round(1, [run({ workerRunId: 'r1', role: 'review' })]),
+    ]));
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true });
+
+    // Act
+    el.querySelector('.timeline-run--carried a')!.dispatchEvent(click);
+
+    // Assert
+    expect(click.defaultPrevented).toBe(false);
   });
 
   it('shows an unanswered question as yours, open, as the last entry of its round', () => {
@@ -295,6 +361,58 @@ describe('IssueTimelineComponent', () => {
     expect(text(last.querySelector('.timeline__you'))).toBe('You');
     expect(text(last.querySelector('.pane-clarifications__chip'))).toBe('Open');
     expect(text(last.querySelector('.pane-clarifications__question-text'))).toBe('Which API?');
+  });
+
+  describe('across the clock tick', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('keeps an answered question\'s open disclosure open', () => {
+      // Arrange
+      const { fixture, el, load } = setup();
+      const answered = {
+        kind: 'person',
+        at: T0,
+        action: 'question',
+        actor: null,
+        state: null,
+        cause: null,
+        question: {
+          questions: [{
+            $type: 'structured',
+            question: 'Which API?',
+            problem: 'Two exist.',
+            impact: 'Clients break.',
+            options: ['v1', 'v2'],
+            recommendedOption: 'b',
+            recommendationReason: 'Clients moved.',
+            evidence: [],
+          }],
+          askedAt: T0,
+          answeredAt: '2026-01-01T00:10:00Z',
+          input: [{ kind: 'comments', text: 'Use v2.' }],
+        },
+        feedback: null,
+        decisions: [],
+      };
+      load(timeline([round(1, [answered], { current: true })]));
+      const details = el.querySelector<HTMLDetailsElement>('.pane-clarifications__question details')!;
+      details.open = true;
+
+      // Act
+      vi.advanceTimersByTime(60_000);
+      fixture.detectChanges();
+
+      // Assert
+      const after = el.querySelector<HTMLDetailsElement>('.pane-clarifications__question details')!;
+      expect(after).toBe(details);
+      expect(after.open).toBe(true);
+    });
   });
 
   it('opens review feedback with the comments it consumed', () => {
@@ -551,5 +669,87 @@ describe('IssueTimelineComponent live run', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('IssueTimelineComponent clarification announcements', () => {
+  const question = { $type: 'legacy', question: 'Which API?', context: 'Two exist.', recommendation: 'The v2 one.' };
+
+  function clarification(overrides: Record<string, unknown> = {}) {
+    return { questions: [question], input: null, askedAt: T0, answeredAt: null, decisions: [], ...overrides };
+  }
+
+  function withClarifications(clarifications: unknown[], state = 'queued'): IssueDetail {
+    return { ...detail, state, clarifications } as unknown as IssueDetail;
+  }
+
+  function status(el: HTMLElement): string {
+    return text(el.querySelector('.timeline__announcement[role="status"]'));
+  }
+
+  it('announces nothing for the clarifications the page first shows', () => {
+    // Act
+    const { el } = setup({ issueDetail: withClarifications([clarification()], 'awaiting_input') });
+
+    // Assert
+    expect(status(el)).toBe('');
+  });
+
+  it('announces a round being answered', () => {
+    // Arrange
+    const { fixture, el } = setup({ issueDetail: withClarifications([clarification()], 'awaiting_input') });
+
+    // Act
+    fixture.componentRef.setInput('detail', withClarifications([
+      clarification({ input: [{ kind: 'comments', text: 'Use v2.' }], answeredAt: '2026-01-02T09:00:00Z' }),
+    ]));
+    fixture.detectChanges();
+
+    // Assert
+    expect(status(el)).toBe('Clarification round 1 answered.');
+  });
+
+  it('announces a round opening, keeping the round it saw across a reload', () => {
+    // Arrange
+    const answered = clarification({ input: [{ kind: 'comments', text: 'Use v2.' }], answeredAt: '2026-01-01T14:00:00Z' });
+    const { fixture, el } = setup({ issueDetail: withClarifications([answered]) });
+    fixture.componentRef.setInput('detail', null);
+    fixture.detectChanges();
+
+    // Act
+    fixture.componentRef.setInput('detail', withClarifications([answered, clarification({ askedAt: '2026-01-02T09:00:00Z' })], 'awaiting_input'));
+    fixture.detectChanges();
+
+    // Assert
+    expect(status(el)).toBe('Clarification round 2 opened.');
+  });
+
+  it('announces a decided round with its count', () => {
+    // Arrange
+    const { fixture, el } = setup({ issueDetail: withClarifications([]) });
+    const decision = { question: 'Which retry cap?', decision: 'Three attempts.', ground: 'settled_business', evidence: [] };
+
+    // Act
+    fixture.componentRef.setInput('detail', withClarifications([
+      clarification({ questions: [], decisions: [decision, { ...decision, question: 'Which log level?' }] }),
+    ]));
+    fixture.detectChanges();
+
+    // Assert
+    expect(status(el)).toBe('Triage decided 2 questions in round 1.');
+  });
+
+  it('announces review feedback with its round number', () => {
+    // Arrange
+    const answered = clarification({ input: [{ kind: 'comments', text: 'ok' }], answeredAt: '2026-01-01T14:00:00Z' });
+    const { fixture, el } = setup({ issueDetail: withClarifications([answered]) });
+    const feedback = { comments: [{ body: 'Use a date picker.', path: null, line: null }], omittedCommentCount: 0 };
+
+    // Act
+    fixture.componentRef.setInput('detail', withClarifications([answered, clarification({ questions: [], askedAt: '2026-01-02T09:00:00Z', feedback })]));
+    fixture.detectChanges();
+
+    // Assert
+    expect(status(el)).toBe('Round 2: review feedback received.');
   });
 });

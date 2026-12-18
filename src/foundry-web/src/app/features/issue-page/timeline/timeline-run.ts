@@ -14,6 +14,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { Location } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { LogViewComponent } from '../../../shared/components/log-view/log-view';
 import { ToolchainListComponent } from '../../../shared/components/toolchain-list/toolchain-list';
@@ -75,6 +76,8 @@ export class TimelineRunComponent {
   readonly newestTriage: InputSignal<boolean> = input<boolean>(false);
   readonly now: InputSignal<number> = input.required<number>();
   readonly toggled: OutputEmitterRef<void> = output<void>();
+  /** A run this entry links to, to open and scroll to in place. */
+  readonly revealRun: OutputEmitterRef<string> = output<string>();
 
   private readonly _id = nextId++;
   protected readonly bodyId = `timeline-run-body-${this._id}`;
@@ -82,15 +85,26 @@ export class TimelineRunComponent {
 
   private readonly _workerRunService = inject(WorkerRunService);
   private readonly _diagnosisService = inject(DiagnosisService);
+  private readonly _location = inject(Location);
 
   protected readonly anchorId: Signal<string> = computed(() => runAnchorId(this.entry().workerRunId));
   protected readonly title: Signal<string> = computed(() => runTitle(this.entry()));
   protected readonly outcome: Signal<RunOutcome> = computed(() => runOutcome(this.entry()));
   protected readonly meta: Signal<readonly string[]> = computed(() => runMeta(this.entry(), this.now()));
-  protected readonly carriedFromAnchor: Signal<string | null> = computed(() => {
+  // The page's own path leads the fragment: a bare `#run-…` resolves against `<base href="/">` and leaves the page.
+  protected readonly carriedFromHref: Signal<string | null> = computed(() => {
     const from = this.entry().carriedFromRunId;
-    return from === null ? null : `#${runAnchorId(from)}`;
+    return from === null ? null : this._location.prepareExternalUrl(`${this._location.path(false)}#${runAnchorId(from)}`);
   });
+
+  protected revealCarriedFrom(event: MouseEvent): void {
+    const from = this.entry().carriedFromRunId;
+    if (from === null || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    this.revealRun.emit(from);
+  }
 
   private readonly _run: WritableSignal<Loaded<WorkerRunDetail | null>> = signal({ status: 'idle' });
   protected readonly loading: Signal<boolean> = computed(() => this._run().status === 'loading');

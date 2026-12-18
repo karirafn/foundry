@@ -1,8 +1,8 @@
 @if (entry().carriedOver) {
   <div class="timeline-run timeline-run--carried" [id]="anchorId()">
     <span class="timeline-run__line">Review carried over: the patch was unchanged</span>&ngsp;
-    @if (carriedFromAnchor(); as href) {
-      <a class="timeline-run__link" [href]="href">See the source review</a>&ngsp;
+    @if (carriedFromHref(); as href) {
+      <a class="timeline-run__link" [href]="href" (click)="revealCarriedFrom($event)">See the source review</a>&ngsp;
     }
     <span class="timeline-run__meta">{{ meta().join(' · ') }}</span>
   </div>

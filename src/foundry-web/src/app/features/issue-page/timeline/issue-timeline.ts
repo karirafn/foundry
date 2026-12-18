@@ -21,7 +21,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Clarification, IssueDetail } from '../../issues/issue.model';
 import { PaneClarificationsComponent } from '../pane-clarifications/pane-clarifications';
-import { ClarificationRoundView, buildRound } from '../pane-clarifications/pane-clarifications.model';
+import { ClarificationRoundView, buildClarifications, buildRound } from '../pane-clarifications/pane-clarifications.model';
 import { TimelineRunComponent } from './timeline-run';
 import {
   IssueTimeline,
@@ -49,7 +49,14 @@ const CLOCK_TICK_MS = 15_000;
 let nextId = 0;
 
 type EntryView =
-  | { readonly kind: 'run'; readonly key: string; readonly tone: SpineTone; readonly entry: TimelineRunEntry; readonly live: boolean }
+  | {
+    readonly kind: 'run';
+    readonly key: string;
+    readonly tone: SpineTone;
+    readonly entry: TimelineRunEntry;
+    readonly live: boolean;
+    readonly holder: string;
+  }
   | {
     readonly kind: 'steps';
     readonly key: string;
@@ -66,6 +73,12 @@ type EntryView =
     readonly at: string;
     readonly rounds: readonly ClarificationRoundView[];
   };
+
+interface LastClarification {
+  readonly issueId: string;
+  readonly key: string;
+  readonly announcement: string;
+}
 
 interface RoundView {
   readonly key: string;
@@ -187,7 +200,14 @@ export class IssueTimelineComponent {
           const tone = spineTone(entry);
           switch (entry.kind) {
             case 'run':
-              return { kind: 'run', key: entry.workerRunId, tone, entry, live: entry.workerRunId === liveRunId };
+              return {
+                kind: 'run',
+                key: entry.workerRunId,
+                tone,
+                entry,
+                live: entry.workerRunId === liveRunId,
+                holder: SPINE_LABELS[tone],
+              };
             case 'steps':
               return {
                 kind: 'steps',
@@ -212,8 +232,45 @@ export class IssueTimelineComponent {
     });
   });
 
+  /** The issue and its last clarification round's number and status: a change in the last two is a round opening or closing. */
+  private readonly _lastClarification: Signal<LastClarification | null> = computed(
+    () => {
+      const detail = this.detail();
+      if (detail === null) {
+        return null;
+      }
+      const rounds = buildClarifications(detail, this.providerType(), this._now());
+      const last = rounds.length > 0 ? rounds[rounds.length - 1] : null;
+      return {
+        issueId: detail.id,
+        key: last === null ? '' : `${last.number}:${last.status}`,
+        announcement: clarificationAnnouncement(last),
+      };
+    },
+    { equal: (a, b) => a?.issueId === b?.issueId && a?.key === b?.key },
+  );
+
+  private readonly _announcement: WritableSignal<string> = signal('');
+  protected readonly announcement: Signal<string> = this._announcement.asReadonly();
+
   constructor() {
     const timer = setInterval(() => this._now.set(Date.now()), CLOCK_TICK_MS);
+
+    // The first clarifications an issue shows are not a change, and a detail reload (null in between) keeps the last
+    // round seen, so a reload never replays the log.
+    let seen: LastClarification | null = null;
+    effect(() => {
+      const last = this._lastClarification();
+      if (last === null) {
+        return;
+      }
+      untracked(() => {
+        if (seen !== null && seen.issueId === last.issueId && seen.key !== last.key) {
+          this._announcement.set(last.announcement);
+        }
+        seen = last;
+      });
+    });
 
     // Every new detail load refetches the Timeline, coalesced to one request in flight and one queued.
     let sub: Subscription | null = null;
@@ -295,6 +352,10 @@ export class IssueTimelineComponent {
       }
       return next;
     });
+  }
+
+  protected revealRun(runId: string): void {
+    this._reveal(runId);
   }
 
   protected toggleRound(key: string): void {
@@ -389,5 +450,25 @@ function personClarification(entry: TimelinePersonEntry): Clarification | null {
       return { questions: [], input: null, askedAt: entry.at, answeredAt: null, decisions: [...entry.decisions] };
     default:
       return null;
+  }
+}
+
+function clarificationAnnouncement(last: ClarificationRoundView | null): string {
+  if (last === null) {
+    return '';
+  }
+  switch (last.status) {
+    case 'open':
+      return `Clarification round ${last.number} opened.`;
+    case 'answered':
+      return `Clarification round ${last.number} answered.`;
+    case 'decided': {
+      const count = last.decisions.length;
+      return `Triage decided ${count} ${count === 1 ? 'question' : 'questions'} in round ${last.number}.`;
+    }
+    case 'unanswered':
+      return `Clarification round ${last.number} continued without an answer.`;
+    case 'requested':
+      return `Round ${last.number}: review feedback received.`;
   }
 }
