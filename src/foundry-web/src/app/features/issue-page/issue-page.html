@@ -47,15 +47,13 @@
           />
           <div class="issue-page__body">
             @if (issueService.detailError() === null) {
-              <fd-pane-clarifications [detail]="detail()" [providerType]="summary()?.providerType ?? ''" />
-              <fd-pane-review [reviewRunId]="detail()?.stateDetails?.reviewRunId ?? null" [run]="run()" />
+              <fd-issue-timeline
+                [issueId]="issueId()"
+                [detail]="detail()"
+                [working]="showsActivity()"
+                [providerType]="summary()?.providerType ?? ''"
+              />
               <fd-pane-facts class="issue-page__facts" [detail]="detail()" [run]="run()" [summary]="summary()" />
-            }
-            @if (showsActivity()) {
-              <fd-pane-activity [issueId]="issueId()" [workerRunId]="detail()?.stateDetails?.workerRunId ?? null" />
-            }
-            @if (detail() !== null) {
-              <fd-pane-postmortem [issueId]="issueId()" [summary]="summary()" />
             }
           </div>
         }

@@ -1,7 +1,6 @@
 @use 'sass:map';
 @use '../../../../styles/controls' as *;
 @use '../../../../styles/badge' as *;
-@use '../../../../styles/pane' as *;
 
 // The outcome, severity, criterion and test-check chips take the shared pill shape; no state or outlined
 // modifier is emitted here.
@@ -13,11 +12,6 @@
 
 .pane-review {
   font-size: 0.8125rem;
-  margin-bottom: var(--fd-spacing-xl);
-}
-
-.pane-review__heading {
-  @include pane-section-heading;
 }
 
 .pane-review__line {
@@ -228,27 +222,3 @@
   }
 }
 
-.pane-review__skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: var(--fd-spacing-sm);
-}
-
-.pane-review__bar {
-  animation: fd-skeleton-shimmer 1.5s ease-in-out infinite;
-  background: linear-gradient(
-    90deg,
-    var(--fd-border-default) 0%,
-    var(--fd-bg-card-hover) 50%,
-    var(--fd-border-default) 100%
-  );
-  background-size: 200% 100%;
-  border-radius: var(--fd-radius-sm);
-  display: block;
-  height: 1rem;
-  width: 100%;
-
-  &--short {
-    width: 40%;
-  }
-}

@@ -1,29 +1,16 @@
 import { TestBed } from '@angular/core/testing';
-import { Observable, Subject, of } from 'rxjs';
 import { WorkerRunDetail } from '../../workers/worker-run.model';
-import { WorkerRunService } from '../../workers/worker-run.service';
 import { CARRIED_SHA, REVIEWED_SHA, dependencyScan, reviewRun, scanFinding, verdict } from './pane-review.fixture';
 import { PaneReviewComponent } from './pane-review';
 
-type GetDetail = (id: string) => Observable<WorkerRunDetail | null>;
-
-function setup(
-  reviewRunId: string | null,
-  run: WorkerRunDetail | null = null,
-  getDetail: GetDetail = () => of(reviewRun()),
-) {
-  const spy = vi.fn(getDetail);
+function setup(run: WorkerRunDetail = reviewRun()) {
   TestBed.resetTestingModule();
-  TestBed.configureTestingModule({
-    imports: [PaneReviewComponent],
-    providers: [{ provide: WorkerRunService, useValue: { getDetail: spy } }],
-  });
+  TestBed.configureTestingModule({ imports: [PaneReviewComponent] });
   const fixture = TestBed.createComponent(PaneReviewComponent);
-  fixture.componentRef.setInput('reviewRunId', reviewRunId);
   fixture.componentRef.setInput('run', run);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  return { fixture, el, getDetail: spy };
+  return { fixture, el };
 }
 
 function text(node: Element | null | undefined): string {
@@ -35,97 +22,17 @@ function details(el: HTMLElement, titleStart: string): HTMLDetailsElement | unde
 }
 
 describe('PaneReviewComponent', () => {
-  it('renders nothing and fetches nothing without a review run', () => {
-    // Act
-    const { el, getDetail } = setup(null);
-
-    // Assert
-    expect(el.querySelector('section')).toBeNull();
-    expect(getDetail).not.toHaveBeenCalled();
-  });
-
-  it('reuses the pane run when it is the review run', () => {
-    // Act
-    const { el, getDetail } = setup('review-run-1', reviewRun());
-
-    // Assert
-    expect(getDetail).not.toHaveBeenCalled();
-    expect(el.querySelector('section')).not.toBeNull();
-  });
-
-  it('fetches the review run when the pane run is another run', () => {
-    // Act
-    const { el, getDetail } = setup('review-run-1', reviewRun({ workerRunId: 'fix-run', reviewVerdict: null }));
-
-    // Assert
-    expect(getDetail).toHaveBeenCalledExactlyOnceWith('review-run-1');
-    expect(el.querySelector('section')).not.toBeNull();
-  });
-
-  it('fetches the review run once while the pane run reloads', () => {
-    // Arrange
-    const { fixture, getDetail } = setup('review-run-1', reviewRun({ workerRunId: 'fix-run' }));
-
-    // Act
-    fixture.componentRef.setInput('run', reviewRun({ workerRunId: 'fix-run', state: 'failed' }));
-    fixture.detectChanges();
-
-    // Assert
-    expect(getDetail).toHaveBeenCalledOnce();
-  });
-
-  it('fetches again for a new review run', () => {
-    // Arrange
-    const { fixture, getDetail } = setup('review-run-1');
-
-    // Act
-    fixture.componentRef.setInput('reviewRunId', 'review-run-2');
-    fixture.detectChanges();
-
-    // Assert
-    expect(getDetail.mock.calls.map(([id]) => id)).toEqual(['review-run-1', 'review-run-2']);
-  });
-
-  it('shows a busy skeleton while the review run loads', () => {
-    // Act
-    const { el } = setup('review-run-1', null, () => new Subject<WorkerRunDetail | null>());
-
-    // Assert
-    const busy = el.querySelector('[aria-busy="true"]');
-    expect(text(busy)).toBe('Loading review…');
-    expect(busy?.querySelector('.sr-only')).not.toBeNull();
-  });
-
-  it('renders nothing when the fetch fails', () => {
-    // Act
-    const { el } = setup('review-run-1', null, () => of(null));
-
-    // Assert
-    expect(el.querySelector('section')).toBeNull();
-  });
-
   it('renders nothing for a run without a verdict', () => {
     // Act
-    const { el } = setup('review-run-1', reviewRun({ reviewVerdict: null }));
+    const { el } = setup(reviewRun({ reviewVerdict: null }));
 
     // Assert
-    expect(el.querySelector('section')).toBeNull();
-  });
-
-  it('heads the section with a Review h2 that names it', () => {
-    // Act
-    const { el } = setup('review-run-1');
-
-    // Assert
-    const section = el.querySelector('section')!;
-    const heading = el.querySelector(`#${section.getAttribute('aria-labelledby')}`);
-    expect(heading?.tagName.toLowerCase()).toBe('h2');
-    expect(text(heading)).toBe('Review');
+    expect(el.querySelector('.pane-review')).toBeNull();
   });
 
   it('shows the outcome as a word and the reviewed commit with its full SHA', () => {
     // Act
-    const { el } = setup('review-run-1', null, () => of(reviewRun({ reviewVerdict: verdict({ outcome: 'ChangesRequested' }) })));
+    const { el } = setup((reviewRun({ reviewVerdict: verdict({ outcome: 'ChangesRequested' }) })));
 
     // Assert
     const chip = el.querySelector('.pane-review__outcome .badge')!;
@@ -139,9 +46,7 @@ describe('PaneReviewComponent', () => {
   it('notes the commit a carried approval came from', () => {
     // Act
     const { el } = setup(
-      'review-run-1',
-      null,
-      () => of(reviewRun({ reviewVerdict: verdict({ carriedFrom: { runId: 'run-0', reviewedCommit: CARRIED_SHA } }) })),
+      (reviewRun({ reviewVerdict: verdict({ carriedFrom: { runId: 'run-0', reviewedCommit: CARRIED_SHA } }) })),
     );
 
     // Assert
@@ -163,7 +68,7 @@ describe('PaneReviewComponent', () => {
     });
 
     // Act
-    const { el } = setup('review-run-1', run);
+    const { el } = setup(run);
 
     // Assert
     expect(el.querySelector('img')).toBeNull();
@@ -174,7 +79,7 @@ describe('PaneReviewComponent', () => {
 
   it('clamps a long summary behind Show more, which names what it controls', () => {
     // Arrange
-    const { fixture, el } = setup('review-run-1', reviewRun({ reviewVerdict: verdict({ summary: 'a\nb\nc\nd\ne' }) }));
+    const { fixture, el } = setup(reviewRun({ reviewVerdict: verdict({ summary: 'a\nb\nc\nd\ne' }) }));
     const summary = el.querySelector('.pane-review__summary')!;
     const toggle = el.querySelector<HTMLButtonElement>('.pane-review__more')!;
     expect(summary.classList).toContain('pane-review__summary--clamped');
@@ -193,7 +98,7 @@ describe('PaneReviewComponent', () => {
 
   it('has no Show more for a short summary', () => {
     // Act
-    const { el } = setup('review-run-1');
+    const { el } = setup();
 
     // Assert
     expect(el.querySelector('.pane-review__more')).toBeNull();
@@ -202,7 +107,6 @@ describe('PaneReviewComponent', () => {
   it('lists the adjustments code made to the verdict outside any disclosure', () => {
     // Act
     const { el } = setup(
-      'review-run-1',
       reviewRun({
         reviewVerdict: verdict({
           outcome: 'ApprovedForPerson',
@@ -220,7 +124,7 @@ describe('PaneReviewComponent', () => {
 
   it('has no adjustment list for a verdict without adjustments', () => {
     // Act
-    const { el } = setup('review-run-1');
+    const { el } = setup();
 
     // Assert
     expect(el.querySelector('.pane-review__adjustments')).toBeNull();
@@ -229,7 +133,7 @@ describe('PaneReviewComponent', () => {
 
   it('leaves the findings disclosure out when there are none', () => {
     // Act
-    const { el } = setup('review-run-1');
+    const { el } = setup();
 
     // Assert
     expect(details(el, 'Findings')).toBeUndefined();
@@ -248,7 +152,7 @@ describe('PaneReviewComponent', () => {
     });
 
     // Act
-    const { el } = setup('review-run-1', run);
+    const { el } = setup(run);
 
     // Assert
     const findings = details(el, 'Findings')!;
@@ -272,7 +176,7 @@ describe('PaneReviewComponent', () => {
     });
 
     // Act
-    const { el } = setup('review-run-1', run);
+    const { el } = setup(run);
 
     // Assert
     expect(details(el, 'Findings')!.open).toBe(false);
@@ -280,7 +184,7 @@ describe('PaneReviewComponent', () => {
 
   it('lists each criterion with its id, status word, text and evidence', () => {
     // Act
-    const { el } = setup('review-run-1');
+    const { el } = setup();
 
     // Assert
     const criteria = details(el, 'Acceptance criteria')!;
@@ -297,7 +201,7 @@ describe('PaneReviewComponent', () => {
     });
 
     // Act
-    const { el } = setup('review-run-1', run);
+    const { el } = setup(run);
 
     // Assert
     const criteria = details(el, 'Acceptance criteria')!;
@@ -323,7 +227,7 @@ describe('PaneReviewComponent', () => {
     });
 
     // Act
-    const { el } = setup('review-run-1', run);
+    const { el } = setup(run);
 
     // Assert
     const chips = [...details(el, 'Acceptance criteria')!.querySelectorAll('li .badge')].map((chip) => text(chip));
@@ -332,7 +236,7 @@ describe('PaneReviewComponent', () => {
 
   it('says a person reviews when the issue had no acceptance criteria', () => {
     // Act
-    const { el } = setup('review-run-1', reviewRun({ reviewVerdict: verdict({ criteria: [] }), reviewCriteria: [] }));
+    const { el } = setup(reviewRun({ reviewVerdict: verdict({ criteria: [] }), reviewCriteria: [] }));
 
     // Assert
     expect(details(el, 'Acceptance criteria')).toBeUndefined();
@@ -341,7 +245,7 @@ describe('PaneReviewComponent', () => {
 
   it('holds the tests reason and covering tests in the tests disclosure', () => {
     // Act
-    const { el } = setup('review-run-1');
+    const { el } = setup();
 
     // Assert
     const tests = details(el, 'Tests')!;
@@ -352,7 +256,7 @@ describe('PaneReviewComponent', () => {
 
   it('always shows Foundry’s test check outside the disclosure when it is set', () => {
     // Act
-    const { el } = setup('review-run-1', reviewRun({ productionChangedWithoutTests: true }));
+    const { el } = setup(reviewRun({ productionChangedWithoutTests: true }));
 
     // Assert
     const check = Array.from(el.querySelectorAll('.badge')).find((b) => text(b) === 'Foundry check: production changed, no test changed');
@@ -363,7 +267,7 @@ describe('PaneReviewComponent', () => {
 
   it('hides Foundry’s test check when it is not set', () => {
     // Act
-    const { el } = setup('review-run-1');
+    const { el } = setup();
 
     // Assert
     expect(text(el)).not.toContain('Foundry check');
@@ -371,7 +275,7 @@ describe('PaneReviewComponent', () => {
 
   it('lists every dimension with a status word in a description list', () => {
     // Act
-    const { el } = setup('review-run-1');
+    const { el } = setup();
 
     // Assert
     const dimensions = details(el, 'Dimensions')!;
@@ -392,7 +296,7 @@ describe('PaneReviewComponent', () => {
   describe('dependency scan', () => {
     it('lists each introduced finding after the criteria, collapsed, with its chips, package, advisory and answer', () => {
       // Act
-      const { el } = setup('review-run-1', reviewRun({ dependencyScan: dependencyScan() }));
+      const { el } = setup(reviewRun({ dependencyScan: dependencyScan() }));
 
       // Assert
       const scan = details(el, 'Dependency scan')!;
@@ -413,7 +317,7 @@ describe('PaneReviewComponent', () => {
 
     it('opens the advisory in a new tab with an accessible name naming the package and advisory', () => {
       // Act
-      const { el } = setup('review-run-1', reviewRun({ dependencyScan: dependencyScan() }));
+      const { el } = setup(reviewRun({ dependencyScan: dependencyScan() }));
 
       // Assert
       const link = details(el, 'Dependency scan')!.querySelector('a')!;
@@ -427,7 +331,7 @@ describe('PaneReviewComponent', () => {
 
     it('shows the pre-existing count and each tool’s status in the disclosure', () => {
       // Act
-      const { el } = setup('review-run-1', reviewRun({ dependencyScan: dependencyScan({ preExistingCount: 2 }) }));
+      const { el } = setup(reviewRun({ dependencyScan: dependencyScan({ preExistingCount: 2 }) }));
 
       // Assert
       const scan = text(details(el, 'Dependency scan'));
@@ -439,7 +343,7 @@ describe('PaneReviewComponent', () => {
     it('shows a finding the verdict left unanswered without an answer chip', () => {
       // Act
       const scan = dependencyScan({ introduced: [scanFinding({ answer: null })] });
-      const { el } = setup('review-run-1', reviewRun({ dependencyScan: scan }));
+      const { el } = setup(reviewRun({ dependencyScan: scan }));
 
       // Assert
       const item = details(el, 'Dependency scan')!.querySelector('li')!;
@@ -455,7 +359,7 @@ describe('PaneReviewComponent', () => {
       });
 
       // Act
-      const { el } = setup('review-run-1', reviewRun({ dependencyScan: scan }));
+      const { el } = setup(reviewRun({ dependencyScan: scan }));
 
       // Assert
       const disclosure = details(el, 'Dependency scan')!;
@@ -475,7 +379,7 @@ describe('PaneReviewComponent', () => {
       });
 
       // Act
-      const { el } = setup('review-run-1', reviewRun({ dependencyScan: scan, productionChangedWithoutTests: true }));
+      const { el } = setup(reviewRun({ dependencyScan: scan, productionChangedWithoutTests: true }));
 
       // Assert
       const check = Array.from(el.querySelectorAll('.badge')).find(
@@ -496,7 +400,7 @@ describe('PaneReviewComponent', () => {
       const scan = dependencyScan({ tools: [{ tool: 'dotnet', status: 'failed', failureReason: 'timeout' }] });
 
       // Act
-      const { el } = setup('review-run-1', reviewRun({ dependencyScan: scan }));
+      const { el } = setup(reviewRun({ dependencyScan: scan }));
 
       // Assert
       const checks = Array.from(el.querySelectorAll('.pane-review__check .badge')).map(text);
@@ -505,7 +409,7 @@ describe('PaneReviewComponent', () => {
 
     it('renders neither the disclosure nor the audit check without scan facts', () => {
       // Act
-      const { el } = setup('review-run-1', reviewRun({ dependencyScan: null }));
+      const { el } = setup(reviewRun({ dependencyScan: null }));
 
       // Assert
       expect(details(el, 'Dependency scan')).toBeUndefined();

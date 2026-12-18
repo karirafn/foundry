@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AwaitingInputDetails, Clarification, ClarificationDecision, ClarificationFeedback, InputQuestion, IssueDetail } from '../../issues/issue.model';
 import { PaneClarificationsComponent } from './pane-clarifications';
+import { buildClarifications } from './pane-clarifications.model';
 
 const ASKED_AT = '2026-02-01T12:00:00Z';
 const question: InputQuestion = { $type: 'legacy', question: 'Which API?', context: 'Two exist.', recommendation: 'The v2 one.' };
@@ -78,12 +79,12 @@ function detail(
   };
 }
 
-function setup(value: IssueDetail | null) {
+function setup(value: IssueDetail) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ imports: [PaneClarificationsComponent] });
   const fixture = TestBed.createComponent(PaneClarificationsComponent);
-  fixture.componentRef.setInput('detail', value);
-  fixture.componentRef.setInput('providerType', 'github');
+  fixture.componentRef.setInput('rounds', buildClarifications(value, 'github', Date.now()));
+  fixture.componentRef.setInput('issueNumber', value.issueNumber);
   fixture.detectChanges();
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
@@ -97,28 +98,16 @@ function value(el: HTMLElement, key: string): HTMLElement | null {
   return (dt?.nextElementSibling as HTMLElement | null) ?? null;
 }
 
-function status(el: HTMLElement): string {
-  return text(el.querySelector('[role="status"]'));
-}
-
 describe('PaneClarificationsComponent', () => {
-  it('shows no section for an empty log', () => {
+  it('renders nothing for no rounds', () => {
     // Act
     const { el } = setup(detail([]));
 
     // Assert
-    expect(el.querySelector('section')).toBeNull();
+    expect(el.querySelector('.pane-clarifications')).toBeNull();
   });
 
-  it('shows no section while the detail loads', () => {
-    // Act
-    const { el } = setup(null);
-
-    // Assert
-    expect(el.querySelector('section')).toBeNull();
-  });
-
-  it('heads the section with a Clarifications heading and each round with its own heading', () => {
+  it('heads each round with its status chip', () => {
     // Arrange
     const answered = round({ input: [{ kind: 'comments', text: 'Use v2.' }], answeredAt: '2026-02-01T14:00:00Z' });
 
@@ -126,11 +115,6 @@ describe('PaneClarificationsComponent', () => {
     const { el } = setup(detail([answered, round({ askedAt: '2026-02-02T09:00:00Z' })], 'awaiting_input', awaiting()));
 
     // Assert
-    const section = el.querySelector('section')!;
-    const heading = el.querySelector(`#${section.getAttribute('aria-labelledby')}`);
-    expect(heading?.tagName.toLowerCase()).toBe('h2');
-    expect(text(heading)).toBe('Clarifications');
-    expect(Array.from(el.querySelectorAll('h3')).map(text)).toEqual(['Round 1', 'Round 2']);
     expect(Array.from(el.querySelectorAll('.pane-clarifications__chip')).map(text)).toEqual(['Answered', 'Open']);
   });
 
@@ -280,31 +264,6 @@ describe('PaneClarificationsComponent', () => {
       expect(li.querySelector('.pane-clarifications__evidence li')!.textContent).toBe('<script>x</script> `file.ts:1`');
     });
 
-    describe('across the minute clock tick', () => {
-      beforeEach(() => {
-        vi.useFakeTimers();
-      });
-
-      afterEach(() => {
-        vi.useRealTimers();
-      });
-
-      it('keeps an open disclosure open', () => {
-        // Arrange
-        const { fixture, el } = closedRound();
-        const details = el.querySelector<HTMLDetailsElement>('.pane-clarifications__question details')!;
-        details.open = true;
-
-        // Act
-        vi.advanceTimersByTime(60_000);
-        fixture.detectChanges();
-
-        // Assert
-        const after = el.querySelector<HTMLDetailsElement>('.pane-clarifications__question details')!;
-        expect(after).toBe(details);
-        expect(after.open).toBe(true);
-      });
-    });
   });
 
   it('renders comment text as text, never as HTML', () => {
@@ -407,37 +366,6 @@ describe('PaneClarificationsComponent', () => {
     expect(text(post)).toBe('Failed: Not Found. Use Retry post to post the questions again.');
     expect(post.querySelector('a')).toBeNull();
     expect(text(value(el, 'Reminder'))).toBe('Scheduled once the questions are posted');
-  });
-
-  it('announces a round closing, but not the first log it shows', () => {
-    // Arrange
-    const { fixture, el } = setup(detail([round()], 'awaiting_input', awaiting()));
-    expect(status(el)).toBe('');
-
-    // Act
-    fixture.componentRef.setInput(
-      'detail',
-      detail([round({ input: [{ kind: 'comments', text: 'Use v2.' }], answeredAt: '2026-02-02T09:00:00Z' })]),
-    );
-    fixture.detectChanges();
-
-    // Assert
-    expect(status(el)).toBe('Clarification round 1 answered.');
-  });
-
-  it('announces a round opening, keeping the round it saw across a reload', () => {
-    // Arrange
-    const answered = round({ input: [{ kind: 'comments', text: 'Use v2.' }], answeredAt: '2026-02-01T14:00:00Z' });
-    const { fixture, el } = setup(detail([answered]));
-    fixture.componentRef.setInput('detail', null);
-    fixture.detectChanges();
-
-    // Act
-    fixture.componentRef.setInput('detail', detail([answered, round({ askedAt: '2026-02-02T09:00:00Z' })], 'awaiting_input', awaiting()));
-    fixture.detectChanges();
-
-    // Assert
-    expect(status(el)).toBe('Clarification round 2 opened.');
   });
 });
 
@@ -559,18 +487,6 @@ describe('PaneClarificationsComponent triage decisions', () => {
     expect(li.querySelector('.pane-clarifications__decision-body')!.textContent).toContain('<script>alert(1)</script>');
     expect(text(li.querySelector('th'))).toBe('<img src=x>');
   });
-
-  it('announces a decided round', () => {
-    // Arrange
-    const { fixture, el } = setup(detail([]));
-
-    // Act
-    fixture.componentRef.setInput('detail', detail([decided([decision, { ...decision, question: 'Which log level?' }])]));
-    fixture.detectChanges();
-
-    // Assert
-    expect(status(el)).toBe('Triage decided 2 questions in round 1.');
-  });
 });
 
 describe('PaneClarificationsComponent review feedback', () => {
@@ -690,18 +606,5 @@ describe('PaneClarificationsComponent review feedback', () => {
     expect(first.classList).toContain('pane-clarifications__comment--clamped');
     expect(second.classList).not.toContain('pane-clarifications__comment--clamped');
     expect(first.id).not.toBe(second.id);
-  });
-
-  it('announces a requested round with its number', () => {
-    // Arrange
-    const answered = round({ input: [{ kind: 'comments', text: 'ok' }], answeredAt: '2026-02-01T14:00:00Z' });
-    const { fixture, el } = setup(detail([answered]));
-
-    // Act
-    fixture.componentRef.setInput('detail', detail([answered, requested()]));
-    fixture.detectChanges();
-
-    // Assert
-    expect(status(el)).toBe('Round 2: review feedback received.');
   });
 });
