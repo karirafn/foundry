@@ -1,7 +1,5 @@
 import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
-import { WorkerRunService } from '../../workers/worker-run.service';
 import { dependencyScan, reviewRun, scanFinding, verdict } from './pane-review.fixture';
 import { PaneReviewComponent } from './pane-review';
 
@@ -62,7 +60,7 @@ const RUN = reviewRun({
 @Component({
   selector: 'fd-pane-review-layout-host',
   imports: [PaneReviewComponent],
-  template: `<div class="host" [style.width.px]="width()"><fd-pane-review [reviewRunId]="'review-run-1'" [run]="run" /></div>`,
+  template: `<div class="host" [style.width.px]="width()"><fd-pane-review [run]="run" /></div>`,
 })
 class HostComponent {
   readonly width = input.required<number>();
@@ -70,9 +68,6 @@ class HostComponent {
 }
 
 async function setup(width: number) {
-  TestBed.configureTestingModule({
-    providers: [{ provide: WorkerRunService, useValue: { getDetail: () => of(RUN) } }],
-  });
   const fixture = TestBed.createComponent(HostComponent);
   fixture.componentRef.setInput('width', width);
   await fixture.whenStable();
@@ -88,7 +83,7 @@ describe('pane review layout', () => {
     const hostRight = host.getBoundingClientRect().right;
 
     // Act
-    const boxes = Array.from(host.querySelectorAll<HTMLElement>('section *'));
+    const boxes = Array.from(host.querySelectorAll<HTMLElement>('.pane-review *'));
     const overflowing = boxes.filter((b) => b.getBoundingClientRect().right > hostRight + 0.5);
 
     // Assert

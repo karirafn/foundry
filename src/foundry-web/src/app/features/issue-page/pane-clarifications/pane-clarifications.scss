@@ -9,19 +9,6 @@
   display: block;
 }
 
-.pane-clarifications {
-  margin-bottom: var(--fd-spacing-xl);
-}
-
-// The pane's section-heading style, as on Details and Activity.
-.pane-clarifications__heading {
-  color: var(--fd-text-secondary);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  margin: 0 0 var(--fd-spacing-sm);
-  text-transform: uppercase;
-}
 
 .pane-clarifications__rounds {
   display: flex;
@@ -33,10 +20,8 @@
 }
 
 .pane-clarifications__round {
-  border-left: 2px solid var(--fd-border-default);
   font-size: 0.8125rem;
   min-width: 0;
-  padding-left: var(--fd-spacing-md);
 }
 
 .pane-clarifications__round-head {
@@ -44,13 +29,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--fd-spacing-xs) var(--fd-spacing-sm);
-}
-
-.pane-clarifications__round-title {
-  color: var(--fd-text-primary);
-  font-size: 0.875rem;
-  font-weight: 600;
-  margin: 0;
 }
 
 // Outlined chips; their pill shape and type come from the badge mixin (`.badge`).

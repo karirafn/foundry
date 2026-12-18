@@ -98,6 +98,29 @@ export interface WorkerRunDetail {
   readonly reviewCriteria?: readonly ReviewCriterion[] | null;
   /** The dependency scan Foundry supplied to a review run, with the verdict's answer to each finding; null without scan facts. */
   readonly dependencyScan?: DependencyScan | null;
+  /** Tool calls that failed and binaries the run found missing, counted by name; null when none were recorded. */
+  readonly toolErrors?: ToolErrors | null;
+  /** What slowed the run, as it reported it; null when it reported none. */
+  readonly friction?: readonly FrictionItem[] | null;
+  /** The issue kind a triage run judged; null for any other run. */
+  readonly kind?: string | null;
+  /** The subjects of the commits the run published, oldest first; null when it published none. */
+  readonly publishedCommitSubjects?: readonly string[] | null;
+  /** The pull request description the run wrote; null when it wrote none. */
+  readonly pullRequestSummary?: string | null;
+  readonly model?: string | null;
+  readonly effort?: string | null;
+}
+
+export interface ToolErrors {
+  readonly failedToolCalls: Readonly<Record<string, number>>;
+  readonly missingBinaries: Readonly<Record<string, number>>;
+}
+
+/** One thing the run reported slowed it. Model text: render it as text only. */
+export interface FrictionItem {
+  readonly category: string;
+  readonly note: string;
 }
 
 /** A review verdict as the run recorded it (ADR 0113). */

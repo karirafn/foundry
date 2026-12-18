@@ -81,6 +81,50 @@ const runningRun = {
   toolchain: null,
 };
 
+function runEntry(overrides: Record<string, unknown> = {}) {
+  return {
+    kind: 'run',
+    workerRunId: 'run-1',
+    role: 'implement',
+    runKind: 'fresh',
+    state: 'running',
+    createdAt: '2026-01-01T00:00:00Z',
+    startedAt: '2026-01-01T00:00:05Z',
+    endedAt: null,
+    durationMs: null,
+    totalCostUsd: null,
+    inputTokens: null,
+    outputTokens: null,
+    model: null,
+    effort: null,
+    failureCategory: null,
+    hasStoredLog: false,
+    carriedOver: false,
+    carriedFromRunId: null,
+    decisions: [],
+    ...overrides,
+  };
+}
+
+function timelineOf(entries: unknown[], focusRunId: string | null = null) {
+  return {
+    rounds: [{
+      number: 1,
+      cause: 'first_run',
+      startedAt: '2026-01-01T00:00:00Z',
+      endedAt: null,
+      runCount: 1,
+      totalCostUsd: 0,
+      current: true,
+      unrecorded: false,
+      entries,
+    }],
+    recordedSince: '2026-01-01T00:00:00Z',
+    timeBuckets: null,
+    focusRunId,
+  };
+}
+
 @Component({ template: '' })
 class BlankComponent {}
 
@@ -166,7 +210,7 @@ describe('IssuePageComponent', () => {
     expect(headings[0].getAttribute('tabindex')).toBe('-1');
   });
 
-  it('renders the header, then the status, then the facts', async () => {
+  it('renders the header, then the status, then the Timeline, then the facts', async () => {
     // Arrange
     const { el, httpMock, render } = await setup();
 
@@ -175,9 +219,9 @@ describe('IssuePageComponent', () => {
     await render();
 
     // Assert
-    const layers = Array.from(el.querySelectorAll('fd-pane-header, fd-pane-status, fd-pane-facts, fd-pane-activity')).map((n) =>
+    const layers = Array.from(el.querySelectorAll('fd-pane-header, fd-pane-status, fd-issue-timeline, fd-pane-facts')).map((n) =>
       n.tagName.toLowerCase());
-    expect(layers).toEqual(['fd-pane-header', 'fd-pane-status', 'fd-pane-facts']);
+    expect(layers).toEqual(['fd-pane-header', 'fd-pane-status', 'fd-issue-timeline', 'fd-pane-facts']);
     expect(el.querySelector('fd-pane-facts dl')).not.toBeNull();
   });
 
@@ -193,46 +237,39 @@ describe('IssuePageComponent', () => {
     expect(text(el.querySelector('.pane-header__author'))).toBe('Opened by dev');
   });
 
-  it('renders the clarifications between the status and the facts, and updates them when the detail reloads', async () => {
+  it('refetches the Timeline with each detail load, so an answered question shows its answer', async () => {
     // Arrange
     const { el, httpMock, render, service } = await setup();
-    const open = { questions: [{ $type: 'legacy', question: 'Which API?', context: '' }], input: null, askedAt: '2026-01-02T00:00:00Z', answeredAt: null };
-    httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'queued', clarifications: [open] });
+    const question = { questions: [{ $type: 'legacy', question: 'Which API?', context: '' }], askedAt: '2026-01-02T00:00:00Z', answeredAt: null, input: null };
+    const person = { kind: 'person', at: '2026-01-02T00:00:00Z', action: 'question', actor: null, state: null, cause: null, question, feedback: null, decisions: [] };
+    httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'queued' });
+    await render();
+    httpMock.expectOne('/api/issues/f/timeline').flush(timelineOf([person]));
     await render();
 
     // Act
     service.loadDetail('f');
-    httpMock.expectOne('/api/issues/f').flush({
-      ...detail,
-      state: 'queued',
-      clarifications: [{ ...open, input: [{ kind: 'comments', text: 'Use v2.' }], answeredAt: '2026-01-03T00:00:00Z' }],
-    });
+    httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'queued' });
+    await render();
+    httpMock.expectOne('/api/issues/f/timeline').flush(timelineOf([{
+      ...person,
+      question: { ...question, answeredAt: '2026-01-03T00:00:00Z', input: [{ kind: 'comments', text: 'Use v2.' }] },
+    }]));
     await render();
 
     // Assert
-    const layers = Array.from(el.querySelectorAll('fd-pane-status, fd-pane-clarifications section, fd-pane-facts')).map((n) =>
-      n.tagName.toLowerCase());
-    expect(layers).toEqual(['fd-pane-status', 'section', 'fd-pane-facts']);
-    expect(el.querySelector('.pane-clarifications__comment')?.textContent).toBe('Use v2.');
+    expect(el.querySelector('fd-issue-timeline .pane-clarifications__comment')?.textContent).toBe('Use v2.');
   });
 
-  it('shows the latest review between the status and the facts, loaded from the review run', async () => {
+  it('opens the focus review run in the Timeline with its verdict', async () => {
     // Arrange
     const { el, httpMock, render } = await setup();
-    const stateDetails = {
-      workerRunId: null,
-      branchName: 'feat/142-retry',
-      feedbackCutoffAt: null,
-      failureReason: null,
-      failedAt: null,
-      completedAt: null,
-      blockedBy: null,
-      transientRetry: null,
-      reviewRunId: 'review-run',
-    };
+    httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'review' });
+    await render();
+    const review = runEntry({ workerRunId: 'review-run', role: 'review', runKind: 'review', state: 'completed', endedAt: '2026-01-01T01:00:00Z', durationMs: 60_000 });
 
     // Act
-    httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'revision_queued', stateDetails });
+    httpMock.expectOne('/api/issues/f/timeline').flush(timelineOf([review], 'review-run'));
     await render();
     httpMock.expectOne('/api/workers/runs/review-run').flush({
       ...runningRun,
@@ -256,28 +293,26 @@ describe('IssuePageComponent', () => {
     await render();
 
     // Assert
-    const layers = Array.from(el.querySelectorAll('fd-pane-status, fd-pane-review section, fd-pane-facts')).map((n) =>
-      n.tagName.toLowerCase());
-    expect(layers).toEqual(['fd-pane-status', 'section', 'fd-pane-facts']);
-    expect(el.querySelector('fd-pane-review .pane-review__outcome .badge')?.textContent?.trim()).toBe('Changes requested');
+    expect(el.querySelector('fd-issue-timeline fd-pane-review .pane-review__outcome .badge')?.textContent?.trim()).toBe('Changes requested');
   });
 
-  it('renders the activity after the facts while a worker runs', async () => {
+  it('shows the live activity in the running run while a worker runs', async () => {
     // Arrange
     const { el, httpMock, render } = await setup();
 
     // Act
     httpMock.expectOne('/api/issues/f').flush(detail);
     await render();
+    httpMock.expectOne('/api/issues/f/timeline').flush(timelineOf([runEntry()]));
+    await render();
 
     // Assert
-    const layers = Array.from(el.querySelectorAll('fd-pane-header, fd-pane-status, fd-pane-facts, fd-pane-activity')).map((n) =>
-      n.tagName.toLowerCase());
-    expect(layers).toEqual(['fd-pane-header', 'fd-pane-status', 'fd-pane-facts', 'fd-pane-activity']);
+    expect(el.querySelector('fd-timeline-run fd-pane-activity')).not.toBeNull();
+    expect(el.querySelector('fd-timeline-run .timeline-run__head')?.getAttribute('aria-expanded')).toBe('true');
     expect(el.querySelector('.pane-callout__title')?.textContent?.trim()).toBe('Implementing');
   });
 
-  it.each(['publishing', 'retrying'] as const)('hides the activity while the run is %s', async (publishPhase) => {
+  it.each(['publishing', 'retrying'] as const)('shows no live activity while the run is %s', async (publishPhase) => {
     // Arrange
     const { el, httpMock, render, service } = await setup();
     service.issues.set([{ ...summary, publishPhase }]);
@@ -285,33 +320,50 @@ describe('IssuePageComponent', () => {
     // Act
     httpMock.expectOne('/api/issues/f').flush(detail);
     await render();
+    httpMock.expectOne('/api/issues/f/timeline').flush(timelineOf([runEntry()]));
+    await render();
 
     // Assert
     expect(el.querySelector('fd-pane-activity')).toBeNull();
   });
 
-  it('removes the activity once the run ends', async () => {
+  it('settles the live run in place into an ordinary run entry once it ends', async () => {
     // Arrange
     const { el, httpMock, render, service } = await setup();
     httpMock.expectOne('/api/issues/f').flush(detail);
     await render();
+    httpMock.expectOne('/api/issues/f/timeline').flush(timelineOf([runEntry()]));
+    await render();
+    const entry = el.querySelector('fd-timeline-run');
 
     // Act
     service.loadDetail('f');
     httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'review' });
     await render();
+    httpMock.expectOne('/api/issues/f/timeline').flush(
+      timelineOf([runEntry({ state: 'completed', endedAt: '2026-01-01T00:20:00Z', durationMs: 1_195_000 })]));
+    await render();
+    httpMock.match('/api/workers/runs/run-1').filter((r) => !r.cancelled).forEach((r) => r.flush({ ...runningRun, state: 'completed' }));
+    await render();
 
     // Assert
     expect(el.querySelector('fd-pane-activity')).toBeNull();
+    expect(el.querySelector('fd-timeline-run')).toBe(entry);
+    expect(el.querySelector('fd-timeline-run .timeline-run__head')?.getAttribute('aria-expanded')).toBe('true');
+    expect(text(el.querySelector('.timeline-run__outcome'))).toBe('Completed');
   });
 
-  it('shows a finished issue\'s stored post-mortem diagnosis', async () => {
+  it('shows a finished issue\'s post-mortem diagnosis in its opened post-mortem run', async () => {
     // Arrange
     const { el, httpMock, render } = await setup();
     httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'completed' });
     await render();
+    const postmortem = runEntry({ workerRunId: 'run-pm', role: 'postmortem', runKind: null, state: 'completed', endedAt: '2026-01-01T02:00:00Z', durationMs: 30_000 });
+    httpMock.expectOne('/api/issues/f/timeline').flush(timelineOf([postmortem], 'run-pm'));
+    await render();
 
     // Act
+    httpMock.expectOne('/api/workers/runs/run-pm').flush({ ...runningRun, workerRunId: 'run-pm', role: 'postmortem', state: 'completed' });
     httpMock.expectOne('/api/issues/f/diagnosis').flush({
       issueId: 'f',
       workerRunId: 'run-pm',
@@ -324,7 +376,7 @@ describe('IssuePageComponent', () => {
     await render();
 
     // Assert
-    expect(el.querySelector('fd-pane-postmortem .pane-postmortem__summary')?.textContent).toContain('Bundled three changes.');
+    expect(text(el.querySelector('fd-timeline-run .timeline-run__body'))).toContain('Bundled three changes.');
   });
 
   it('shows the facts skeleton under the status skeleton while the detail loads', async () => {

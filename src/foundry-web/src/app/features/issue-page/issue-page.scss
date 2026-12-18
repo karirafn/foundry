@@ -64,6 +64,10 @@
     min-width: 0;
   }
 
+  > .issue-page__facts {
+    margin-top: var(--fd-spacing-2xl);
+  }
+
   @media (width >= $issue-page-columns-breakpoint) {
     align-items: start;
     column-gap: var(--fd-spacing-3xl);
@@ -76,6 +80,7 @@
     }
 
     > .issue-page__facts {
+      margin-top: 0;
       grid-column: 2;
       grid-row: 1 / span 4;
     }

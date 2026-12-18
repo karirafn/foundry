@@ -133,30 +133,41 @@ const GROUND_LABELS: Record<DecisionGround, string> = {
   implementation_detail: 'Implementation detail',
 };
 
-/** The issue's clarification log as the pane's Clarifications section renders it, oldest round first. */
+/** The issue's clarification log, oldest round first. */
 export function buildClarifications(
   detail: IssueDetail,
   providerType: string,
   now: number,
 ): ClarificationRoundView[] {
-  const providerName = providerDisplayName(providerType);
   const awaiting = detail.state === 'awaiting_input' ? detail.stateDetails?.awaitingInput ?? null : null;
-  return detail.clarifications.map((round, index) => {
-    const status = roundStatus(round);
-    return {
-      number: index + 1,
-      status,
-      kind: round.feedback ? 'requested' : 'asked',
-      statusLabel: STATUS_LABELS[status],
-      questions: round.questions.map(questionView),
-      askedAt: round.askedAt,
-      answeredAt: round.answeredAt,
-      input: (round.input ?? []).flatMap((part) => partView(part, providerName)),
-      decisions: (round.decisions ?? []).map(decisionView),
-      feedback: round.feedback ? feedbackItems(round.feedback) : [],
-      open: status === 'open' && awaiting !== null ? openRound(round, awaiting, now) : null,
-    };
-  });
+  return detail.clarifications.map((round, index) => buildRound(round, index + 1, providerType, awaiting, now));
+}
+
+/**
+ * One clarification round as a view; `awaiting` is the issue's awaiting-input details, which only an open round
+ * shows, or null when the issue awaits no input.
+ */
+export function buildRound(
+  round: Clarification,
+  number: number,
+  providerType: string,
+  awaiting: AwaitingInputDetails | null,
+  now: number,
+): ClarificationRoundView {
+  const status = roundStatus(round);
+  return {
+    number,
+    status,
+    kind: round.feedback ? 'requested' : 'asked',
+    statusLabel: STATUS_LABELS[status],
+    questions: round.questions.map(questionView),
+    askedAt: round.askedAt,
+    answeredAt: round.answeredAt,
+    input: (round.input ?? []).flatMap((part) => partView(part, providerDisplayName(providerType))),
+    decisions: (round.decisions ?? []).map(decisionView),
+    feedback: round.feedback ? feedbackItems(round.feedback) : [],
+    open: status === 'open' && awaiting !== null ? openRound(round, awaiting, now) : null,
+  };
 }
 
 function roundStatus(round: Clarification): RoundStatus {

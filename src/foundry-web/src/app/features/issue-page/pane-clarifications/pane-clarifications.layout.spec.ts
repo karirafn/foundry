@@ -2,6 +2,7 @@ import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { InputQuestion, IssueDetail } from '../../issues/issue.model';
 import { PaneClarificationsComponent } from './pane-clarifications';
+import { buildClarifications } from './pane-clarifications.model';
 
 const LONG_WORD = 'x'.repeat(300);
 const LONG_PATH = `src/${'a'.repeat(290)}/x.ts:42`;
@@ -100,11 +101,11 @@ const DETAIL: IssueDetail = {
 @Component({
   selector: 'fd-pane-clarifications-layout-host',
   imports: [PaneClarificationsComponent],
-  template: `<div class="host" [style.width.px]="width()"><fd-pane-clarifications [detail]="detail" providerType="github" /></div>`,
+  template: `<div class="host" [style.width.px]="width()"><fd-pane-clarifications [rounds]="rounds" [issueNumber]="42" /></div>`,
 })
 class HostComponent {
   readonly width = input.required<number>();
-  readonly detail = DETAIL;
+  readonly rounds = buildClarifications(DETAIL, 'github', Date.parse('2026-01-04T00:00:00Z'));
 }
 
 async function setup(width: number) {
@@ -123,7 +124,7 @@ describe('pane clarifications layout', () => {
     const hostRight = host.getBoundingClientRect().right;
 
     // Act
-    const boxes = Array.from(host.querySelectorAll<HTMLElement>('section *'));
+    const boxes = Array.from(host.querySelectorAll<HTMLElement>('.pane-clarifications *'));
     const overflowing = boxes.filter((b) => b.getBoundingClientRect().right > hostRight + 0.5);
 
     // Assert
@@ -192,10 +193,10 @@ const DECIDED: IssueDetail = {
 @Component({
   selector: 'fd-pane-clarifications-decided-layout-host',
   imports: [PaneClarificationsComponent],
-  template: `<div class="host" style="width: 480px"><fd-pane-clarifications [detail]="detail" providerType="github" /></div>`,
+  template: `<div class="host" style="width: 480px"><fd-pane-clarifications [rounds]="rounds" [issueNumber]="42" /></div>`,
 })
 class DecidedHostComponent {
-  readonly detail = DECIDED;
+  readonly rounds = buildClarifications(DECIDED, 'github', Date.parse('2026-01-04T00:00:00Z'));
 }
 
 describe('pane clarifications layout with a decided round', () => {
@@ -240,10 +241,10 @@ const REQUESTED: IssueDetail = {
 @Component({
   selector: 'fd-pane-clarifications-requested-layout-host',
   imports: [PaneClarificationsComponent],
-  template: `<div class="host" style="width: 480px"><fd-pane-clarifications [detail]="detail" providerType="github" /></div>`,
+  template: `<div class="host" style="width: 480px"><fd-pane-clarifications [rounds]="rounds" [issueNumber]="42" /></div>`,
 })
 class RequestedHostComponent {
-  readonly detail = REQUESTED;
+  readonly rounds = buildClarifications(REQUESTED, 'github', Date.parse('2026-01-04T00:00:00Z'));
 }
 
 describe('pane clarifications layout with a review-feedback round', () => {
@@ -257,7 +258,7 @@ describe('pane clarifications layout with a review-feedback round', () => {
     const hostRight = host.getBoundingClientRect().right;
 
     // Act
-    const overflowing = Array.from(host.querySelectorAll<HTMLElement>('section *'))
+    const overflowing = Array.from(host.querySelectorAll<HTMLElement>('.pane-clarifications *'))
       .filter((b) => b.getBoundingClientRect().right > hostRight + 0.5);
 
     // Assert

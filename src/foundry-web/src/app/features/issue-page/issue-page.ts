@@ -27,13 +27,10 @@ import { IssueService, SAFE_ID_RE } from '../issues/issue.service';
 import { WorkerRunDetail } from '../workers/worker-run.model';
 import { WorkerRunService } from '../workers/worker-run.service';
 import { IssueOrigin, originOf } from './issue-origin';
-import { PaneActivityComponent } from './pane-activity/pane-activity';
-import { PaneClarificationsComponent } from './pane-clarifications/pane-clarifications';
 import { PaneFactsComponent } from './pane-facts/pane-facts';
 import { PaneHeaderComponent } from './pane-header/pane-header';
-import { PanePostmortemComponent } from './pane-postmortem/pane-postmortem';
-import { PaneReviewComponent } from './pane-review/pane-review';
 import { PaneStatusComponent } from './pane-status/pane-status';
+import { IssueTimelineComponent } from './timeline/issue-timeline';
 
 export const ISSUE_PAGE_TITLE_ID = 'issue-page-title';
 
@@ -44,8 +41,7 @@ const ORIGIN_LINKS: Readonly<Record<IssueOrigin, { readonly label: string; reado
 
 /**
  * One issue's page at `/issues/:id`: the header, the lifecycle rail, the Now block with its actions,
- * then the clarification log, the review, the facts, while a worker runs its activity, and the
- * finished issue's post-mortem. It loads its own detail, so a deep link needs no board list, and
+ * then the Timeline beside the facts. It loads its own detail, so a deep link needs no board list, and
  * refetches it on the issue's updates, a reconnect and the tab becoming visible.
  */
 @Component({
@@ -55,11 +51,8 @@ const ORIGIN_LINKS: Readonly<Record<IssueOrigin, { readonly label: string; reado
     ConnectionGateComponent,
     PaneHeaderComponent,
     PaneStatusComponent,
-    PaneClarificationsComponent,
-    PaneReviewComponent,
+    IssueTimelineComponent,
     PaneFactsComponent,
-    PaneActivityComponent,
-    PanePostmortemComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './issue-page.html',
@@ -114,7 +107,7 @@ export class IssuePageComponent implements OnInit {
   protected readonly pullRequestUrl: Signal<string | null> = computed(
     () => this.summary()?.pullRequestUrl ?? this.run()?.publish?.pullRequestUrl ?? null);
 
-  /** Activity shows only while a worker runs: a working state that is not publishing. */
+  /** A worker runs only in a working state that is not publishing; the Timeline's open run is then live. */
   protected readonly showsActivity: Signal<boolean> = computed(() => {
     const detail = this.detail();
     if (detail === null || !WORKING_STATES.has(detail.state)) {

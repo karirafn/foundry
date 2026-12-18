@@ -1,15 +1,9 @@
-<!-- Always mounted, and filled only when a round opens or closes, so a reload never replays the log. -->
-<span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement() }}</span>
-
 @if (rounds().length > 0) {
-  <section class="pane-clarifications" [attr.aria-labelledby]="headingId">
-    <h2 class="pane-clarifications__heading" [id]="headingId">Clarifications</h2>
-
+  <div class="pane-clarifications">
     <ol class="pane-clarifications__rounds">
       @for (r of rounds(); track r.number) {
         <li class="pane-clarifications__round">
           <div class="pane-clarifications__round-head">
-            <h3 class="pane-clarifications__round-title" [id]="roundId(r, 'title')">Round {{ r.number }}</h3>
             <span class="badge pane-clarifications__chip" [class]="'pane-clarifications__chip--' + chipTone(r.status)">{{
               r.statusLabel
             }}</span>
@@ -202,7 +196,7 @@
                         [href]="href"
                         target="_blank"
                         rel="noopener noreferrer"
-                        [attr.aria-label]="'View the questions on issue #' + detail()?.issueNumber"
+                        [attr.aria-label]="'View the questions on issue #' + issueNumber()"
                       >View question</a>
                     }
                   }
@@ -242,7 +236,7 @@
         </li>
       }
     </ol>
-  </section>
+  </div>
 }
 
 <!-- A structured question's problem, impact, lettered options and evidence. Nested inside Details it lists

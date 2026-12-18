@@ -1,17 +1,5 @@
-@if (loading()) {
-  <section class="pane-review" [attr.aria-labelledby]="headingId">
-    <h2 class="pane-review__heading" [id]="headingId">Review</h2>
-    <div class="pane-review__skeleton" aria-busy="true">
-      <span class="sr-only">Loading review…</span>
-      <span class="pane-review__bar" aria-hidden="true"></span>
-      <span class="pane-review__bar" aria-hidden="true"></span>
-      <span class="pane-review__bar pane-review__bar--short" aria-hidden="true"></span>
-    </div>
-  </section>
-} @else if (review(); as r) {
-  <section class="pane-review" [attr.aria-labelledby]="headingId">
-    <h2 class="pane-review__heading" [id]="headingId">Review</h2>
-
+@if (review(); as r) {
+  <div class="pane-review">
     <p class="pane-review__line pane-review__outcome">
       <span class="badge pane-review__chip" [class]="'pane-review__chip--' + r.outcome.tone">{{ r.outcome.label }}</span>&ngsp;
       @if (r.carriedFrom; as carried) {
@@ -166,5 +154,5 @@
         }
       </dl>
     </details>
-  </section>
+  </div>
 }
