@@ -44,6 +44,15 @@
             (click)="openConfirmFalsePositives()"
           >{{ pendingAction() === 'confirm_false_positives' ? 'Confirming…' : 'Confirm all as false positives and publish' }}</button>
         }
+        @case ('allow_reverted_files') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Allow reverted files for issue #' + d.issueNumber"
+            (click)="openAllowReverted()"
+          >{{ pendingAction() === 'allow_reverted_files' ? 'Allowing…' : 'Allow reverted files…' }}</button>
+        }
         @case ('retry_issue') {
           <button
             type="button"
@@ -162,6 +171,55 @@
         (change)="falsePositivesAcknowledged.set($any($event.target).checked)"
       />
       <label [for]="'confirm-false-positives-ack-' + d.issueNumber">I checked every finding, and none is a real credential.</label>
+    </div>
+  </fd-confirm-dialog>
+}
+
+@if (offers('allow_reverted_files')) {
+  <fd-confirm-dialog
+    [open]="allowRevertedOpen()"
+    title="Allow reverted files"
+    [message]="'Foundry commits the ticked files to ' + (d.stateDetails?.branchName ?? 'the issue branch') + ' exactly as the run made them. Checks and review then run again.'"
+    [confirmLabel]="allowConfirmLabel()"
+    cancelLabel="Cancel"
+    [destructive]="false"
+    [confirmDisabled]="allowCount() === 0 || !allowAcknowledged()"
+    (confirmed)="confirmAllowReverted()"
+    (dismissed)="allowRevertedOpen.set(false)"
+  >
+    <ul class="pane-actions__offers" role="list">
+      @for (offer of offerRows(); track offer.path) {
+        <li class="pane-actions__offer">
+          <input
+            type="checkbox"
+            [id]="'allow-reverted-' + d.issueNumber + '-' + $index"
+            [checked]="allowTicked().has(offer.path)"
+            [attr.aria-label]="'Allow ' + offer.path"
+            (change)="toggleAllowFile(offer.path, $any($event.target).checked)"
+          />
+          <div class="pane-actions__offer-body">
+            <code class="pane-actions__offer-path">{{ offer.path }}</code>
+            <span class="pane-actions__offer-meta">
+              <span class="badge badge--reverted-binary">{{ offer.reason }}</span>
+              {{ offer.size }}
+              @if (offer.fileUrl | safeHref; as href) {
+                · <a [href]="href" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Open ' + offer.path + ' on ' + providerName()">Open on {{ providerName() }}</a>
+              }
+            </span>
+            <span class="pane-actions__offer-sha">sha256 {{ offer.sha256 }}</span>
+          </div>
+        </li>
+      }
+    </ul>
+    <p class="pane-actions__dialog-line">Files you leave unticked stay reverted.</p>
+    <div class="pane-actions__checkbox-row">
+      <input
+        type="checkbox"
+        [id]="'allow-reverted-ack-' + d.issueNumber"
+        [checked]="allowAcknowledged()"
+        (change)="allowAcknowledged.set($any($event.target).checked)"
+      />
+      <label [for]="'allow-reverted-ack-' + d.issueNumber">I checked these files' contents, and they are the files this issue needs.</label>
     </div>
   </fd-confirm-dialog>
 }

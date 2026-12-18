@@ -1985,3 +1985,128 @@ describe('buildCallout', () => {
     });
   });
 });
+
+describe('buildCallout, reverted files', () => {
+  const offers = [
+    { path: 'docs/login.png', reason: 'binary', sizeBytes: 162_000, sha256: 'a'.repeat(64), fileUrl: null },
+  ];
+
+  function reviewDetail(extra: Partial<IssueDetail>, details: Partial<IssueStateDetails> = {}): IssueDetail {
+    return {
+      ...detail('review', { checksOutcome: 'passed', verifiedHeadSha: 'head-1', ...details }),
+      revertedFileOffers: offers,
+      ...extra,
+    };
+  }
+
+  it('says the pull request waits for the reverted file and offers the action', () => {
+    // Act
+    const callout = buildCallout(reviewDetail({}), null, summary({ state: 'review', providerType: 'gitlab' }), null);
+
+    // Assert
+    expect(callout.title).toBe('MR waits for 1 reverted file');
+    expect(callout.tone).toBe('warning');
+    expect(callout.actions).toEqual(['allow_reverted_files']);
+  });
+
+  it('pluralises for several files', () => {
+    // Act
+    const callout = buildCallout(
+      reviewDetail({ revertedFileOffers: [...offers, { ...offers[0], path: 'b.png' }] }),
+      null,
+      summary({ state: 'review', providerType: 'github' }),
+      null,
+    );
+
+    // Assert
+    expect(callout.title).toBe('PR waits for 2 reverted files');
+  });
+
+  it('keeps a more serious row and still offers the action', () => {
+    // Act
+    const callout = buildCallout(
+      reviewDetail({}, { reviewOutcome: 'skipped', reviewSkippedReason: 'verdict_invalid' }),
+      null,
+      summary({ state: 'review', reviewOutcome: 'skipped', reviewSkippedReason: 'verdict_invalid' }),
+      null,
+    );
+
+    // Assert
+    expect(callout.title).toBe('Review skipped');
+    expect(callout.actions).toContain('allow_reverted_files');
+  });
+
+  it('offers nothing without a verified head', () => {
+    // Act
+    const callout = buildCallout(reviewDetail({}, { verifiedHeadSha: null }), null, null, null);
+
+    // Assert
+    expect(callout.actions).not.toContain('allow_reverted_files');
+  });
+
+  it('shows a pending restore as working, without the action', () => {
+    // Arrange
+    const requestedAt = new Date(Date.now() - 12_000).toISOString();
+
+    // Act
+    const callout = buildCallout(
+      reviewDetail({ revertedFileRestore: { status: 'pending', requestedAt, files: 2 } }),
+      null,
+      null,
+      null,
+    );
+
+    // Assert
+    expect(callout.title).toBe('Restoring 2 files');
+    expect(callout.tone).toBe('working');
+    expect(callout.lines.some((l) => /^Started \d+s ago$/.test(l))).toBe(true);
+    expect(callout.actions).toEqual([]);
+  });
+
+  it('lists each refusal reason with its path and offers the action again', () => {
+    // Act
+    const callout = buildCallout(
+      reviewDetail({
+        revertedFileRestore: {
+          status: 'refused',
+          reasons: [
+            { reason: 'path_changed', path: 'docs/login.png' },
+            { reason: 'stale_head', path: null },
+            { reason: 'something_new', path: null },
+          ],
+        },
+      }),
+      null,
+      null,
+      null,
+    );
+
+    // Assert
+    expect(callout.title).toBe("Couldn't restore the files");
+    expect(callout.tone).toBe('error');
+    expect(callout.lines).toEqual([
+      'Foundry pushed nothing.',
+      'docs/login.png: changed on the branch since it was reverted',
+      'the branch moved since you opened this page',
+      'Something new',
+    ]);
+    expect(callout.actions).toEqual(['allow_reverted_files']);
+  });
+
+  it('says a failed restore could not reach the provider', () => {
+    // Act
+    const callout = buildCallout(reviewDetail({ revertedFileRestore: { status: 'failed', reasons: [] } }), null, null, null);
+
+    // Assert
+    expect(callout.lines).toEqual(['Foundry pushed nothing.', "Foundry couldn't reach the provider; try again"]);
+  });
+
+  it('shows plain ready-for-review without offers', () => {
+    // Act
+    const callout = buildCallout(reviewDetail({ revertedFileOffers: [] }), null, null, null);
+
+    // Assert
+    expect(callout.title).toBe('PR ready for review');
+    expect(callout.actions).toEqual([]);
+  });
+});

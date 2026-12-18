@@ -102,6 +102,7 @@ function fakeIssueService() {
     retryQuestionPost: vi.fn((_id: string) => of<string | null>(null)),
     retryReview: vi.fn((_id: string) => of<string | null>(null)),
     fixChecks: vi.fn((_id: string) => of<string | null>(null)),
+    allowRevertedFiles: vi.fn((_id: string, _paths: readonly string[], _headSha: string) => of<string | null>(null)),
   };
 }
 
@@ -1145,6 +1146,125 @@ describe('PaneActionsComponent', () => {
       const labels = Array.from(ctx.el.querySelectorAll('[aria-label], [title]'))
         .map((e) => `${e.getAttribute('aria-label') ?? ''} ${e.getAttribute('title') ?? ''}`);
       expect(labels.join(' ')).not.toMatch(/reveal|show secret|copy/i);
+    });
+  });
+
+  describe('Allow reverted files', () => {
+    const OFFERS = [
+      { path: 'docs/login.png', reason: 'binary', sizeBytes: 162_000, sha256: 'a'.repeat(64), fileUrl: 'https://github.com/acme/api/blob/abc/docs/login.png' },
+      { path: 'out/debug.png', reason: 'oversized', sizeBytes: 6_000_000, sha256: 'b'.repeat(64), fileUrl: null },
+    ];
+
+    function setupAllow(service = fakeIssueService()) {
+      const ctx = setup('review', ['allow_reverted_files'], { service });
+      ctx.fixture.componentRef.setInput('detail', {
+        ...issue('review'),
+        stateDetails: { ...stateDetails, verifiedHeadSha: 'head-1' },
+        revertedFileOffers: OFFERS,
+      });
+      ctx.render();
+      ctx.button('Allow reverted files…')!.click();
+      ctx.render();
+      return ctx;
+    }
+
+    const boxes = (ctx: ReturnType<typeof setupAllow>) =>
+      Array.from(ctx.openDialog()!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    const confirmBtn = (ctx: ReturnType<typeof setupAllow>) =>
+      ctx.openDialog()!.querySelector('.confirm-dialog__confirm') as HTMLButtonElement;
+
+    it('lists each offer unticked with path, reason, size, sha256 and a safe provider link', () => {
+      // Act
+      const ctx = setupAllow();
+
+      // Assert
+      const dialog = ctx.openDialog()!;
+      expect(boxes(ctx).map((b) => b.checked)).toEqual([false, false, false]);
+      expect(boxes(ctx)[0].getAttribute('aria-label')).toBe('Allow docs/login.png');
+      expect(dialog.textContent).toContain('Binary');
+      expect(dialog.textContent).toContain('Too large');
+      expect(dialog.textContent).toContain('a'.repeat(64));
+      expect(dialog.textContent).toContain('Files you leave unticked stay reverted.');
+      const links = Array.from(dialog.querySelectorAll<HTMLAnchorElement>('a'));
+      expect(links.length).toBe(1);
+      expect(links[0].textContent?.trim()).toBe('Open on GitHub');
+      expect(links[0].target).toBe('_blank');
+      expect(links[0].rel).toBe('noopener noreferrer');
+    });
+
+    it('keeps Confirm disabled until a file and the acknowledgement are ticked, and names the count', () => {
+      // Arrange
+      const ctx = setupAllow();
+      const [first, , ack] = boxes(ctx);
+      expect(confirmBtn(ctx).disabled).toBe(true);
+
+      // Act
+      first.click();
+      ctx.render();
+      const disabledWithoutAck = confirmBtn(ctx).disabled;
+      ack.click();
+      ctx.render();
+
+      // Assert
+      expect(disabledWithoutAck).toBe(true);
+      expect(confirmBtn(ctx).disabled).toBe(false);
+      expect(confirmBtn(ctx).textContent?.trim()).toBe('Allow 1 file');
+    });
+
+    it('posts the ticked paths with the verified head and announces nothing on 202', async () => {
+      // Arrange
+      const service = fakeIssueService();
+      const ctx = setupAllow(service);
+      const [first, second, ack] = boxes(ctx);
+      first.click();
+      second.click();
+      ack.click();
+      ctx.render();
+
+      // Act
+      await ctx.confirm();
+
+      // Assert
+      expect(service.allowRevertedFiles).toHaveBeenCalledWith('abc', ['docs/login.png', 'out/debug.png'], 'head-1');
+      expect(ctx.openDialog()).toBeNull();
+      expect(ctx.error()).toBe('');
+    });
+
+    it.each(['The branch moved since the files were offered.', 'No such file is offered.'])(
+      'closes the dialog and shows the server message on a refusal (%s)',
+      async (message) => {
+        // Arrange
+        const service = fakeIssueService();
+        service.allowRevertedFiles.mockReturnValue(of(message));
+        const ctx = setupAllow(service);
+        const [first, , ack] = boxes(ctx);
+        first.click();
+        ack.click();
+        ctx.render();
+
+        // Act
+        await ctx.confirm();
+
+        // Assert
+        expect(ctx.openDialog()).toBeNull();
+        expect(ctx.error()).toBe(message);
+      },
+    );
+
+    it('starts from nothing ticked on every open', () => {
+      // Arrange
+      const ctx = setupAllow();
+      boxes(ctx)[0].click();
+      ctx.render();
+      (ctx.openDialog()!.querySelector('.confirm-dialog__cancel') as HTMLButtonElement).click();
+      ctx.render();
+
+      // Act
+      ctx.button('Allow reverted files…')!.click();
+      ctx.render();
+
+      // Assert
+      expect(boxes(ctx).map((b) => b.checked)).toEqual([false, false, false]);
     });
   });
 });

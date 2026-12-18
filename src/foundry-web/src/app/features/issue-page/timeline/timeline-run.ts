@@ -89,7 +89,21 @@ export class TimelineRunComponent {
 
   protected readonly anchorId: Signal<string> = computed(() => runAnchorId(this.entry().workerRunId));
   protected readonly title: Signal<string> = computed(() => runTitle(this.entry()));
-  protected readonly outcome: Signal<RunOutcome> = computed(() => runOutcome(this.entry()));
+  protected readonly providerType: Signal<string> = computed(() => this.detail()?.summary?.providerType ?? '');
+  protected readonly outcome: Signal<RunOutcome> = computed(() => {
+    const outcome = runOutcome(this.entry());
+    const run = this.run();
+    if (run === null || run.revertedFiles.length === 0) {
+      return outcome;
+    }
+    // The Timeline entry holds no counts; they come with the loaded run.
+    const commits = (run.publishedCommitSubjects ?? []).length;
+    const files = run.revertedFiles.length;
+    return {
+      ...outcome,
+      label: `Pushed ${commits} ${commits === 1 ? 'commit' : 'commits'}, ${files} ${files === 1 ? 'file' : 'files'} reverted`,
+    };
+  });
   protected readonly meta: Signal<readonly string[]> = computed(() => runMeta(this.entry(), this.now()));
   // The page's own path leads the fragment: a bare `#run-…` resolves against `<base href="/">` and leaves the page.
   protected readonly carriedFromHref: Signal<string | null> = computed(() => {

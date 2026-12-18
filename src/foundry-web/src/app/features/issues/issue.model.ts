@@ -313,7 +313,28 @@ export interface IssueStateDetails {
   beforeReadyRoundLimit?: number | null;
   /** Set when the state is merge_pending and the PR/MR waits in the catch-up queue: its place and what it waits for. */
   mergeWait?: MergeWaitDetails | null;
+  /** The head a request to allow reverted files names; a null head never matches on the server. */
+  verifiedHeadSha?: string | null;
 }
+
+/** A file the diff gate reverted that a person can allow. */
+export interface RevertedFileOffer {
+  path: string;
+  reason: string;
+  sizeBytes: number;
+  sha256: string;
+  fileUrl: string | null;
+}
+
+export interface RevertedFileRestoreReason {
+  reason: string;
+  path: string | null;
+}
+
+/** The newest request to allow reverted files: running, or ended without a push. */
+export type RevertedFileRestore =
+  | { status: 'pending'; requestedAt: string; files: number }
+  | { status: 'refused' | 'failed'; reasons: RevertedFileRestoreReason[] };
 
 /** Why the Publisher pushed a run's work to a side branch: the branch moved during the run, or it is protected from force pushes. */
 export type DivergenceReason = 'branch-moved' | 'force-push-protected';
@@ -355,6 +376,9 @@ export interface IssueDetail {
   clarifications: Clarification[];
   /** The issue as the board lists it, so a detail loaded without the board's lists still has its lifecycle and PR/MR. */
   summary: IssueSummary;
+  /** Files a person can allow; empty unless the issue is in review. */
+  revertedFileOffers?: RevertedFileOffer[];
+  revertedFileRestore?: RevertedFileRestore | null;
 }
 
 // Live states: a worker is running: implementing, revising, triaging or reviewing.

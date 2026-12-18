@@ -2852,6 +2852,74 @@ describe('IssueService (triage actions)', () => {
       });
     });
   }
+
+  describe('allowRevertedFiles', () => {
+    it('POSTs the paths and head, emits null and reloads the detail on 202', () => {
+      // Arrange
+      service.selectIssue('abc123');
+      httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
+      let result: string | null | undefined;
+      service.allowRevertedFiles('abc123', ['a.png'], 'head-1').subscribe((v) => (result = v));
+
+      // Act
+      const req = httpMock.expectOne('/api/issues/abc123/allow-reverted-files');
+      req.flush(null, { status: 202, statusText: 'Accepted' });
+
+      // Assert
+      expect(req.request.body).toEqual({ paths: ['a.png'], headSha: 'head-1' });
+      expect(result).toBeNull();
+      httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
+    });
+
+    it('emits the server message on 400 without reloading', () => {
+      // Arrange
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      let result: string | null | undefined;
+      service.allowRevertedFiles('abc123', ['a.png'], 'head-1').subscribe((v) => (result = v));
+
+      // Act
+      httpMock
+        .expectOne('/api/issues/abc123/allow-reverted-files')
+        .flush({ detail: 'The issue does not offer that file.' }, { status: 400, statusText: 'Bad Request' });
+
+      // Assert
+      expect(result).toBe('The issue does not offer that file.');
+      httpMock.expectNone('/api/issues/abc123');
+    });
+
+    it('emits the server message on 409 and reloads the open detail', () => {
+      // Arrange
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      service.selectIssue('abc123');
+      httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
+      let result: string | null | undefined;
+      service.allowRevertedFiles('abc123', ['a.png'], 'old-head').subscribe((v) => (result = v));
+
+      // Act
+      httpMock
+        .expectOne('/api/issues/abc123/allow-reverted-files')
+        .flush({ detail: 'The branch moved.' }, { status: 409, statusText: 'Conflict' });
+
+      // Assert
+      expect(result).toBe('The branch moved.');
+      httpMock.expectOne('/api/issues/abc123').flush(served({ ...mockSummary }));
+    });
+
+    it('falls back to a generic message without a ProblemDetails body', () => {
+      // Arrange
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      let result: string | null | undefined;
+      service.allowRevertedFiles('abc123', ['a.png'], 'head-1').subscribe((v) => (result = v));
+
+      // Act
+      httpMock
+        .expectOne('/api/issues/abc123/allow-reverted-files')
+        .flush('boom', { status: 500, statusText: 'Server Error' });
+
+      // Assert
+      expect(result).toBe('Failed to allow the reverted files.');
+    });
+  });
 });
 
 describe('IssueService board placement (#851)', () => {
