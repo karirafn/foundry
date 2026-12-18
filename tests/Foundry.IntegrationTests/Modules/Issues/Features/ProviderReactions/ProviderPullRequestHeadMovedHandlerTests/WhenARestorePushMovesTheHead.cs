@@ -44,7 +44,7 @@ public sealed class WhenARestorePushMovesTheHead : IAsyncDisposable
             .WithIssueNumber(IssueNumber)
             .WithGateRevertedPaths(["src/wwwroot/fonts/Archivo latin.woff2"])
             .ChecksPendingFromFixChecks()
-            .ToReview(new ChecksOutcome.Passed(), VerifiedHead, DateTimeOffset.UtcNow);
+            .ToReviewMarkedReady(new ChecksOutcome.Passed(), VerifiedHead, DateTimeOffset.UtcNow);
         review.ChecksFixAttempts.ShouldBe(1);
 
         using (IServiceScope seedScope = _factory.Services.CreateScope())
