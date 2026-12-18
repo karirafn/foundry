@@ -65,6 +65,7 @@ public sealed class AddIssuesModule : IAsyncDisposable
         services.AddScoped<IRepositoryLifecycleSettingsQueries, NullRepositoryLifecycleSettingsQueries>();
         services.AddScoped<IPostmortemStatusQueries, StubPostmortemStatusQueries>();
         services.AddScoped<IPendingPostmortemQueries, StubPendingPostmortemQueries>();
+        services.AddScoped<IRevertedFileRestoreQueries, StubRevertedFileRestoreQueries>();
         services.AddScoped<IIssueBroadcaster, NullIssueBroadcaster>();
         services.AddIssuesModule();
 
