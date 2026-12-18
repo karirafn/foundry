@@ -99,7 +99,9 @@ export class PaneStatusComponent {
     currentStep(this.summary()?.lifecycle),
   );
 
-  protected readonly stepChip: Signal<StepChipView | null> = computed(() => stepChipFor(this.currentStep()));
+  protected readonly stepChip: Signal<StepChipView | null> = computed(() =>
+    stepChipFor(this.currentStep(), providerTerminology(this.summary()?.providerType ?? 'github').prAbbrev),
+  );
 
   /** The served lifecycle path; null on a deep link before the board's summary lands, or when empty. */
   protected readonly lifecycle: Signal<readonly LifecycleStep[] | null> = computed(() => {

@@ -10,6 +10,7 @@ export type IssueState =
   | 'rebase_pending'
   | 'checks_pending'
   | 'merge_pending'
+  | 'mark_ready_pending'
   | 'awaiting_input'
   | 'unchanged'
   | 'failed'

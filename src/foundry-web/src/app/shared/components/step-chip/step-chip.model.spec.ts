@@ -19,25 +19,32 @@ describe('stepChipFor', () => {
     ['merge', 'waiting', 'Waiting to catch up', 'waiting'],
     ['publish', 'waiting', 'Waiting to publish', 'waiting'],
   ] as const)('reads %s %s as %s', (step, phase, label, tone) => {
-    expect(stepChipFor(current(step, phase))).toEqual({ label, tone });
+    expect(stepChipFor(current(step, phase), 'PR')).toEqual({ label, tone });
   });
 
   it.each(['triage', 'implement', 'review'])('reads a preparing %s step as Preparing…', (step) => {
-    expect(stepChipFor(current(step, 'preparing', 'claude'))).toEqual({
+    expect(stepChipFor(current(step, 'preparing', 'claude'), 'PR')).toEqual({
       label: 'Preparing…',
       tone: 'working',
     });
   });
 
   it('reads an unknown running code step in sentence case', () => {
-    expect(stepChipFor(current('mark_ready', 'running'))).toEqual({
-      label: 'Mark ready…',
+    expect(stepChipFor(current('tidy_branch', 'running'), 'PR')).toEqual({
+      label: 'Tidy branch…',
       tone: 'working',
     });
   });
 
+  it.each([
+    ['PR', 'Marking PR ready…'],
+    ['MR', 'Marking MR ready…'],
+  ])('reads a running mark_ready step with %s as %s', (prAbbrev, label) => {
+    expect(stepChipFor(current('mark_ready', 'running'), prAbbrev)).toEqual({ label, tone: 'working' });
+  });
+
   it('shows nothing with no current step', () => {
-    expect(stepChipFor(null)).toBeNull();
+    expect(stepChipFor(null, 'PR')).toBeNull();
   });
 
   it.each([
@@ -49,6 +56,6 @@ describe('stepChipFor', () => {
     ['detected', 'waiting', 'code'],
     ['done', null, 'code'],
   ] as const)('shows nothing for %s %s', (step, phase, actor) => {
-    expect(stepChipFor(current(step, phase, actor))).toBeNull();
+    expect(stepChipFor(current(step, phase, actor), 'PR')).toBeNull();
   });
 });

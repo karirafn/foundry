@@ -21,7 +21,11 @@ function stateDetails(overrides: Partial<IssueStateDetails> = {}): IssueStateDet
   };
 }
 
-function detail(state: IssueDetail['state'], details: Partial<IssueStateDetails> | null = {}): IssueDetail {
+function detail(
+  state: IssueDetail['state'],
+  details: Partial<IssueStateDetails> | null = {},
+  summaryOverrides: Partial<IssueSummary> = {},
+): IssueDetail {
   return {
     id: 'abc',
     issueNumber: 42,
@@ -47,6 +51,7 @@ function detail(state: IssueDetail['state'], details: Partial<IssueStateDetails>
       repositoryId: 'repo-1',
       enteredStateAt: '2026-01-01T00:00:00Z',
       round: 1,
+      ...summaryOverrides,
     },
     author: 'dev',
     labels: [],
@@ -1617,6 +1622,114 @@ describe('buildCallout', () => {
         // Assert
         expect(callout.title).toBe('PR ready for review');
       });
+    });
+  });
+
+  describe('marking the pull request ready (ADR 0120)', () => {
+    const PR_URL = 'https://github.com/acme/api/pull/7';
+    const PR_LINK = { label: 'View PR', href: PR_URL, ariaLabel: 'View pull request for issue #42' };
+
+    function unmarkedReview(overrides: Partial<IssueSummary> = {}, providerType = 'github') {
+      return buildCallout(
+        detail('review'),
+        null,
+        summary({ state: 'review', providerType, pullRequestUrl: PR_URL, pullRequestMarkedReady: false, ...overrides }),
+        null,
+      );
+    }
+
+    it('shows a review whose pull request Foundry marked ready as ready for review', () => {
+      // Act
+      const callout = unmarkedReview({ pullRequestMarkedReady: true });
+
+      // Assert
+      expect(callout.tone).toBe('success');
+      expect(callout.title).toBe('PR ready for review');
+    });
+
+    it('warns that a review whose pull request was never marked ready is still a draft', () => {
+      // Act
+      const callout = unmarkedReview();
+
+      // Assert
+      expect(callout.tone).toBe('warning');
+      expect(callout.title).toBe('PR still a draft');
+      expect(callout.lines).toEqual(['Foundry could not mark it ready. Mark it ready on GitHub.']);
+      expect(callout.links).toEqual([PR_LINK]);
+    });
+
+    it('names a merge request still a draft on GitLab', () => {
+      // Act
+      const callout = unmarkedReview({}, 'gitlab');
+
+      // Assert
+      expect(callout.title).toBe('MR still a draft');
+      expect(callout.lines).toEqual(['Foundry could not mark it ready. Mark it ready on GitLab.']);
+    });
+
+    it('reads the mark from the detail when the board summary has not landed', () => {
+      // Act
+      const callout = buildCallout(
+        detail('review', {}, { pullRequestMarkedReady: false }),
+        null,
+        null,
+        null,
+      );
+
+      // Assert
+      expect(callout.title).toBe('PR still a draft');
+    });
+
+    it.each([
+      [{ checksOutcome: 'still_failing' }, 'Checks failing'],
+      [{ checksOutcome: 'infrastructure_failed' }, "CI couldn't run"],
+      [{ reviewOutcome: 'skipped' }, 'Review skipped'],
+      [{ mergeOutcome: 'skipped' }, 'Merge skipped'],
+    ] as [Partial<IssueSummary>, string][])('keeps %o ahead of a draft pull request', (overrides, title) => {
+      // Act
+      const callout = unmarkedReview(overrides);
+
+      // Assert
+      expect(callout.title).toBe(title);
+    });
+
+    it('keeps a draft pull request ahead of falling behind, whose title says ready', () => {
+      // Act
+      const callout = unmarkedReview({ rebaseOutcome: 'skipped', rebaseSkippedReason: 'fell-behind' });
+
+      // Assert
+      expect(callout.title).toBe('PR still a draft');
+    });
+
+    it('shows Foundry marking the pull request ready while mark_ready_pending', () => {
+      // Act
+      const callout = buildCallout(
+        detail('mark_ready_pending'),
+        null,
+        summary({ state: 'mark_ready_pending', pullRequestUrl: PR_URL }),
+        null,
+      );
+
+      // Assert
+      expect(callout.tone).toBe('working');
+      expect(callout.title).toBe('Marking ready');
+      expect(callout.lines).toEqual(['Marking the pull request ready.']);
+      expect(callout.links).toEqual([PR_LINK]);
+      expect(callout.actions).toEqual([]);
+      expect(`${callout.title} ${callout.lines.join(' ')}`).not.toContain('ready for review');
+    });
+
+    it('names a merge request while marking it ready on GitLab', () => {
+      // Act
+      const callout = buildCallout(
+        detail('mark_ready_pending'),
+        null,
+        summary({ state: 'mark_ready_pending', providerType: 'gitlab' }),
+        null,
+      );
+
+      // Assert
+      expect(callout.lines).toEqual(['Marking the merge request ready.']);
     });
   });
 

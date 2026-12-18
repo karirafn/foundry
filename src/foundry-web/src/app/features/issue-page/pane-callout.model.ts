@@ -181,6 +181,12 @@ class CalloutSource {
     return this.summary?.rebaseSkippedReason ?? this.details?.rebaseSkippedReason ?? null;
   }
 
+  // Foundry failed open to review without marking the pull request ready (ADR 0120). An absent field (an older
+  // server) reads as marked, so it keeps the earlier copy.
+  get pullRequestStillDraft(): boolean {
+    return (this.summary?.pullRequestMarkedReady ?? this.detail.summary.pullRequestMarkedReady) === false;
+  }
+
   get rebaseFellBehind(): boolean {
     return (this.summary?.rebaseOutcome ?? this.details?.rebaseOutcome) === 'skipped'
       && this.rebaseSkippedReason === 'fell-behind';
@@ -785,6 +791,11 @@ function reviewCallout(src: CalloutSource): Draft {
       mergeSkippedLine(src),
       'Foundry addresses review comments in a revision run.',
     ]);
+  } else if (src.pullRequestStillDraft) {
+    // Ahead of falling behind, whose title calls the pull request ready.
+    d = draft('warning', `${src.prAbbrev} still a draft`, [
+      `Foundry could not mark it ready. Mark it ready on ${src.providerName}.`,
+    ]);
   } else if (src.rebaseFellBehind) {
     d = draft('warning', `${src.prAbbrev} ready, but behind`, [
       `Foundry used all its rebase rounds and the ${src.pullRequest} fell behind the default branch again.`,
@@ -889,6 +900,8 @@ function winningCallout(src: CalloutSource): Draft {
       return checksPendingCallout(src);
     case 'merge_pending':
       return mergePendingCallout(src);
+    case 'mark_ready_pending':
+      return withPrLink(src, draft('working', 'Marking ready', [`Marking the ${src.pullRequest} ready.`]));
     case 'review':
       return reviewCallout(src);
     case 'review_queued':

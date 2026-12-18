@@ -696,6 +696,15 @@ describe('needs explanations', () => {
       "Checks passed; the review didn't finish: from_the_future",
     ],
     [{ state: 'review', reviewOutcome: 'skipped' }, "Checks passed; the review didn't finish"],
+    [{ state: 'review', pullRequestMarkedReady: true }, 'Ready for your review'],
+    [
+      { state: 'review', pullRequestMarkedReady: false, providerType: 'gitlab' },
+      'Foundry could not mark it ready. Mark it ready on GitLab.',
+    ],
+    [
+      { state: 'review', pullRequestMarkedReady: false, providerType: null },
+      'Foundry could not mark it ready. Mark it ready on the provider.',
+    ],
     [{ state: 'unchanged' }, 'The run made no changes'],
     [{ state: 'rebase_pending' }, "Open to see what's needed"],
   ] as [Partial<IssueSummary>, string][])('explains %o as %s', (overrides, text) => {
@@ -750,6 +759,44 @@ describe('needsReason', () => {
       label: 'PR ready',
       tone: 'ready',
     });
+  });
+
+  it('reads a ready pull request when Foundry marked it ready', () => {
+    expect(
+      needsReason(
+        buildIssue({ state: 'review', needsAction: true, providerType: 'github', pullRequestMarkedReady: true }),
+      ),
+    ).toEqual({ label: 'PR ready', tone: 'ready' });
+  });
+
+  it.each([
+    ['github', 'PR still a draft'],
+    ['gitlab', 'MR still a draft'],
+  ])('reads a %s review whose pull request was never marked ready as still a draft', (providerType, label) => {
+    expect(
+      needsReason(
+        buildIssue({ state: 'review', needsAction: true, providerType, pullRequestMarkedReady: false }),
+      ),
+    ).toEqual({ label, tone: 'warning' });
+  });
+
+  it.each([
+    [{ checksOutcome: 'still_failing' }, 'Checks red'],
+    [{ checksOutcome: 'infrastructure_failed' }, "CI couldn't run"],
+    [{ reviewOutcome: 'skipped' }, 'Review skipped'],
+    [{ mergeOutcome: 'skipped' }, 'Merge skipped'],
+  ] as [Partial<IssueSummary>, string][])('reads %o before a draft pull request', (overrides, label) => {
+    expect(
+      needsReason(
+        buildIssue({ state: 'review', needsAction: true, pullRequestMarkedReady: false, ...overrides }),
+      )?.label,
+    ).toBe(label);
+  });
+
+  it('reads a mark_ready_pending issue as marking its pull request ready, not Needs you', () => {
+    expect(
+      needsReason(buildIssue({ state: 'mark_ready_pending', needsAction: true, providerType: 'gitlab' })),
+    ).toEqual({ label: 'Marking MR ready', tone: 'neutral' });
   });
 
   it('reads a skipped merge as a warning', () => {
@@ -857,6 +904,29 @@ describe('rowMarker', () => {
     expect(rowMarker(startedItem({ lifecycle: step('review_queued') }), NOW)).toBe('Queued for review · 4h');
   });
 
+  it.each([
+    ['github', 'Marking PR ready · 4h'],
+    ['gitlab', 'Marking MR ready · 4h'],
+  ])('reads a %s mark_ready_pending row as marking the pull request ready', (providerType, marker) => {
+    // Arrange
+    const item = startedItem({
+      state: 'mark_ready_pending',
+      stage: 'merge',
+      providerType,
+      lifecycle: [{ step: 'mark_ready', actor: 'code', status: 'current', phase: 'running' }],
+    });
+
+    // Act
+    const text = rowMarker(item, NOW);
+
+    // Assert
+    expect(text).toBe(marker);
+  });
+
+  it('keeps a mark_ready_pending issue out of Needs you', () => {
+    expect(groupFor(buildIssue({ state: 'mark_ready_pending', stage: 'merge', needsAction: false }))).toBe('started');
+  });
+
   it('reads In progress when a started issue has no lifecycle', () => {
     expect(rowMarker(startedItem({ lifecycle: undefined }), NOW)).toBe('In progress · 4h');
   });
@@ -937,6 +1007,16 @@ describe('rowAction', () => {
 
     // Assert
     expect(action).toMatchObject({ kind: 'link', label: 'Open PR', href: PR });
+  });
+
+  it('opens the pull request of a PR still a draft', () => {
+    // Act
+    const action = rowAction(
+      needsItem({ state: 'review', stage: 'review', pullRequestUrl: MR, providerType: 'gitlab', pullRequestMarkedReady: false }),
+    );
+
+    // Assert
+    expect(action).toMatchObject({ kind: 'link', label: 'Open MR', href: MR });
   });
 
   it('offers nothing for a ready PR with no pull request URL', () => {
