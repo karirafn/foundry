@@ -63,7 +63,8 @@ public sealed class HandleAsync : IAsyncDisposable
     private ChecksPendingIssue SeedChecksPendingIssue(
         MonitoredRepositoryId repositoryId,
         int issueNumber = 1,
-        DateTimeOffset? feedbackCutoffAt = null)
+        DateTimeOffset? feedbackCutoffAt = null,
+        bool markedReady = false)
     {
         ChecksPendingIssue checksPending = new IssueBuilder()
             .WithMonitoredRepositoryId(repositoryId)
@@ -72,6 +73,11 @@ public sealed class HandleAsync : IAsyncDisposable
             .WithPullRequestUrl("https://github.com/owner/repo/pull/10")
             .WithFeedbackCutoffAt(feedbackCutoffAt ?? new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero))
             .ChecksPending();
+        if (markedReady)
+        {
+            checksPending.MarkedReady();
+        }
+
         _dbContext.Set<Issue>().Add(checksPending);
         _dbContext.SaveChanges();
         _dbContext.ChangeTracker.Clear();
@@ -80,7 +86,8 @@ public sealed class HandleAsync : IAsyncDisposable
 
     private ChecksPendingIssue SeedChecksPendingIssueAtFixCap(
         MonitoredRepositoryId repositoryId,
-        int issueNumber = 1)
+        int issueNumber = 1,
+        bool markedReady = false)
     {
         // Delegate to ChecksPendingAtCap() — the canonical builder terminal that reaches the cap state
         // via the same production path as integration tests, avoiding divergence.
@@ -91,6 +98,10 @@ public sealed class HandleAsync : IAsyncDisposable
             .WithPullRequestUrl("https://github.com/owner/repo/pull/10")
             .WithFailingChecks(DefaultFailingChecks)
             .ChecksPendingAtCap();
+        if (markedReady)
+        {
+            checksPending.MarkedReady();
+        }
 
         _dbContext.Set<Issue>().Add(checksPending);
         _dbContext.SaveChanges();
@@ -185,7 +196,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedChecksPendingIssue(repositoryId, issueNumber: 1);
+        SeedChecksPendingIssue(repositoryId, issueNumber: 1, markedReady: true);
 
         ChecksVerdictResolved @event = new(
             RepositoryId: repositoryId,
@@ -205,6 +216,37 @@ public sealed class HandleAsync : IAsyncDisposable
                 TestContext.Current.CancellationToken);
         ReviewIssue reviewIssue = issue.ShouldBeOfType<ReviewIssue>();
         reviewIssue.ChecksOutcome.ShouldBeOfType<ChecksOutcome.Unfinished>();
+    }
+
+    [Fact]
+    public async Task WhenChecksPendingResolvesToReviewOnAnUnmarkedPullRequest_TransitionsToMarkReadyPendingAndLogsIt()
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        ChecksPendingIssue seeded = SeedChecksPendingIssue(repositoryId, issueNumber: 1);
+
+        ChecksVerdictResolved @event = new(
+            RepositoryId: repositoryId,
+            IssueNumber: 1,
+            Outcome: "unfinished",
+            FailingChecks: [],
+            HeadSha: VerifiedHead);
+
+        // Act
+        await _sut.HandleAsync(@event, CancellationToken.None);
+
+        // Assert
+        _dbContext.ChangeTracker.Clear();
+        Issue? issue = await _dbContext.Set<Issue>()
+            .FirstOrDefaultAsync(
+                i => i.MonitoredRepositoryId == repositoryId,
+                TestContext.Current.CancellationToken);
+        IssueStepTransition row = await TransitionLogReader.LastAsync(_dbContext, seeded.Id);
+        issue.ShouldSatisfyAllConditions(
+            () => issue.ShouldBeOfType<MarkReadyPendingIssue>().ChecksOutcome.ShouldBeOfType<ChecksOutcome.Unfinished>(),
+            () => row.State.ShouldBe("mark_ready_pending"),
+            () => _dispatcher.DispatchedEvents.OfType<IssueMarkReadyPending>().ShouldHaveSingleItem(),
+            () => _dispatcher.DispatchedEvents.OfType<IssueInReview>().ShouldBeEmpty());
     }
 
     [Fact]
@@ -250,7 +292,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         // Arrange — ChecksFixAttempts = 2 (at ChecksMaxFixPushes cap)
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedChecksPendingIssueAtFixCap(repositoryId, issueNumber: 1);
+        SeedChecksPendingIssueAtFixCap(repositoryId, issueNumber: 1, markedReady: true);
 
         IReadOnlyList<FailingCheck> failingChecks =
         [
@@ -286,7 +328,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedChecksPendingIssue(repositoryId, issueNumber: 1);
+        SeedChecksPendingIssue(repositoryId, issueNumber: 1, markedReady: true);
         FailingCheck failingCheck = new(
             "build", "ci_quota_exceeded", "https://gitlab.com/group/project/-/jobs/1", IsInfrastructureFailure: true);
 
@@ -315,7 +357,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedChecksPendingIssue(repositoryId, issueNumber: 1);
+        SeedChecksPendingIssue(repositoryId, issueNumber: 1, markedReady: true);
 
         ChecksVerdictResolved @event = new(
             RepositoryId: repositoryId,
@@ -413,7 +455,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedChecksPendingIssue(repositoryId, issueNumber: 1);
+        SeedChecksPendingIssue(repositoryId, issueNumber: 1, markedReady: true);
 
         ChecksVerdictResolved @event = new(
             RepositoryId: repositoryId,
@@ -575,7 +617,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedChecksPendingIssue(repositoryId, issueNumber: 1);
+        SeedChecksPendingIssue(repositoryId, issueNumber: 1, markedReady: true);
 
         ChecksVerdictResolved @event = new(
             RepositoryId: repositoryId,
@@ -601,7 +643,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedChecksPendingIssue(repositoryId, issueNumber: 1);
+        SeedChecksPendingIssue(repositoryId, issueNumber: 1, markedReady: true);
 
         ChecksVerdictResolved @event = new(
             RepositoryId: repositoryId,

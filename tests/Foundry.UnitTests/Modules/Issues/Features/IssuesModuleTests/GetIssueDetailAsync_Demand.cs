@@ -151,7 +151,7 @@ public sealed class GetIssueDetailAsync_Demand : IAsyncDisposable
             .Claim(WorkerRunId.New(), Now)
             .MarkRebasePending(Now, Now)
             .MarkChecksPending(new RebaseOutcome.UpToDate(), Now)
-            .ToReview(new ChecksOutcome.Passed(), Head, Now)
+            .ToReviewMarkedReady(new ChecksOutcome.Passed(), Head, Now)
             .RetriageRewrittenSpec(Now)
             .Claim(WorkerRunId.New(), Now)
             .MarkReady(new TriageVerdict.Ready(IssueKind.Feature, Now, ImplementDemand.Routine, "Copies the sibling slice."), [], Now);

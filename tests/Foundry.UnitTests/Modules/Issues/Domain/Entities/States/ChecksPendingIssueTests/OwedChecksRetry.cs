@@ -168,6 +168,8 @@ public sealed class OwedChecksRetry
         retried.RecordChecksRestarted();
         ChecksOutcome.StillFailing stillFailing = new(Failing);
 
+        retried.RecordPullRequestMarkedReady(retried.PullRequestUrl);
+
         // Act
         Issue next = retried.ResolveVerdict(stillFailing, autoMerge: true, reviewPullRequests: false, RedHead, Now);
 
@@ -207,6 +209,8 @@ public sealed class OwedChecksRetry
         // Arrange
         ChecksPendingIssue checksPending = OwingRetry();
         ChecksOutcome.StillFailing stillFailing = new(Failing);
+
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
         Issue next = checksPending.ResolveVerdict(stillFailing, autoMerge: true, reviewPullRequests: false, RedHead, Now);

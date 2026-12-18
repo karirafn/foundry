@@ -96,7 +96,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
         ChecksPendingIssue checksPending = rebasePending.MarkChecksPending(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow);
         await _dbContext.TransitionAsync(rebasePending, checksPending, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
 
-        ReviewIssue review = checksPending.ToReview(new ChecksOutcome.Passed(), "0a1b2c3d", DateTimeOffset.UtcNow);
+        ReviewIssue review = checksPending.ToReviewMarkedReady(new ChecksOutcome.Passed(), "0a1b2c3d", DateTimeOffset.UtcNow);
         await _dbContext.TransitionAsync(checksPending, review, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
         return review;
     }
@@ -779,7 +779,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             .MarkChecksPending(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow);
         await _dbContext.TransitionAsync(inProgress, checksPending, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
 
-        ReviewIssue review = checksPending.ToReview(new ChecksOutcome.Passed(), "0a1b2c3d", DateTimeOffset.UtcNow);
+        ReviewIssue review = checksPending.ToReviewMarkedReady(new ChecksOutcome.Passed(), "0a1b2c3d", DateTimeOffset.UtcNow);
         await _dbContext.TransitionAsync(checksPending, review, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();
 
@@ -820,7 +820,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
         [
             new FailingCheck("CI / build", "failure", "https://github.com/owner/repo/actions/runs/1"),
         ];
-        ReviewIssue review = checksPending.ToReview(new ChecksOutcome.StillFailing(failingChecks), "0a1b2c3d", DateTimeOffset.UtcNow);
+        ReviewIssue review = checksPending.ToReviewMarkedReady(new ChecksOutcome.StillFailing(failingChecks), "0a1b2c3d", DateTimeOffset.UtcNow);
         await _dbContext.TransitionAsync(checksPending, review, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();
 
@@ -862,7 +862,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
 
         FailingCheck failingCheck = new(
             "build", "ci_quota_exceeded", "https://gitlab.com/group/project/-/jobs/1", IsInfrastructureFailure: true);
-        ReviewIssue review = checksPending.ToReview(
+        ReviewIssue review = checksPending.ToReviewMarkedReady(
             new ChecksOutcome.InfrastructureFailed([failingCheck]), "0a1b2c3d", DateTimeOffset.UtcNow);
         await _dbContext.TransitionAsync(checksPending, review, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();
@@ -1002,7 +1002,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
             patchId: null,
             new RevisionTrigger.ReviewFindings([], [], ReviewTestsAssessment.Adequate, "Covered."),
             DateTimeOffset.UtcNow);
-        ReviewIssue review = (ReviewIssue)beforeReady.ResolveRebase(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow);
+        ReviewIssue review = (ReviewIssue)beforeReady.MarkedReady().ResolveRebase(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow);
         ReviewQueuedIssue requeued = (ReviewQueuedIssue)review
             .RecheckAfterHeadMoved(DateTimeOffset.UtcNow)
             .ResolveVerdict(new ChecksOutcome.Passed(), autoMerge: false, reviewPullRequests: true, headSha: "abc1234", DateTimeOffset.UtcNow);
@@ -1059,7 +1059,7 @@ public sealed class GetIssueDetailAsync : IAsyncDisposable
         // Arrange
         ReviewIssue review = new IssueBuilder()
             .MergePending()
-            .ToReview(new MergeOutcome.Skipped("unauthorized"), DateTimeOffset.UtcNow);
+            .ToReviewMarkedReady(new MergeOutcome.Skipped("unauthorized"), DateTimeOffset.UtcNow);
         _dbContext.Set<Issue>().Add(review);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();

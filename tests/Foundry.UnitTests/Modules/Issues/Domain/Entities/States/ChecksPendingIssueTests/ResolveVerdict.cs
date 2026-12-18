@@ -91,6 +91,8 @@ public sealed class ResolveVerdict
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
 
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
+
         // Act
         Issue next = checksPending.ResolveVerdict(new ChecksOutcome.Passed(), autoMerge: true, reviewPullRequests: false, head, DateTimeOffset.UtcNow);
 
@@ -148,6 +150,8 @@ public sealed class ResolveVerdict
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
 
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
+
         // Act
         Issue next = checksPending.ResolveVerdict(outcome, autoMerge: true, reviewPullRequests: false, Head, DateTimeOffset.UtcNow);
 
@@ -177,6 +181,8 @@ public sealed class ResolveVerdict
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().WithFailingChecks(Failing).ChecksPendingAtCap();
 
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
+
         // Act
         Issue next = checksPending.ResolveVerdict(new ChecksOutcome.StillFailing(Failing), autoMerge: true, reviewPullRequests: false, Head, DateTimeOffset.UtcNow);
 
@@ -194,6 +200,8 @@ public sealed class ResolveVerdict
             new FailingCheck("test", "runner_system_failure", null, IsInfrastructureFailure: true),
         ];
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
+
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
         Issue next = checksPending.ResolveVerdict(
@@ -229,6 +237,8 @@ public sealed class ResolveVerdict
         ChecksOutcome.InfrastructureFailed outcome = new(
             [new FailingCheck("build", "ci_quota_exceeded", "https://gitlab.com/group/project/-/jobs/1", IsInfrastructureFailure: true)]);
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
+
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
         Issue next = checksPending.ResolveVerdict(outcome, autoMerge: true, reviewPullRequests: false, Head, DateTimeOffset.UtcNow);
@@ -287,6 +297,8 @@ public sealed class ResolveVerdict
             new FailingCheck("build", "ci_quota_exceeded", null, IsInfrastructureFailure: true),
         ];
         ChecksPendingIssue checksPending = new IssueBuilder().WithFailingChecks(mixed).ChecksPendingAtCap();
+
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
         Issue next = checksPending.ResolveVerdict(new ChecksOutcome.StillFailing(mixed), autoMerge: true, reviewPullRequests: false, Head, DateTimeOffset.UtcNow);

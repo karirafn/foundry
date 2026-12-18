@@ -73,7 +73,7 @@ public sealed class RecheckAfterHeadMoved
         // Arrange
         IssueBuilder builder = new();
         ReviewIssue review = builder.ChecksPendingAtCap()
-            .ToReview(new ChecksOutcome.StillFailing([]), "0a1b2c3d", TransitionedAt);
+            .ToReviewMarkedReady(new ChecksOutcome.StillFailing([]), "0a1b2c3d", TransitionedAt);
 
         // Act
         ChecksPendingIssue checksPending = review.RecheckAfterHeadMoved(TransitionedAt);

@@ -58,7 +58,8 @@ public sealed class GateRevertedRouting : IAsyncDisposable
             .WithWorkerRunId(reviewRun)
             .WithVerifiedHeadSha(ReviewedCommit)
             .WithGateRevertedPaths(["fonts/Archivo-latin.woff2"])
-            .ReviewInProgress();
+            .ReviewInProgress()
+            .MarkedReady();
         _dbContext.Set<Issue>().Add(reviewing);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();

@@ -28,7 +28,7 @@ public sealed class ReviseForConflict
         new IssueBuilder()
             .RebasePendingAfterConflicts(conflicts)
             .MarkChecksPending(new RebaseOutcome.Conflict(), Now)
-            .ToReview(new ChecksOutcome.Passed(), VerifiedHead, Now);
+            .ToReviewMarkedReady(new ChecksOutcome.Passed(), VerifiedHead, Now);
 
     [Fact]
     public void WhenTheHeadMatches_QueuesARebaseConflictRevisionOnTheBranch()
@@ -86,7 +86,7 @@ public sealed class ReviseForConflict
         ReviewIssue review = new IssueBuilder()
             .WithFailingChecks([ScriptFailure])
             .ChecksPendingAtCap()
-            .ToReview(new ChecksOutcome.StillFailing([ScriptFailure]), VerifiedHead, Now);
+            .ToReviewMarkedReady(new ChecksOutcome.StillFailing([ScriptFailure]), VerifiedHead, Now);
 
         // Act
         RevisionQueuedIssue? queued = review.ReviseForConflict(VerifiedHead, Now);
@@ -100,6 +100,7 @@ public sealed class ReviseForConflict
     {
         // Arrange
         ReviewIssue review = (ReviewIssue)new IssueBuilder().WithVerifiedHeadSha(VerifiedHead).RebasePendingBeforeReady()
+            .MarkedReady()
             .ResolveRebase(new RebaseOutcome.Disabled(), Now);
 
         // Act

@@ -53,9 +53,10 @@ public sealed class Transitions
             .WithRebaseOutcome(rebaseOutcome)
             .WithVerifiedHeadSha(Head)
             .MergePending();
+        mergePending.RecordPullRequestMarkedReady(mergePending.PullRequestUrl);
 
         // Act
-        ReviewIssue review = mergePending.ToReview(mergeOutcome, DateTimeOffset.UtcNow);
+        ReviewIssue review = mergePending.ToReview(mergeOutcome, DateTimeOffset.UtcNow).ShouldBeOfType<ReviewIssue>();
 
         // Assert
         review.ShouldSatisfyAllConditions(

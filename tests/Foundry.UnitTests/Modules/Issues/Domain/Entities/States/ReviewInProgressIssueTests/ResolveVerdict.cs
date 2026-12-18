@@ -193,6 +193,8 @@ public sealed class ResolveVerdict
             new IssueBuilder().WithAutoMerge(true).ReviewInProgress(),
             fixes: Issue.ReviewMaxFixRuns);
 
+        reviewing.RecordPullRequestMarkedReady(reviewing.PullRequestUrl);
+
         // Act
         Issue next = reviewing.ResolveVerdict(ReviewVerdictOutcome.ChangesRequested, patchId: null, Findings(), DateTimeOffset.UtcNow);
 
