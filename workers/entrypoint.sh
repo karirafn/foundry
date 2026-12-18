@@ -999,6 +999,8 @@ is_transient_api_error() {
     return 1
 }
 
+restore_dotnet_tools "$WORKSPACE_DIR"
+
 # Restore the repo and decide on the C# LSP plugin immediately before claude
 # starts, after every bootstrap step, so the repo-controlled MSBuild evaluation
 # sees exactly the environment the agent sees.

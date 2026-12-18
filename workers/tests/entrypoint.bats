@@ -4808,3 +4808,60 @@ make_target_bundle() {
     [[ "$output" == *"ISSUE_NUMBER is required"* ]]
     [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
 }
+
+load_restore_dotnet_tools() {
+    # shellcheck source=../package-sources.sh
+    source "$PACKAGE_SOURCES"
+}
+
+@test "dotnet tools: a manifest is restored with --configfile pointing at the generated config" {
+    load_restore_dotnet_tools
+    make_fake_dotnet
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" .config/dotnet-tools.json
+    export RestoreConfigFile="$BATS_TEST_TMPDIR/nuget.config"
+
+    restore_dotnet_tools "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ "$(cat "$BATS_TEST_TMPDIR/dotnet_calls")" = "tool restore --configfile $BATS_TEST_TMPDIR/nuget.config" ]
+    grep -qx "Dotnet tools: restored" "$BATS_TEST_TMPDIR/log"
+}
+
+@test "dotnet tools: a manifest is restored without --configfile when no config was generated" {
+    load_restore_dotnet_tools
+    make_fake_dotnet
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" .config/dotnet-tools.json
+    unset RestoreConfigFile
+
+    restore_dotnet_tools "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ "$(cat "$BATS_TEST_TMPDIR/dotnet_calls")" = "tool restore" ]
+}
+
+@test "dotnet tools: without a manifest no tool restore runs" {
+    load_restore_dotnet_tools
+    make_fake_dotnet
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" src/App.slnx
+    export RestoreConfigFile="$BATS_TEST_TMPDIR/nuget.config"
+
+    restore_dotnet_tools "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ ! -e "$BATS_TEST_TMPDIR/dotnet_calls" ]
+}
+
+@test "dotnet tools: a failed restore is logged and does not fail the caller" {
+    load_restore_dotnet_tools
+    make_fake_dotnet
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" .config/dotnet-tools.json
+    export FAKE_DOTNET_FAIL_MATCH="nuget.config" FAKE_DOTNET_FAIL_EXIT=3 FAKE_DOTNET_FAIL_OUTPUT="error NU1301"
+    export RestoreConfigFile="$BATS_TEST_TMPDIR/nuget.config"
+
+    run restore_dotnet_tools "$repo"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"error NU1301"* ]]
+    [[ "$output" == *"Dotnet tools: restore failed with exit code 3"* ]]
+}

@@ -92,3 +92,40 @@ write_package_source_config() {
     export RestoreConfigFile="$file"
     echo "Package sources: restoring through Foundry" >&2
 }
+
+readonly DOTNET_TOOL_RESTORE_TIMEOUT_SECONDS=300
+
+# ---------------------------------------------------------------------------
+# restore_dotnet_tools <workspace-root>
+#
+# Restores the repository's root tool manifest once.  `dotnet tool restore`
+# ignores RestoreConfigFile, so the generated config is passed with
+# --configfile.  Never fails the run: a failure is logged and the run goes on.
+# ---------------------------------------------------------------------------
+restore_dotnet_tools() {
+    local root="$1"
+    [[ -f "$root/.config/dotnet-tools.json" ]] || return 0
+
+    local config_args=()
+    if [[ -n "${RestoreConfigFile:-}" ]]; then
+        config_args=(--configfile "$RestoreConfigFile")
+    fi
+
+    # Output goes to a file rather than a pipe: MSBuild node processes can
+    # outlive dotnet and would hold a pipe open past the timeout.
+    local restore_log rc=0
+    restore_log="$(mktemp 2> /dev/null)" || restore_log=/dev/null
+    (cd "$root" && timeout --kill-after=10 "$DOTNET_TOOL_RESTORE_TIMEOUT_SECONDS" \
+        dotnet tool restore "${config_args[@]}" > "$restore_log" 2>&1) || rc=$?
+    cat "$restore_log" >&2
+    [[ "$restore_log" == /dev/null ]] || rm -f "$restore_log"
+
+    if (( rc == 124 || rc == 137 )); then
+        echo "Dotnet tools: restore exceeded ${DOTNET_TOOL_RESTORE_TIMEOUT_SECONDS}s" >&2
+    elif (( rc != 0 )); then
+        echo "Dotnet tools: restore failed with exit code ${rc}" >&2
+    else
+        echo "Dotnet tools: restored" >&2
+    fi
+    return 0
+}
