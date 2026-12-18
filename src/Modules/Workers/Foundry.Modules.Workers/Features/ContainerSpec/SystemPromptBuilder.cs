@@ -137,6 +137,8 @@ internal static partial class SystemPromptBuilder
     /// </summary>
     /// <param name="principles">The role's assembled Worker Principles; empty when the role selects no section.</param>
     /// <param name="decisionRule">The ask-or-decide rule; empty when the role does not carry it.</param>
+    /// <param name="previousDescription">The description the issue's previous run stored, shown to a revision run and
+    /// never shed; ignored for any other run.</param>
     public static Result<string> Build(
         string principles,
         int issueNumber,
@@ -153,7 +155,8 @@ internal static partial class SystemPromptBuilder
         ScreenshotRequirement screenshots = ScreenshotRequirement.None,
         CiTestReport? testReport = null,
         IssueImages? commentImages = null,
-        PipelineInput? pipeline = null)
+        PipelineInput? pipeline = null,
+        PullRequestDescription? previousDescription = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -173,6 +176,9 @@ internal static partial class SystemPromptBuilder
         IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], images);
         string pipelineSection = context is DispatchContext.Revision && pipeline is not null
             ? "\n\n" + RenderPipeline(pipeline, "## CI pipeline", RevisionPipelineUseText).TrimEnd('\n')
+            : string.Empty;
+        string previousDescriptionSection = context is DispatchContext.Revision && previousDescription is not null
+            ? "\n\n" + RenderPreviousDescription(previousDescription)
             : string.Empty;
 
         // Line endings are normalised to \n so bytes measured == bytes delivered, regardless of whether AppendLine
@@ -198,6 +204,7 @@ internal static partial class SystemPromptBuilder
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
                 + "\n\n" + TaskListInstruction
                 + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value) + pipelineSection
+                + previousDescriptionSection
                 + clarificationSection;
 
             // A revision section budgets its own feedback against the prompt it extends, so it returns the full prompt.

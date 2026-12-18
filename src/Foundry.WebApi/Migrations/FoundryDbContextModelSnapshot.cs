@@ -4720,6 +4720,12 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("published_commit_subjects");
 
+                    b.Property<string>("PullRequestDescriptionDraft")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(2147483647)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("pull_request_description");
+
                     b.Property<string>("PullRequestSummary")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasMaxLength(1000)
@@ -4806,6 +4812,12 @@ namespace Foundry.WebApi.Migrations
                         .HasMaxLength(2147483647)
                         .HasColumnType("TEXT")
                         .HasColumnName("published_commit_subjects");
+
+                    b.Property<string>("PullRequestDescriptionDraft")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(2147483647)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("pull_request_description");
 
                     b.Property<string>("PullRequestSummary")
                         .ValueGeneratedOnUpdateSometimes()
@@ -4952,6 +4964,7 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnName("published_commit_subjects");
 
                     b.Property<string>("PullRequestDescriptionDraft")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasMaxLength(2147483647)
                         .HasColumnType("TEXT")
                         .HasColumnName("pull_request_description");

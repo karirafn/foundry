@@ -1368,6 +1368,39 @@ internal sealed class WorkerRunStart(
         return latest;
     }
 
+    // A revision run may replace the pull request description, so it is shown what the issue's newest run with a stored
+    // draft wrote. A draft that fails validation shows nothing, as the publisher would not have used it either. The draft
+    // is a JSON column, so the issue's runs are filtered in memory.
+    private async Task<PullRequestDescription?> ReadPreviousDescriptionAsync(
+        ClaimedIssueDispatch? claimed,
+        CancellationToken cancellationToken)
+    {
+        if (claimed?.Context is not DispatchContext.Revision)
+        {
+            return null;
+        }
+
+        List<WorkerRun> runs = await dbContext.Set<WorkerRun>()
+            .AsNoTracking()
+            .Where(run => run.IssueId == claimed.IssueId)
+            .ToListAsync(cancellationToken);
+
+        RunPullRequestDescription? draft = runs
+            .OrderByDescending(run => run.CreatedAt)
+            .Select(StoredDescriptionDraft)
+            .FirstOrDefault(stored => stored is not null);
+
+        return PullRequestDescription.TryCreate(draft);
+    }
+
+    private static RunPullRequestDescription? StoredDescriptionDraft(WorkerRun run) => run switch
+    {
+        UnpublishedRun unpublished => unpublished.PullRequestDescriptionDraft,
+        CompletedRun completed => completed.PullRequestDescriptionDraft,
+        FailedRun failed => failed.PullRequestDescriptionDraft,
+        _ => null,
+    };
+
     // A Continuation or Revision resumes the branch's earlier work, so its branch goes into the base bundle. A Fresh
     // run creates its branch from the default branch, and a restricted run gets no branch at all.
     private static BranchName? RunBranchToPrepare(ClaimedIssueDispatch claimed, bool restricted) =>
@@ -1405,6 +1438,9 @@ internal sealed class WorkerRunStart(
         PipelineInput? revisionPipeline = await ReadRevisionPipelineAsync(startingRun, subject.Claim, cancellationToken);
 
         bool restricted = role.Capability == WorkerCapability.Restricted;
+        PullRequestDescription? previousDescription = restricted
+            ? null
+            : await ReadPreviousDescriptionAsync(subject.Claim, cancellationToken);
 
         // Nested Docker is an operator switch (ADR 0110) that only a profile able to run commands can use (ADR 0098).
         bool nestedDocker = role.Capability.UsesDocker()
@@ -1441,7 +1477,8 @@ internal sealed class WorkerRunStart(
                 screenshots: screenshots,
                 testReport: testReport,
                 commentImages: commentImages,
-                pipeline: revisionPipeline);
+                pipeline: revisionPipeline,
+                previousDescription: previousDescription);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {
