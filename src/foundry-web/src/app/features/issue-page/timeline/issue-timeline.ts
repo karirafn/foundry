@@ -33,7 +33,6 @@ import {
   TimelineRunEntry,
   personTitle,
   roundCause,
-  roundLine,
   roundStats,
   roundTitle,
   runAnchorId,
@@ -74,7 +73,6 @@ interface RoundView {
   readonly title: string;
   readonly cause: string;
   readonly stats: readonly string[];
-  readonly line: string;
   readonly expanded: boolean;
   /** Set on the first unrecorded round: the seam the pre-log note sits above. */
   readonly seam: boolean;
@@ -126,14 +124,19 @@ export class IssueTimelineComponent {
   private readonly _now: WritableSignal<number> = signal(Date.now());
   protected readonly now: Signal<number> = this._now.asReadonly();
 
-  /** The current round's running run while a worker runs. */
+  /**
+   * The current round's running run: while a worker runs in a working state, or a post-mortem, which runs after the
+   * issue has completed and so outside any working state.
+   */
   private readonly _liveRunId: Signal<string | null> = computed(() => {
     const timeline = this._timeline();
-    if (!this.working() || timeline === null) {
+    if (timeline === null) {
       return null;
     }
+    const working = this.working();
     const current = timeline.rounds.find((r) => r.current);
-    const running = current?.entries.filter((e): e is TimelineRunEntry => e.kind === 'run' && e.endedAt === null) ?? [];
+    const running = current?.entries.filter((e): e is TimelineRunEntry =>
+      e.kind === 'run' && e.endedAt === null && (working || e.role === 'postmortem')) ?? [];
     return running.length > 0 ? running[running.length - 1].workerRunId : null;
   });
 
@@ -178,7 +181,6 @@ export class IssueTimelineComponent {
         title: roundTitle(round),
         cause: roundCause(round),
         stats: roundStats(round, now),
-        line: roundLine(round, now),
         expanded: (key === openByDefault) !== toggled.has(key),
         seam,
         entries: round.entries.map((entry, index): EntryView => {

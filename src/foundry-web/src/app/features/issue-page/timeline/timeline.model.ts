@@ -154,11 +154,6 @@ export function roundStats(round: TimelineRound, now: number): readonly string[]
   ];
 }
 
-/** A folded round's one line: `Round n · cause · duration · runs · cost`. */
-export function roundLine(round: TimelineRound, now: number): string {
-  return [roundTitle(round), roundCause(round), ...roundStats(round, now)].join(' · ');
-}
-
 const STEP_PHRASES: Readonly<Record<string, string>> = {
   detected: 'Detected',
   queued: 'Queued for implement',

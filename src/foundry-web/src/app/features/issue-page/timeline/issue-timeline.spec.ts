@@ -465,3 +465,91 @@ describe('IssueTimelineComponent opened runs', () => {
     http.expectOne('/api/workers/runs/run-1');
   });
 });
+
+describe('IssueTimelineComponent live run', () => {
+  const completed = { ...detail, state: 'completed' } as unknown as IssueDetail;
+
+  it('opens the running run with live activity while a worker runs, and settles it in place when it ends', () => {
+    // Arrange
+    const { fixture, http, el, load } = setup({ working: true });
+    load(timeline([round(1, [run({ state: 'running', endedAt: null, durationMs: null })], { current: true, endedAt: null })]));
+    const liveHead = heads(el)[0];
+
+    // Assert
+    expect(liveHead.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('.timeline-run__body fd-pane-activity')).not.toBeNull();
+
+    // Act
+    fixture.componentRef.setInput('working', false);
+    fixture.componentRef.setInput('detail', { ...detail });
+    fixture.detectChanges();
+    load(timeline([round(1, [run()], { current: true, endedAt: null })]));
+    http.match('/api/workers/runs/run-1').filter((request) => !request.cancelled).forEach((request) => request.flush(workerRun()));
+    fixture.detectChanges();
+
+    // Assert
+    expect(heads(el)[0]).toBe(liveHead);
+    expect(liveHead.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('fd-pane-activity')).toBeNull();
+    expect(el.querySelector('details.timeline-run__details')).not.toBeNull();
+  });
+
+  it('shows a running post-mortem live on a completed issue', () => {
+    // Act
+    const { el, load } = setup({ working: false, issueDetail: completed });
+    load(timeline([round(1, [
+      run(),
+      run({ workerRunId: 'run-pm', role: 'postmortem', runKind: 'postmortem', state: 'running', endedAt: null, durationMs: null }),
+    ], { current: true, endedAt: null })]));
+
+    // Assert
+    expect(heads(el)[1].getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('.timeline-run__body fd-pane-activity')).not.toBeNull();
+  });
+
+  it('keeps an unended run of any other role closed while no worker runs', () => {
+    // Act
+    const { el, load } = setup({ working: false });
+    load(timeline([round(1, [run({ state: 'running', endedAt: null, durationMs: null })], { current: true, endedAt: null })]));
+
+    // Assert
+    expect(heads(el)[0].getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('fd-pane-activity')).toBeNull();
+  });
+
+  it('retries a post-mortem diagnosis that is not stored yet until it arrives', () => {
+    vi.useFakeTimers();
+    try {
+      // Arrange
+      const { fixture, http, el, load } = setup({ issueDetail: completed });
+      load(timeline(
+        [round(1, [run({ workerRunId: 'run-pm', role: 'postmortem', runKind: 'postmortem' })], { current: true, endedAt: null })],
+        { focusRunId: 'run-pm' },
+      ));
+      http.expectOne('/api/workers/runs/run-pm').flush(workerRun({ workerRunId: 'run-pm', role: 'postmortem' }));
+      http.expectOne('/api/issues/f/diagnosis').flush(null, { status: 404, statusText: 'Not Found' });
+      fixture.detectChanges();
+      expect(text(el.querySelector('.timeline-run__body'))).not.toContain('Missing tests');
+
+      // Act
+      vi.advanceTimersByTime(3_000);
+      http.expectOne('/api/issues/f/diagnosis').flush({
+        issueId: 'f',
+        workerRunId: 'run-pm',
+        category: 'Missing tests',
+        summary: 'The run added no tests.',
+        evidence: [],
+        friction: [],
+        diagnosedAt: T0,
+      });
+      fixture.detectChanges();
+
+      // Assert
+      expect(text(el.querySelector('.timeline-run__body'))).toContain('Missing tests');
+      vi.advanceTimersByTime(60_000);
+      http.expectNone('/api/issues/f/diagnosis');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

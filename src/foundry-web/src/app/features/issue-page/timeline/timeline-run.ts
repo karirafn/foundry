@@ -37,6 +37,10 @@ type Loaded<T> =
   | { readonly status: 'loading' }
   | { readonly status: 'loaded'; readonly value: T };
 
+// The diagnosis is stored by an outbox handler after the run ends, so it can trail the run's end.
+const DIAGNOSIS_RETRY_INTERVAL_MS = 3_000;
+const DIAGNOSIS_RETRY_WINDOW_MS = 60_000;
+
 let nextId = 0;
 
 /**
@@ -162,6 +166,23 @@ export class TimelineRunComponent {
     });
 
     let diagnosisSub: Subscription | null = null;
+    let diagnosisRetry: ReturnType<typeof setTimeout> | null = null;
+    const stopDiagnosis = (): void => {
+      diagnosisSub?.unsubscribe();
+      diagnosisSub = null;
+      if (diagnosisRetry !== null) {
+        clearTimeout(diagnosisRetry);
+        diagnosisRetry = null;
+      }
+    };
+    const loadDiagnosis = (retryUntil: number): void => {
+      diagnosisSub = this._diagnosisService.getDiagnosis(this.issueId()).subscribe((lookup) => {
+        this._diagnosis.set({ status: 'loaded', value: lookup.kind === 'found' ? lookup.diagnosis : null });
+        if (this.diagnosis() === null && Date.now() + DIAGNOSIS_RETRY_INTERVAL_MS <= retryUntil) {
+          diagnosisRetry = setTimeout(() => loadDiagnosis(retryUntil), DIAGNOSIS_RETRY_INTERVAL_MS);
+        }
+      });
+    };
     effect(() => {
       const open = this.open();
       const entry = this.entry();
@@ -172,15 +193,14 @@ export class TimelineRunComponent {
         if (this._diagnosis().status === 'loaded' && this.diagnosis() !== null) {
           return;
         }
-        diagnosisSub?.unsubscribe();
-        diagnosisSub = this._diagnosisService.getDiagnosis(this.issueId()).subscribe((lookup) =>
-          this._diagnosis.set({ status: 'loaded', value: lookup.kind === 'found' ? lookup.diagnosis : null }));
+        stopDiagnosis();
+        loadDiagnosis(Date.now() + DIAGNOSIS_RETRY_WINDOW_MS);
       });
     });
 
     inject(DestroyRef).onDestroy(() => {
       runSub?.unsubscribe();
-      diagnosisSub?.unsubscribe();
+      stopDiagnosis();
     });
   }
 
