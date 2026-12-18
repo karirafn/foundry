@@ -12,6 +12,9 @@ namespace Foundry.Modules.Issues.Contracts;
 /// ready triage verdict, so no demand is shown that triage never judged; <paramref name="DemandReason"/> is also
 /// <see langword="null"/> for a ready verdict that predates the reason. <paramref name="Summary"/> is the issue as the
 /// board lists it, so a page opened without the board's lists still has its lifecycle and pull request.
+/// <paramref name="RevertedFileOffers"/> are the files the Diff gate reverted that a person can allow (Allow reverted
+/// files), and <paramref name="RevertedFileRestore"/> is how their newest request stands; both are empty outside
+/// <c>review</c>.
 /// </summary>
 public sealed record IssueDetail(
     Guid Id,
@@ -31,7 +34,59 @@ public sealed record IssueDetail(
     ImplementDemand? ImplementDemand,
     string? DemandReason,
     bool DemandEscalated,
-    IssueSummary Summary);
+    IssueSummary Summary,
+    IReadOnlyList<RevertedFileOfferDetails> RevertedFileOffers,
+    RevertedFileRestoreDetails? RevertedFileRestore);
+
+/// <summary>
+/// A file the Diff gate reverted that a person can allow, as the newest run reverting it recorded it:
+/// <paramref name="Reason"/> is <c>binary</c> or <c>oversized</c>, and <paramref name="FileUrl"/> links to the reverted
+/// bytes on the provider, or is <see langword="null"/> when the run has no pull request to derive it from.
+/// </summary>
+public sealed record RevertedFileOfferDetails(string Path, string Reason, long SizeBytes, string Sha256, string? FileUrl);
+
+/// <summary>How the issue's newest request to allow reverted files stands, keyed on <c>status</c>.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "status")]
+[JsonDerivedType(typeof(Pending), typeDiscriminator: "pending")]
+[JsonDerivedType(typeof(Refused), typeDiscriminator: "refused")]
+[JsonDerivedType(typeof(Failed), typeDiscriminator: "failed")]
+public abstract record RevertedFileRestoreDetails
+{
+    private RevertedFileRestoreDetails() { }
+
+    /// <summary>A restore of <paramref name="Files"/> files waits for, or is in, the Publisher.</summary>
+    public sealed record Pending(DateTimeOffset RequestedAt, int Files) : RevertedFileRestoreDetails;
+
+    /// <summary>Foundry pushed nothing because a check failed; <paramref name="Reasons"/> names each.</summary>
+    public sealed record Refused(IReadOnlyList<RevertedFileRestoreReasonDetails> Reasons) : RevertedFileRestoreDetails
+    {
+        public bool Equals(Refused? other) => other is not null && Reasons.SequenceEqual(other.Reasons);
+
+        public override int GetHashCode() => Reasons.Aggregate(0, HashCode.Combine);
+    }
+
+    /// <summary>
+    /// The restore could not finish. <paramref name="Reasons"/> is always empty: the failure's detail stays in the
+    /// log, and the person can only try again.
+    /// </summary>
+    public sealed record Failed(IReadOnlyList<RevertedFileRestoreReasonDetails> Reasons) : RevertedFileRestoreDetails
+    {
+        public bool Equals(Failed? other) => other is not null && Reasons.SequenceEqual(other.Reasons);
+
+        public override int GetHashCode() => Reasons.Aggregate(0, HashCode.Combine);
+    }
+}
+
+/// <summary>
+/// One refused check: <paramref name="Reason"/> is <c>blob_unreachable</c>, <c>path_changed</c> or <c>stale_head</c>,
+/// and <paramref name="Path"/> is the file it names, <see langword="null"/> for a stale head.
+/// </summary>
+public sealed record RevertedFileRestoreReasonDetails(string Reason, string? Path)
+{
+    public const string BlobUnreachableReason = "blob_unreachable";
+    public const string PathChangedReason = "path_changed";
+    public const string StaleHeadReason = "stale_head";
+}
 
 /// <summary>
 /// One round of the issue's clarification log (ADR 0096), oldest first in <see cref="IssueDetail.Clarifications"/>:
@@ -172,7 +227,8 @@ public sealed record TriageVerdictDetails(
 /// rebases the current code has spent) and <paramref name="BeforeReadyRoundLimit"/> are set only in <c>rebase_pending</c>
 /// or <c>checks_pending</c> with reason <c>before_ready</c> (ADR 0128). <paramref name="ConflictWaitsFor"/> is set only for
 /// a <c>review</c> issue whose pull request conflicts with the default branch while another issue's conflict fix holds
-/// the repository's slot: it is that issue's number.
+/// the repository's slot: it is that issue's number. <paramref name="VerifiedHeadSha"/> is set only for a <c>review</c>
+/// issue: the head its checks verdict was read at, which a request to allow reverted files names.
 /// </summary>
 public sealed record IssueStateDetails(
     Guid? WorkerRunId,
@@ -207,7 +263,8 @@ public sealed record IssueStateDetails(
     Guid? ReviewRunId = null,
     int? BeforeReadyRounds = null,
     int? BeforeReadyRoundLimit = null,
-    int? ConflictWaitsFor = null);
+    int? ConflictWaitsFor = null,
+    string? VerifiedHeadSha = null);
 
 /// <summary>
 /// A merge-pending issue's place in its repository's catch-up queue (ADR 0111): <paramref name="Position"/> is 1-based,

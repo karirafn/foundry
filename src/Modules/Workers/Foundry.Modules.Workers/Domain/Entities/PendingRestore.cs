@@ -81,6 +81,41 @@ public sealed class PendingRestore
         };
     }
 
+    /// <summary>
+    /// Records a request refused before the Publisher ran because <paramref name="refusals"/> name files Foundry holds no
+    /// identity for: it restores nothing and finishes at once, so the issue's newest request shows why.
+    /// </summary>
+    public static PendingRestore RefuseUnresolved(
+        MonitoredRepositoryId repositoryId,
+        int issueNumber,
+        BranchName branch,
+        CommitSha expectedHead,
+        IReadOnlyList<RevertedFileRestoreRefusal> refusals,
+        DateTimeOffset requestedAt)
+    {
+        ArgumentNullException.ThrowIfNull(refusals);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(issueNumber);
+
+        if (refusals.Count == 0)
+        {
+            throw new ArgumentException("A refused request names at least one refusal.", nameof(refusals));
+        }
+
+        return new PendingRestore
+        {
+            Id = RevertedFileRestoreId.New(),
+            RepositoryId = repositoryId,
+            IssueNumber = issueNumber,
+            Branch = branch,
+            ExpectedHead = expectedHead,
+            Files = [],
+            RequestedAt = requestedAt,
+            Status = PendingRestoreStatus.Refused,
+            Outcome = new RevertedFilesRestoreOutcome.Refused([.. refusals]),
+            CompletedAt = requestedAt,
+        };
+    }
+
     /// <summary>Records what the Publisher did; a request finishes once.</summary>
     public void Complete(RevertedFilesRestoreOutcome outcome, DateTimeOffset completedAt)
     {

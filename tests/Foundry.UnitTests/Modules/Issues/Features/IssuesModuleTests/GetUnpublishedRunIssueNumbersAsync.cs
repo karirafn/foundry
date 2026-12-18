@@ -44,6 +44,7 @@ public sealed class GetUnpublishedRunIssueNumbersAsync : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
     }
 

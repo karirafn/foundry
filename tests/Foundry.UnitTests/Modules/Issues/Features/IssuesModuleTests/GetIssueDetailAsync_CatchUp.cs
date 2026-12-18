@@ -60,6 +60,7 @@ public sealed class GetIssueDetailAsync_CatchUp : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
     }
 

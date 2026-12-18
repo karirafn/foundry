@@ -10,12 +10,20 @@ public static class IssueErrors
     public const string InvalidCursorCode = "Issue.InvalidCursor";
     public const string MixedStatesCode = "Issue.MixedStates";
     public const string BranchDiscardFailedCode = "Issue.BranchDiscardFailed";
+    public const string StaleHeadCode = "Issue.StaleHead";
+    public const string RestorePendingCode = "Issue.RestorePending";
 
     public static Error NotFound(IssueId id) =>
         new(NotFoundCode, $"Issue with ID '{id.Value}' was not found.");
 
     public static Error WrongState(IssueId id, string expectedState) =>
         new(WrongStateCode, $"Issue with ID '{id.Value}' is not in the '{expectedState}' state.");
+
+    public static Error StaleHead(IssueId id, string headSha) =>
+        new(StaleHeadCode, $"Head '{headSha}' is not the verified head of issue '{id.Value}'; reload the issue.");
+
+    public static Error RestorePending(IssueId id) =>
+        new(RestorePendingCode, $"Issue '{id.Value}' already has a restore of reverted files pending.");
 
     public static Error InvalidStates(IEnumerable<string> unknownNames)
     {

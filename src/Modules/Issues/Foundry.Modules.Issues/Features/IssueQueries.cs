@@ -6,6 +6,7 @@ using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Issues.Features.Claiming;
+using Foundry.Modules.Issues.Features.RevertedFiles;
 using Foundry.Modules.Issues.Features.StateChanges;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -30,6 +31,7 @@ internal sealed class IssueQueries(
     IRepositoryLifecycleSettingsQueries lifecycleSettingsQueries,
     IPostmortemStatusQueries postmortemStatusQueries,
     IPendingPostmortemQueries pendingPostmortemQueries,
+    IRevertedFileRestoreQueries revertedFileRestoreQueries,
     TimeProvider timeProvider) : IIssueQueries
 {
     public async Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(
@@ -833,6 +835,8 @@ internal sealed class IssueQueries(
         stateDetails = await WithReminderDueAsync(issue, stateDetails, cancellationToken);
         stateDetails = WithLatestReview(issue, stateDetails);
         IssueSummary summary = await BuildSummaryAsync(issue, cancellationToken);
+        (IReadOnlyList<RevertedFileOfferDetails> offers, RevertedFileRestoreDetails? restore) =
+            await BuildRevertedFilesAsync(issue, cancellationToken);
 
         return new IssueDetail(
             Id: issue.Id.Value,
@@ -852,8 +856,57 @@ internal sealed class IssueQueries(
             ImplementDemand: issue.TriageVerdict is TriageVerdict.Ready ? issue.ImplementDemand : null,
             DemandReason: (issue.TriageVerdict as TriageVerdict.Ready)?.DemandReason,
             DemandEscalated: issue.DemandEscalated,
-            Summary: summary);
+            Summary: summary,
+            RevertedFileOffers: offers,
+            RevertedFileRestore: restore);
     }
+
+    /// <summary>
+    /// What a person can allow of the files the Diff gate reverted, and how their newest request stands. Only a
+    /// <c>review</c> issue offers files: elsewhere a request could not be made, so nothing is shown.
+    /// </summary>
+    private async Task<(IReadOnlyList<RevertedFileOfferDetails> Offers, RevertedFileRestoreDetails? Restore)> BuildRevertedFilesAsync(
+        Issue issue,
+        CancellationToken cancellationToken)
+    {
+        if (issue is not ReviewIssue review)
+        {
+            return ([], null);
+        }
+
+        IReadOnlyList<RevertedFileOffer> offers = await RevertedFileOffers.OfAsync(
+            review,
+            revertedFileRestoreQueries,
+            cancellationToken);
+        RevertedFileRestoreStatus status = await revertedFileRestoreQueries.GetAsync(
+            review.MonitoredRepositoryId,
+            review.IssueNumber,
+            cancellationToken);
+
+        return (
+            [.. offers.Select(offer => new RevertedFileOfferDetails(offer.Path, offer.Reason, offer.SizeBytes, offer.Sha256, offer.FileUrl))],
+            BuildRestoreDetails(status));
+    }
+
+    private static RevertedFileRestoreDetails? BuildRestoreDetails(RevertedFileRestoreStatus status) =>
+        status switch
+        {
+            RevertedFileRestoreStatus.None => null,
+            RevertedFileRestoreStatus.Pending pending => new RevertedFileRestoreDetails.Pending(pending.RequestedAt, pending.Files),
+            RevertedFileRestoreStatus.Refused refused => new RevertedFileRestoreDetails.Refused(
+                [.. refused.Reasons.Select(refusal => new RevertedFileRestoreReasonDetails(RefusalToken(refusal.Reason), refusal.Path))]),
+            RevertedFileRestoreStatus.Failed => new RevertedFileRestoreDetails.Failed([]),
+            _ => throw new InvalidOperationException($"Unknown restore status {status.GetType().Name}."),
+        };
+
+    private static string RefusalToken(RevertedFileRestoreRefusalReason reason) =>
+        reason switch
+        {
+            RevertedFileRestoreRefusalReason.BlobUnreachable => RevertedFileRestoreReasonDetails.BlobUnreachableReason,
+            RevertedFileRestoreRefusalReason.PathChanged => RevertedFileRestoreReasonDetails.PathChangedReason,
+            RevertedFileRestoreRefusalReason.StaleHead => RevertedFileRestoreReasonDetails.StaleHeadReason,
+            _ => throw new InvalidOperationException($"Unknown restore refusal reason {reason}."),
+        };
 
     /// <summary>
     /// Adds when a posted question's reminder is due, computed as the awaiting-input step computes it. Only a posted
@@ -1261,7 +1314,8 @@ internal sealed class IssueQueries(
                 MergeOutcome: review.MergeOutcome?.Discriminator,
                 MergeSkippedReason: (review.MergeOutcome as MergeOutcome.Skipped)?.Reason,
                 ReviewOutcome: review.ReviewOutcome?.Discriminator,
-                ReviewSkippedReason: (review.ReviewOutcome as ReviewOutcome.Skipped)?.Reason),
+                ReviewSkippedReason: (review.ReviewOutcome as ReviewOutcome.Skipped)?.Reason,
+                VerifiedHeadSha: review.VerifiedHeadSha),
 
             UnchangedIssue unchanged => new IssueStateDetails(
                 WorkerRunId: unchanged.WorkerRunId.Value,

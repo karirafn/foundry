@@ -447,6 +447,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/{id}/allow-reverted-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks Foundry to restore files the Diff gate reverted on a review issue */
+        post: operations["AllowRevertedFiles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/{id}/skip-triage": {
         parameters: {
             query?: never;
@@ -1347,6 +1364,10 @@ export interface components {
             previousStatus: string;
             newStatus: string;
         };
+        AllowRevertedFilesRequestBody: {
+            paths: null | string[];
+            headSha: null | string;
+        };
         ApplyBranchRulesResponse: {
             repository: components["schemas"]["RepositorySummary"];
             branchRules: components["schemas"]["BranchRulesOutcome"];
@@ -1810,6 +1831,8 @@ export interface components {
             demandReason: null | string;
             demandEscalated: boolean;
             summary: components["schemas"]["IssueSummary"];
+            revertedFileOffers: components["schemas"]["RevertedFileOfferDetails"][];
+            revertedFileRestore: null | components["schemas"]["RevertedFileRestoreDetails"];
         };
         IssueFilingResponse: {
             status: string;
@@ -1875,6 +1898,7 @@ export interface components {
             beforeReadyRoundLimit?: null | number | string;
             /** Format: int32 */
             conflictWaitsFor?: null | number | string;
+            verifiedHeadSha?: null | string;
         };
         IssueSummary: {
             /** Format: uuid */
@@ -2208,6 +2232,37 @@ export interface components {
             issuesFinishedSince: number | string;
             waitingForQuietQueue: boolean;
             lastAudit: null | components["schemas"]["AuditSnapshot"];
+        };
+        RevertedFileOfferDetails: {
+            path: string;
+            reason: string;
+            /** Format: int64 */
+            sizeBytes: number | string;
+            sha256: string;
+            fileUrl: null | string;
+        };
+        RevertedFileRestoreDetails: components["schemas"]["RevertedFileRestoreDetailsRevertedFileRestoreDetailsPending"] | components["schemas"]["RevertedFileRestoreDetailsRevertedFileRestoreDetailsRefused"] | components["schemas"]["RevertedFileRestoreDetailsRevertedFileRestoreDetailsFailed"];
+        RevertedFileRestoreDetailsRevertedFileRestoreDetailsFailed: {
+            /** @enum {string} */
+            status?: "failed";
+            reasons: components["schemas"]["RevertedFileRestoreReasonDetails"][];
+        };
+        RevertedFileRestoreDetailsRevertedFileRestoreDetailsPending: {
+            /** @enum {string} */
+            status?: "pending";
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: int32 */
+            files: number | string;
+        };
+        RevertedFileRestoreDetailsRevertedFileRestoreDetailsRefused: {
+            /** @enum {string} */
+            status?: "refused";
+            reasons: components["schemas"]["RevertedFileRestoreReasonDetails"][];
+        };
+        RevertedFileRestoreReasonDetails: {
+            reason: string;
+            path: null | string;
         };
         ReviewCarry: {
             /** Format: uuid */
@@ -3857,6 +3912,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AllowRevertedFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowRevertedFilesRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */

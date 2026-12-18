@@ -12,6 +12,7 @@ using Foundry.Modules.Issues.Features.DispatchReactions;
 using Foundry.Modules.Issues.Features.Metrics;
 using Foundry.Modules.Issues.Features.ProviderReactions;
 using Foundry.Modules.Issues.Features.RepositoryReactions;
+using Foundry.Modules.Issues.Features.RevertedFiles;
 using Foundry.Modules.Issues.Features.StateChanges;
 using Foundry.Modules.Issues.Features.Timeline;
 using Foundry.Modules.Issues.Features.TransientRetry;
@@ -59,6 +60,7 @@ public static class IssuesModule
         services.AddCommandHandler<RetryTriage.Command, IssueDetail, RetryTriage.Handler>();
         services.AddCommandHandler<RetryReview.Command, IssueDetail, RetryReview.Handler>();
         services.AddCommandHandler<FixChecks.Command, IssueDetail, FixChecks.Handler>();
+        services.AddCommandHandler<AllowRevertedFiles.Command, bool, AllowRevertedFiles.Handler, AllowRevertedFiles.Validator>();
         services.AddCommandHandler<SkipTriage.Command, IssueDetail, SkipTriage.Handler>();
         services.AddCommandHandler<ContinueWithoutAnswer.Command, IssueDetail, ContinueWithoutAnswer.Handler>();
         services.AddCommandHandler<RetryQuestionPost.Command, IssueDetail, RetryQuestionPost.Handler>();

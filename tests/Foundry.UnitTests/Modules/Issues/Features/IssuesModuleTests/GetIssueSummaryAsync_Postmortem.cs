@@ -58,6 +58,7 @@ public sealed class GetIssueSummaryAsync_Postmortem : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             _postmortems,
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
 
     private async Task PersistAsync(params Issue[] issues)

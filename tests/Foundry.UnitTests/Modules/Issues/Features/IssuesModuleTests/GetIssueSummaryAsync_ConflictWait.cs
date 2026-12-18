@@ -57,6 +57,7 @@ public sealed class GetIssueSummaryAsync_ConflictWait : IAsyncDisposable
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
             TimeProvider.System);
         _reviewConflict.Waits[WaitingNumber] = HolderNumber;
     }

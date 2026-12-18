@@ -419,7 +419,9 @@ public sealed class HandleAsync : IAsyncDisposable
                     AwaitsDispatch: true,
                     RepositoryId: Guid.Empty,
                     WaitsOnBlockers: false,
-                    EnteredStateAt: DateTimeOffset.UtcNow));
+                    EnteredStateAt: DateTimeOffset.UtcNow),
+                RevertedFileOffers: [],
+                RevertedFileRestore: null);
             return Task.FromResult(Result<IssueDetail>.Ok(detail));
         }
 
