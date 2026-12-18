@@ -288,6 +288,31 @@ describe('PaneStatusComponent', () => {
     expect(text(el)).not.toContain('CATCH-UP QUEUED');
   });
 
+  it('shows a Marking ready chip, the badge and the current marker on Your review while mark_ready_pending', () => {
+    // Arrange
+    const lifecycle: LifecycleStep[] = [
+      { step: 'review', actor: 'claude', status: 'done', phase: null },
+      { step: 'mark_ready', actor: 'code', status: 'current', phase: 'running' },
+      { step: 'your_review', actor: 'person', status: 'upcoming', phase: null },
+      { step: 'merge', actor: 'code', status: 'skipped', phase: null },
+    ];
+
+    // Act
+    const { el } = setup(issue('mark_ready_pending'), {
+      summary: summary({ state: 'mark_ready_pending', stage: 'merge', providerType: 'gitlab', lifecycle }),
+    });
+
+    // Assert
+    const line = el.querySelector('.pane-status__line');
+    expect(text(line?.querySelector('fd-step-chip'))).toBe('Marking MR ready…');
+    expect(text(line?.querySelector('fd-state-badge span'))).toBe('MARKING READY');
+    const rail = el.querySelector('fd-lifecycle-rail')!;
+    expect(Array.from(rail.querySelectorAll('li.rail__step')).map((li) => li.getAttribute('aria-label') ?? '').join(' '))
+      .not.toMatch(/Marking ready/);
+    expect(rail.querySelector('li[aria-current="step"]')?.getAttribute('aria-label')).toMatch(/^Your review/);
+    expect(text(el.querySelector('.pane-callout__title'))).toBe('Marking ready');
+  });
+
   it('shows a Preparing chip and keeps the state badge while a run starts', () => {
     // Act
     const { el } = setup(issue('in_progress'), {

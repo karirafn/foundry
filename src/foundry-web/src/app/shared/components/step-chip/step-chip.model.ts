@@ -25,7 +25,7 @@ const WAITING_LABELS: Readonly<Record<string, string>> = {
  * runs or waits on. Claude and person steps, queue waits and failures show no chip; the state
  * badge and callout carry those.
  */
-export function stepChipFor(current: LifecycleStep | null): StepChipView | null {
+export function stepChipFor(current: LifecycleStep | null, prAbbrev: string): StepChipView | null {
   if (current === null) {
     return null;
   }
@@ -37,7 +37,7 @@ export function stepChipFor(current: LifecycleStep | null): StepChipView | null 
   }
   switch (current.phase) {
     case 'running':
-      return { label: runningLabel(current.step), tone: 'working' };
+      return { label: runningLabel(current.step, prAbbrev), tone: 'working' };
     case 'retrying':
       return { label: `Retrying ${current.step.replaceAll('_', ' ')}…`, tone: 'warning' };
     case 'waiting':
@@ -47,6 +47,9 @@ export function stepChipFor(current: LifecycleStep | null): StepChipView | null 
   }
 }
 
-function runningLabel(step: string): string {
+function runningLabel(step: string, prAbbrev: string): string {
+  if (step === 'mark_ready') {
+    return `Marking ${prAbbrev} ready…`;
+  }
   return Object.hasOwn(RUNNING_LABELS, step) ? RUNNING_LABELS[step] : `${sentenceCase(step)}…`;
 }

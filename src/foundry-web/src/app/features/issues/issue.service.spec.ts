@@ -3167,6 +3167,22 @@ describe('IssueService board placement (#851)', () => {
   });
 
   it.each([
+    [true, true],
+    [false, false],
+    [undefined, undefined],
+  ])('maps a served pullRequestMarkedReady of %j to %j', (served, expected) => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [{ ...placedItem, pullRequestMarkedReady: served }], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0].pullRequestMarkedReady).toBe(expected);
+  });
+
+  it.each([
     [1688, 1688],
     ['1688', 1688],
     [null, null],

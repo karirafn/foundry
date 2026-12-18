@@ -158,6 +158,27 @@ public sealed class GetIssueSummaryAsync_BoardFacts : IAsyncDisposable
         summary.PullRequestMerged.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhenInReview_CarriesWhetherFoundryMarkedThePullRequestReady(bool marked)
+    {
+        // Arrange
+        ReviewIssue review = new IssueBuilder().Review();
+        if (marked)
+        {
+            review.RecordPullRequestMarkedReady(review.PullRequestUrl);
+        }
+
+        await SeedAsync(review);
+
+        // Act
+        IssueSummary summary = await SummaryOfAsync(review);
+
+        // Assert
+        summary.PullRequestMarkedReady.ShouldBe(marked);
+    }
+
     public static TheoryData<string> BlockedStates => ["blocked", "triage_blocked", "revision_blocked", "continuation_blocked"];
 
     private static Issue BlockedIn(string state, IReadOnlyList<int> blockers) => state switch

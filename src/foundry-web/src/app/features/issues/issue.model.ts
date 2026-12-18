@@ -115,6 +115,11 @@ export interface IssueSummary {
    * absent (an older server) when it waits for none.
    */
   conflictWaitsFor?: number | null;
+  /**
+   * Whether Foundry marked the issue's current pull request ready for review; absent from an older server, which the
+   * dashboard reads as marked so it keeps its earlier copy.
+   */
+  pullRequestMarkedReady?: boolean;
 }
 
 export interface EligibilityViolation {

@@ -150,7 +150,9 @@ type NeedsKey =
   | 'infra_failed'
   | 'review_skipped'
   | 'merge_skipped'
-  | 'pr_ready';
+  | 'pr_draft'
+  | 'pr_ready'
+  | 'marking_ready';
 
 interface ReasonCopy extends NeedsReason {
   readonly key: NeedsKey;
@@ -281,7 +283,35 @@ const MERGE_SKIPPED: ReasonCopy = {
   explanation: mergeSkippedExplanation,
 };
 
+function prAbbrev(issue: IssueSummary): string {
+  return providerTerminology(issue.providerType ?? 'github').prAbbrev;
+}
+
+// Foundry failed open to review without marking the pull request ready (ADR 0120). An absent field (an older server)
+// reads as marked, so it keeps the earlier copy.
+function prStillDraft(issue: IssueSummary): ReasonCopy | null {
+  if (issue.pullRequestMarkedReady !== false) {
+    return null;
+  }
+  return {
+    key: 'pr_draft',
+    label: `${prAbbrev(issue)} still a draft`,
+    tone: 'warning',
+    explanation: () =>
+      `Foundry could not mark it ready. Mark it ready on ${providerDisplayName(issue.providerType ?? '') || 'the provider'}.`,
+  };
+}
+
 function reasonCopy(issue: IssueSummary): ReasonCopy {
+  if (issue.state === 'mark_ready_pending') {
+    return {
+      key: 'marking_ready',
+      label: `Marking ${prAbbrev(issue)} ready`,
+      tone: 'neutral',
+      explanation: () =>
+        `Foundry is marking the ${providerTerminology(issue.providerType ?? 'github').pullRequest.toLowerCase()} ready`,
+    };
+  }
   if (issue.state === 'review') {
     if (issue.checksOutcome === 'still_failing') {
       return CHECKS_RED;
@@ -295,9 +325,13 @@ function reasonCopy(issue: IssueSummary): ReasonCopy {
     if (issue.mergeOutcome === 'skipped') {
       return MERGE_SKIPPED;
     }
+    const draft = prStillDraft(issue);
+    if (draft !== null) {
+      return draft;
+    }
     return {
       key: 'pr_ready',
-      label: `${providerTerminology(issue.providerType ?? 'github').prAbbrev} ready`,
+      label: `${prAbbrev(issue)} ready`,
       tone: 'ready',
       explanation: () => 'Ready for your review',
     };
@@ -524,8 +558,13 @@ export function rowMarker(item: StartedItem | QueueItem, now: number): string {
   }
   const current = currentStep(item.issue.lifecycle);
   const fallback = item.band === 'started' ? 'In progress' : 'Queued';
-  const text = current === null ? fallback : stepCopy(current.step).doing;
+  const text = current === null ? fallback : stepDoing(current.step, item.issue);
   return `${text} · ${formatElapsed(now - Date.parse(item.issue.enteredStateAt))}`;
+}
+
+// The rail's copy says "pull request" for every provider; a row names the provider's own term.
+function stepDoing(step: string, issue: IssueSummary): string {
+  return step === 'mark_ready' ? `Marking ${prAbbrev(issue)} ready` : stepCopy(step).doing;
 }
 
 /** The last segment of a repository slug: `acme/isal-monitoring` → `isal-monitoring`. */
@@ -595,11 +634,12 @@ export function rowAction(item: NeedsItem): RowActionSpec | null {
   const issue = item.issue;
   switch (reasonCopy(issue).key) {
     case 'pr_ready':
+    case 'pr_draft':
     case 'merge_skipped': {
       if (!issue.pullRequestUrl) {
         return null;
       }
-      const label = `Open ${providerTerminology(issue.providerType ?? 'github').prAbbrev}`;
+      const label = `Open ${prAbbrev(issue)}`;
       return providerLink(issue, label, 'for issue', issue.pullRequestUrl);
     }
     case 'review_skipped':
@@ -648,6 +688,7 @@ export function rowAction(item: NeedsItem): RowActionSpec | null {
         : null;
     case 'review_failed':
     case 'needs_you':
+    case 'marking_ready':
       return null;
   }
 }

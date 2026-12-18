@@ -486,6 +486,18 @@ describe('StateBadgeComponent', () => {
     expect(span?.classList.contains('badge--merge-pending')).toBe(true);
   });
 
+  it('should display "MARKING READY" with aria-label "State: marking ready" and badge--mark-ready-pending for mark_ready_pending', () => {
+    // Arrange / Act
+    const fixture = createComponent('mark_ready_pending');
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Assert
+    const span = el.querySelector('span');
+    expect(span?.textContent?.trim()).toBe('MARKING READY');
+    expect(span?.getAttribute('aria-label')).toBe('State: marking ready');
+    expect(span?.classList.contains('badge--mark-ready-pending')).toBe(true);
+  });
+
   // Triage states (#772)
   const triageCases: { state: IssueState; label: string; aria: string; cssClass: string }[] = [
     { state: 'triage_queued', label: 'TRIAGE QUEUED', aria: 'State: triage queued', cssClass: 'badge--triage-queued' },

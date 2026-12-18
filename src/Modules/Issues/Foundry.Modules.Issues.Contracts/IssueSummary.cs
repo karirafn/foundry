@@ -67,6 +67,10 @@ namespace Foundry.Modules.Issues.Contracts;
 /// issue's own conflict fix waits for, the same value as the detail's <c>stateDetails.conflictWaitsFor</c>, and
 /// <see langword="null"/> for every other issue.
 /// </para>
+/// <para>
+/// <paramref name="PullRequestMarkedReady"/> is true when Foundry marked the issue's current pull request ready for
+/// review (ADR 0120), so a <c>review</c> issue whose pull request is still a draft can say so.
+/// </para>
 /// </summary>
 public sealed record IssueSummary(
     Guid Id,
@@ -108,7 +112,8 @@ public sealed record IssueSummary(
     bool? PullRequestMerged = null,
     IReadOnlyList<int>? BlockedBy = null,
     bool AwaitsPostmortem = false,
-    int? ConflictWaitsFor = null)
+    int? ConflictWaitsFor = null,
+    bool PullRequestMarkedReady = false)
 {
     public const string QuestionPostPending = "pending";
     public const string QuestionPostPosted = "posted";
