@@ -308,7 +308,8 @@ function reasonCopy(issue: IssueSummary): ReasonCopy {
       key: 'marking_ready',
       label: `Marking ${prAbbrev(issue)} ready`,
       tone: 'neutral',
-      explanation: () => `Foundry is marking the ${providerTerminology(issue.providerType ?? 'github').pullRequest.toLowerCase()} ready`,
+      explanation: () =>
+        `Foundry is marking the ${providerTerminology(issue.providerType ?? 'github').pullRequest.toLowerCase()} ready`,
     };
   }
   if (issue.state === 'review') {

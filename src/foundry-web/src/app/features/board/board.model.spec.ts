@@ -705,6 +705,7 @@ describe('needs explanations', () => {
       { state: 'review', pullRequestMarkedReady: false, providerType: null },
       'Foundry could not mark it ready. Mark it ready on the provider.',
     ],
+    [{ state: 'mark_ready_pending', providerType: 'gitlab' }, 'Foundry is marking the merge request ready'],
     [{ state: 'unchanged' }, 'The run made no changes'],
     [{ state: 'rebase_pending' }, "Open to see what's needed"],
   ] as [Partial<IssueSummary>, string][])('explains %o as %s', (overrides, text) => {
