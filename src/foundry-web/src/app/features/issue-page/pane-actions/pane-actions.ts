@@ -18,6 +18,10 @@ import { IssueDetail } from '../../issues/issue.model';
 import { confirmFalsePositivesCopy } from '../../issues/issue-action-copy';
 import { IssueActionKind, IssueActionRequest, IssueActionsService } from '../../issues/issue-actions.service';
 import { WorkerRunDetail } from '../../workers/worker-run.model';
+import { SafeHrefPipe } from '../../../shared/pipes/safe-href.pipe';
+import { providerDisplayName } from '../../../shared/utils/provider.util';
+import { formatFileSize } from '../../../shared/utils/format-file-size';
+import { reasonDisplay } from '../../issues/reverted-files/reverted-files';
 import { SecretFindingsComponent } from '../../issues/secret-findings/secret-findings';
 import { PaneAction } from '../pane-callout.model';
 
@@ -33,6 +37,16 @@ const ISSUE_ACTIONS: ReadonlySet<IssueActionKind> = new Set<IssueActionKind>([
   'fix_checks',
 ]);
 
+type DialogAction = 'confirm_false_positives' | 'allow_reverted_files';
+
+interface RevertedFileOfferRow {
+  readonly path: string;
+  readonly reason: string;
+  readonly size: string;
+  readonly sha256: string;
+  readonly fileUrl: string | null;
+}
+
 let nextId = 0;
 
 /**
@@ -44,7 +58,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'fd-pane-actions',
-  imports: [ConfirmDialogComponent, SecretFindingsComponent],
+  imports: [ConfirmDialogComponent, SecretFindingsComponent, SafeHrefPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pane-actions.html',
   styleUrl: './pane-actions.scss',
@@ -64,6 +78,21 @@ export class PaneActionsComponent {
   protected readonly confirmFalsePositivesOpen: WritableSignal<boolean> = signal(false);
   // Unchecked on every open, so each confirmation takes a fresh look at the list.
   protected readonly falsePositivesAcknowledged: WritableSignal<boolean> = signal(false);
+
+  protected readonly allowRevertedOpen: WritableSignal<boolean> = signal(false);
+  // Reset on every open, so each confirmation starts from nothing ticked.
+  protected readonly allowTicked: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
+  protected readonly allowAcknowledged: WritableSignal<boolean> = signal(false);
+  protected readonly providerName: Signal<string> = computed(() => providerDisplayName(this.providerType()) || 'the provider');
+  protected readonly offerRows: Signal<readonly RevertedFileOfferRow[]> = computed(() =>
+    (this.detail().revertedFileOffers ?? []).map((offer) => ({
+      ...offer,
+      reason: reasonDisplay(offer.reason).label,
+      size: formatFileSize(offer.sizeBytes),
+    })));
+  protected readonly allowCount: Signal<number> = computed(() => this.allowTicked().size);
+  protected readonly allowConfirmLabel: Signal<string> = computed(() =>
+    this.allowCount() === 1 ? 'Allow 1 file' : `Allow ${this.allowCount()} files`);
 
   protected readonly pendingAction: Signal<IssueActionKind | null> = computed(() =>
     this._issueActions.pendingAction(this.detail().id)());
@@ -102,7 +131,9 @@ export class PaneActionsComponent {
   /** The error of an action this view offers; an earlier one's is stale once the issue moved on. */
   protected readonly error: Signal<string | null> = computed(() => {
     const failure = this._issueActions.failure(this.detail().id)();
-    return failure !== null && this.actions().includes(failure.action) ? failure.message : null;
+    // A refused request can reload the detail into a state without the button, and its message must stay.
+    const shown = failure !== null && (failure.action === 'allow_reverted_files' || this.actions().includes(failure.action));
+    return shown ? failure.message : null;
   });
 
   protected readonly retrySuccess: Signal<string | null> = this._successIn((kind) => RETRY_ACTIONS.has(kind));
@@ -125,7 +156,10 @@ export class PaneActionsComponent {
   constructor() {
     effect(() => {
       this.detail();
-      untracked(() => this.confirmFalsePositivesOpen.set(false));
+      untracked(() => {
+        this.confirmFalsePositivesOpen.set(false);
+        this.allowRevertedOpen.set(false);
+      });
     });
 
     // A run blocked again holds a finding set the open dialog was not opened on.
@@ -155,13 +189,13 @@ export class PaneActionsComponent {
     if (action === 'discard_run') {
       return 'pane-actions__btn pane-actions__btn--destructive';
     }
-    if (action === 'confirm_false_positives') {
+    if (action === 'confirm_false_positives' || action === 'allow_reverted_files') {
       return 'pane-actions__btn pane-actions__btn--neutral';
     }
     return first ? 'pane-actions__btn pane-actions__btn--primary' : 'pane-actions__btn';
   }
 
-  protected perform(kind: Exclude<PaneAction, 'confirm_false_positives'>): void {
+  protected perform(kind: Exclude<PaneAction, DialogAction>): void {
     const action = this._request(kind);
     if (action === null) {
       return;
@@ -176,6 +210,37 @@ export class PaneActionsComponent {
     this.confirmFalsePositivesOpen.set(true);
   }
 
+  protected openAllowReverted(): void {
+    this._issueActions.clearError(this.detail().id);
+    this.allowTicked.set(new Set());
+    this.allowAcknowledged.set(false);
+    this.allowRevertedOpen.set(true);
+  }
+
+  protected toggleAllowFile(path: string, ticked: boolean): void {
+    this.allowTicked.update((current) => {
+      const next = new Set(current);
+      if (ticked) {
+        next.add(path);
+      } else {
+        next.delete(path);
+      }
+      return next;
+    });
+  }
+
+  protected confirmAllowReverted(): void {
+    this.allowRevertedOpen.set(false);
+    const headSha = this.detail().stateDetails?.verifiedHeadSha ?? null;
+    const paths = this.offerRows().map((o) => o.path).filter((path) => this.allowTicked().has(path));
+    if (headSha === null || paths.length === 0 || !this.allowAcknowledged()) {
+      return;
+    }
+    const action: IssueActionRequest = { kind: 'allow_reverted_files', paths, headSha };
+    this._started = action;
+    this._issueActions.perform(this.detail().id, action);
+  }
+
   protected confirmFalsePositives(): void {
     this.confirmFalsePositivesOpen.set(false);
     const workerRunId = this._workerRunId();
@@ -188,7 +253,7 @@ export class PaneActionsComponent {
     this._issueActions.perform(this.detail().id, action);
   }
 
-  private _request(kind: Exclude<PaneAction, 'confirm_false_positives'>): IssueActionRequest | null {
+  private _request(kind: Exclude<PaneAction, DialogAction>): IssueActionRequest | null {
     const d = this.detail();
     switch (kind) {
       case 'retry_issue':

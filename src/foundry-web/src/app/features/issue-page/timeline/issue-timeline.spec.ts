@@ -533,6 +533,20 @@ describe('IssueTimelineComponent opened runs', () => {
     expect(body.querySelector('fd-reverted-files')).not.toBeNull();
   });
 
+  it('names the reverted files in the run summary line once the run has loaded', () => {
+    // Act
+    const { el } = openRun({}, {
+      publishedCommitSubjects: ['feat: add retry'],
+      revertedFiles: [
+        { path: 'a.png', reason: 'binary', sizeBytes: 10, sha256: 'e'.repeat(64), fileUrl: null },
+        { path: 'b.png', reason: 'binary', sizeBytes: 10 },
+      ],
+    });
+
+    // Assert
+    expect(text(el.querySelector('.timeline-run__outcome'))).toBe('Pushed 1 commit, 2 files reverted');
+  });
+
   it('leads a failed run with its failure category and summary', () => {
     // Act
     const { body } = openRun({ state: 'failed', failureCategory: 'timeout' }, {

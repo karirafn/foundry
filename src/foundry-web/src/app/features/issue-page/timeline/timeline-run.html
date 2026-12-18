@@ -90,7 +90,7 @@
                   <p class="timeline-run__text">{{ c.pullRequestSummary }}</p>
                 }
                 @if (c.revertedFiles.length > 0) {
-                  <fd-reverted-files [files]="c.revertedFiles" />
+                  <fd-reverted-files [files]="c.revertedFiles" [providerType]="providerType()" />
                 }
                 @if (c.secretFindings.length > 0) {
                   <fd-secret-findings [findings]="c.secretFindings" [headingId]="findingsHeadingId" />

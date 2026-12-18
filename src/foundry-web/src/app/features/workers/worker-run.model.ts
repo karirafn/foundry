@@ -51,6 +51,10 @@ export interface RevertedFile {
   readonly path: string;
   readonly reason: RevertedFileReason;
   readonly sizeBytes: number;
+  /** Null, or absent, on a run recorded before the Publisher reported it. */
+  readonly sha256?: string | null;
+  /** Link to the file at the run's commit; null without a pull request URL, or on an older run. */
+  readonly fileUrl?: string | null;
 }
 
 export interface WorkerRunDetail {

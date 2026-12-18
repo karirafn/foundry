@@ -174,6 +174,8 @@ function isDispatchableQueued(issue: IssueSummary): boolean {
   );
 }
 
+const ALLOW_REVERTED_FILES_ERROR = 'Failed to allow the reverted files.';
+
 @Injectable({ providedIn: 'root' })
 export class IssueService {
   private readonly _http = inject(HttpClient);
@@ -495,6 +497,27 @@ export class IssueService {
   /** Queues a checks-fix revision with a fresh fix budget for a `review` issue whose checks still fail. */
   fixChecks(id: string): Observable<string | null> {
     return this._runIssueAction(id, 'fix_checks');
+  }
+
+  /**
+   * Asks Foundry to allow the named reverted files, against the head the person saw. Null on success; the
+   * server's message on 400 or 409, which also reloads a detail that moved on.
+   */
+  allowRevertedFiles(id: string, paths: readonly string[], headSha: string): Observable<string | null> {
+    return this._http
+      .post(`/api/issues/${encodeURIComponent(id)}/allow-reverted-files`, { paths, headSha })
+      .pipe(
+        tap(() => this._reloadIfOpen(id)),
+        map(() => null),
+        catchError((err: HttpErrorResponse) => {
+          console.error(err);
+          if (err.status === 409) {
+            this._reloadIfOpen(id);
+          }
+          const detail = (err.error as { detail?: unknown } | null)?.detail;
+          return of(typeof detail === 'string' && detail !== '' ? detail : ALLOW_REVERTED_FILES_ERROR);
+        }),
+      );
   }
 
   private _runIssueAction(id: string, action: IssueAction): Observable<string | null> {

@@ -28,6 +28,7 @@ const SUCCESS_MESSAGES: Readonly<Record<IssueActionKind, string | null>> = {
   retry_publish: 'Publish retry started. Issue status is updating.',
   discard_run: 'Run discarded. Issue status is updating.',
   confirm_false_positives: 'Findings confirmed. Publishing restarted; issue status is updating.',
+  allow_reverted_files: 'Restoring the files. Issue status is updating.',
 };
 
 function possibleSecrets(count: number): string {
@@ -51,6 +52,7 @@ export function actionConfirmation(action: IssueActionRequest): ConfirmOptions |
     case 'fix_checks':
     // Confirmed by its caller's dialog, which lists the findings: see confirmFalsePositivesCopy.
     case 'confirm_false_positives':
+    case 'allow_reverted_files':
       return null;
     case 'stop_worker':
       return {

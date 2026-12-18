@@ -1,5 +1,5 @@
 import { formatDate } from '@angular/common';
-import { IssueDetail, IssueStateDetails, IssueSummary, QUEUED_TIER_STATES } from '../issues/issue.model';
+import { RevertedFileOffer, RevertedFileRestore, IssueDetail, IssueStateDetails, IssueSummary, QUEUED_TIER_STATES } from '../issues/issue.model';
 import { PublishHeldBy, SecretFinding, WorkerRunDetail } from '../workers/worker-run.model';
 import {
   IssueState,
@@ -13,6 +13,8 @@ import { getFailureCategoryDisplay } from '../../shared/utils/failure-category';
 import { providerDisplayName, providerTerminology } from '../../shared/utils/provider.util';
 import { formatRebaseSkippedReason } from '../issues/rebase-outcome.format';
 import { formatReviewSkippedReason } from '../issues/review-outcome.format';
+import { formatElapsed } from '../../shared/utils/agent-activity-format';
+import { sentenceCase } from '../../shared/components/lifecycle-rail/lifecycle-steps';
 
 export type CalloutTone = 'neutral' | 'working' | 'warning' | 'error' | 'success';
 
@@ -30,7 +32,8 @@ export type PaneAction =
   | 'continue_without_answer'
   | 'retry_post'
   | 'retry_review'
-  | 'fix_checks';
+  | 'fix_checks'
+  | 'allow_reverted_files';
 
 export interface CalloutChip {
   readonly label: string;
@@ -181,6 +184,10 @@ class CalloutSource {
   get rebaseFellBehind(): boolean {
     return (this.summary?.rebaseOutcome ?? this.details?.rebaseOutcome) === 'skipped'
       && this.rebaseSkippedReason === 'fell-behind';
+  }
+
+  get revertedFileOffers(): readonly RevertedFileOffer[] {
+    return this.detail.revertedFileOffers ?? [];
   }
 
   prLink(): CalloutLink | null {
@@ -718,6 +725,36 @@ function infrastructureFailedCallout(src: CalloutSource): Draft {
   return d;
 }
 
+const RESTORE_REASON_TEXT: Readonly<Record<string, string>> = {
+  blob_unreachable: "the file's bytes are no longer on the branch",
+  path_changed: 'changed on the branch since it was reverted',
+  stale_head: 'the branch moved since you opened this page',
+};
+
+const RESTORE_FAILED_LINE = "Foundry couldn't reach the provider; try again";
+
+function restoringCallout(restore: Extract<RevertedFileRestore, { status: 'pending' }>): Draft {
+  const files = `${restore.files} ${restore.files === 1 ? 'file' : 'files'}`;
+  const started = Date.parse(restore.requestedAt);
+  const d = draft('working', `Restoring ${files}`, [
+    'Foundry is committing the files to the branch. Checks and review start once it lands.',
+  ]);
+  if (!Number.isNaN(started)) {
+    d.lines.push(`Started ${formatElapsed(Math.max(0, Date.now() - started))} ago`);
+  }
+  return d;
+}
+
+function restoreRefusedCallout(restore: Extract<RevertedFileRestore, { status: 'refused' | 'failed' }>): Draft {
+  const reasons = restore.status === 'failed' || restore.reasons.length === 0
+    ? [RESTORE_FAILED_LINE]
+    : restore.reasons.map((r) => {
+      const text = Object.hasOwn(RESTORE_REASON_TEXT, r.reason) ? RESTORE_REASON_TEXT[r.reason] : sentenceCase(r.reason);
+      return r.path === null ? text : `${r.path}: ${text}`;
+    });
+  return draft('error', "Couldn't restore the files", ['Foundry pushed nothing.', ...reasons]);
+}
+
 function reviewCallout(src: CalloutSource): Draft {
   const link = src.prLink();
   let d: Draft;
@@ -752,6 +789,16 @@ function reviewCallout(src: CalloutSource): Draft {
     d = draft('warning', `${src.prAbbrev} ready, but behind`, [
       `Foundry used all its rebase rounds and the ${src.pullRequest} fell behind the default branch again.`,
       `Rebase it on ${src.providerName} before merging. Foundry addresses review comments in a revision run.`,
+    ]);
+  } else if (src.detail.revertedFileRestore?.status === 'pending') {
+    d = restoringCallout(src.detail.revertedFileRestore);
+  } else if (src.detail.revertedFileRestore !== null && src.detail.revertedFileRestore !== undefined) {
+    d = restoreRefusedCallout(src.detail.revertedFileRestore);
+  } else if (src.revertedFileOffers.length > 0) {
+    const count = src.revertedFileOffers.length;
+    d = draft('warning', `${src.prAbbrev} waits for ${count} reverted ${count === 1 ? 'file' : 'files'}`, [
+      "Foundry's diff gate reverted files that its runs can't commit. "
+        + `Check them, then allow them, or commit them yourself on ${src.providerName}.`,
     ]);
   } else {
     d = draft('success', `${src.prAbbrev} ready for review`, [
@@ -925,6 +972,15 @@ function actionsFor(src: CalloutSource): PaneAction[] {
   }
   if (state === 'review' && src.checksStillFailing) {
     actions.push('fix_checks');
+  }
+  // A null verified head never matches on the server, so there is nothing to offer against.
+  if (
+    state === 'review'
+    && src.revertedFileOffers.length > 0
+    && (src.details?.verifiedHeadSha ?? null) !== null
+    && src.detail.revertedFileRestore?.status !== 'pending'
+  ) {
+    actions.push('allow_reverted_files');
   }
   if (state === 'awaiting_input') {
     // A failed post is fixed by posting again; continuing gives up on the answer, so it comes second.
