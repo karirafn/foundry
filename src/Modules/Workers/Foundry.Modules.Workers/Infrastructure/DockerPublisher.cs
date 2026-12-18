@@ -12,6 +12,7 @@ using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
+using Foundry.Modules.Workers.Features.Publisher.Restore;
 using Foundry.Shared.Infrastructure.Docker;
 
 using Microsoft.Extensions.Logging;
@@ -211,6 +212,43 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
             return new RebaseOutcome.Failed(
                 $"The Publisher could not run: {DockerWorkerOrchestrator.RedactDockerError(ex.Message)}",
                 PublishFailureKind.Transient);
+        }
+        finally
+        {
+            if (containerId is not null)
+            {
+                await TryRemoveAsync(containerId);
+            }
+        }
+    }
+
+    public async Task<RestoreOutcome> RestoreAsync(RestoreRequest request, CancellationToken cancellationToken)
+    {
+        WorkerContainerSpec spec = PublisherContainerSpec.ForRestore(request);
+        string? containerId = null;
+
+        try
+        {
+            containerId = await runtime.CreateAndStartAsync(
+                DockerWorkerOrchestrator.ToCreateParameters(spec),
+                cancellationToken,
+                spec.Files);
+
+            long? exitCode = await WaitWithinTimeoutAsync(containerId, PublishTimeout, cancellationToken);
+
+            if (exitCode is null)
+            {
+                return new RestoreOutcome.Failed(
+                    $"The Publisher did not restore the files within {PublishTimeout.TotalMinutes:0} minutes.");
+            }
+
+            string? log = await runtime.GetAllLogsAsync(containerId, cancellationToken);
+            return RestoreOutputParser.Parse(exitCode.Value, log);
+        }
+        catch (DockerApiException ex)
+        {
+            return new RestoreOutcome.Failed(
+                $"The Publisher could not run: {DockerWorkerOrchestrator.RedactDockerError(ex.Message)}");
         }
         finally
         {

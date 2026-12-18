@@ -26,6 +26,7 @@ using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.PackageProxyProbe;
 using Foundry.Modules.Workers.Features.Publishing;
 using Foundry.Modules.Workers.Features.Rebasing;
+using Foundry.Modules.Workers.Features.Restores;
 using Foundry.Modules.Workers.Features.Reviews;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Modules.Workers.Features.Roles.Models;
@@ -149,6 +150,10 @@ public static class WorkersModule
         services.AddScoped<BranchRebase>();
         services.AddSingleton<BranchRebaser>();
         services.AddSingleton<IBranchRebaser>(sp => sp.GetRequiredService<BranchRebaser>());
+        services.AddScoped<RevertedFileRestore>();
+        services.AddSingleton<RevertedFileRestorer>();
+        services.AddScoped<IRevertedFileRestorer, RevertedFileRestoreRequests>();
+        services.AddScoped<IRevertedFileRestoreQueries, RevertedFileRestoreQueries>();
         services.AddHostedService<WorkerDispatchService>();
         services.AddHostedService<RunPublishingService>();
         services.AddHostedService<AgentActivityFollowerService>();
@@ -165,6 +170,7 @@ public static class WorkersModule
         services.AddHostedService<HostProbeService>();
         services.AddHostedService<PackageProxyProbeService>();
         services.AddHostedService(sp => sp.GetRequiredService<BranchRebaser>());
+        services.AddHostedService(sp => sp.GetRequiredService<RevertedFileRestorer>());
 
         return services;
     }

@@ -275,6 +275,11 @@ public sealed class Scheduling
 
         public Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken) =>
             Task.FromResult<RebaseOutcome>(new RebaseOutcome.UpToDate());
+
+        public Task<Foundry.Modules.Workers.Features.Publisher.Restore.RestoreOutcome> RestoreAsync(
+            Foundry.Modules.Workers.Features.Publisher.Restore.RestoreRequest request,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class ThrowingForIssueContentQueries(int issueNumber) : IIssueContentQueries

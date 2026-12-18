@@ -11,6 +11,7 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
+using Foundry.Modules.Workers.Features.Publisher.Restore;
 using Foundry.Shared.Infrastructure.Docker;
 
 namespace Foundry.Modules.Workers.Features.Publisher;
@@ -32,6 +33,9 @@ internal static class PublisherContainerSpec
     // rwxr-xr-x and rw-r--r--: the worker, running as another user, reads the audit input.
     private const int DirectoryMode = 0b111_101_101;
     private const int FileMode = 0b110_100_100;
+
+    // r--------: only the Publisher reads the restore request.
+    private const int RestoreRequestFileMode = 0b100_000_000;
 
     private const int ProbeMemoryLimitMb = 256;
     private const double ProbeCpuLimit = 0.5;
@@ -276,6 +280,64 @@ internal static class PublisherContainerSpec
             CpuLimit = request.Limits.CpuLimit,
             PidsLimit = request.Limits.PidsLimit,
         });
+    }
+
+    /// <summary>
+    /// A restore is run-less, like a rebase, under the Publish limits. Its request lines grow with the files a person
+    /// allowed, so they travel as a file (ADR 0138) on an anonymous volume at the Hand-off path, which the read-only root
+    /// filesystem accepts an upload to and which is removed with the container.
+    /// </summary>
+    public static WorkerContainerSpec ForRestore(RestoreRequest request)
+    {
+        Dictionary<string, string> environment = new()
+        {
+            ["CLONE_URL"] = request.CloneUrl.ToString(),
+            ["GIT_PAT"] = request.GitPat,
+            ["RUN_BRANCH"] = request.Branch.Value,
+            ["EXPECTED_HEAD"] = request.ExpectedHead.Value,
+            ["AUTHOR_NAME"] = request.Identity.Name,
+            ["AUTHOR_EMAIL"] = request.Identity.Email,
+        };
+
+        Dictionary<string, string> labels = new()
+        {
+            [TransientLabelKey] = "true",
+        };
+
+        WorkerContainerSpec spec = WorkerHardeningSpec.ApplyToPublisher(new(
+            WorkerImageNames.PublisherImageName,
+            environment,
+            labels,
+            ["restore"])
+        {
+            MemoryLimitMb = request.Limits.MemoryLimitMb,
+            CpuLimit = request.Limits.CpuLimit,
+            PidsLimit = request.Limits.PidsLimit,
+        });
+
+        return spec with
+        {
+            ScratchVolumePaths = [.. spec.ScratchVolumePaths, WorkerVolumeNames.HandOffContainerPath],
+            Files = RestoreFiles(request.Files),
+        };
+    }
+
+    /// <summary>The path of the restore request inside the Publisher, one line per file.</summary>
+    public const string RestoreRequestPath = WorkerVolumeNames.HandOffContainerPath + "/in/restore/files.tsv";
+
+    // One "<blob>\t<sha256>\t<mode>\t<restored blob|none>\t<path>" line per file, path last: publisher.sh reads it so.
+    private static List<ContainerFile> RestoreFiles(IReadOnlyList<RevertedFileRestoreFile> files)
+    {
+        string inputDirectory = $"{WorkerVolumeNames.HandOffContainerPath}/in";
+        string content = string.Concat(files.Select(file =>
+            $"{file.BlobId}\t{file.Sha256}\t{file.Mode}\t{file.RestoredBlobId ?? "none"}\t{file.Path}\n"));
+
+        return
+        [
+            new ContainerFile.Directory(inputDirectory, PublisherUid, PublisherUid, DirectoryMode),
+            new ContainerFile.Directory($"{inputDirectory}/restore", PublisherUid, PublisherUid, DirectoryMode),
+            new ContainerFile.Regular(RestoreRequestPath, content, PublisherUid, PublisherUid, RestoreRequestFileMode),
+        ];
     }
 
     private static WorkerContainerSpec Build(

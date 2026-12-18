@@ -329,6 +329,11 @@ public sealed class WhenAReviewIsClaimed : IAsyncDisposable
 
         public Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("A review run rebases nothing.");
+
+        public Task<Foundry.Modules.Workers.Features.Publisher.Restore.RestoreOutcome> RestoreAsync(
+            Foundry.Modules.Workers.Features.Publisher.Restore.RestoreRequest request,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     /// <summary>Records each scan and answers with one introduced finding, as a scan of a vulnerable package would.</summary>

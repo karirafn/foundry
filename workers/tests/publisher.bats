@@ -35,7 +35,7 @@ setup() {
 
     export CLONE_URL="https://git.example.test/owner/repo"
     export GIT_PAT="ghp_publisher_token"
-    unset RUN_BRANCH RUN_ID BASE_DEFAULT_SHA BASE_BRANCH_SHA AUTHOR_NAME AUTHOR_EMAIL REVIEW_BRANCH REVIEW_COMMIT REBASE_CHECK_ONLY
+    unset RUN_BRANCH RUN_ID BASE_DEFAULT_SHA BASE_BRANCH_SHA AUTHOR_NAME AUTHOR_EMAIL REVIEW_BRANCH REVIEW_COMMIT REBASE_CHECK_ONLY EXPECTED_HEAD
     unset AUDIT_PACKET AUDIT_SUGGESTIONS AUDIT_REPOSITORIES AUDIT_TRACK_RECORD SOURCE_COMMIT
     unset SCREENSHOTS PROVIDER REPOSITORY_API_URL TARGET_CLONE_URL TARGET_GIT_PAT
 
@@ -3976,4 +3976,419 @@ source_fetch_count() {
     [[ "$output" == *"stage=clone detail=TARGET_GIT_PAT is required with TARGET_CLONE_URL"* ]]
     [ ! -f "$BATS_TEST_TMPDIR/git_args" ]
     [ ! -e "$FOUNDRY_HANDOFF_DIR/in/source.bundle" ]
+}
+
+# ---------------------------------------------------------------------------
+# Restore mode: files the diff gate reverted, restored from the branch's own
+# history once a person allowed them, in one commit pushed with a lease on the
+# head the person saw. The remote's branches are changed through the seed
+# repository, the way a run and its revert commit land.
+# ---------------------------------------------------------------------------
+
+RESTORE_BRANCH="feat/12-add-font"
+RESTORE_SUBJECT="chore: allow files reverted by the Foundry diff gate"
+
+# on_restore_branch <message> <script> — runs <script> in the seed repository at RESTORE_BRANCH's head (created at the
+# default branch's head when missing), then commits every change as Human and pushes it to RESTORE_BRANCH.
+on_restore_branch() {
+    local seed="$BATS_TEST_TMPDIR/seed"
+    if ! remote_git rev-parse --verify --quiet "refs/heads/$RESTORE_BRANCH" > /dev/null; then
+        remote_git update-ref "refs/heads/$RESTORE_BRANCH" "$(remote_sha main)"
+    fi
+    "$REAL_GIT" -C "$seed" fetch --quiet "$REMOTE" "+refs/heads/*:refs/remotes/r/*"
+    "$REAL_GIT" -C "$seed" switch --quiet --detach "r/$RESTORE_BRANCH"
+    # The script's own git commands bypass the wrapper, so they never count as the Publisher's.
+    (cd "$seed" && PATH="${PATH#"$FAKE_BIN_DIR:"}" && eval "$2")
+    "$REAL_GIT" -C "$seed" add -A
+    "$REAL_GIT" -C "$seed" -c user.name=Human -c user.email=human@example.test commit --quiet --allow-empty -m "$1"
+    "$REAL_GIT" -C "$seed" push --quiet "$REMOTE" "HEAD:refs/heads/$RESTORE_BRANCH"
+}
+
+# binary_bytes <name> — content git detects as binary, distinct per <name>.
+binary_bytes() {
+    printf 'wOF2\000\001\002font %s' "$1"
+}
+
+# run_commit <script> — the run's commit, running <script> in the seed repository; RUN_COMMIT is its sha.
+run_commit() {
+    on_restore_branch "feat: add the font" "$1"
+    RUN_COMMIT="$(remote_sha "$RESTORE_BRANCH")"
+}
+
+# gate_revert <script> — the diff gate's revert commit, running <script> in the seed repository.
+gate_revert() {
+    on_restore_branch "chore: revert files blocked by the Foundry diff gate" "$1"
+}
+
+# request_file <path> [<sha256>] — appends <path>'s request line: its blob, sha256 and mode at RUN_COMMIT, and the blob
+# the branch's head holds at <path> (none when it holds nothing), as Foundry writes them from the gate's report.
+request_file() {
+    local entry blob mode sha256 restored
+    entry="$(remote_git ls-tree "$RUN_COMMIT" -- "$1")"
+    mode="$(printf '%s' "$entry" | cut -d' ' -f1)"
+    blob="$(printf '%s' "$entry" | cut -d' ' -f3 | cut -f1)"
+    sha256="${2:-$(remote_git cat-file blob "$blob" | sha256sum | cut -d' ' -f1)}"
+    restored="$(remote_git rev-parse --verify --quiet "refs/heads/$RESTORE_BRANCH:$1" || echo none)"
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/in/restore"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$blob" "$sha256" "$mode" "$restored" "$1" >> "$FOUNDRY_HANDOFF_DIR/in/restore/files.tsv"
+}
+
+# start_restore — the restore mode's inputs, leased on RESTORE_BRANCH's current head.
+start_restore() {
+    export RUN_BRANCH="$RESTORE_BRANCH"
+    export AUTHOR_NAME="$ACCOUNT_NAME" AUTHOR_EMAIL="$ACCOUNT_EMAIL"
+    export EXPECTED_HEAD
+    EXPECTED_HEAD="$(remote_sha "$RESTORE_BRANCH")"
+}
+
+restore_mode() {
+    run --separate-stderr sh "$PUBLISHER" restore
+    # Exactly one result line, and it is the last thing on stdout.
+    [ "$(grep -c '^FOUNDRY_RESTORE ' <<< "$output")" -eq 1 ]
+    [[ "${lines[${#lines[@]}-1]}" == "FOUNDRY_RESTORE "* ]]
+}
+
+refusals() {
+    grep '^FOUNDRY_RESTORE_REFUSED ' <<< "$output" || true
+}
+
+# blob_at <rev> <path> — "<mode> <blob>" of <path> at <rev> on the remote.
+blob_at() {
+    remote_git ls-tree "$1" -- "$2" | awk '{ print $1, $3 }'
+}
+
+@test "restore: one reverted file is restored at its path in one commit on the head, pushed with a lease on the expected head" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    local head
+    head="$(remote_sha "$RESTORE_BRANCH")"
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=pushed head=$head files=1" ]
+    [ -z "$(refusals)" ]
+    [ "$(remote_git rev-parse "$head^")" = "$EXPECTED_HEAD" ]
+    [ "$(remote_git rev-list --count "$EXPECTED_HEAD..$head")" -eq 1 ]
+    [ "$(blob_at "$head" fonts/a.woff2)" = "$(blob_at "$RUN_COMMIT" fonts/a.woff2)" ]
+    [ "$(remote_git diff --name-only "$EXPECTED_HEAD" "$head")" = "fonts/a.woff2" ]
+    [ "$(push_lines | wc -l)" -eq 1 ]
+    push_lines | grep -qF -- "--force-with-lease=refs/heads/$RESTORE_BRANCH:$EXPECTED_HEAD"
+}
+
+@test "restore: the commit lists each path with its sha256 and is authored and committed as the account" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2
+    start_restore
+    local sha256
+    sha256="$(binary_bytes one | sha256sum | cut -d' ' -f1)"
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    local head
+    head="$(remote_sha "$RESTORE_BRANCH")"
+    [ "$(message "$head")" = "$(printf '%s\n\n- fonts/a.woff2 (sha256 %s)' "$RESTORE_SUBJECT" "$sha256")" ]
+    [ "$(remote_git log -1 --format='%an <%ae>' "$head")" = "$ACCOUNT_NAME <$ACCOUNT_EMAIL>" ]
+    [ "$(remote_git log -1 --format='%cn <%ce>' "$head")" = "$ACCOUNT_NAME <$ACCOUNT_EMAIL>" ]
+}
+
+@test "restore: several files, one restored from an earlier blob and one from none, are restored in one commit" {
+    on_restore_branch "an earlier logo" 'mkdir -p img && printf "old logo\n" > img/logo.png'
+    run_commit 'mkdir -p fonts img && binary_bytes font > fonts/a.woff2 && binary_bytes logo > img/logo.png'
+    gate_revert 'git rm --quiet fonts/a.woff2 && printf "old logo\n" > img/logo.png'
+    request_file fonts/a.woff2
+    request_file img/logo.png
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    local head
+    head="$(remote_sha "$RESTORE_BRANCH")"
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=pushed head=$head files=2" ]
+    [ "$(remote_git rev-parse "$head^")" = "$EXPECTED_HEAD" ]
+    [ "$(blob_at "$head" fonts/a.woff2)" = "$(blob_at "$RUN_COMMIT" fonts/a.woff2)" ]
+    [ "$(blob_at "$head" img/logo.png)" = "$(blob_at "$RUN_COMMIT" img/logo.png)" ]
+    [ "$(message "$head" | grep -c '^- ')" -eq 2 ]
+}
+
+@test "restore: a path holding a space is restored and listed whole" {
+    run_commit 'mkdir -p "fonts/Archivo latin" && binary_bytes space > "fonts/Archivo latin/a b.woff2"'
+    gate_revert 'git rm --quiet "fonts/Archivo latin/a b.woff2"'
+    request_file "fonts/Archivo latin/a b.woff2"
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    local head
+    head="$(remote_sha "$RESTORE_BRANCH")"
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=pushed head=$head files=1" ]
+    [ "$(blob_at "$head" "fonts/Archivo latin/a b.woff2")" = "$(blob_at "$RUN_COMMIT" "fonts/Archivo latin/a b.woff2")" ]
+    message "$head" | grep -qF -- "- fonts/Archivo latin/a b.woff2 (sha256 "
+}
+
+@test "restore: an executable file keeps its executable mode" {
+    run_commit 'mkdir -p tools && binary_bytes exe > tools/protoc && chmod +x tools/protoc'
+    gate_revert 'git rm --quiet tools/protoc'
+    request_file tools/protoc
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    local head
+    head="$(remote_sha "$RESTORE_BRANCH")"
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=pushed head=$head files=1" ]
+    [ "$(blob_at "$head" tools/protoc | cut -d' ' -f1)" = "100755" ]
+}
+
+@test "restore: a branch whose head is not the expected head is refused as stale_head and pushes nothing" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2
+    start_restore
+    on_restore_branch "a person pushed" 'printf "x\n" > notes.txt'
+    local moved
+    moved="$(remote_sha "$RESTORE_BRANCH")"
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(refusals)" = "FOUNDRY_RESTORE_REFUSED reason=stale_head" ]
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=refused" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_sha "$RESTORE_BRANCH")" = "$moved" ]
+}
+
+@test "restore: a blob dropped from the branch by a force-push is refused as blob_unreachable and pushes nothing" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2
+    # A force-push rewrites the branch without the run commit; the person's page showed the new head.
+    remote_git update-ref "refs/heads/$RESTORE_BRANCH" "$(remote_sha main)"
+    on_restore_branch "rewritten" 'printf "rewritten\n" > notes.txt'
+    remote_git gc --quiet --prune=now
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(refusals)" = "FOUNDRY_RESTORE_REFUSED reason=blob_unreachable path=fonts/a.woff2" ]
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=refused" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_sha "$RESTORE_BRANCH")" = "$EXPECTED_HEAD" ]
+}
+
+@test "restore: a file whose content does not match the requested sha256 is refused as blob_unreachable" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2 "$(printf 'other bytes' | sha256sum | cut -d' ' -f1)"
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(refusals)" = "FOUNDRY_RESTORE_REFUSED reason=blob_unreachable path=fonts/a.woff2" ]
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=refused" ]
+    [ -z "$(push_lines)" ]
+}
+
+@test "restore: a path changed on the branch since the revert is refused as path_changed" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2
+    on_restore_branch "a person added their own font" 'mkdir -p fonts && binary_bytes theirs > fonts/a.woff2'
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(refusals)" = "FOUNDRY_RESTORE_REFUSED reason=path_changed path=fonts/a.woff2" ]
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=refused" ]
+    [ -z "$(push_lines)" ]
+}
+
+@test "restore: a path deleted on the branch after the gate restored an earlier blob is refused as path_changed" {
+    on_restore_branch "an earlier logo" 'mkdir -p img && printf "old logo\n" > img/logo.png'
+    run_commit 'binary_bytes logo > img/logo.png'
+    gate_revert 'printf "old logo\n" > img/logo.png'
+    request_file img/logo.png
+    on_restore_branch "a person removed the logo" 'git rm --quiet img/logo.png'
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(refusals)" = "FOUNDRY_RESTORE_REFUSED reason=path_changed path=img/logo.png" ]
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=refused" ]
+}
+
+@test "restore: a request with one passing and one failing file names only the failing file and pushes nothing" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2 && binary_bytes two > fonts/b.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2 fonts/b.woff2'
+    request_file fonts/a.woff2
+    request_file "fonts/b.woff2" "$(printf 'other bytes' | sha256sum | cut -d' ' -f1)"
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(refusals)" = "FOUNDRY_RESTORE_REFUSED reason=blob_unreachable path=fonts/b.woff2" ]
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=refused" ]
+    [ -z "$(push_lines)" ]
+    [ "$(remote_sha "$RESTORE_BRANCH")" = "$EXPECTED_HEAD" ]
+}
+
+@test "restore: a branch pushed to after the fetch rejects the lease and is refused as stale_head" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2
+    start_restore
+    add_remote_branch elsewhere
+    cat > "$BATS_TEST_TMPDIR/before_push" <<EOF
+#!/bin/sh
+"$REAL_GIT" -C "$REMOTE" update-ref "refs/heads/$RESTORE_BRANCH" "$(remote_sha elsewhere)"
+EOF
+    chmod +x "$BATS_TEST_TMPDIR/before_push"
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(refusals)" = "FOUNDRY_RESTORE_REFUSED reason=stale_head" ]
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=refused" ]
+    [ "$(push_lines | wc -l)" -eq 1 ]
+    [ "$(remote_sha "$RESTORE_BRANCH")" = "$(remote_sha elsewhere)" ]
+}
+
+@test "restore: a provider that refuses the push is a transient failure" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2
+    start_restore
+    cat > "$REMOTE/hooks/pre-receive" <<'HOOK'
+#!/bin/sh
+echo "GitLab: You are not allowed to push code to protected branches on this project." >&2
+exit 1
+HOOK
+    chmod +x "$REMOTE/hooks/pre-receive"
+
+    restore_mode
+
+    [ "$status" -eq 1 ]
+    [[ "$(result_line)" == "FOUNDRY_RESTORE result=failed kind=transient reason=pushing $RESTORE_BRANCH failed: the provider refused the push"* ]]
+    [ "$(remote_sha "$RESTORE_BRANCH")" = "$EXPECTED_HEAD" ]
+}
+
+@test "restore: a branch missing from the remote is a permanent failure that fetches nothing" {
+    start_restore_without_branch() {
+        export RUN_BRANCH="$RESTORE_BRANCH" AUTHOR_NAME="$ACCOUNT_NAME" AUTHOR_EMAIL="$ACCOUNT_EMAIL"
+        export EXPECTED_HEAD
+        EXPECTED_HEAD="$(remote_sha main)"
+        mkdir -p "$FOUNDRY_HANDOFF_DIR/in/restore"
+        printf '%s\t%s\t100644\tnone\tfonts/a.woff2\n' "$EXPECTED_HEAD" "$(printf x | sha256sum | cut -d' ' -f1)" \
+            > "$FOUNDRY_HANDOFF_DIR/in/restore/files.tsv"
+    }
+    start_restore_without_branch
+
+    restore_mode
+
+    [ "$status" -eq 1 ]
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=failed kind=permanent reason=$RESTORE_BRANCH does not exist on the remote" ]
+    [ "$(fetch_count)" -eq 0 ]
+    [ -z "$(push_lines)" ]
+}
+
+@test "restore: an unreachable provider is an unreachable failure that never shows the token" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2
+    start_restore
+    export FAKE_GIT_UNREACHABLE=1
+
+    restore_mode
+
+    [ "$status" -eq 1 ]
+    [[ "$(result_line)" == "FOUNDRY_RESTORE result=failed kind=unreachable reason=could not reach the repository: "*"Could not resolve host"* ]]
+    [[ "$output" != *"ghp_publisher_token"* ]]
+    [[ "$stderr" != *"ghp_publisher_token"* ]]
+}
+
+@test "restore: the token reaches git only through GIT_ASKPASS, with no inherited configuration and hooks off" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/askpass_answer")" = "ghp_publisher_token" ]
+    ! grep -q "ghp_publisher_token" "$BATS_TEST_TMPDIR/git_args"
+    [ "$("$REAL_GIT" -C "$FOUNDRY_WORK_DIR/repo" config core.hooksPath)" = "/dev/null" ]
+    [ "$(sort -u "$BATS_TEST_TMPDIR/git_env")" = "GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null" ]
+}
+
+@test "restore: a request file without a trailing newline is read whole" {
+    run_commit 'mkdir -p fonts && binary_bytes one > fonts/a.woff2'
+    gate_revert 'git rm --quiet fonts/a.woff2'
+    request_file fonts/a.woff2
+    local file="$FOUNDRY_HANDOFF_DIR/in/restore/files.tsv"
+    printf '%s' "$(cat "$file")" > "$file.tmp" && mv "$file.tmp" "$file"
+    start_restore
+
+    restore_mode
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_RESTORE result=pushed head=$(remote_sha "$RESTORE_BRANCH") files=1" ]
+}
+
+@test "restore: invalid inputs fail permanently before any git transfer" {
+    local blob sha256 case_name
+    blob="$(printf '%040d' 1)"
+    sha256="$(printf '%064d' 2)"
+    for case_name in no-file empty-file bad-blob bad-sha256 bad-mode bad-restored no-path few-fields twice no-head bad-head no-branch no-name no-pat http-url; do
+        rm -f "$BATS_TEST_TMPDIR/git_args"
+        rm -rf "$FOUNDRY_HANDOFF_DIR/in"
+        mkdir -p "$FOUNDRY_HANDOFF_DIR/in/restore"
+        local file="$FOUNDRY_HANDOFF_DIR/in/restore/files.tsv"
+        printf '%s\t%s\t100644\tnone\tfonts/a.woff2\n' "$blob" "$sha256" > "$file"
+        export RUN_BRANCH="$RESTORE_BRANCH" AUTHOR_NAME="$ACCOUNT_NAME" AUTHOR_EMAIL="$ACCOUNT_EMAIL"
+        export EXPECTED_HEAD="$blob"
+        case "$case_name" in
+            no-file) rm "$file" ;;
+            empty-file) : > "$file" ;;
+            bad-blob) printf 'abc\t%s\t100644\tnone\tfonts/a.woff2\n' "$sha256" > "$file" ;;
+            bad-sha256) printf '%s\t%s\t100644\tnone\tfonts/a.woff2\n' "$blob" "$blob" > "$file" ;;
+            bad-mode) printf '%s\t%s\t120000\tnone\tfonts/a.woff2\n' "$blob" "$sha256" > "$file" ;;
+            bad-restored) printf '%s\t%s\t100644\tnothing\tfonts/a.woff2\n' "$blob" "$sha256" > "$file" ;;
+            no-path) printf '%s\t%s\t100644\tnone\t\n' "$blob" "$sha256" > "$file" ;;
+            few-fields) printf '%s\t%s\t100644\n' "$blob" "$sha256" > "$file" ;;
+            twice) printf '%s\t%s\t100644\tnone\tfonts/a.woff2\n' "$blob" "$sha256" >> "$file" ;;
+            no-head) unset EXPECTED_HEAD ;;
+            bad-head) export EXPECTED_HEAD="HEAD~1" ;;
+            no-branch) unset RUN_BRANCH ;;
+            no-name) export AUTHOR_NAME="" ;;
+            no-pat) export GIT_PAT="" ;;
+            http-url) export CLONE_URL="http://git.example.test/owner/repo" ;;
+        esac
+
+        restore_mode
+
+        [ "$status" -eq 1 ] || { echo "case $case_name: status $status" >&2; false; }
+        [[ "$(result_line)" == "FOUNDRY_RESTORE result=failed kind=permanent reason=invalid: "* ]] || { echo "case $case_name: $(result_line)" >&2; false; }
+        ! grep -qE ' (ls-remote|fetch|push) ' "$BATS_TEST_TMPDIR/git_args" 2> /dev/null
+        export CLONE_URL="https://git.example.test/owner/repo" GIT_PAT="ghp_publisher_token"
+    done
+}
+
+@test "restore: an unknown mode prints a usage line that lists restore" {
+    run sh "$PUBLISHER" nonsense
+
+    [ "$status" -eq 64 ]
+    [ "$output" = "usage: publisher.sh prepare|publish|probe|proxy-probe|rebase|restore|audit" ]
 }

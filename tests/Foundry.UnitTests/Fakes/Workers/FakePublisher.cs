@@ -5,6 +5,7 @@ using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
+using Foundry.Modules.Workers.Features.Publisher.Restore;
 using Foundry.Shared;
 
 namespace Foundry.UnitTests.Fakes.Workers;
@@ -142,5 +143,60 @@ internal sealed class FakePublisher(PrepareOutcome? outcome = null, ReviewPacket
         }
 
         return next ?? new RebaseOutcome.UpToDate();
+    }
+
+    private readonly List<RestoreRequest> _restoreRequests = [];
+
+    private readonly Queue<RestoreOutcome> _restoreOutcomes = new();
+
+    private Func<RestoreRequest, CancellationToken, Task>? _beforeRestore;
+
+    public IReadOnlyList<RestoreRequest> RestoreRequests
+    {
+        get
+        {
+            lock (_restoreRequests)
+            {
+                return [.. _restoreRequests];
+            }
+        }
+    }
+
+    /// <summary>Scripts the next restore outcomes, in order; once they run out every restore fails.</summary>
+    public FakePublisher WithRestoreOutcomes(params RestoreOutcome[] outcomes)
+    {
+        lock (_restoreRequests)
+        {
+            foreach (RestoreOutcome outcome in outcomes)
+            {
+                _restoreOutcomes.Enqueue(outcome);
+            }
+        }
+
+        return this;
+    }
+
+    /// <summary>Runs <paramref name="beforeRestore"/> inside each restore, after it is recorded and before it answers.</summary>
+    public FakePublisher WithRestoreHook(Func<RestoreRequest, CancellationToken, Task> beforeRestore)
+    {
+        _beforeRestore = beforeRestore;
+        return this;
+    }
+
+    public async Task<RestoreOutcome> RestoreAsync(RestoreRequest request, CancellationToken cancellationToken)
+    {
+        RestoreOutcome? next;
+        lock (_restoreRequests)
+        {
+            _restoreRequests.Add(request);
+            _restoreOutcomes.TryDequeue(out next);
+        }
+
+        if (_beforeRestore is { } hook)
+        {
+            await hook(request, cancellationToken);
+        }
+
+        return next ?? new RestoreOutcome.Failed("No restore outcome was scripted.");
     }
 }
