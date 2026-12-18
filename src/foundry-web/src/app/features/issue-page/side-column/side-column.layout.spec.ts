@@ -66,4 +66,24 @@ describe('issue page side column layout', () => {
     expect(top(el, 'fd-spend-group')).toBeLessThan(top(el, 'fd-classification-group'));
     expect(top(el, 'fd-classification-group')).toBeLessThan(top(el, 'fd-relations-group'));
   });
+
+  it('ends a group one spacing step above the next group\'s heading, with no extra space under its rows', async () => {
+    // Act
+    const el = await render(1200);
+
+    // Assert
+    const rowsBottom = el.querySelector('fd-merge-request-group .side-group__list')!.getBoundingClientRect().bottom;
+    const spacing = parseFloat(getComputedStyle(el).getPropertyValue('--fd-spacing-xl')) * 16;
+    expect(top(el, 'fd-spend-group h2') - rowsBottom).toBe(spacing);
+  });
+
+  it('leaves one spacing step between the Timeline and Classification under 900px', async () => {
+    // Act
+    const el = await render(700);
+
+    // Assert
+    const timelineBottom = el.querySelector('fd-issue-timeline')!.getBoundingClientRect().bottom;
+    const spacing = parseFloat(getComputedStyle(el).getPropertyValue('--fd-spacing-xl')) * 16;
+    expect(top(el, 'fd-classification-group h2') - timelineBottom).toBe(spacing);
+  });
 });

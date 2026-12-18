@@ -66,6 +66,7 @@
 
   > fd-issue-timeline {
     display: block;
+    margin-bottom: var(--fd-spacing-xl);
   }
 
   @media (width >= $issue-page-columns-breakpoint) {
@@ -78,6 +79,7 @@
     > fd-issue-timeline {
       grid-column: 1;
       grid-row: 1 / span 5;
+      margin-bottom: 0;
     }
 
     > .issue-page__pr,

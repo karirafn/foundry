@@ -3,11 +3,15 @@
 
 :host {
   display: block;
-  margin-bottom: var(--fd-spacing-xl);
 }
 
 :host(:empty) {
   display: none;
+}
+
+// On the group's section, not :host: fd-side-rows shares this stylesheet and must not add its own space.
+section {
+  margin-bottom: var(--fd-spacing-xl);
 }
 
 .side-group__heading {
