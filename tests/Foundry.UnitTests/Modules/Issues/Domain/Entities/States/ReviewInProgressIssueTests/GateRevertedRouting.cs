@@ -27,6 +27,8 @@ public sealed class GateRevertedRouting
             .WithGateRevertedPaths(["wwwroot/fonts/Archivo.woff2"])
             .ReviewInProgress();
 
+        reviewing.RecordPullRequestMarkedReady(reviewing.PullRequestUrl);
+
         // Act
         Issue next = reviewing.ResolveVerdict(ReviewVerdictOutcome.ChangesRequested, patchId: null, Findings, DateTimeOffset.UtcNow);
 

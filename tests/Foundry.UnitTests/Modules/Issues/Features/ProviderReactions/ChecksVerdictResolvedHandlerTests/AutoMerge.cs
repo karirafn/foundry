@@ -54,7 +54,7 @@ public sealed class AutoMerge : IAsyncDisposable
         await _connection.DisposeAsync();
     }
 
-    private void SeedChecksPending(MonitoredRepositoryId repositoryId, bool atFixCap = false)
+    private void SeedChecksPending(MonitoredRepositoryId repositoryId, bool atFixCap = false, bool markedReady = false)
     {
         IssueBuilder builder = new IssueBuilder()
             .WithMonitoredRepositoryId(repositoryId)
@@ -62,6 +62,11 @@ public sealed class AutoMerge : IAsyncDisposable
             .WithBranchName("feat/1-test-issue")
             .WithPullRequestUrl("https://github.com/owner/repo/pull/10");
         ChecksPendingIssue checksPending = atFixCap ? builder.ChecksPendingAtCap() : builder.ChecksPending();
+        if (markedReady)
+        {
+            checksPending.MarkedReady();
+        }
+
         _dbContext.Set<Issue>().Add(checksPending);
         _dbContext.SaveChanges();
         _dbContext.ChangeTracker.Clear();
@@ -139,7 +144,7 @@ public sealed class AutoMerge : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedChecksPending(repositoryId);
+        SeedChecksPending(repositoryId, markedReady: true);
 
         // Act
         await _sut.HandleAsync(
@@ -176,7 +181,7 @@ public sealed class AutoMerge : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedChecksPending(repositoryId);
+        SeedChecksPending(repositoryId, markedReady: true);
 
         // Act
         await _sut.HandleAsync(
@@ -211,7 +216,7 @@ public sealed class AutoMerge : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedChecksPending(repositoryId, atFixCap: true);
+        SeedChecksPending(repositoryId, atFixCap: true, markedReady: true);
         FailingCheck failing = new("ci/build", "FAILURE", "https://github.com/owner/repo/actions/runs/1");
 
         // Act

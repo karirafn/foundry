@@ -176,7 +176,11 @@ public sealed class IssueBuilder
         return inProgress;
     }
 
-    public ReviewIssue Review() => ChecksPending().ToReview(_checksOutcome, _verifiedHeadSha, _transitionedAt);
+    /// <summary>
+    /// Builds a <see cref="ReviewIssue"/>: the checks gate resolved the configured outcome, and the mark-ready step
+    /// failed open, so the pull request is not recorded as marked ready (ADR 0120).
+    /// </summary>
+    public ReviewIssue Review() => MarkReadyPending().ResolveMarkReady(marked: false, _transitionedAt);
 
     /// <summary>
     /// Builds a <see cref="MarkReadyPendingIssue"/>: the checks gate resolved the configured outcome on the configured
@@ -300,11 +304,12 @@ public sealed class IssueBuilder
     /// <summary>
     /// Builds a <see cref="ReviewIssue"/> whose review failed open (ADR 0113): the review run of
     /// <see cref="ReviewInProgress"/> failed with <c>verdict_invalid</c>, which is never retried automatically, and its
-    /// Before Ready rebase found the branch up to date (ADR 0128).
+    /// Before Ready rebase found the branch up to date (ADR 0128), and the mark-ready step failed open (ADR 0120).
     /// </summary>
     public ReviewIssue ReviewSkipped() =>
-        (ReviewIssue)RebasePendingBeforeReadyFromSkippedReview()
-            .ResolveRebase(new RebaseOutcome.UpToDate(), _transitionedAt);
+        ((MarkReadyPendingIssue)RebasePendingBeforeReadyFromSkippedReview()
+            .ResolveRebase(new RebaseOutcome.UpToDate(), _transitionedAt))
+            .ResolveMarkReady(marked: false, _transitionedAt);
 
     /// <summary>
     /// Builds a Before Ready <see cref="RebasePendingIssue"/> (ADR 0128) whose review failed open: the review run of
@@ -371,11 +376,12 @@ public sealed class IssueBuilder
 
     /// <summary>A completed issue whose pull request merged, after triage judged it ready as <paramref name="kind"/>.</summary>
     public CompletedIssue MergedFromTriage(IssueKind kind) =>
-        FreshQueuedFromTriage(kind)
+        ((MarkReadyPendingIssue)FreshQueuedFromTriage(kind)
             .Claim(_workerRunId, _transitionedAt)
             .MarkRebasePending(_branchName, _pullRequestUrl, _feedbackCutoffAt, _transitionedAt)
             .MarkChecksPending(_rebaseOutcome, _transitionedAt)
-            .ToReview(_checksOutcome, _verifiedHeadSha, _transitionedAt)
+            .ToReview(_checksOutcome, _verifiedHeadSha, _transitionedAt))
+            .ResolveMarkReady(marked: false, _transitionedAt)
             .ReactToProviderIssueClosed(pullRequestMerged: true, _completedAt)!;
 
     /// <summary>The default questions an awaiting-input terminal asks.</summary>

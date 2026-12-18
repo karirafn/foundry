@@ -186,8 +186,15 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
         return rebasePending;
     }
 
-    private ReviewIssue ToReview(DateTimeOffset transitionedAt)
+    private Issue ToReview(DateTimeOffset transitionedAt)
     {
+        if (!IsPullRequestMarkedReady)
+        {
+            MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromReviewInProgress(this, transitionedAt);
+        AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            return pending;
+        }
+
         ReviewIssue review = ReviewIssue.FromReviewInProgress(this, transitionedAt);
         AddDomainEvent(new Events.IssueInReview(Id, MonitoredRepositoryId, IssueNumber));
         return review;

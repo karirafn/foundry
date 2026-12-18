@@ -24,7 +24,7 @@ public sealed class DemandEscalationCarried
 
     private static ChecksPendingIssue Checking() => Rebasing().MarkChecksPending(new RebaseOutcome.UpToDate(), Now);
 
-    private static ReviewIssue InReview() => Checking().ToReview(new ChecksOutcome.Passed(), Head, Now);
+    private static ReviewIssue InReview() => Checking().ToReviewMarkedReady(new ChecksOutcome.Passed(), Head, Now);
 
     [Fact]
     public void WhenTheEscalatedRevisionIsClaimed_RevisionInProgressKeepsIt()

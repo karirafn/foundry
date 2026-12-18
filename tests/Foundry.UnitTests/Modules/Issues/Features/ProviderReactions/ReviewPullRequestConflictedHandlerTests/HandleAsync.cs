@@ -158,7 +158,7 @@ public sealed class HandleAsync : IAsyncDisposable
         await SeedAsync(ReviewBuilder(repositoryId)
             .RebasePendingAfterConflicts(RebasePendingIssue.MaxRebaseConflictAttempts)
             .MarkChecksPending(new RebaseOutcome.Conflict(), Now)
-            .ToReview(new ChecksOutcome.Passed(), VerifiedHead, Now));
+            .ToReviewMarkedReady(new ChecksOutcome.Passed(), VerifiedHead, Now));
 
         // Act
         await _sut.HandleAsync(

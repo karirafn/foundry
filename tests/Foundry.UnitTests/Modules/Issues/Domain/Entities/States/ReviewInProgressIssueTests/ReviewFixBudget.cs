@@ -104,6 +104,6 @@ public sealed class ReviewFixBudget
                 .Claim(WorkerRunId.New(), DateTimeOffset.UtcNow);
         }
 
-        return (ReviewIssue)reviewing.ResolveVerdict(ReviewVerdictOutcome.ChangesRequested, patchId: null, Findings, DateTimeOffset.UtcNow);
+        return (ReviewIssue)reviewing.MarkedReady().ResolveVerdict(ReviewVerdictOutcome.ChangesRequested, patchId: null, Findings, DateTimeOffset.UtcNow);
     }
 }

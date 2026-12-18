@@ -85,6 +85,8 @@ public sealed class ResolveVerdictWithReview
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
 
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
+
         // Act
         Issue next = checksPending.ResolveVerdict(
             new ChecksOutcome.Passed(),
@@ -129,6 +131,8 @@ public sealed class ResolveVerdictWithReview
     {
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
+
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
         Issue next = checksPending.ResolveVerdict(outcome, autoMerge: true, reviewPullRequests: true, Head, DateTimeOffset.UtcNow);

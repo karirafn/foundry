@@ -124,11 +124,18 @@ public sealed class MergePendingIssue : Issue
     /// Foundry did not merge (<see cref="MergeOutcome.Disabled"/> or <see cref="MergeOutcome.Skipped"/>): the
     /// issue waits in review for a person, with the reason recorded.
     /// </summary>
-    public ReviewIssue ToReview(MergeOutcome mergeOutcome, DateTimeOffset transitionedAt)
+    public Issue ToReview(MergeOutcome mergeOutcome, DateTimeOffset transitionedAt)
     {
         if (mergeOutcome is MergeOutcome.Merged)
         {
             throw new ArgumentException("A merged pull request completes the issue; it never goes to review.", nameof(mergeOutcome));
+        }
+
+        if (!IsPullRequestMarkedReady)
+        {
+            MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromMergePending(this, mergeOutcome, transitionedAt);
+        AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            return pending;
         }
 
         ReviewIssue review = ReviewIssue.FromMergePending(this, mergeOutcome, transitionedAt);

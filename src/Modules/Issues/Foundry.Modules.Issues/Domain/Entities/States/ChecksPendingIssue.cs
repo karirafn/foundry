@@ -281,7 +281,8 @@ public sealed class ChecksPendingIssue : Issue
     /// (ADR 0128).</item>
     /// <item><b>Fix:</b> <see cref="ChecksOutcome.StillFailing"/> naming a failing check whose script ran, under the
     /// fix cap → a <see cref="RevisionTrigger.FailedChecks"/> revision naming only such checks (issue #968).</item>
-    /// <item><b>Review:</b> everything else → <see cref="ReviewIssue"/> carrying the outcome.</item>
+    /// <item><b>Review:</b> everything else → <see cref="ReviewIssue"/> carrying the outcome, through
+    /// <see cref="MarkReadyPendingIssue"/> while the pull request is not yet marked ready (ADR 0120).</item>
     /// </list>
     /// A passed verdict with no head routes to review: a merge must be pinned to a commit. So does one on an issue
     /// whose revisions a person's review feedback drove (<see cref="Issue.HasPersonFeedback"/>, issue #917), so the
@@ -366,10 +367,18 @@ public sealed class ChecksPendingIssue : Issue
 
     /// <summary>
     /// Resolves the gate to review. <paramref name="verifiedHeadSha"/> is the head commit the status read returned
-    /// in the poll that resolved <paramref name="checksOutcome"/>, or <see langword="null"/> when it is unknown.
+    /// in the poll that resolved <paramref name="checksOutcome"/>, or <see langword="null"/> when it is unknown. An
+    /// issue whose pull request is not yet marked ready goes through <see cref="MarkReadyPendingIssue"/> first (ADR 0120).
     /// </summary>
-    public ReviewIssue ToReview(ChecksOutcome checksOutcome, string? verifiedHeadSha, DateTimeOffset transitionedAt)
+    public Issue ToReview(ChecksOutcome checksOutcome, string? verifiedHeadSha, DateTimeOffset transitionedAt)
     {
+        if (!IsPullRequestMarkedReady)
+        {
+            MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromChecksPending(this, checksOutcome, verifiedHeadSha, transitionedAt);
+        AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            return pending;
+        }
+
         ReviewIssue review = ReviewIssue.FromChecksPending(this, checksOutcome, verifiedHeadSha, transitionedAt);
         AddDomainEvent(new Events.IssueInReview(Id, MonitoredRepositoryId, IssueNumber));
         return review;

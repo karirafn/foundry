@@ -47,7 +47,7 @@ public sealed class HandleAsync : IAsyncDisposable
         await _connection.DisposeAsync();
     }
 
-    private void SeedMergePending(MonitoredRepositoryId repositoryId)
+    private void SeedMergePending(MonitoredRepositoryId repositoryId, bool markedReady = false)
     {
         MergePendingIssue mergePending = new IssueBuilder()
             .WithMonitoredRepositoryId(repositoryId)
@@ -55,6 +55,11 @@ public sealed class HandleAsync : IAsyncDisposable
             .WithBranchName("feat/1-test-issue")
             .WithPullRequestUrl("https://github.com/owner/repo/pull/10")
             .MergePending();
+        if (markedReady)
+        {
+            mergePending.MarkedReady();
+        }
+
         _dbContext.Set<Issue>().Add(mergePending);
         _dbContext.SaveChanges();
         _dbContext.ChangeTracker.Clear();
@@ -102,7 +107,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedMergePending(repositoryId);
+        SeedMergePending(repositoryId, markedReady: true);
 
         // Act
         await _sut.HandleAsync(new MergeResolved(repositoryId, 1, "disabled"), TestContext.Current.CancellationToken);
@@ -111,6 +116,23 @@ public sealed class HandleAsync : IAsyncDisposable
         ReviewIssue review = (await LoadAsync(repositoryId)).ShouldBeOfType<ReviewIssue>();
         review.MergeOutcome.ShouldBe(new MergeOutcome.Disabled());
         _dispatcher.DispatchedEvents.OfType<IssueInReview>().ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task WhenSkippedOnAnUnmarkedPullRequest_MovesToMarkReadyPending()
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        SeedMergePending(repositoryId);
+
+        // Act
+        await _sut.HandleAsync(new MergeResolved(repositoryId, 1, "skipped", "provider_error"), TestContext.Current.CancellationToken);
+
+        // Assert
+        MarkReadyPendingIssue pending = (await LoadAsync(repositoryId)).ShouldBeOfType<MarkReadyPendingIssue>();
+        pending.MergeOutcome.ShouldBe(new MergeOutcome.Skipped("provider_error"));
+        _dispatcher.DispatchedEvents.OfType<IssueMarkReadyPending>().ShouldHaveSingleItem();
+        _dispatcher.DispatchedEvents.OfType<IssueInReview>().ShouldBeEmpty();
     }
 
     [Fact]
@@ -148,7 +170,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedMergePending(repositoryId);
+        SeedMergePending(repositoryId, markedReady: true);
 
         // Act
         await _sut.HandleAsync(new MergeResolved(repositoryId, 1, "skipped", reason), TestContext.Current.CancellationToken);
@@ -163,7 +185,7 @@ public sealed class HandleAsync : IAsyncDisposable
     {
         // Arrange
         MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
-        SeedMergePending(repositoryId);
+        SeedMergePending(repositoryId, markedReady: true);
 
         // Act
         await _sut.HandleAsync(new MergeResolved(repositoryId, 1, "squashed"), TestContext.Current.CancellationToken);

@@ -63,7 +63,7 @@ public sealed class HandleAsync : IAsyncDisposable
             .WithFeedbackCutoffAt(feedbackCutoffAt)
             .WithRebaseOutcome(new RebaseOutcome.Rebased())
             .ChecksPendingAtCap()
-            .ToReview(new ChecksOutcome.StillFailing([]), "0a1b2c3d", Now.AddHours(-1));
+            .ToReviewMarkedReady(new ChecksOutcome.StillFailing([]), "0a1b2c3d", Now.AddHours(-1));
         _dbContext.Set<Issue>().Add(review);
         _dbContext.SaveChanges();
         _dbContext.ChangeTracker.Clear();
