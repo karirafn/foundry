@@ -210,7 +210,7 @@ describe('IssuePageComponent', () => {
     expect(headings[0].getAttribute('tabindex')).toBe('-1');
   });
 
-  it('renders the header, then the status, then the Timeline, then the facts', async () => {
+  it('renders the header, then the status, then the Timeline beside the side groups', async () => {
     // Arrange
     const { el, httpMock, render } = await setup();
 
@@ -219,10 +219,19 @@ describe('IssuePageComponent', () => {
     await render();
 
     // Assert
-    const layers = Array.from(el.querySelectorAll('fd-pane-header, fd-pane-status, fd-issue-timeline, fd-pane-facts')).map((n) =>
-      n.tagName.toLowerCase());
-    expect(layers).toEqual(['fd-pane-header', 'fd-pane-status', 'fd-issue-timeline', 'fd-pane-facts']);
-    expect(el.querySelector('fd-pane-facts dl')).not.toBeNull();
+    const layers = Array.from(el.querySelectorAll(
+      'fd-pane-header, fd-pane-status, fd-merge-request-group, fd-spend-group, fd-issue-timeline, fd-classification-group, fd-relations-group',
+    )).map((n) => n.tagName.toLowerCase());
+    expect(layers).toEqual([
+      'fd-pane-header',
+      'fd-pane-status',
+      'fd-merge-request-group',
+      'fd-spend-group',
+      'fd-issue-timeline',
+      'fd-classification-group',
+      'fd-relations-group',
+    ]);
+    expect(el.querySelector('fd-classification-group dl')).not.toBeNull();
   });
 
   it('shows the author on the header line once the detail lands', async () => {
@@ -379,14 +388,14 @@ describe('IssuePageComponent', () => {
     expect(text(el.querySelector('fd-timeline-run .timeline-run__body'))).toContain('Bundled three changes.');
   });
 
-  it('shows the facts skeleton under the status skeleton while the detail loads', async () => {
+  it('shows no side groups while the detail loads', async () => {
     // Act
     const { el, httpMock } = await setup();
 
     // Assert
     httpMock.expectOne('/api/issues/f');
     expect(el.querySelector('fd-pane-status [aria-busy="true"]')).not.toBeNull();
-    expect(el.querySelector('fd-pane-facts [aria-busy="true"]')).not.toBeNull();
+    expect(el.querySelector('fd-classification-group dl')).toBeNull();
     expect(el.querySelector('fd-pane-activity')).toBeNull();
   });
 
@@ -516,7 +525,7 @@ describe('IssuePageComponent', () => {
 
     // Assert
     expect(el.textContent).toContain('This issue is no longer tracked.');
-    expect(el.querySelector('fd-pane-facts')).toBeNull();
+    expect(el.querySelector('fd-classification-group')).toBeNull();
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 404 }));
   });
 

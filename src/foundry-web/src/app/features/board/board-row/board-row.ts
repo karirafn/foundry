@@ -13,6 +13,7 @@ import { IssueSummary } from '../../issues/issue.model';
 import { IssueOrigin, IssueOriginState } from '../../issue-page/issue-origin';
 import { CardPhase } from '../board-state.service';
 import { IssueRefComponent } from '../issue-ref/issue-ref';
+import { siblingIssueUrl } from '../../../shared/utils/provider.util';
 
 /**
  * The board's issue row, one five-track grid for every band: a projected `[rowLead]`, the repository
@@ -99,9 +100,3 @@ interface ConflictWait {
   readonly holderUrl: string | null;
 }
 
-// Both providers end an issue URL in its number within the repository (GitHub `/issues/N`, GitLab `/-/issues/N`),
-// so the holder's page is the row's URL with that number swapped.
-function siblingIssueUrl(url: string, issueNumber: number): string | null {
-  const match = /^(.*\/)\d+\/?$/.exec(url);
-  return match === null ? null : `${match[1]}${issueNumber}`;
-}

@@ -55,34 +55,36 @@
   margin: var(--fd-spacing-xl) 0 0;
 }
 
-// One column on narrow screens; on wide ones the facts sit beside the sections.
+// One column on narrow screens: Merge request and Spend sit under Now, Classification and Relations
+// below the Timeline. On wide ones the four groups stack in a second column beside the Timeline.
 .issue-page__body {
   margin-top: var(--fd-spacing-xl);
 
   > * {
-    display: block;
     min-width: 0;
   }
 
-  > .issue-page__facts {
-    margin-top: var(--fd-spacing-2xl);
+  > fd-issue-timeline {
+    display: block;
   }
 
   @media (width >= $issue-page-columns-breakpoint) {
     align-items: start;
     column-gap: var(--fd-spacing-3xl);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 20rem;
-    grid-template-rows: auto auto auto 1fr;
+    grid-template-columns: minmax(0, 1fr) 17.5rem;
+    grid-template-rows: repeat(4, auto) 1fr;
 
-    > * {
+    > fd-issue-timeline {
       grid-column: 1;
+      grid-row: 1 / span 5;
     }
 
-    > .issue-page__facts {
-      margin-top: 0;
+    > .issue-page__pr,
+    > .issue-page__spend,
+    > .issue-page__classification,
+    > .issue-page__relations {
       grid-column: 2;
-      grid-row: 1 / span 4;
     }
   }
 }
