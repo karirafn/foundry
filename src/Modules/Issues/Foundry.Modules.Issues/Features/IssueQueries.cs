@@ -678,7 +678,8 @@ internal sealed class IssueQueries(
             AwaitsPostmortem: IssueLifecyclePath.AwaitsPostmortem(issue, latestPostmortem, postmortems.Now),
             ConflictWaitsFor: conflictWaits.TryGetValue((issue.MonitoredRepositoryId, issue.IssueNumber), out int holder)
                 ? holder
-                : null);
+                : null,
+            PullRequestMarkedReady: issue.IsPullRequestMarkedReady);
     }
 
     private static string? QuestionPostStatusName(Issue issue) =>

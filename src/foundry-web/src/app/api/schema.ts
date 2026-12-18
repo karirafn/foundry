@@ -1954,6 +1954,8 @@ export interface components {
             awaitsPostmortem: boolean;
             /** Format: int32 */
             conflictWaitsFor?: null | number | string;
+            /** @default false */
+            pullRequestMarkedReady: boolean;
         };
         IssueTimeline: {
             rounds: components["schemas"]["TimelineRound"][];
