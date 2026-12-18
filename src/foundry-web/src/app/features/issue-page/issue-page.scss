@@ -15,6 +15,18 @@
   color: var(--fd-text-secondary);
   font-size: 0.8125rem;
   margin-bottom: var(--fd-spacing-md);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--fd-spacing-lg);
+
+  .issue-page__next {
+    white-space: nowrap;
+  }
+
+  .issue-page__next-count {
+    margin-left: 0.4rem;
+  }
 
   ol {
     display: flex;

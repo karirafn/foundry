@@ -14,6 +14,16 @@
             }
           </li>
         </ol>
+        @if (!notFound()) {
+          @if (nextNeedingYou(); as next) {
+            <span class="issue-page__next">
+              <a [routerLink]="['/issues', next.issue.id]">Next that needs you: #{{ next.issue.issueNumber }}</a>
+              @if (next.more > 0) {
+                <span class="issue-page__next-count">{{ next.more }} more</span>
+              }
+            </span>
+          }
+        }
       </nav>
 
       @if (notFound()) {

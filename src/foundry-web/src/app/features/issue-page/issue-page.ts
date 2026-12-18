@@ -22,6 +22,7 @@ import { Subscription, map } from 'rxjs';
 import { LoadOutcome, combineOutcomes } from '../../core/models/load-outcome';
 import { ConnectionGateComponent } from '../../shared/components/connection-gate/connection-gate';
 import { WORKING_STATES } from '../../shared/utils/issue-state';
+import { buildBoardGroups } from '../board/board.model';
 import { IssueDetail, IssueSummary } from '../issues/issue.model';
 import { IssueService, SAFE_ID_RE } from '../issues/issue.service';
 import { WorkerRunDetail } from '../workers/worker-run.model';
@@ -101,6 +102,20 @@ export class IssuePageComponent implements OnInit {
   protected readonly summary: Signal<IssueSummary | null> = computed(() => {
     const id = this.issueId();
     return this.issueService.issues().find((i) => i.id === id) ?? this.detail()?.summary ?? null;
+  });
+
+  /** The issues that need a person, in the Board's needs order, without the viewed one. */
+  private readonly _othersNeedingYou: Signal<readonly IssueSummary[]> = computed(() => {
+    const id = this.issueId();
+    return buildBoardGroups(this.issueService.issues(), [], [], null)
+      .needs.map((item) => item.issue)
+      .filter((issue) => issue.needsAction && issue.id !== id);
+  });
+
+  /** The next issue that needs a person and how many more follow it; null when none does. */
+  protected readonly nextNeedingYou: Signal<{ readonly issue: IssueSummary; readonly more: number } | null> = computed(() => {
+    const [next, ...rest] = this._othersNeedingYou();
+    return next === undefined ? null : { issue: next, more: rest.length };
   });
 
   protected readonly queuePosition: Signal<number | null> = computed(() => {
