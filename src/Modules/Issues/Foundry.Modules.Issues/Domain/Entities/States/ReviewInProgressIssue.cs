@@ -191,7 +191,7 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
         if (!IsPullRequestMarkedReady)
         {
             MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromReviewInProgress(this, transitionedAt);
-        AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
             return pending;
         }
 

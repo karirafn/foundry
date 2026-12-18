@@ -297,7 +297,7 @@ public sealed class RebasePendingIssue : Issue
         if (!IsPullRequestMarkedReady)
         {
             MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromFailedCatchUp(this, rebaseOutcome, transitionedAt);
-        AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
             return pending;
         }
 
@@ -316,7 +316,7 @@ public sealed class RebasePendingIssue : Issue
         if (!IsPullRequestMarkedReady)
         {
             MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromBeforeReady(this, rebaseOutcome, transitionedAt);
-        AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
             return pending;
         }
 

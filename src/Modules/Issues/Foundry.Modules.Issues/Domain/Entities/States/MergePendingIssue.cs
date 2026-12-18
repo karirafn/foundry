@@ -134,7 +134,7 @@ public sealed class MergePendingIssue : Issue
         if (!IsPullRequestMarkedReady)
         {
             MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromMergePending(this, mergeOutcome, transitionedAt);
-        AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
             return pending;
         }
 

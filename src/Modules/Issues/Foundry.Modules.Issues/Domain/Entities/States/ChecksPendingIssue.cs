@@ -374,8 +374,12 @@ public sealed class ChecksPendingIssue : Issue
     {
         if (!IsPullRequestMarkedReady)
         {
-            MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromChecksPending(this, checksOutcome, verifiedHeadSha, transitionedAt);
-        AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromChecksPending(
+                this,
+                checksOutcome,
+                verifiedHeadSha,
+                transitionedAt);
+            AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
             return pending;
         }
 
