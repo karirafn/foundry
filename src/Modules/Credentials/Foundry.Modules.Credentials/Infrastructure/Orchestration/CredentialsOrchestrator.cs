@@ -237,6 +237,9 @@ internal sealed class CredentialsOrchestrator(IDockerContainerRuntime runtime) :
                     "claude",
                     "-p",
                     spec.Prompt,
+                    "--output-format",
+                    "stream-json",
+                    "--verbose",
                 ],
                 Env = env,
                 Labels = new Dictionary<string, string>
@@ -253,31 +256,29 @@ internal sealed class CredentialsOrchestrator(IDockerContainerRuntime runtime) :
 
             string containerId = await runtime.CreateAndStartAsync(createParams, cancellationToken);
 
-            StringBuilder logs = new();
+            // Keep the tail: the stream-json result line is the last line, so the head must not win.
+            Queue<string> tail = new();
+            int tailLength = 0;
+            int separatorLength = Environment.NewLine.Length;
 
             await foreach (string line in runtime.StreamLogsAsync(containerId, cancellationToken))
             {
-                if (logs.Length >= ProbeLogMaxLength)
-                {
-                    break;
-                }
-
-                if (logs.Length > 0)
-                {
-                    logs.AppendLine();
-                }
-
-                int remaining = ProbeLogMaxLength - logs.Length;
-                if (remaining <= 0)
-                {
-                    break;
-                }
-
                 string redacted = SecretRedactor.Redact(line);
-                logs.Append(redacted.Length > remaining ? redacted[..remaining] : redacted);
+                if (redacted.Length > ProbeLogMaxLength)
+                {
+                    redacted = redacted[^ProbeLogMaxLength..];
+                }
+
+                tail.Enqueue(redacted);
+                tailLength += redacted.Length + separatorLength;
+
+                while (tailLength - separatorLength > ProbeLogMaxLength)
+                {
+                    tailLength -= tail.Dequeue().Length + separatorLength;
+                }
             }
 
-            return Result<string>.Ok(logs.ToString());
+            return Result<string>.Ok(string.Join(Environment.NewLine, tail));
         }
         catch (DockerApiException ex)
         {
