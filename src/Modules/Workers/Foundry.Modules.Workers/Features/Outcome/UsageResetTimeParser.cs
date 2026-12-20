@@ -139,14 +139,11 @@ internal static partial class UsageResetTimeParser
 
         int year = TimeZoneInfo.ConvertTime(utcNow, zone).Year;
 
-        if (!TryBuildLocal(year, month, day, timeOfDay, out DateTime local))
-        {
-            return null;
-        }
+        // A date missing from this year (Feb 29 in a non-leap year) is tried in the next.
+        bool existsThisYear = TryBuildLocal(year, month, day, timeOfDay, out DateTime local);
+        DateTimeOffset candidateUtc = existsThisYear ? ToUtc(local, zone) : default;
 
-        DateTimeOffset candidateUtc = ToUtc(local, zone);
-
-        if (candidateUtc < utcNow.AddDays(-1))
+        if (!existsThisYear || candidateUtc < utcNow.AddDays(-1))
         {
             if (!TryBuildLocal(year + 1, month, day, timeOfDay, out local))
             {
