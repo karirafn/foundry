@@ -103,8 +103,7 @@ public sealed class RunCreditProbe
         // Act
         await sut.RunCreditProbeAsync(OAuthSpec(), CancellationToken.None);
 
-        // Assert — argv form: ["timeout", "<seconds>", "claude", "-p", "<prompt>", "--output-format", "stream-json", "--verbose"]
-        // No shell interpretation of prompt or timeout value. stream-json yields the result line the parser needs.
+        // Assert — direct argv, so the shell never interprets the prompt; stream-json yields the result line
         CreateContainerParameters captured = runtime.LastCreateAndStartParameters.ShouldNotBeNull();
         IList<string> cmd = captured.Cmd.ShouldNotBeNull();
         cmd.ShouldSatisfyAllConditions(
@@ -112,10 +111,7 @@ public sealed class RunCreditProbe
             () => cmd[1].ShouldBe(CreditProbeSpec.DefaultTimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             () => cmd[2].ShouldBe("claude"),
             () => cmd[3].ShouldBe("-p"),
-            () => cmd[4].ShouldBe(CreditProbeSpec.DefaultPrompt),
-            () => cmd[5].ShouldBe("--output-format"),
-            () => cmd[6].ShouldBe("stream-json"),
-            () => cmd[7].ShouldBe("--verbose"));
+            () => cmd.Skip(4).ShouldBe([CreditProbeSpec.DefaultPrompt, "--output-format", "stream-json", "--verbose"]));
     }
 
     [Fact]
@@ -154,6 +150,50 @@ public sealed class RunCreditProbe
         result.IsSuccess.ShouldBeTrue();
         Result<string>.Success success = result.ShouldBeOfType<Result<string>.Success>();
         success.Value.Length.ShouldBeLessThanOrEqualTo(capBytes);
+    }
+
+    [Fact]
+    public async Task WhenOversizedLinePrecedesResultLine_KeepsResultLineWhole()
+    {
+        // Arrange — the stream-json result line arrives last, after output larger than the cap
+        const int capBytes = 65_536;
+        const string resultLine = """{"type":"result","subtype":"success","is_error":false,"result":"ok"}""";
+        string[] lines =
+        [
+            new string('x', capBytes * 2),
+            .. Enumerable.Repeat(new string('y', 1024), 100),
+            resultLine,
+        ];
+        FakeDockerContainerRuntime runtime = new FakeDockerContainerRuntime()
+            .WithStreamLogLines(lines);
+        CredentialsOrchestrator sut = BuildSut(runtime);
+
+        // Act
+        Result<string> result = await sut.RunCreditProbeAsync(OAuthSpec(), CancellationToken.None);
+
+        // Assert
+        Result<string>.Success success = result.ShouldBeOfType<Result<string>.Success>();
+        success.Value.Length.ShouldBeLessThanOrEqualTo(capBytes);
+        success.Value.ShouldEndWith(resultLine);
+    }
+
+    [Fact]
+    public async Task WhenSingleLineExceedsCap_KeepsItsTail()
+    {
+        // Arrange
+        const int capBytes = 65_536;
+        string line = new string('a', capBytes) + "TAIL";
+        FakeDockerContainerRuntime runtime = new FakeDockerContainerRuntime()
+            .WithStreamLogLines(line);
+        CredentialsOrchestrator sut = BuildSut(runtime);
+
+        // Act
+        Result<string> result = await sut.RunCreditProbeAsync(OAuthSpec(), CancellationToken.None);
+
+        // Assert
+        Result<string>.Success success = result.ShouldBeOfType<Result<string>.Success>();
+        success.Value.Length.ShouldBe(capBytes);
+        success.Value.ShouldEndWith("TAIL");
     }
 
     [Fact]
