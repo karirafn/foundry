@@ -35,7 +35,8 @@ public sealed class Classify
     {
         // Arrange — real capture: `docker logs --timestamps` of
         // `claude -p "Reply with one word: ok" --output-format stream-json --verbose`
-        // on foundry-claude-login:local (Claude Code 2.1.337), 2026-12-20.
+        // on foundry-claude-login:local (Claude Code 2.1.337), 2026-12-20;
+        // credential_expires_at and resetsAt values were replaced with dummies.
         string logs = File.ReadAllText(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "ProbeLogs", "stream-json-probe.log"));
 

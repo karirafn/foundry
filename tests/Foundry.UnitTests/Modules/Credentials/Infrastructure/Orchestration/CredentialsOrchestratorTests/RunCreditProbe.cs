@@ -138,7 +138,8 @@ public sealed class RunCreditProbe
         const int capBytes = 65_536;
         string longLine = new('x', 1024);
         // 100 lines × 1024 chars = 102400 bytes — well above the cap
-        string[] floodLines = Enumerable.Repeat(longLine, 100).ToArray();
+        const string lastLine = "LAST-LINE";
+        string[] floodLines = [.. Enumerable.Repeat(longLine, 100), lastLine];
         FakeDockerContainerRuntime runtime = new FakeDockerContainerRuntime()
             .WithStreamLogLines(floodLines);
         CredentialsOrchestrator sut = BuildSut(runtime);
@@ -150,6 +151,7 @@ public sealed class RunCreditProbe
         result.IsSuccess.ShouldBeTrue();
         Result<string>.Success success = result.ShouldBeOfType<Result<string>.Success>();
         success.Value.Length.ShouldBeLessThanOrEqualTo(capBytes);
+        success.Value.ShouldEndWith(lastLine);
     }
 
     [Fact]
