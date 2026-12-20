@@ -26,10 +26,10 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Dispatch.WorkerDispatchServ
 /// </summary>
 public sealed class DispatchPausedEventDispatch : WorkerDispatchServiceTestBase
 {
-    private const string UsageLimitedFutureOutput =
-        """
+    private static readonly string UsageLimitedFutureOutput =
+        $$"""
         Some prior output
-        {"type":"result","terminal_reason":"blocking_limit","result":"resets at 2099-01-01T00:00:00Z"}
+        {"type":"result","terminal_reason":"blocking_limit","result":"resets at {{DateTimeOffset.UtcNow.AddDays(3):yyyy-MM-ddTHH:mm:ssZ}}"}
         """;
 
     private const string UsageLimitedPastOutput =
@@ -57,7 +57,7 @@ public sealed class DispatchPausedEventDispatch : WorkerDispatchServiceTestBase
         WorkerStatus exitedStatus,
         IIntegrationEventProcessor? integrationEventProcessor = null)
     {
-        IContainerOutputParser outputParser = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+        IContainerOutputParser outputParser = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
         ExitedWorkerOrchestrator orchestrator = new(exitedStatus, containerLogs);
 
         return BuildService(

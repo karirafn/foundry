@@ -15,12 +15,14 @@ namespace Foundry.Modules.Workers.Features.Outcome;
 internal sealed partial class ContainerOutputParser(
     ILogger<ContainerOutputParser> logger,
     IPlanUsageWindowReader planUsageWindowReader,
-    TimeProvider? timeProvider = null) : IContainerOutputParser
+    TimeProvider timeProvider) : IContainerOutputParser
 {
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-
     private const int MaxLogLength = 65_536;    // 64 KB
     private const string MaxTurnsSubtype = "error_max_turns";
+
+    // Usage limits reset within a week, so a reset further out than a month is a misread of the text (or an
+    // untrusted worker's claim) and must not pause dispatch that long; it falls back to CreditsExhausted.
+    private const int MaxUsageLimitResetHorizonDays = 31;
 
     private static readonly FrozenSet<string> UsageLimitReasons = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -61,9 +63,10 @@ internal sealed partial class ContainerOutputParser(
 
         if (IsUsageLimit(apiErrorStatus, terminalReason))
         {
-            DateTimeOffset? resetsAt = UsageResetTimeParser.TryParse(resultText, _timeProvider.GetUtcNow());
+            DateTimeOffset utcNow = timeProvider.GetUtcNow();
+            DateTimeOffset? resetsAt = UsageResetTimeParser.TryParse(resultText, utcNow);
 
-            return resetsAt is not null
+            return resetsAt is not null && resetsAt.Value <= utcNow.AddDays(MaxUsageLimitResetHorizonDays)
                 ? new ContainerOutputParseResult.UsageLimited(resetsAt.Value)
                 : new ContainerOutputParseResult.CreditsExhausted();
         }

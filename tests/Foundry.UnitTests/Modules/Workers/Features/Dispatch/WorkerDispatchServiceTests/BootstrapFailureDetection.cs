@@ -54,7 +54,7 @@ public sealed class BootstrapFailureDetection : WorkerDispatchServiceTestBase
         WorkerStatus exitedStatus,
         IIntegrationEventDispatcher? integrationEventDispatcher = null)
     {
-        IContainerOutputParser outputParser = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+        IContainerOutputParser outputParser = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
         ExitedWorkerOrchestrator orchestrator = new(exitedStatus, containerLogs);
 
         return base.BuildService(

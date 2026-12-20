@@ -13,7 +13,7 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Outcome.ProbeOutcomeClassif
 public sealed class Classify
 {
     private readonly IProbeOutcomeClassifier _sut = new ProbeOutcomeClassifier(
-        new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()));
+        new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System));
 
     [Fact]
     public void WhenLogsProduceNormalExit_ReturnsAvailable()

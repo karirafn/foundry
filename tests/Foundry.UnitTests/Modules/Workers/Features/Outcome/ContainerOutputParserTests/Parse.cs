@@ -16,11 +16,11 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Outcome.ContainerOutputPars
 
 public sealed class Parse
 {
-    private readonly IContainerOutputParser _sut = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+    private readonly IContainerOutputParser _sut = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
 
     private static ContainerOutputParser BuildParserWithCapture(CapturingLogger logger)
     {
-        return new ContainerOutputParser(new CapturingLoggerAdapter(logger), new PlanUsageWindowReader());
+        return new ContainerOutputParser(new CapturingLoggerAdapter(logger), new PlanUsageWindowReader(), TimeProvider.System);
     }
 
     private sealed class CapturingLoggerAdapter(CapturingLogger inner) : ILogger<ContainerOutputParser>
@@ -1135,19 +1135,24 @@ public sealed class Parse
     public void WhenTwoResultEvents_LastResultWins()
     {
         // Arrange — a background subagent notification re-wakes the session and a second result follows
+        DateTimeOffset now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+        ContainerOutputParser sut = new(
+            NullLogger<ContainerOutputParser>.Instance,
+            new PlanUsageWindowReader(),
+            new FakeTimeProvider(now));
         string log = """
             {"type":"result","subtype":"success","is_error":false,"num_turns":3,"result":"First pass done."}
             {"type":"system","subtype":"task_notification","task_id":"t1","status":"completed"}
             {"type":"assistant","message":{"content":[{"type":"text","text":"Resuming."}]}}
-            {"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"Usage limit. Resets at 2099-01-01T00:00:00Z.","terminal_reason":"blocking_limit"}
+            {"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"Usage limit. Resets at 2026-12-20T00:00:00Z.","terminal_reason":"blocking_limit"}
             """;
 
         // Act
-        ContainerOutputParseResult result = _sut.Parse(log);
+        ContainerOutputParseResult result = sut.Parse(log);
 
         // Assert
         ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
-        limited.ResetsAt.ShouldBe(new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero));
     }
 
     [Fact]
@@ -1490,6 +1495,91 @@ public sealed class Parse
 
         // Assert
         result.ShouldBeOfType<ContainerOutputParseResult.CreditsExhausted>();
+    }
+
+    [Fact]
+    public void WhenBareTimeResetIsLaterToday_ResolvesToTodayAtThatTime()
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt("resets 3pm (UTC)", now);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2026, 12, 18, 15, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void WhenBareTimeResetHasPassedToday_ResolvesToTomorrowAtThatTime()
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 12, 18, 16, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt("resets 3pm (UTC)", now);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2026, 12, 19, 15, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void WhenBareTimeResetInIanaZoneHasPassed_ResolvesToTomorrowInThatZone()
+    {
+        // Arrange — 10am in New York (15:00Z) has passed at 20:00Z on Dec 18
+        DateTimeOffset now = new(2026, 12, 18, 20, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt("resets 10am (America/New_York)", now);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2026, 12, 19, 15, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void WhenDatedResetIsMoreThanAMonthAway_ReturnsCreditsExhausted()
+    {
+        // Arrange — Dec 20 read on Jan 10 resolves to the next Dec 20, about 11 months ahead
+        DateTimeOffset now = new(2027, 1, 10, 9, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt("resets Dec 20, 10am (UTC)", now);
+
+        // Assert
+        result.ShouldBeOfType<ContainerOutputParseResult.CreditsExhausted>();
+    }
+
+    [Fact]
+    public void WhenIsoResetIsMoreThanAMonthAway_ReturnsCreditsExhausted()
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+        string resetText = $"resets at {now.AddDays(60):yyyy-MM-ddTHH:mm:ssZ}";
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt(resetText, now);
+
+        // Assert
+        result.ShouldBeOfType<ContainerOutputParseResult.CreditsExhausted>();
+    }
+
+    [Fact]
+    public void WhenIsoResetIsAWeekAway_ReturnsUsageLimited()
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+        DateTimeOffset expected = now.AddDays(6);
+        string resetText = $"resets at {expected:yyyy-MM-ddTHH:mm:ssZ}";
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt(resetText, now);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(expected);
     }
 
     [Theory]

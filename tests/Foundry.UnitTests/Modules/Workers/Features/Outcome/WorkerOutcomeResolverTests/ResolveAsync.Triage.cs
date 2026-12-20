@@ -47,8 +47,8 @@ public sealed partial class ResolveAsync
     private static WorkerOutcomeResolver BuildTriageResolver() =>
         new(
             new NoProviderCallsQueries(),
-            new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()),
-            [new TriageOutcomeResolver(new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()))],
+            new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System),
+            [new TriageOutcomeResolver(new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System))],
             prRetryDelay: TimeSpan.Zero);
 
     [Fact]

@@ -22,7 +22,7 @@ public sealed class Classify
         """2026-11-01T10:00:01.000000001Z {"type":"system","subtype":"init","model":"claude-opus-5-5"}""" + "\n";
 
     private static readonly IContainerOutputParser Parser =
-        new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+        new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
 
     // The line workers/entrypoint.sh prints (report_claude_signaled) when claude dies of a signal.
     private static string Marker(int signal, string oomKill) =>
