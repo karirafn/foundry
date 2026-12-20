@@ -148,7 +148,7 @@ public sealed class RunVerdictCapture : WorkerDispatchServiceTestBase
 
         return BuildService(
             new ExitedWorkerOrchestrator(exitedStatus, log),
-            containerOutputParser: new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()),
+            containerOutputParser: new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System),
             postExitProviderQueries: queries);
     }
 

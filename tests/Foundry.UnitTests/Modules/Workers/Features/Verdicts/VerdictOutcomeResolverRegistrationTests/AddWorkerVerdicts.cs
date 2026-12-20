@@ -29,6 +29,7 @@ public sealed class AddWorkerVerdicts
         ServiceCollection services = new();
         services.AddSingleton<ILogger<ContainerOutputParser>>(NullLogger<ContainerOutputParser>.Instance);
         services.AddSingleton<IPlanUsageWindowReader, PlanUsageWindowReader>();
+        services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IContainerOutputParser, ContainerOutputParser>();
         services.AddSingleton<IWorkerRoleCatalogStore>(StubWorkerRoleCatalogStore.Empty());
         services.AddWorkerVerdicts();

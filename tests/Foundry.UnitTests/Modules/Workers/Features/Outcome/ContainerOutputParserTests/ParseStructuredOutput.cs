@@ -13,7 +13,7 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Outcome.ContainerOutputPars
 
 public sealed class ParseStructuredOutput
 {
-    private readonly IContainerOutputParser _sut = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+    private readonly IContainerOutputParser _sut = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
 
     [Fact]
     public void WhenTheLastResultEventCarriesStructuredOutput_ReturnsIt()

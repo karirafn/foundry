@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -15,10 +14,15 @@ namespace Foundry.Modules.Workers.Features.Outcome;
 
 internal sealed partial class ContainerOutputParser(
     ILogger<ContainerOutputParser> logger,
-    IPlanUsageWindowReader planUsageWindowReader) : IContainerOutputParser
+    IPlanUsageWindowReader planUsageWindowReader,
+    TimeProvider timeProvider) : IContainerOutputParser
 {
     private const int MaxLogLength = 65_536;    // 64 KB
     private const string MaxTurnsSubtype = "error_max_turns";
+
+    // Usage limits reset within a week, so a reset further out than a month is a misread of the text (or an
+    // untrusted worker's claim) and must not pause dispatch that long; it falls back to CreditsExhausted.
+    private const int MaxUsageLimitResetHorizonDays = 31;
 
     private static readonly FrozenSet<string> UsageLimitReasons = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -59,9 +63,10 @@ internal sealed partial class ContainerOutputParser(
 
         if (IsUsageLimit(apiErrorStatus, terminalReason))
         {
-            DateTimeOffset? resetsAt = TryParseResetTime(resultText);
+            DateTimeOffset utcNow = timeProvider.GetUtcNow();
+            DateTimeOffset? resetsAt = UsageResetTimeParser.TryParse(resultText, utcNow);
 
-            return resetsAt is not null
+            return resetsAt is not null && resetsAt.Value <= utcNow.AddDays(MaxUsageLimitResetHorizonDays)
                 ? new ContainerOutputParseResult.UsageLimited(resetsAt.Value)
                 : new ContainerOutputParseResult.CreditsExhausted();
         }
@@ -493,130 +498,6 @@ internal sealed partial class ContainerOutputParser(
         return null;
     }
 
-    private static DateTimeOffset? TryParseResetTime(string? resultText)
-    {
-        if (resultText is null)
-        {
-            return null;
-        }
-
-        Match isoMatch = Iso8601ResetTimePattern().Match(resultText);
-
-        if (isoMatch.Success && DateTimeOffset.TryParse(
-            isoMatch.Value,
-            null,
-            DateTimeStyles.RoundtripKind,
-            out DateTimeOffset parsed))
-        {
-            return parsed;
-        }
-
-        Match wallClockMatch = WallClockResetTimePattern().Match(resultText);
-
-        if (wallClockMatch.Success)
-        {
-            string timeText = wallClockMatch.Groups["time"].Value;
-            string minutesText = wallClockMatch.Groups["minutes"].Value;
-            string timezoneText = wallClockMatch.Groups["timezone"].Value;
-
-            // When minutes are absent (bare hour like "3pm"), insert ":00" before the am/pm suffix
-            // so TimeOnly.TryParse receives a valid "3:00pm" form.
-            string normalizedTime = string.IsNullOrEmpty(minutesText)
-                ? NormalizedBareHourTime(timeText)
-                : timeText;
-
-            return ParseWallClockTime(normalizedTime, timezoneText);
-        }
-
-        return null;
-    }
-
-    // Converts a bare-hour am/pm form ("3pm", "3 pm", "12am") to a form TimeOnly.TryParse accepts ("3:00pm", "12:00am").
-    // Inserts ":00" immediately before the am/pm suffix, trimming any whitespace between the digit and the suffix.
-    private static string NormalizedBareHourTime(string timeText)
-    {
-        // Find where the am/pm starts (after the digit part, possibly with whitespace)
-        int suffixIndex = timeText.IndexOfAny(['a', 'p', 'A', 'P']);
-
-        if (suffixIndex < 0)
-        {
-            return timeText;
-        }
-
-        // Trim trailing whitespace off the digit portion so "3 pm" produces "3:00pm", not "3 :00pm"
-        return timeText[..suffixIndex].TrimEnd() + ":00" + timeText[suffixIndex..];
-    }
-
-    private static DateTimeOffset? ParseWallClockTime(string timeText, string timezoneText)
-    {
-        if (!TimeOnly.TryParse(timeText, CultureInfo.InvariantCulture, out TimeOnly timeOfDay))
-        {
-            return null;
-        }
-
-        if (string.Equals(timezoneText, "UTC", StringComparison.OrdinalIgnoreCase))
-        {
-            DateTimeOffset today = new(DateTimeOffset.UtcNow.Date, TimeSpan.Zero);
-            DateTimeOffset candidate = today.Add(timeOfDay.ToTimeSpan());
-
-            if (candidate <= DateTimeOffset.UtcNow)
-            {
-                candidate = candidate.AddDays(1);
-            }
-
-            return candidate;
-        }
-
-        // IANA timezone — look up via timezone database
-        // Cap length before BCL lookup: real IANA IDs are well under 64 chars; anything longer is garbage input
-        if (timezoneText.Length > 64)
-        {
-            return null;
-        }
-
-        TimeZoneInfo zone;
-
-        try
-        {
-            zone = TimeZoneInfo.FindSystemTimeZoneById(timezoneText);
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException)
-        {
-            // Unknown or malformed timezone string — defence-in-depth for FindSystemTimeZoneById.
-            // DST spring-forward gaps for ConvertTimeToUtc are handled separately by the IsInvalidTime guards below.
-            return null;
-        }
-
-        DateTimeOffset nowInZone = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone);
-        DateTime todayInZone = nowInZone.Date;
-        DateTime candidateInZone = todayInZone.Add(timeOfDay.ToTimeSpan());
-
-        // Guard against DST spring-forward gap: a time falling in the gap is invalid for ConvertTimeToUtc
-        // and would throw ArgumentException. Advance past the gap (by 1 hour) so the conversion always
-        // receives a valid local time — a real reset at 2:30am during the spring-forward resolves to 3:30am.
-        if (zone.IsInvalidTime(candidateInZone))
-        {
-            candidateInZone = candidateInZone.AddHours(1);
-        }
-
-        DateTimeOffset candidateUtc = TimeZoneInfo.ConvertTimeToUtc(candidateInZone, zone);
-
-        if (candidateUtc <= DateTimeOffset.UtcNow)
-        {
-            candidateInZone = candidateInZone.AddDays(1);
-
-            // Apply the same DST guard on the rolled-forward candidate
-            if (zone.IsInvalidTime(candidateInZone))
-            {
-                candidateInZone = candidateInZone.AddHours(1);
-            }
-
-            candidateUtc = TimeZoneInfo.ConvertTimeToUtc(candidateInZone, zone);
-        }
-
-        return candidateUtc;
-    }
-
     private const int MaxBootstrapDetailLength = 500;
 
     private static ContainerOutputParseResult BootstrapSentinelOrNoResultLine(string log)
@@ -657,22 +538,6 @@ internal sealed partial class ContainerOutputParser(
 
         return detail.Length > MaxBootstrapDetailLength ? detail[..MaxBootstrapDetailLength] : detail;
     }
-
-    [GeneratedRegex(
-        @"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})",
-        RegexOptions.ExplicitCapture,
-        matchTimeoutMilliseconds: 1000)]
-    private static partial Regex Iso8601ResetTimePattern();
-
-    // Matches both "resets <time> (UTC|IANA)" and "reset at <time> (UTC|IANA)".
-    // Minutes are optional — a bare hour like "3pm" is captured without ":MM" in the <minutes> group,
-    // and the caller defaults minutes to 00 when the group is empty.
-    // The timezone group is REQUIRED — a bare "resets 11:59pm" with no zone falls through.
-    [GeneratedRegex(
-        @"(?<!\w)(?:resets|reset\s+at)\s+(?<time>\d{1,2}(?<minutes>:\d{2})?\s*[ap]m)\s*\((?<timezone>[^)]+)\)",
-        RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase,
-        matchTimeoutMilliseconds: 1000)]
-    private static partial Regex WallClockResetTimePattern();
 
     // Anchored to the start of a line (after the optional Docker timestamp), so text that merely quotes
     // the marker, such as a shell command echoing it, is not the entrypoint emitting it.

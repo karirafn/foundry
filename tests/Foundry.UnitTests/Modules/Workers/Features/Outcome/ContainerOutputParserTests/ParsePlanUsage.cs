@@ -23,7 +23,7 @@ public sealed class ParsePlanUsage
     private const string Result =
         """2026-11-16T10:41:00.000000000Z {"type":"result","subtype":"success","is_error":false}""";
 
-    private readonly IContainerOutputParser _sut = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+    private readonly IContainerOutputParser _sut = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
 
     [Fact]
     public void WhenTheLogHoldsTimestampedEvents_ReturnsTheFirstAndTheLastMeters()

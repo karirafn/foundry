@@ -3,6 +3,7 @@ using System.Globalization;
 using Foundry.Modules.Credentials.Features.Usage;
 using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Testing;
+using Foundry.UnitTests.Modules.Monitoring.Features.Providers.Feedback;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,11 +16,11 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Outcome.ContainerOutputPars
 
 public sealed class Parse
 {
-    private readonly IContainerOutputParser _sut = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+    private readonly IContainerOutputParser _sut = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
 
     private static ContainerOutputParser BuildParserWithCapture(CapturingLogger logger)
     {
-        return new ContainerOutputParser(new CapturingLoggerAdapter(logger), new PlanUsageWindowReader());
+        return new ContainerOutputParser(new CapturingLoggerAdapter(logger), new PlanUsageWindowReader(), TimeProvider.System);
     }
 
     private sealed class CapturingLoggerAdapter(CapturingLogger inner) : ILogger<ContainerOutputParser>
@@ -1134,19 +1135,24 @@ public sealed class Parse
     public void WhenTwoResultEvents_LastResultWins()
     {
         // Arrange — a background subagent notification re-wakes the session and a second result follows
+        DateTimeOffset now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+        ContainerOutputParser sut = new(
+            NullLogger<ContainerOutputParser>.Instance,
+            new PlanUsageWindowReader(),
+            new FakeTimeProvider(now));
         string log = """
             {"type":"result","subtype":"success","is_error":false,"num_turns":3,"result":"First pass done."}
             {"type":"system","subtype":"task_notification","task_id":"t1","status":"completed"}
             {"type":"assistant","message":{"content":[{"type":"text","text":"Resuming."}]}}
-            {"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"Usage limit. Resets at 2099-01-01T00:00:00Z.","terminal_reason":"blocking_limit"}
+            {"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"Usage limit. Resets at 2026-12-20T00:00:00Z.","terminal_reason":"blocking_limit"}
             """;
 
         // Act
-        ContainerOutputParseResult result = _sut.Parse(log);
+        ContainerOutputParseResult result = sut.Parse(log);
 
         // Assert
         ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
-        limited.ResetsAt.ShouldBe(new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero));
     }
 
     [Fact]

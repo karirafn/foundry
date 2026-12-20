@@ -23,7 +23,7 @@ public sealed class Resolve
         """{"diagnosis": {"category": "unclear_spec", "summary": "The issue named the wrong file.", "evidence": ["i1"]}, "friction": []}""";
 
     private readonly PostmortemOutcomeResolver _sut =
-        new(new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()));
+        new(new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System));
 
     internal static ActiveRun CreatePostmortemRun()
     {

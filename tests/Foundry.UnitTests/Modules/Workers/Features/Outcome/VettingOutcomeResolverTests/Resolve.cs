@@ -19,7 +19,7 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Outcome.VettingOutcomeResol
 public sealed class Resolve
 {
     private readonly VettingOutcomeResolver _sut =
-        new(new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()));
+        new(new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System));
 
     internal static ActiveRun CreateVettingRun(IReadOnlyList<string> suppliedEvidenceIds)
     {

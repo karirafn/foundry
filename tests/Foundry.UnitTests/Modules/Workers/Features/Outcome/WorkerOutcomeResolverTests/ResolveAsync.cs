@@ -898,7 +898,7 @@ public sealed partial class ResolveAsync
     // -------------------------------------------------------------------------
 
     private static WorkerOutcomeResolver BuildResolverWithRealParser(IPostExitProviderQueries providerQueries)
-        => BuildResolver(providerQueries, new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()));
+        => BuildResolver(providerQueries, new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System));
 
     private static IPostExitProviderQueries NoMrQueries(bool hasCommits)
         => new ScriptedProviderQueries(
