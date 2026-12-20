@@ -31,14 +31,13 @@ public sealed class Classify
     }
 
     [Fact]
-    public void WhenLogsAreMultiLineStreamJsonProbe_ReturnsAvailable()
+    public void WhenLogsAreCapturedStreamJsonProbe_ReturnsAvailable()
     {
-        // Arrange — init and assistant events precede the result line, as `claude -p --output-format stream-json --verbose` prints
-        string logs = """
-            {"type":"system","subtype":"init","model":"claude-opus-5-5","session_id":"abc"}
-            {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"ok"}]},"session_id":"abc"}
-            {"type":"result","subtype":"success","is_error":false,"duration_ms":900,"num_turns":1,"result":"ok","session_id":"abc","terminal_reason":"stop_reason"}
-            """;
+        // Arrange — real capture: `docker logs --timestamps` of
+        // `claude -p "Reply with one word: ok" --output-format stream-json --verbose`
+        // on foundry-claude-login:local (Claude Code 2.1.337), 2026-12-20.
+        string logs = File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "ProbeLogs", "stream-json-probe.log"));
 
         // Act
         ProbeOutcome result = _sut.Classify(logs);
