@@ -1491,4 +1491,21 @@ public sealed class Parse
         // Assert
         result.ShouldBeOfType<ContainerOutputParseResult.CreditsExhausted>();
     }
+
+    [Theory]
+    [InlineData("resets Dec \u0662\u0660, 10am (UTC)")]
+    [InlineData("resets Dec 20, \u0661\u0660am (UTC)")]
+    [InlineData("resets Dec 20, 10:\u0663\u0660am (UTC)")]
+    [InlineData("resets Dec 20, \uFF11\uFF10am (UTC)")]
+    public void WhenResetDigitsAreNotAscii_ReturnsCreditsExhausted(string resultText)
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt(resultText, now);
+
+        // Assert
+        result.ShouldBeOfType<ContainerOutputParseResult.CreditsExhausted>();
+    }
 }

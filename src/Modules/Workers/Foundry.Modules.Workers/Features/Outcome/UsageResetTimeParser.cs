@@ -47,12 +47,22 @@ internal static partial class UsageResetTimeParser
                 return ParseWallClockTime(normalizedTime, timezoneText, now);
             }
 
-            int month = DateTime
-                .ParseExact(monthText[..3], "MMM", CultureInfo.InvariantCulture)
-                .Month;
-            int day = int.Parse(wallClockMatch.Groups["day"].Value, CultureInfo.InvariantCulture);
+            if (!DateTime.TryParseExact(
+                    monthText[..3],
+                    "MMM",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out DateTime monthStart)
+                || !int.TryParse(
+                    wallClockMatch.Groups["day"].Value,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out int day))
+            {
+                return null;
+            }
 
-            return ParseDatedWallClockTime(normalizedTime, timezoneText, month, day, now);
+            return ParseDatedWallClockTime(normalizedTime, timezoneText, monthStart.Month, day, now);
         }
 
         return null;
@@ -213,8 +223,9 @@ internal static partial class UsageResetTimeParser
     // and the caller defaults minutes to 00 when the group is empty.
     // The timezone group is REQUIRED — a bare "resets 11:59pm" with no zone falls through.
     // An optional "<Mon> <d>, " date (English month, abbreviated or full) may precede the time.
+    // Digits are ASCII-only ([0-9], not \d, which also matches other scripts' digits) so every captured number parses.
     [GeneratedRegex(
-        @"(?<!\w)(?:resets|reset\s+at)\s+(?:(?<month>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(?<day>\d{1,2}),?\s+)?(?<time>\d{1,2}(?<minutes>:\d{2})?\s*[ap]m)\s*\((?<timezone>[^)]+)\)",
+        @"(?<!\w)(?:resets|reset\s+at)\s+(?:(?<month>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(?<day>[0-9]{1,2}),?\s+)?(?<time>[0-9]{1,2}(?<minutes>:[0-9]{2})?\s*[ap]m)\s*\((?<timezone>[^)]+)\)",
         RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase,
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex WallClockResetTimePattern();
