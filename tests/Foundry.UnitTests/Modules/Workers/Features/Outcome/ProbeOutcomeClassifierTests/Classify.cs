@@ -31,6 +31,36 @@ public sealed class Classify
     }
 
     [Fact]
+    public void WhenLogsAreMultiLineStreamJsonProbe_ReturnsAvailable()
+    {
+        // Arrange — init and assistant events precede the result line, as `claude -p --output-format stream-json --verbose` prints
+        string logs = """
+            {"type":"system","subtype":"init","model":"claude-opus-5-5","session_id":"abc"}
+            {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"ok"}]},"session_id":"abc"}
+            {"type":"result","subtype":"success","is_error":false,"duration_ms":900,"num_turns":1,"result":"ok","session_id":"abc","terminal_reason":"stop_reason"}
+            """;
+
+        // Act
+        ProbeOutcome result = _sut.Classify(logs);
+
+        // Assert
+        result.ShouldBeOfType<ProbeOutcome.Available>();
+    }
+
+    [Fact]
+    public void WhenLogsArePlainTextOk_ReturnsInfrastructureFailure()
+    {
+        // Arrange — the CLI prints bare text without --output-format stream-json
+        string logs = "ok";
+
+        // Act
+        ProbeOutcome result = _sut.Classify(logs);
+
+        // Assert
+        result.ShouldBeOfType<ProbeOutcome.InfrastructureFailure>();
+    }
+
+    [Fact]
     public void WhenLogsProduceCreditsExhausted_ReturnsCreditsStillBlocked()
     {
         // Arrange

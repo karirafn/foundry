@@ -237,6 +237,9 @@ internal sealed class CredentialsOrchestrator(IDockerContainerRuntime runtime) :
                     "claude",
                     "-p",
                     spec.Prompt,
+                    "--output-format",
+                    "stream-json",
+                    "--verbose",
                 ],
                 Env = env,
                 Labels = new Dictionary<string, string>

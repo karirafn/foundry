@@ -103,8 +103,8 @@ public sealed class RunCreditProbe
         // Act
         await sut.RunCreditProbeAsync(OAuthSpec(), CancellationToken.None);
 
-        // Assert — argv form: ["timeout", "<seconds>", "claude", "-p", "<prompt>"]
-        // No shell interpretation of prompt or timeout value.
+        // Assert — argv form: ["timeout", "<seconds>", "claude", "-p", "<prompt>", "--output-format", "stream-json", "--verbose"]
+        // No shell interpretation of prompt or timeout value. stream-json yields the result line the parser needs.
         CreateContainerParameters captured = runtime.LastCreateAndStartParameters.ShouldNotBeNull();
         IList<string> cmd = captured.Cmd.ShouldNotBeNull();
         cmd.ShouldSatisfyAllConditions(
@@ -112,7 +112,10 @@ public sealed class RunCreditProbe
             () => cmd[1].ShouldBe(CreditProbeSpec.DefaultTimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             () => cmd[2].ShouldBe("claude"),
             () => cmd[3].ShouldBe("-p"),
-            () => cmd[4].ShouldBe(CreditProbeSpec.DefaultPrompt));
+            () => cmd[4].ShouldBe(CreditProbeSpec.DefaultPrompt),
+            () => cmd[5].ShouldBe("--output-format"),
+            () => cmd[6].ShouldBe("stream-json"),
+            () => cmd[7].ShouldBe("--verbose"));
     }
 
     [Fact]
