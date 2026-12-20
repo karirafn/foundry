@@ -3,6 +3,7 @@ using System.Globalization;
 using Foundry.Modules.Credentials.Features.Usage;
 using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Testing;
+using Foundry.UnitTests.Modules.Monitoring.Features.Providers.Feedback;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1375,5 +1376,119 @@ public sealed class Parse
 
         // Assert
         result.ShouldBeOfType<ContainerOutputParseResult.AuthInvalid>();
+    }
+
+    private static ContainerOutputParseResult ParseUsageLimitAt(string resultText, DateTimeOffset now)
+    {
+        ContainerOutputParser sut = new(
+            NullLogger<ContainerOutputParser>.Instance,
+            new PlanUsageWindowReader(),
+            new FakeTimeProvider(now));
+
+        string log = $$"""
+            {"type":"result","subtype":"error","is_error":true,"api_error_status":429,"duration_ms":500,"num_turns":2,"result":"{{resultText}}","session_id":"xyz"}
+            """;
+
+        return sut.Parse(log);
+    }
+
+    [Theory]
+    [InlineData("You've hit your weekly limit · resets Dec 20, 10am (UTC)")]
+    [InlineData("You've hit your weekly limit · reset at Dec 20, 10am (UTC)")]
+    [InlineData("You've hit your weekly limit · resets December 20, 10am (UTC)")]
+    public void WhenDatedResetInUtc_ReturnsUsageLimitedAtThatDate(string resultText)
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt(resultText, now);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void WhenDatedResetInIanaZone_ResolvesInThatZone()
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt("resets Dec 20, 10am (America/New_York)", now);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2026, 12, 20, 15, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void WhenDatedResetFallsInDstGap_AdvancesPastTheGap()
+    {
+        // Arrange — America/New_York springs forward on 2027-03-14, so 2:30am does not exist
+        DateTimeOffset now = new(2027, 3, 1, 9, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt("resets Mar 14, 2:30am (America/New_York)", now);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2027, 3, 14, 7, 30, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void WhenDatedResetHasMinutes_HonoursThem()
+    {
+        // Arrange
+        DateTimeOffset now = new(2027, 1, 1, 9, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt("resets Jan 3, 9:30pm (UTC)", now);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2027, 1, 3, 21, 30, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void WhenDatedResetPassedMoreThanADayAgo_RollsToNextYear()
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt("resets Jan 1, 12am (UTC)", now);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void WhenDatedResetIsEarlierToday_KeepsThatInstant()
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt("resets Dec 20, 10am (UTC)", now);
+
+        // Assert
+        ContainerOutputParseResult.UsageLimited limited = result.ShouldBeOfType<ContainerOutputParseResult.UsageLimited>();
+        limited.ResetsAt.ShouldBe(new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void WhenDatedResetIsNotARealDate_ReturnsCreditsExhausted()
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+        // Act
+        ContainerOutputParseResult result = ParseUsageLimitAt("resets Feb 30, 10am (UTC)", now);
+
+        // Assert
+        result.ShouldBeOfType<ContainerOutputParseResult.CreditsExhausted>();
     }
 }

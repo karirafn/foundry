@@ -15,8 +15,11 @@ namespace Foundry.Modules.Workers.Features.Outcome;
 
 internal sealed partial class ContainerOutputParser(
     ILogger<ContainerOutputParser> logger,
-    IPlanUsageWindowReader planUsageWindowReader) : IContainerOutputParser
+    IPlanUsageWindowReader planUsageWindowReader,
+    TimeProvider? timeProvider = null) : IContainerOutputParser
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     private const int MaxLogLength = 65_536;    // 64 KB
     private const string MaxTurnsSubtype = "error_max_turns";
 
@@ -493,7 +496,7 @@ internal sealed partial class ContainerOutputParser(
         return null;
     }
 
-    private static DateTimeOffset? TryParseResetTime(string? resultText)
+    private DateTimeOffset? TryParseResetTime(string? resultText)
     {
         if (resultText is null)
         {
@@ -525,7 +528,19 @@ internal sealed partial class ContainerOutputParser(
                 ? NormalizedBareHourTime(timeText)
                 : timeText;
 
-            return ParseWallClockTime(normalizedTime, timezoneText);
+            string monthText = wallClockMatch.Groups["month"].Value;
+
+            if (monthText.Length == 0)
+            {
+                return ParseWallClockTime(normalizedTime, timezoneText);
+            }
+
+            int month = DateTime
+                .ParseExact(monthText[..3], "MMM", CultureInfo.InvariantCulture)
+                .Month;
+            int day = int.Parse(wallClockMatch.Groups["day"].Value, CultureInfo.InvariantCulture);
+
+            return ParseDatedWallClockTime(normalizedTime, timezoneText, month, day);
         }
 
         return null;
@@ -547,19 +562,21 @@ internal sealed partial class ContainerOutputParser(
         return timeText[..suffixIndex].TrimEnd() + ":00" + timeText[suffixIndex..];
     }
 
-    private static DateTimeOffset? ParseWallClockTime(string timeText, string timezoneText)
+    private DateTimeOffset? ParseWallClockTime(string timeText, string timezoneText)
     {
         if (!TimeOnly.TryParse(timeText, CultureInfo.InvariantCulture, out TimeOnly timeOfDay))
         {
             return null;
         }
 
+        DateTimeOffset utcNow = _timeProvider.GetUtcNow();
+
         if (string.Equals(timezoneText, "UTC", StringComparison.OrdinalIgnoreCase))
         {
-            DateTimeOffset today = new(DateTimeOffset.UtcNow.Date, TimeSpan.Zero);
+            DateTimeOffset today = new(utcNow.Date, TimeSpan.Zero);
             DateTimeOffset candidate = today.Add(timeOfDay.ToTimeSpan());
 
-            if (candidate <= DateTimeOffset.UtcNow)
+            if (candidate <= utcNow)
             {
                 candidate = candidate.AddDays(1);
             }
@@ -567,54 +584,108 @@ internal sealed partial class ContainerOutputParser(
             return candidate;
         }
 
+        if (!TryResolveZone(timezoneText, out TimeZoneInfo zone))
+        {
+            return null;
+        }
+
+        DateTimeOffset nowInZone = TimeZoneInfo.ConvertTime(utcNow, zone);
+        DateTime todayInZone = nowInZone.Date;
+        DateTime candidateInZone = todayInZone.Add(timeOfDay.ToTimeSpan());
+        DateTimeOffset candidateUtc = ToUtc(candidateInZone, zone);
+
+        if (candidateUtc <= utcNow)
+        {
+            candidateUtc = ToUtc(candidateInZone.AddDays(1), zone);
+        }
+
+        return candidateUtc;
+    }
+
+    // A dated reset ("Dec 20, 10am") names no year, so the year is inferred: the current year in the zone, rolled to
+    // the next when that instant is more than a day behind now. A reset earlier today stays as-is.
+    private DateTimeOffset? ParseDatedWallClockTime(string timeText, string timezoneText, int month, int day)
+    {
+        if (!TimeOnly.TryParse(timeText, CultureInfo.InvariantCulture, out TimeOnly timeOfDay)
+            || !TryResolveZone(timezoneText, out TimeZoneInfo zone))
+        {
+            return null;
+        }
+
+        DateTimeOffset utcNow = _timeProvider.GetUtcNow();
+        int year = TimeZoneInfo.ConvertTime(utcNow, zone).Year;
+
+        if (!TryBuildLocal(year, month, day, timeOfDay, out DateTime local))
+        {
+            return null;
+        }
+
+        DateTimeOffset candidateUtc = ToUtc(local, zone);
+
+        if (candidateUtc < utcNow.AddDays(-1))
+        {
+            if (!TryBuildLocal(year + 1, month, day, timeOfDay, out local))
+            {
+                return null;
+            }
+
+            candidateUtc = ToUtc(local, zone);
+        }
+
+        return candidateUtc;
+    }
+
+    private static bool TryBuildLocal(int year, int month, int day, TimeOnly timeOfDay, out DateTime local)
+    {
+        local = default;
+
+        if (day < 1 || day > DateTime.DaysInMonth(year, month))
+        {
+            return false;
+        }
+
+        local = new DateTime(year, month, day).Add(timeOfDay.ToTimeSpan());
+
+        return true;
+    }
+
+    private static bool TryResolveZone(string timezoneText, out TimeZoneInfo zone)
+    {
+        zone = TimeZoneInfo.Utc;
+
+        if (string.Equals(timezoneText, "UTC", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         // IANA timezone — look up via timezone database
         // Cap length before BCL lookup: real IANA IDs are well under 64 chars; anything longer is garbage input
         if (timezoneText.Length > 64)
         {
-            return null;
+            return false;
         }
-
-        TimeZoneInfo zone;
 
         try
         {
             zone = TimeZoneInfo.FindSystemTimeZoneById(timezoneText);
+
+            return true;
         }
         catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException)
         {
             // Unknown or malformed timezone string — defence-in-depth for FindSystemTimeZoneById.
-            // DST spring-forward gaps for ConvertTimeToUtc are handled separately by the IsInvalidTime guards below.
-            return null;
+            return false;
         }
+    }
 
-        DateTimeOffset nowInZone = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone);
-        DateTime todayInZone = nowInZone.Date;
-        DateTime candidateInZone = todayInZone.Add(timeOfDay.ToTimeSpan());
+    // Guard against DST spring-forward gap: a time falling in the gap is invalid for ConvertTimeToUtc
+    // and would throw ArgumentException. Advance past the gap (by 1 hour) so the conversion always
+    // receives a valid local time — a real reset at 2:30am during the spring-forward resolves to 3:30am.
+    private static DateTimeOffset ToUtc(DateTime local, TimeZoneInfo zone)
+    {
+        DateTime valid = zone.IsInvalidTime(local) ? local.AddHours(1) : local;
 
-        // Guard against DST spring-forward gap: a time falling in the gap is invalid for ConvertTimeToUtc
-        // and would throw ArgumentException. Advance past the gap (by 1 hour) so the conversion always
-        // receives a valid local time — a real reset at 2:30am during the spring-forward resolves to 3:30am.
-        if (zone.IsInvalidTime(candidateInZone))
-        {
-            candidateInZone = candidateInZone.AddHours(1);
-        }
-
-        DateTimeOffset candidateUtc = TimeZoneInfo.ConvertTimeToUtc(candidateInZone, zone);
-
-        if (candidateUtc <= DateTimeOffset.UtcNow)
-        {
-            candidateInZone = candidateInZone.AddDays(1);
-
-            // Apply the same DST guard on the rolled-forward candidate
-            if (zone.IsInvalidTime(candidateInZone))
-            {
-                candidateInZone = candidateInZone.AddHours(1);
-            }
-
-            candidateUtc = TimeZoneInfo.ConvertTimeToUtc(candidateInZone, zone);
-        }
-
-        return candidateUtc;
+        return TimeZoneInfo.ConvertTimeToUtc(valid, zone);
     }
 
     private const int MaxBootstrapDetailLength = 500;
@@ -668,8 +739,9 @@ internal sealed partial class ContainerOutputParser(
     // Minutes are optional — a bare hour like "3pm" is captured without ":MM" in the <minutes> group,
     // and the caller defaults minutes to 00 when the group is empty.
     // The timezone group is REQUIRED — a bare "resets 11:59pm" with no zone falls through.
+    // An optional "<Mon> <d>, " date (English month, abbreviated or full) may precede the time.
     [GeneratedRegex(
-        @"(?<!\w)(?:resets|reset\s+at)\s+(?<time>\d{1,2}(?<minutes>:\d{2})?\s*[ap]m)\s*\((?<timezone>[^)]+)\)",
+        @"(?<!\w)(?:resets|reset\s+at)\s+(?:(?<month>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(?<day>\d{1,2}),?\s+)?(?<time>\d{1,2}(?<minutes>:\d{2})?\s*[ap]m)\s*\((?<timezone>[^)]+)\)",
         RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase,
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex WallClockResetTimePattern();
