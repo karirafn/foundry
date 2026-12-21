@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "parameters": "--vulnerable --include-transitive",
+  "problems": [
+    {
+      "project": "__REPO_ROOT__/docker-compose.dcproj",
+      "level": "error",
+      "text": "The project `__REPO_ROOT__/docker-compose.dcproj` uses package.config for NuGet packages, while the command works only with package reference projects."
+    }
+  ],
+  "sources": [
+    "https://api.nuget.org/v3/index.json"
+  ],
+  "projects": [
+    {
+      "path": "__REPO_ROOT__/app/app.csproj",
+      "frameworks": [
+        {
+          "framework": "net10.0",
+          "topLevelPackages": [
+            {
+              "id": "Newtonsoft.Json",
+              "requestedVersion": "12.0.1",
+              "resolvedVersion": "12.0.1",
+              "vulnerabilities": [
+                {
+                  "severity": "High",
+                  "advisoryurl": "https://github.com/advisories/GHSA-5crp-9r3c-p9vr"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "__REPO_ROOT__/docker-compose.dcproj"
+    }
+  ]
+}
