@@ -138,6 +138,8 @@ internal static partial class SystemPromptBuilder
     /// <param name="decisionRule">The ask-or-decide rule; empty when the role does not carry it.</param>
     /// <param name="previousDescription">The description the issue's previous run stored, shown to a revision run and
     /// never shed; ignored for any other run.</param>
+    /// <param name="revertedFiles">The files the Diff gate reverted in the issue's earlier runs, listed for a revision
+    /// run and never shed; ignored for any other run.</param>
     public static Result<string> Build(
         string principles,
         int issueNumber,
@@ -155,7 +157,8 @@ internal static partial class SystemPromptBuilder
         CiTestReport? testReport = null,
         IssueImages? commentImages = null,
         PipelineInput? pipeline = null,
-        PullRequestDescription? previousDescription = null)
+        PullRequestDescription? previousDescription = null,
+        IReadOnlyList<RevertedFile>? revertedFiles = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -178,6 +181,9 @@ internal static partial class SystemPromptBuilder
             : string.Empty;
         string previousDescriptionSection = context is DispatchContext.Revision && previousDescription is not null
             ? "\n\n" + RenderPreviousDescription(previousDescription)
+            : string.Empty;
+        string gateRevertedFilesSection = context is DispatchContext.Revision && revertedFiles is { Count: > 0 }
+            ? "\n\n" + RenderGateRevertedFiles(revertedFiles)
             : string.Empty;
 
         // Line endings are normalised to \n so bytes measured == bytes delivered, regardless of whether AppendLine
@@ -202,7 +208,8 @@ internal static partial class SystemPromptBuilder
 
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
                 + "\n\n" + TaskListInstruction
-                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value) + pipelineSection
+                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value)
+                + gateRevertedFilesSection + pipelineSection
                 + previousDescriptionSection
                 + clarificationSection;
 

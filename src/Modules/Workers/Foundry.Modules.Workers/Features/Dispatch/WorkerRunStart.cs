@@ -1393,6 +1393,34 @@ internal sealed class WorkerRunStart(
         return PullRequestDescription.TryCreate(draft);
     }
 
+    // The issue keeps only the paths the gate reverted since the last person-started round; why each was reverted is on
+    // the newest of the issue's runs whose publish reverted it. RevertedFiles is a JSON column, so the runs are filtered
+    // in memory.
+    private async Task<IReadOnlyList<RevertedFile>> ReadGateRevertedFilesAsync(
+        ClaimedIssueDispatch? claimed,
+        CancellationToken cancellationToken)
+    {
+        if (claimed?.Context is not DispatchContext.Revision || claimed.GateRevertedPaths is not { Count: > 0 } paths)
+        {
+            return [];
+        }
+
+        List<WorkerRun> runs = await dbContext.Set<WorkerRun>()
+            .AsNoTracking()
+            .Where(run => run.IssueId == claimed.IssueId)
+            .ToListAsync(cancellationToken);
+        List<WorkerRun> newestFirst = [.. runs.OrderByDescending(run => run.CreatedAt)];
+
+        return
+        [
+            .. paths
+                .Select(path => newestFirst
+                    .SelectMany(run => run.RevertedFiles)
+                    .FirstOrDefault(file => string.Equals(file.Path, path, StringComparison.Ordinal)))
+                .OfType<RevertedFile>(),
+        ];
+    }
+
     private static RunPullRequestDescription? StoredDescriptionDraft(WorkerRun run) => run switch
     {
         UnpublishedRun unpublished => unpublished.PullRequestDescriptionDraft,
@@ -1441,6 +1469,9 @@ internal sealed class WorkerRunStart(
         PullRequestDescription? previousDescription = restricted
             ? null
             : await ReadPreviousDescriptionAsync(subject.Claim, cancellationToken);
+        IReadOnlyList<RevertedFile> revertedFiles = restricted
+            ? []
+            : await ReadGateRevertedFilesAsync(subject.Claim, cancellationToken);
 
         // Nested Docker is an operator switch (ADR 0110) that only a profile able to run commands can use (ADR 0098).
         bool nestedDocker = role.Capability.UsesDocker()
@@ -1478,7 +1509,8 @@ internal sealed class WorkerRunStart(
                 testReport: testReport,
                 commentImages: commentImages,
                 pipeline: revisionPipeline,
-                previousDescription: previousDescription);
+                previousDescription: previousDescription,
+                revertedFiles: revertedFiles);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {
