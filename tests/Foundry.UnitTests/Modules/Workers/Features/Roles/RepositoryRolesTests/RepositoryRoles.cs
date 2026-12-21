@@ -748,6 +748,20 @@ public sealed class RepositoryRoles
     }
 
     [Fact]
+    public void TheReviewSystemPrompt_SaysTheDiffGateRevertsBinaryAndOversizedFilesNoRunCanDeliver()
+    {
+        // Arrange
+        string prompt = ReadSystemPrompt(WorkerRole.Review.Name);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("Foundry's diff gate reverts every file a run adds or changes that is binary or larger than 5 MiB"),
+            () => prompt.ShouldContain($"({SystemPromptBuilder.DiffGateMaxFileBytes} bytes)"),
+            () => prompt.ShouldContain("a NUL byte in its first 8000 bytes"),
+            () => prompt.ShouldContain("No run can deliver such a file, so never ask a fix run to commit it."));
+    }
+
+    [Fact]
     public void TheReviewSystemPrompt_JudgesEachCriterionAsTheClarificationLogLeavesItOnce()
     {
         // Arrange

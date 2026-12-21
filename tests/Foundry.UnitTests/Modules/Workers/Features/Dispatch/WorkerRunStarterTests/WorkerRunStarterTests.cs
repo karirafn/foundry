@@ -135,7 +135,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         string? cloneUrl = null,
         bool withoutBranch = false,
         ImplementDemand? demand = null,
-        ScreenshotRequirement? screenshots = null)
+        ScreenshotRequirement? screenshots = null,
+        IReadOnlyList<string>? gateRevertedPaths = null)
     {
         ClaimedIssueDispatch dispatch = new(
             issueId ?? IssueId.New(),
@@ -150,7 +151,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             context ?? new DispatchContext.Fresh(branchName),
             $"https://api.github.com/repos/{repositorySlug}/issues/{issueNumber}",
             Demand: demand,
-            Screenshots: screenshots);
+            Screenshots: screenshots,
+            GateRevertedPaths: gateRevertedPaths);
         return new IssueClaimed(dispatch);
     }
 
