@@ -58,9 +58,6 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true,
-              "loader": {
-                ".woff2": "file"
-              },
               "styles": [
                 "src/styles.scss",
                 "src/testing/layout-font.css"
