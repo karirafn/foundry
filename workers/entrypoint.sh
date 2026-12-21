@@ -1000,6 +1000,7 @@ is_transient_api_error() {
 }
 
 restore_dotnet_tools "$WORKSPACE_DIR"
+install_playwright_dotnet_browser "$WORKSPACE_DIR"
 
 # Restore the repo and decide on the C# LSP plugin immediately before claude
 # starts, after every bootstrap step, so the repo-controlled MSBuild evaluation
