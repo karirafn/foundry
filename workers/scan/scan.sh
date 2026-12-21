@@ -192,6 +192,27 @@ readonly LIST_FINDINGS_FILTER='
     | [$package.id, $package.resolvedVersion, .severity, .advisoryurl, $project]
     | @tsv'
 
+# A non-zero exit is tolerated only when every error-level problem (a missing or
+# unknown level counts as an error) names a project that is not a .NET language project
+# and that dotnet listed without frameworks, such as a Docker Compose .dcproj.  The
+# decision never reads the problem text, which is localized.
+readonly LIST_SKIPPABLE_FILTER='
+    .projects as $projects
+    | (.problems | type == "array")
+    and ([.problems[] | select(.level != "warning")]
+        | length > 0
+        and all(.[];
+            (.project | type == "string")
+            and (.project | ascii_downcase | test("\\.(csproj|fsproj|vbproj)$") | not)
+            and (.project as $skipped
+                | any($projects[]; .path == $skipped and ((.frameworks // []) | length == 0)))))'
+
+readonly LIST_SKIPPED_FILTER='
+    [.problems[] | select(.level != "warning") | .project]
+    | unique[]
+    | reduce ($physical_root, $given_root) as $root (.;
+        if startswith($root + "/") then .[($root | length) + 1:] else . end)'
+
 # scan_dotnet <label> — audits the checked-out commit's .NET projects and prints
 # their findings, then dotnet's status line.
 scan_dotnet() {
@@ -265,10 +286,19 @@ scan_dotnet() {
             dotnet list "$target" package --vulnerable --include-transitive --format json "${list_config[@]}" > "$listing" 2> "$log" || rc=$?
         cat "$log" >&2
         if (( rc != 0 )); then
-            cat "$listing" >&2
-            echo "Scan: dotnet list package failed for $relative with exit code $rc" >&2
-            report_status dotnet "$label" failed tool_error
-            return 0
+            if (( rc == 1 )) \
+                && json_matches "$LIST_SHAPE_FILTER" "$listing" \
+                && json_matches "$LIST_SKIPPABLE_FILTER" "$listing"; then
+                local skipped
+                while IFS= read -r skipped; do
+                    echo "Scan: $label skipped $skipped because dotnet cannot list its packages" >&2
+                done < <(jq -r --arg physical_root "$repo_root" --arg given_root "$SCAN_DIR" "$LIST_SKIPPED_FILTER" "$listing")
+            else
+                cat "$listing" >&2
+                echo "Scan: dotnet list package failed for $relative with exit code $rc" >&2
+                report_status dotnet "$label" failed tool_error
+                return 0
+            fi
         fi
         if ! json_matches "$LIST_SHAPE_FILTER" "$listing" \
             || ! jq -r --arg physical_root "$repo_root" --arg given_root "$SCAN_DIR" "$LIST_FINDINGS_FILTER" "$listing" >> "$findings" 2> "$log"; then
