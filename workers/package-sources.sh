@@ -130,7 +130,23 @@ restore_dotnet_tools() {
     return 0
 }
 
-PLAYWRIGHT_DOTNET_INSTALL_TIMEOUT_SECONDS=300
+readonly PLAYWRIGHT_DOTNET_INSTALL_TIMEOUT_SECONDS="${PLAYWRIGHT_DOTNET_INSTALL_TIMEOUT_SECONDS:-300}"
+
+# NuGet stores a package under its normalised version (1.49 -> 1.49.0, no
+# build metadata, lowercase), so the driver path is built from that form.
+normalise_nuget_version() {
+    local version="${1%%+*}"
+    local release="${version%%-*}" prerelease=""
+    [[ "$version" == *-* ]] && prerelease="-${version#*-}"
+    [[ "$release" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]] || return 1
+    local major minor patch revision
+    IFS=. read -r major minor patch revision <<< "$release"
+    local normalised="$((10#$major)).$((10#${minor:-0})).$((10#${patch:-0}))"
+    if [[ -n "$revision" ]] && (( 10#$revision != 0 )); then
+        normalised+=".$((10#$revision))"
+    fi
+    printf '%s' "${normalised}${prerelease,,}"
+}
 
 # ---------------------------------------------------------------------------
 # install_playwright_dotnet_browser <workspace-root>
@@ -140,8 +156,9 @@ PLAYWRIGHT_DOTNET_INSTALL_TIMEOUT_SECONDS=300
 # Microsoft.Playwright gets that version's chromium and headless shell in a
 # per-run directory under $HOME (the image's directory is read-only), seeded
 # with symlinks to the image's builds so Node playwright-core keeps finding its
-# own.  The package is restored through RestoreConfigFile when set, because its
-# .playwright driver runs the install.  Never fails the run.
+# own, and points the driver at the image's node.  The package is restored
+# through RestoreConfigFile when set, because its .playwright driver runs the
+# install.  Never fails the run.
 # ---------------------------------------------------------------------------
 install_playwright_dotnet_browser() {
     local root="$1"
@@ -159,7 +176,7 @@ install_playwright_dotnet_browser() {
     local version
     version="$(printf '%s\n' "$lines" \
         | sed -nE 's/.*[[:space:]]Version="([0-9][0-9A-Za-z.+-]*)".*/\1/p' | sort -V | tail -n 1)"
-    if [[ -z "$version" ]]; then
+    if [[ -z "$version" ]] || ! version="$(normalise_nuget_version "$version")"; then
         echo "Playwright .NET: version not resolved" >&2
         return 0
     fi
@@ -192,10 +209,13 @@ install_playwright_dotnet_browser() {
   <ItemGroup><PackageReference Include="Microsoft.Playwright" Version="${version}" /></ItemGroup>
 </Project>
 CSPROJ
+    # Garbage collection would delete the symlinked image builds, because the
+    # per-run .links lists only this driver.
     (cd "$work_dir" && timeout --kill-after=10 "$PLAYWRIGHT_DOTNET_INSTALL_TIMEOUT_SECONDS" bash -c '
-        dotnet restore Driver.csproj "${@:3}" && \
-        PLAYWRIGHT_BROWSERS_PATH="$1" node "$2/microsoft.playwright/'"$version"'/.playwright/package/cli.js" install chromium
-    ' _ "$browsers_dir" "$packages" "${config_args[@]}" > "$log" 2>&1) || rc=$?
+        dotnet restore Driver.csproj "${@:4}" && \
+        PLAYWRIGHT_BROWSERS_PATH="$1" PLAYWRIGHT_SKIP_BROWSER_GC=1 \
+            node "$2/microsoft.playwright/$3/.playwright/package/cli.js" install chromium
+    ' _ "$browsers_dir" "$packages" "$version" "${config_args[@]}" > "$log" 2>&1) || rc=$?
     cat "$log" >&2
     rm -rf "$work_dir"
 
@@ -205,6 +225,10 @@ CSPROJ
         echo "Playwright .NET: install for ${version} failed with exit code ${rc}" >&2
     else
         export PLAYWRIGHT_BROWSERS_PATH="$browsers_dir"
+        # The driver's bundled node needs libatomic.so.1, which the image lacks,
+        # so Playwright .NET would exit before launching any browser.
+        PLAYWRIGHT_NODEJS_PATH="$(command -v node)"
+        export PLAYWRIGHT_NODEJS_PATH
         echo "Playwright .NET: chromium for ${version} installed" >&2
     fi
     return 0
