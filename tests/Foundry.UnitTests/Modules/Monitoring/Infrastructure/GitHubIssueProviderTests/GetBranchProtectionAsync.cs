@@ -164,4 +164,27 @@ public sealed class GetBranchProtectionAsync
         // Assert
         result.IsFailure.ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task WhenThePlanOffersNoBranchRules_ReturnsProtectionUnavailableOnPlanWithNoViolations()
+    {
+        // Arrange
+        // Captured 2026-12-21 from GET rules/branches/main on a private repository of a GitHub Free personal account.
+        string planLimitJson = """{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}""";
+        SequentialFakeHandler handler = new(
+        [
+            (HttpStatusCode.OK, """{ "default_branch": "main" }"""),
+            (HttpStatusCode.Forbidden, planLimitJson),
+        ]);
+        GitHubIssueProvider sut = BuildSut(handler);
+
+        // Act
+        Result<BranchProtection> result = await sut.GetBranchProtectionAsync(ValidSlug, CancellationToken.None);
+
+        // Assert
+        BranchProtection protection = result.ShouldBeOfType<Result<BranchProtection>.Success>().Value;
+        protection.ShouldSatisfyAllConditions(
+            () => protection.IsUnavailableOnPlan.ShouldBeTrue(),
+            () => protection.Violations.ShouldBeEmpty());
+    }
 }

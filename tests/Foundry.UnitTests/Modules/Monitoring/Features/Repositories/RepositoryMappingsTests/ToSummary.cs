@@ -63,4 +63,24 @@ public sealed class ToSummary
             () => summary.PollIntervalIsDefault.ShouldBeTrue(),
             () => summary.EffectivePollIntervalSeconds.ShouldBe(300));
     }
+
+    [Fact]
+    public void WhenThePlanOffersNoBranchRules_CarriesBranchRulesUnavailableOnPlan()
+    {
+        // Arrange
+        MonitoredRepository repo = new MonitoredRepositoryBuilder().Build();
+        repo.RecordBranchRulesAvailability(unavailableOnPlan: true);
+
+        // Act
+        RepositorySummary summary = RepositoryMappings.ToSummary(
+            repo,
+            AccountId,
+            AccountName,
+            ProviderType,
+            defaultPollIntervalSeconds: 60,
+            eligibilityWarnings: []);
+
+        // Assert
+        summary.BranchRulesUnavailableOnPlan.ShouldBeTrue();
+    }
 }

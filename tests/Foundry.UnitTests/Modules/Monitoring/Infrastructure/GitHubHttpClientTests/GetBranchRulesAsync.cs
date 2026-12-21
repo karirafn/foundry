@@ -264,4 +264,73 @@ public sealed class GetBranchRulesAsync
         Result<BranchRules>.Failure failure = result.ShouldBeOfType<Result<BranchRules>.Failure>();
         failure.Error.Code.ShouldBe("GitHub.InvalidBaseUrl");
     }
+
+    // Captured 2026-12-21 from GET rules/branches/main on a private repository of a GitHub Free personal account.
+    private const string PlanLimitBody =
+        """{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}""";
+
+    private static GitHubHttpClient CreateSut(FakeHandler handler) =>
+        new(new HttpClient(handler), NullLogger<GitHubHttpClient>.Instance, new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))), new InMemoryProviderRateBudget(), TimeProvider.System);
+
+    private static Task<Result<BranchRules>> ReadAsync(GitHubHttpClient sut) =>
+        sut.GetBranchRulesAsync(ValidBaseUrl, ValidSlug, "main", "ghp_token", CancellationToken.None);
+
+    [Fact]
+    public async Task WhenApiAnswersThePlanLimit403_ReturnsRulesUnavailableOnPlan()
+    {
+        // Arrange
+        GitHubHttpClient sut = CreateSut(new FakeHandler(HttpStatusCode.Forbidden, PlanLimitBody));
+
+        // Act
+        Result<BranchRules> result = await ReadAsync(sut);
+
+        // Assert
+        result.ShouldBeOfType<Result<BranchRules>.Success>().Value.IsUnavailableOnPlan.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WhenRulesAreReadable_RulesAreNotUnavailableOnPlan()
+    {
+        // Arrange
+        GitHubHttpClient sut = CreateSut(new FakeHandler(HttpStatusCode.OK, "[]"));
+
+        // Act
+        Result<BranchRules> result = await ReadAsync(sut);
+
+        // Assert
+        result.ShouldBeOfType<Result<BranchRules>.Success>().Value.IsUnavailableOnPlan.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("""{"message":"Resource not accessible by personal access token"}""")]
+    [InlineData("""{"message":"upgrade to GitHub Pro"}""")]
+    [InlineData("""{"message":42}""")]
+    [InlineData("Upgrade to GitHub Pro")]
+    [InlineData("")]
+    public async Task WhenApiAnswersAnyOther403_ReturnsFailure(string body)
+    {
+        // Arrange
+        GitHubHttpClient sut = CreateSut(new FakeHandler(HttpStatusCode.Forbidden, body));
+
+        // Act
+        Result<BranchRules> result = await ReadAsync(sut);
+
+        // Assert
+        result.ShouldBeOfType<Result<BranchRules>.Failure>().Error.Message.ShouldContain("403");
+    }
+
+    [Fact]
+    public async Task WhenApiAnswersARateLimited403WithThePlanLimitMessage_ReturnsRateLimitExhaustedFailure()
+    {
+        // Arrange
+        FakeHandler handler = new(HttpStatusCode.Forbidden, PlanLimitBody);
+        handler.ResponseHeaders["X-RateLimit-Remaining"] = "0";
+        GitHubHttpClient sut = CreateSut(handler);
+
+        // Act
+        Result<BranchRules> result = await ReadAsync(sut);
+
+        // Assert
+        result.ShouldBeOfType<Result<BranchRules>.Failure>().Error.Code.ShouldBe("GitHub.RateLimitExhausted");
+    }
 }

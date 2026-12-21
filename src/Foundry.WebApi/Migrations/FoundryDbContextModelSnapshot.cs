@@ -18,7 +18,7 @@ namespace Foundry.WebApi.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Foundry.Modules.Credentials.Domain.Entities.ClaudeAccount", b =>
                 {
@@ -1090,6 +1090,10 @@ namespace Foundry.WebApi.Migrations
                     b.Property<bool>("ApplyBranchRules")
                         .HasColumnType("INTEGER")
                         .HasColumnName("apply_branch_rules");
+
+                    b.Property<bool>("BranchRulesUnavailableOnPlan")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("branch_rules_unavailable_on_plan");
 
                     b.Property<string>("DeclaredPackageSources")
                         .IsRequired()

@@ -371,6 +371,11 @@ internal sealed partial class GitHubIssueProvider(
         }
 
         BranchRules rules = rulesSuccess.Value;
+        if (rules.IsUnavailableOnPlan)
+        {
+            return Result<BranchProtection>.Ok(BranchProtection.UnavailableOnPlan(defaultBranch));
+        }
+
         return Result<BranchProtection>.Ok(new BranchProtection(
             defaultBranch,
             rules.RejectDirectPushes,

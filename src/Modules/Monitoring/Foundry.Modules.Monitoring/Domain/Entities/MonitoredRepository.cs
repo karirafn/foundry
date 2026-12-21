@@ -89,6 +89,12 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
     public bool ApplyBranchRules { get; private set; }
 
     /// <summary>
+    /// Whether the last successful branch-rules read found that the repository's plan offers no branch rules
+    /// (a private GitHub repository on GitHub Free). Such a repository is accepted without them.
+    /// </summary>
+    public bool BranchRulesUnavailableOnPlan { get; private set; }
+
+    /// <summary>
     /// Whether Foundry rebases a worker branch onto the default branch through the Publisher after each run
     /// that leaves an open pull request (ADR 0087). Read when the rebase step runs, not snapshotted.
     /// Defaults to <see langword="true"/>: the rebase writes only Foundry-owned branches.
@@ -616,6 +622,12 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
         {
             AddDomainEvent(new RepositoryEligibilityChanged(Id));
         }
+    }
+
+    /// <summary>Records what a successful branch-rules read found about the plan offering branch rules.</summary>
+    internal void RecordBranchRulesAvailability(bool unavailableOnPlan)
+    {
+        BranchRulesUnavailableOnPlan = unavailableOnPlan;
     }
 
     internal void SetWriteProbeVerdict(WriteProbeVerdict verdict)

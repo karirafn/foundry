@@ -7861,6 +7861,10 @@
           "reviewPullRequests": {
             "type": "boolean",
             "default": true
+          },
+          "branchRulesUnavailableOnPlan": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

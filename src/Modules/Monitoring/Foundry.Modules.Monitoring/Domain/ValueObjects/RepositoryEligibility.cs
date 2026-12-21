@@ -17,13 +17,27 @@ public abstract record RepositoryEligibility
     /// </summary>
     public bool SameAs(RepositoryEligibility? other) => (this, other) switch
     {
-        (Eligible, Eligible) => true,
+        (Eligible mine, Eligible theirs) => mine.BranchRulesUnavailableOnPlan == theirs.BranchRulesUnavailableOnPlan,
         (Ineligible mine, Ineligible theirs) => mine.Violations.SequenceEqual(theirs.Violations),
         (Unreachable mine, Unreachable theirs) => mine.Reason == theirs.Reason,
         _ => false,
     };
 
-    public sealed record Eligible : RepositoryEligibility;
+    /// <summary>
+    /// The repository can be worked on. <see cref="BranchRulesUnavailableOnPlan"/> records that it was accepted
+    /// without branch rules because its plan offers none. Rows stored before the flag existed deserialize to
+    /// <see langword="false"/>.
+    /// </summary>
+    public sealed record Eligible : RepositoryEligibility
+    {
+        public bool BranchRulesUnavailableOnPlan { get; }
+
+        [JsonConstructor]
+        public Eligible(bool branchRulesUnavailableOnPlan = false)
+        {
+            BranchRulesUnavailableOnPlan = branchRulesUnavailableOnPlan;
+        }
+    }
 
     public sealed record Ineligible : RepositoryEligibility
     {

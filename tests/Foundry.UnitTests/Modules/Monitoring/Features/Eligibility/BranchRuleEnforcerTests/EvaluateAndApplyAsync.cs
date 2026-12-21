@@ -325,9 +325,52 @@ public sealed class EvaluateAndApplyAsync
         factory.Provider.ApplyCalls.ShouldBe(0);
     }
 
+    [Fact]
+    public async Task WhenThePlanOffersNoBranchRules_DoesNotWriteAndSkipsWithPlanLimit()
+    {
+        // Arrange
+        ScriptedEvaluator evaluator = new(
+            new RepositoryEligibility.Eligible(branchRulesUnavailableOnPlan: true),
+            branchRulesUnavailableOnPlan: true);
+        RecordingProviderFactory factory = new(Result.Ok());
+        BranchRuleEnforcer sut = CreateSut(evaluator, factory);
+
+        // Act
+        BranchRulesOutcome outcome = await sut.EvaluateAndApplyAsync(
+            CreateRepository(), CreateAccount(), applyBranchRules: true, Now, CancellationToken.None);
+
+        // Assert
+        outcome.ShouldBe(new BranchRulesOutcome(
+            BranchRulesOutcome.SkippedKind,
+            BranchRulesOutcome.PlanLimitReason,
+            SettingsUrl));
+        factory.TokensUsed.ShouldBeEmpty();
+        evaluator.BranchRuleEvaluations.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task WhenThePlanOffersNoBranchRulesAndPackageSourcesAreUnreadable_SkipsWithPlanLimit()
+    {
+        // Arrange
+        ScriptedEvaluator evaluator = new(
+            new RepositoryEligibility.Ineligible([EligibilityViolation.NuGetConfigInvalid()]),
+            branchRulesUnavailableOnPlan: true);
+        RecordingProviderFactory factory = new(Result.Ok());
+        BranchRuleEnforcer sut = CreateSut(evaluator, factory);
+
+        // Act
+        BranchRulesOutcome outcome = await sut.EvaluateAndApplyAsync(
+            CreateRepository(), CreateAccount(), applyBranchRules: true, Now, CancellationToken.None);
+
+        // Assert
+        outcome.Reason.ShouldBe(BranchRulesOutcome.PlanLimitReason);
+        factory.TokensUsed.ShouldBeEmpty();
+    }
+
     private sealed class ScriptedEvaluator(
         RepositoryEligibility fullEligibility,
-        RepositoryEligibility? reReadEligibility = null) : IRepositoryEligibilityEvaluator
+        RepositoryEligibility? reReadEligibility = null,
+        bool branchRulesUnavailableOnPlan = false) : IRepositoryEligibilityEvaluator
     {
         public int FullEvaluations { get; private set; }
 
@@ -339,6 +382,7 @@ public sealed class EvaluateAndApplyAsync
             CancellationToken cancellationToken)
         {
             FullEvaluations++;
+            repo.RecordBranchRulesAvailability(branchRulesUnavailableOnPlan);
             repo.SetEligibility(fullEligibility);
             return Task.CompletedTask;
         }

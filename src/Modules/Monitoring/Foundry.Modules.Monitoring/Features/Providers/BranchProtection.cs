@@ -9,8 +9,20 @@ internal sealed record BranchProtection(
     bool RejectDeletion)
 {
     /// <summary>
+    /// The repository's plan offers no branch rules (a private GitHub repository on GitHub Free), so there are none
+    /// to require: such a repository is accepted without them.
+    /// </summary>
+    public static BranchProtection UnavailableOnPlan(string defaultBranch) =>
+        new(defaultBranch, RejectDirectPushes: false, RejectForcePushes: false, RejectDeletion: false)
+        {
+            IsUnavailableOnPlan = true,
+        };
+
+    public bool IsUnavailableOnPlan { get; private init; }
+
+    /// <summary>
     /// The default-branch rules eligibility requires that this protection does not enforce.
-    /// Empty when the branch satisfies every rule. This is the single definition of the
+    /// Empty when the branch satisfies every rule, or when the plan offers no rules. This is the single definition of the
     /// branch-protection violation set; eligibility composition and branch-rule enforcement
     /// both read it from here.
     /// </summary>
@@ -18,6 +30,11 @@ internal sealed record BranchProtection(
     {
         get
         {
+            if (IsUnavailableOnPlan)
+            {
+                return [];
+            }
+
             List<EligibilityViolation> violations = [];
 
             if (!RejectDirectPushes)

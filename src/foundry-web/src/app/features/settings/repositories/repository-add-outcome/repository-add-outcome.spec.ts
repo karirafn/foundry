@@ -35,6 +35,7 @@ function repository(eligibility: RepositoryEligibility | null, providerType: str
     rebaseAfterRun: true,
     mergeWhenChecksPass: false,
     reviewPullRequests: true,
+    branchRulesUnavailableOnPlan: false,
     lastPolledAt: null,
     eligibility,
   };
@@ -102,6 +103,7 @@ describe('RepositoryAddOutcomeComponent', () => {
     { name: 'not-requested', outcome: { kind: 'not-requested', settingsUrl: SETTINGS_URL }, status: 'Not requested', tone: 'neutral', reasonText: 'turned off' },
     { name: 'skipped / access-failure', outcome: { kind: 'skipped', reason: 'access-failure', settingsUrl: SETTINGS_URL }, status: 'Skipped', tone: 'neutral', reasonText: "account token can't confirm the access" },
     { name: 'skipped / unverifiable', outcome: { kind: 'skipped', reason: 'unverifiable', settingsUrl: SETTINGS_URL }, status: 'Skipped', tone: 'neutral', reasonText: "couldn't be verified" },
+    { name: 'skipped / plan-limit', outcome: { kind: 'skipped', reason: 'plan-limit', settingsUrl: SETTINGS_URL }, status: 'Skipped', tone: 'neutral', reasonText: "GitHub doesn't offer branch rules on this repository's plan" },
     { name: 'failed / insufficient-permission', outcome: { kind: 'failed', reason: 'insufficient-permission', settingsUrl: SETTINGS_URL, detail: 'Must have admin rights' }, status: 'Failed', tone: 'fail', reasonText: "account token isn't allowed" },
     { name: 'failed / provider-error', outcome: { kind: 'failed', reason: 'provider-error', settingsUrl: SETTINGS_URL, detail: 'rules written but not effective' }, status: 'Failed', tone: 'fail', reasonText: 'provider rejected' },
   ];

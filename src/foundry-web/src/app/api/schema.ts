@@ -2189,6 +2189,8 @@ export interface components {
             mergeWhenChecksPass: boolean;
             /** @default true */
             reviewPullRequests: boolean;
+            /** @default false */
+            branchRulesUnavailableOnPlan: boolean;
         };
         RepositoryWebhookInfo: {
             status: string;

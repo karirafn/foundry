@@ -95,6 +95,9 @@ internal sealed class MonitoredRepositoryConfiguration(IDataProtectionProvider d
         builder.Property(r => r.ApplyBranchRules)
             .HasColumnName("apply_branch_rules");
 
+        builder.Property(r => r.BranchRulesUnavailableOnPlan)
+            .HasColumnName("branch_rules_unavailable_on_plan");
+
         builder.Property(r => r.RebaseAfterRun)
             .HasDefaultValue(true)
             .HasSentinel(true)
