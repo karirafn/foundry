@@ -1,0 +1,12 @@
+@font-face {
+  font-family: 'FdLayoutTest';
+  src: url('./layout-font/Inter-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  --fd-font-family: 'FdLayoutTest';
+  --fd-font-mono: 'FdLayoutTest';
+}

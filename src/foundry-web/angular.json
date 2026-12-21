@@ -53,6 +53,18 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "layout": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "loader": {
+                ".woff2": "file"
+              },
+              "styles": [
+                "src/styles.scss",
+                "src/testing/layout-font.css"
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -87,6 +99,7 @@
         "test-layout": {
           "builder": "@angular/build:unit-test",
           "options": {
+            "buildTarget": "foundry-web:build:layout",
             "setupFiles": [
               "src/test-setup.ts"
             ],
