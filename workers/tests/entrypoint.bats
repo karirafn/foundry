@@ -4865,3 +4865,107 @@ load_restore_dotnet_tools() {
     [[ "$output" == *"error NU1301"* ]]
     [[ "$output" == *"Dotnet tools: restore failed with exit code 3"* ]]
 }
+
+make_fake_playwright_node() {
+    cat > "$FAKE_BIN_DIR/node" <<EOF2
+#!/bin/bash
+printf '%s browsers=%s\n' "\$*" "\${PLAYWRIGHT_BROWSERS_PATH:-unset}" >> "$BATS_TEST_TMPDIR/node_calls"
+if [[ -n "\${FAKE_NODE_SLEEP:-}" ]]; then
+    sleep "\${FAKE_NODE_SLEEP}"
+fi
+exit "\${FAKE_NODE_EXIT:-0}"
+EOF2
+    chmod +x "$FAKE_BIN_DIR/node"
+}
+
+setup_playwright_dotnet_repo() {
+    load_restore_dotnet_tools
+    make_fake_dotnet
+    make_fake_playwright_node
+    export NUGET_PACKAGES="$BATS_TEST_TMPDIR/packages"
+    export PLAYWRIGHT_BROWSERS_PATH="$BATS_TEST_TMPDIR/image-browsers"
+    mkdir -p "$PLAYWRIGHT_BROWSERS_PATH/chromium-1234"
+    repo="$BATS_TEST_TMPDIR/repo"
+    mkdir -p "$repo/tests/E2E"
+}
+
+@test "playwright dotnet: a referenced version is installed into a per-run dir that keeps the image builds" {
+    setup_playwright_dotnet_repo
+    printf '<Project><ItemGroup><PackageReference Include="Microsoft.Playwright.NUnit" Version="1.49.0" /></ItemGroup></Project>' > "$repo/tests/E2E/E2E.csproj"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    grep -qx "Playwright .NET: chromium for 1.49.0 installed" "$BATS_TEST_TMPDIR/log"
+    [[ "$(cat "$BATS_TEST_TMPDIR/node_calls")" == "$NUGET_PACKAGES/microsoft.playwright/1.49.0/.playwright/package/cli.js install chromium browsers=$HOME/.foundry/playwright-browsers" ]]
+    [ "$PLAYWRIGHT_BROWSERS_PATH" = "$HOME/.foundry/playwright-browsers" ]
+    [ -L "$HOME/.foundry/playwright-browsers/chromium-1234" ]
+}
+
+@test "playwright dotnet: the highest literal version across csproj and Directory.Packages.props wins" {
+    setup_playwright_dotnet_repo
+    printf '<PackageVersion Include="Microsoft.Playwright" Version="1.9.0" />' > "$repo/Directory.Packages.props"
+    printf '<PackageReference Include="Microsoft.Playwright.Xunit" Version="1.10.1" />' > "$repo/tests/E2E/E2E.csproj"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    grep -qx "Playwright .NET: chromium for 1.10.1 installed" "$BATS_TEST_TMPDIR/log"
+}
+
+@test "playwright dotnet: the package is restored through the generated config when set" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="1.49.0" />' > "$repo/tests/E2E/E2E.csproj"
+    export RestoreConfigFile="$BATS_TEST_TMPDIR/nuget.config"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [[ "$(cat "$BATS_TEST_TMPDIR/dotnet_calls")" == "restore Driver.csproj --configfile $BATS_TEST_TMPDIR/nuget.config" ]]
+}
+
+@test "playwright dotnet: a version that is not a literal is logged and skipped" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="$(PlaywrightVersion)" />' > "$repo/tests/E2E/E2E.csproj"
+    local before="$PLAYWRIGHT_BROWSERS_PATH"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    grep -qx "Playwright .NET: version not resolved" "$BATS_TEST_TMPDIR/log"
+    [ ! -e "$BATS_TEST_TMPDIR/node_calls" ]
+    [ "$PLAYWRIGHT_BROWSERS_PATH" = "$before" ]
+}
+
+@test "playwright dotnet: a failed install is logged, leaves the browsers path alone and does not fail the caller" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="1.49.0" />' > "$repo/tests/E2E/E2E.csproj"
+    export FAKE_NODE_EXIT=7
+    local before="$PLAYWRIGHT_BROWSERS_PATH"
+
+    run install_playwright_dotnet_browser "$repo"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Playwright .NET: install for 1.49.0 failed with exit code 7"* ]]
+    [ "$PLAYWRIGHT_BROWSERS_PATH" = "$before" ]
+}
+
+@test "playwright dotnet: a slow install is cut off and logged" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="1.49.0" />' > "$repo/tests/E2E/E2E.csproj"
+    export FAKE_NODE_SLEEP=30
+    PLAYWRIGHT_DOTNET_INSTALL_TIMEOUT_SECONDS=1
+
+    run install_playwright_dotnet_browser "$repo"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Playwright .NET: install for 1.49.0 exceeded 1s"* ]]
+}
+
+@test "playwright dotnet: without a Microsoft.Playwright reference nothing is installed" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Newtonsoft.Json" Version="13.0.1" />' > "$repo/tests/E2E/E2E.csproj"
+    local before="$PLAYWRIGHT_BROWSERS_PATH"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ ! -e "$BATS_TEST_TMPDIR/dotnet_calls" ]
+    [ ! -e "$BATS_TEST_TMPDIR/node_calls" ]
+    [ "$PLAYWRIGHT_BROWSERS_PATH" = "$before" ]
+}

@@ -129,3 +129,83 @@ restore_dotnet_tools() {
     fi
     return 0
 }
+
+PLAYWRIGHT_DOTNET_INSTALL_TIMEOUT_SECONDS=300
+
+# ---------------------------------------------------------------------------
+# install_playwright_dotnet_browser <workspace-root>
+#
+# Playwright .NET launches the chromium build pinned to its package version,
+# which the image's playwright-core build is not.  A repository that references
+# Microsoft.Playwright gets that version's chromium and headless shell in a
+# per-run directory under $HOME (the image's directory is read-only), seeded
+# with symlinks to the image's builds so Node playwright-core keeps finding its
+# own.  The package is restored through RestoreConfigFile when set, because its
+# .playwright driver runs the install.  Never fails the run.
+# ---------------------------------------------------------------------------
+install_playwright_dotnet_browser() {
+    local root="$1"
+    local reference='Include="Microsoft\.Playwright(\.NUnit|\.MSTest|\.Xunit)?"'
+
+    local files
+    files="$(find "$root" -type d -name node_modules -prune -o -type f \
+        \( -name '*.csproj' -o -name Directory.Packages.props \) -print 2> /dev/null)"
+    [[ -n "$files" ]] || return 0
+
+    local lines
+    lines="$(printf '%s\n' "$files" | xargs -d '\n' grep -hE "$reference" 2> /dev/null)" || true
+    [[ -n "$lines" ]] || return 0
+
+    local version
+    version="$(printf '%s\n' "$lines" \
+        | sed -nE 's/.*[[:space:]]Version="([0-9][0-9A-Za-z.+-]*)".*/\1/p' | sort -V | tail -n 1)"
+    if [[ -z "$version" ]]; then
+        echo "Playwright .NET: version not resolved" >&2
+        return 0
+    fi
+
+    local browsers_dir="$HOME/.foundry/playwright-browsers"
+    local work_dir
+    work_dir="$(mktemp -d 2> /dev/null)" || { echo "Playwright .NET: install for ${version} failed with exit code 1" >&2; return 0; }
+
+    mkdir -p "$browsers_dir"
+    local build
+    if [[ -n "${PLAYWRIGHT_BROWSERS_PATH:-}" && -d "$PLAYWRIGHT_BROWSERS_PATH" ]]; then
+        for build in "$PLAYWRIGHT_BROWSERS_PATH"/*; do
+            [[ -e "$build" ]] && ln -sfn "$build" "$browsers_dir/$(basename "$build")"
+        done
+    fi
+
+    local config_args=()
+    if [[ -n "${RestoreConfigFile:-}" ]]; then
+        config_args=(--configfile "$RestoreConfigFile")
+    fi
+    local packages="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
+
+    # Output goes to a file rather than a pipe: child processes can outlive the
+    # timeout and would hold a pipe open.
+    local log rc=0
+    log="$work_dir/install.log"
+    cat > "$work_dir/Driver.csproj" <<CSPROJ
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <ItemGroup><PackageReference Include="Microsoft.Playwright" Version="${version}" /></ItemGroup>
+</Project>
+CSPROJ
+    (cd "$work_dir" && timeout --kill-after=10 "$PLAYWRIGHT_DOTNET_INSTALL_TIMEOUT_SECONDS" bash -c '
+        dotnet restore Driver.csproj "${@:3}" && \
+        PLAYWRIGHT_BROWSERS_PATH="$1" node "$2/microsoft.playwright/'"$version"'/.playwright/package/cli.js" install chromium
+    ' _ "$browsers_dir" "$packages" "${config_args[@]}" > "$log" 2>&1) || rc=$?
+    cat "$log" >&2
+    rm -rf "$work_dir"
+
+    if (( rc == 124 || rc == 137 )); then
+        echo "Playwright .NET: install for ${version} exceeded ${PLAYWRIGHT_DOTNET_INSTALL_TIMEOUT_SECONDS}s" >&2
+    elif (( rc != 0 )); then
+        echo "Playwright .NET: install for ${version} failed with exit code ${rc}" >&2
+    else
+        export PLAYWRIGHT_BROWSERS_PATH="$browsers_dir"
+        echo "Playwright .NET: chromium for ${version} installed" >&2
+    fi
+    return 0
+}

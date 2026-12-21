@@ -28,6 +28,16 @@ public sealed class RenderingUiChanges
         prompt.ShouldContain(SystemPromptBuilder.RenderingUiChangesSectionMarker);
     }
 
+    [Fact]
+    public void WhenTheSectionIsIncluded_ForbidsEditingFixturesToPointAtAnotherBrowser()
+    {
+        // Act
+        string prompt = BuildPrompt(ToolchainFixtures.With(chromium: true, playwrightCore: true));
+
+        // Assert
+        prompt.ShouldContain("Playwright .NET tests use the browser installed at worker start for their Microsoft.Playwright version. Never edit a fixture or test setup to point at another browser");
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
