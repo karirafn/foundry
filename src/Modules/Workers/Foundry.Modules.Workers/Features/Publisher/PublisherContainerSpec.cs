@@ -60,7 +60,7 @@ internal static class PublisherContainerSpec
             environment["REVIEW_COMMIT"] = review.Commit.Value;
         }
 
-        return Build(request.RunId, environment, "prepare", request.Limits);
+        return Build(request.HandOff, environment, "prepare", request.Limits);
     }
 
     public static WorkerContainerSpec ForAudit(AuditPrepareRequest request)
@@ -80,7 +80,7 @@ internal static class PublisherContainerSpec
             environment["TARGET_GIT_PAT"] = target.GitPat;
         }
 
-        return Build(request.RunId, environment, "audit", request.Limits) with { Files = AuditFiles(request) };
+        return Build(HandOffVolume.ForRun(request.RunId), environment, "audit", request.Limits) with { Files = AuditFiles(request) };
     }
 
     // The input grows with the data it describes, so it travels as files rather than env vars (ADR 0138). Owned by the
@@ -165,7 +165,7 @@ internal static class PublisherContainerSpec
             environment["SCREENSHOTS"] = string.Join('\n', screenshots.Files.Select(file => file.Value));
         }
 
-        WorkerContainerSpec spec = Build(request.RunId, environment, "publish", request.Limits);
+        WorkerContainerSpec spec = Build(HandOffVolume.ForRun(request.RunId), environment, "publish", request.Limits);
         return request.Screenshots is null
             ? spec
             : spec with
@@ -341,14 +341,14 @@ internal static class PublisherContainerSpec
     }
 
     private static WorkerContainerSpec Build(
-        WorkerRunId runId,
+        HandOffVolume handOff,
         Dictionary<string, string> environment,
         string mode,
         WorkerResourceLimitsSnapshot limits)
     {
         Dictionary<string, string> labels = new()
         {
-            [RunIdLabelKey] = runId.Value.ToString(),
+            [RunIdLabelKey] = handOff.OwnerId.ToString(),
             [TransientLabelKey] = "true",
         };
 
@@ -361,7 +361,7 @@ internal static class PublisherContainerSpec
             MemoryLimitMb = limits.MemoryLimitMb,
             CpuLimit = limits.CpuLimit,
             PidsLimit = limits.PidsLimit,
-            VolumeMounts = [new VolumeMount(WorkerVolumeNames.HandOffVolumeName(runId), WorkerVolumeNames.HandOffContainerPath)],
+            VolumeMounts = [new VolumeMount(handOff.Name, WorkerVolumeNames.HandOffContainerPath)],
         });
     }
 }

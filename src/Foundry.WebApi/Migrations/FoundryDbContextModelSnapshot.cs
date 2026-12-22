@@ -1648,6 +1648,86 @@ namespace Foundry.WebApi.Migrations
                     b.ToTable("global_settings", (string)null);
                 });
 
+            modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.ChecksRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AutomaticRetryAvailable")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("automatic_retry_available");
+
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("branch_name");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("HeadCommit")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("head_commit");
+
+                    b.Property<int>("IssueNumber")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("issue_number");
+
+                    b.Property<string>("LogTail")
+                        .HasMaxLength(2147483647)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("log_tail");
+
+                    b.Property<Guid>("RepositoryId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("monitored_repository_id");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("Result")
+                        .HasMaxLength(2147483647)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("result");
+
+                    b.Property<string>("SourceTokenHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_token_hash");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceTokenHash")
+                        .HasDatabaseName("ix_checks_runs_source_token_hash");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_checks_runs_status");
+
+                    b.HasIndex("RepositoryId", "HeadCommit")
+                        .IsUnique()
+                        .HasDatabaseName("ix_checks_runs_repository_commit");
+
+                    b.ToTable("checks_runs", (string)null);
+                });
+
             modelBuilder.Entity("Foundry.Modules.Workers.Domain.Entities.DispatchPause", b =>
                 {
                     b.Property<Guid>("Id")

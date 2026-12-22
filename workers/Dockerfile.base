@@ -1,9 +1,10 @@
 FROM node:24-bookworm-slim
 LABEL dev.foundry.image=base
 
-# Install git, curl, jq and python3 explicitly — not present in slim variant.
+# Install git, curl, jq and python3 explicitly — not present in slim variant. pip and venv let a repository's
+# Checks Script (ADR 0146) install its Python tools.
 # curl is required by the gh and glab install steps below; jq merges host hooks in entrypoint.sh.
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl jq python3-minimal && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl jq python3-minimal python3-pip python3-venv && rm -rf /var/lib/apt/lists/*
 
 # Install gh (GitHub CLI) unconditionally — it is a worker prerequisite, not an optional toolchain.
 # Keyring is fetched over HTTPS from cli.github.com (trust anchored to GitHub TLS); apt then

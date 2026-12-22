@@ -2335,7 +2335,7 @@ public sealed partial class HandleAsync : IAsyncDisposable
         // Assert
         PrepareRequest request = publisher.Requests.ShouldHaveSingleItem();
         request.ShouldSatisfyAllConditions(
-            () => request.RunId.ShouldBe(runId),
+            () => request.HandOff.ShouldBe(HandOffVolume.ForRun(runId)),
             () => request.CloneUrl.ShouldBe(new Uri("https://github.com/org/repo.git")),
             () => request.GitPat.ShouldBe("ghp_test_token"));
     }

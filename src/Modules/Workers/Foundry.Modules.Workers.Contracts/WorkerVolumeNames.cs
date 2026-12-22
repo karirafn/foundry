@@ -32,6 +32,9 @@ public static class WorkerVolumeNames
 
     public static string HandOffVolumeName(WorkerRunId runId) => $"{HandOffVolumeNamePrefix}{runId.Value}";
 
+    /// <summary>A Checks Run's own Hand-off volume (ADR 0146): it holds only the checked commit's base bundle.</summary>
+    public static string HandOffVolumeName(ChecksRunId checksRunId) => $"{HandOffVolumeNamePrefix}{checksRunId.Value}";
+
     /// <summary>
     /// The per-issue screenshot volume: Publish replaces it with each run's attached screenshot files, a review run
     /// mounts it read-only, and it is removed when the issue completes. It outlives every run, so it is labelled with

@@ -1,6 +1,7 @@
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,18 @@ internal sealed class RunSourceTokenQueries(DbContext db) : IRunSourceTokenQueri
             .Select(r => r.PreparedRepositoryId)
             .FirstOrDefaultAsync(cancellationToken);
 
-        return startingRepository?.Value;
+        if (startingRepository is { } starting)
+        {
+            return starting.Value;
+        }
+
+        // A Checks Run holds a token only while it runs (ADR 0146).
+        MonitoredRepositoryId? checksRepository = await db.Set<ChecksRun>()
+            .AsNoTracking()
+            .Where(r => r.SourceTokenHash == hash && r.Status == ChecksRunStatus.Running)
+            .Select(r => (MonitoredRepositoryId?)r.RepositoryId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return checksRepository?.Value;
     }
 }

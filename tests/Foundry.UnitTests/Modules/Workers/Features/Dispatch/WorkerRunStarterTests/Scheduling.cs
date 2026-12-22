@@ -86,7 +86,8 @@ public sealed class Scheduling
         publisher.Observe = async request =>
         {
             await using FoundryDbContext db = host.CreateDbContext();
-            StartingRun run = await db.Set<StartingRun>().SingleAsync(candidate => candidate.Id == request.RunId);
+            WorkerRunId runId = WorkerRunId.From(request.HandOff.OwnerId);
+            StartingRun run = await db.Set<StartingRun>().SingleAsync(candidate => candidate.Id == runId);
             attemptedAtPrepare = run.StartAttemptedAt;
         };
         await host.ClaimAsync(StarterTestHost.BuildEvent(), TestContext.Current.CancellationToken);
