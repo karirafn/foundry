@@ -53,6 +53,8 @@ public sealed class GetIssueDetailAsync_TriageBlocked : IAsyncDisposable
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
             new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
     }
 

@@ -39,6 +39,8 @@ import { IssueTimeline } from './timeline/timeline.model';
 
 export const ISSUE_PAGE_TITLE_ID = 'issue-page-title';
 
+const CHECKS_RUN_REFRESH_MS = 15_000;
+
 const ORIGIN_LINKS: Readonly<Record<IssueOrigin, { readonly label: string; readonly route: string }>> = {
   board: { label: 'Board', route: '/' },
   history: { label: 'History', route: '/issues' },
@@ -158,6 +160,11 @@ export class IssuePageComponent implements OnInit {
 
   protected readonly untracked: Signal<boolean> = computed(() => this._missing() && this._loadedOnce());
 
+  private readonly _checksRunInFlight: Signal<boolean> = computed(() => {
+    const state = this.detail()?.checksRun?.state;
+    return state === 'queued' || state === 'running';
+  });
+
   /** Refetched after a reconnect: the connection gate waits on it. */
   protected readonly reload = async (): Promise<LoadOutcome> => {
     const [detail, list] = await Promise.all([
@@ -210,6 +217,15 @@ export class IssuePageComponent implements OnInit {
         this._run.set(null);
       }
       runSub = this._workerRunService.getDetail(workerRunId).subscribe((run) => this._run.set(run));
+    });
+
+    // A checks run starting or finishing changes no issue state, so no issue update announces it.
+    effect((onCleanup) => {
+      if (!this._checksRunInFlight()) {
+        return;
+      }
+      const timer = setInterval(() => void this.issueService.refreshDetail(), CHECKS_RUN_REFRESH_MS);
+      onCleanup(() => clearInterval(timer));
     });
 
     const onVisible = (): void => {

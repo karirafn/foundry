@@ -13,4 +13,12 @@ public interface IChecksRunQueries
         MonitoredRepositoryId repositoryId,
         string headCommit,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The repository issue's most recently requested run; <see langword="null"/> when none was requested.
+    /// </summary>
+    Task<ChecksRunSnapshot?> FindNewestAsync(
+        MonitoredRepositoryId repositoryId,
+        int issueNumber,
+        CancellationToken cancellationToken);
 }

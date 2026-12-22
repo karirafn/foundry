@@ -108,6 +108,11 @@
       </dl>
     }
 
+    @if (c.log; as log) {
+      <!-- Focusable so a keyboard can scroll a long line sideways. -->
+      <pre class="pane-callout__log" tabindex="0" aria-label="End of the checks log">{{ log }}</pre>
+    }
+
     @for (note of c.notes; track $index) {
       <p class="pane-callout__line pane-callout__note">{{ note }}</p>
     }

@@ -35,15 +35,32 @@ internal static class ReviewVerdictComment
     public static string Compose(
         RecordedReviewVerdict verdict,
         IReadOnlyCollection<ReviewFinding> postedInline,
-        DependencyScanFacts? dependencyScan)
+        DependencyScanFacts? dependencyScan) =>
+        Compose(verdict, postedInline, dependencyScan, null);
+
+    /// <summary>
+    /// The comment for a review of a commit whose checks Foundry ran and passed (ADR 0146): a line naming
+    /// <paramref name="foundryChecksPassedCommit"/> stands before the footer and is never shed, so the pull request
+    /// says why Foundry considers it tested. Without it the comment is unchanged.
+    /// </summary>
+    public static string Compose(
+        RecordedReviewVerdict verdict,
+        IReadOnlyCollection<ReviewFinding> postedInline,
+        DependencyScanFacts? dependencyScan,
+        string? foundryChecksPassedCommit)
     {
         ArgumentNullException.ThrowIfNull(verdict);
         ArgumentNullException.ThrowIfNull(postedInline);
 
+        string? checksLine = foundryChecksPassedCommit is null
+            ? null
+            : $"Checks run by Foundry: passed on {ModelMarkdown.CodeSpan(ShortSha(foundryChecksPassedCommit))}.";
+
         // The approval's own comment already holds its findings; a carried one only says why it still applies.
         if (verdict.CarriedFrom is { } carriedFrom)
         {
-            return $"Approval carried to `{ShortSha(verdict.ReviewedCommit)}`: the change is unchanged since the review of `{ShortSha(carriedFrom.ReviewedCommit)}`.";
+            string carried = $"Approval carried to `{ShortSha(verdict.ReviewedCommit)}`: the change is unchanged since the review of `{ShortSha(carriedFrom.ReviewedCommit)}`.";
+            return checksLine is null ? carried : $"{carried}\n\n{checksLine}";
         }
 
         Counts counts = new(
@@ -58,20 +75,20 @@ internal static class ReviewVerdictComment
         // Shed what a reader needs least first: advisory findings, then the collapsed evidence and tests, then blocking
         // findings from the end of the list. The alert, the adjustments and the criteria-not-met list are always
         // kept.
-        string comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, blocking.Length, advisory.Length, includeDetails: true);
+        string comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, blocking.Length, advisory.Length, includeDetails: true, checksLine);
         for (int shown = advisory.Length - 1; comment.Length > MaxLength && shown >= 0; shown--)
         {
-            comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, blocking.Length, shown, includeDetails: true);
+            comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, blocking.Length, shown, includeDetails: true, checksLine);
         }
 
         if (comment.Length > MaxLength)
         {
-            comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, blocking.Length, 0, includeDetails: false);
+            comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, blocking.Length, 0, includeDetails: false, checksLine);
         }
 
         for (int shown = blocking.Length - 1; comment.Length > MaxLength && shown >= 0; shown--)
         {
-            comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, shown, 0, includeDetails: false);
+            comment = Render(verdict, dependencyScan, scanBlocking, counts, blocking, advisory, shown, 0, includeDetails: false, checksLine);
         }
 
         return comment;
@@ -100,7 +117,8 @@ internal static class ReviewVerdictComment
         ReviewFinding[] advisory,
         int blockingShown,
         int advisoryShown,
-        bool includeDetails)
+        bool includeDetails,
+        string? checksLine)
     {
         StringBuilder body = new();
         AppendAlert(body, verdict, counts.Blocking, counts.Advisory);
@@ -151,6 +169,11 @@ internal static class ReviewVerdictComment
         else
         {
             body.Append('\n').Append("_Criteria evidence and the tests assessment are omitted for length._\n");
+        }
+
+        if (checksLine is not null)
+        {
+            body.Append('\n').Append(checksLine).Append('\n');
         }
 
         body.Append('\n').Append("_Reviewed ").Append(ModelMarkdown.CodeSpan(ShortSha(verdict.ReviewedCommit))).Append("._");

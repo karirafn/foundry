@@ -12,6 +12,8 @@ public static class IssueErrors
     public const string BranchDiscardFailedCode = "Issue.BranchDiscardFailed";
     public const string StaleHeadCode = "Issue.StaleHead";
     public const string RestorePendingCode = "Issue.RestorePending";
+    public const string ChecksRunNotFoundCode = "Issue.ChecksRunNotFound";
+    public const string ChecksRunNotRerunnableCode = "Issue.ChecksRunNotRerunnable";
 
     public static Error NotFound(IssueId id) =>
         new(NotFoundCode, $"Issue with ID '{id.Value}' was not found.");
@@ -24,6 +26,12 @@ public static class IssueErrors
 
     public static Error RestorePending(IssueId id) =>
         new(RestorePendingCode, $"Issue '{id.Value}' already has a restore of reverted files pending.");
+
+    public static Error ChecksRunNotFound(IssueId id) =>
+        new(ChecksRunNotFoundCode, $"The checks run of issue '{id.Value}' no longer exists.");
+
+    public static Error ChecksRunNotRerunnable(IssueId id) =>
+        new(ChecksRunNotRerunnableCode, $"The checks run of issue '{id.Value}' did not end could-not-run, so it cannot run again.");
 
     public static Error InvalidStates(IEnumerable<string> unknownNames)
     {

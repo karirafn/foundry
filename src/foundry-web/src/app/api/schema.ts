@@ -447,6 +447,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/{id}/run-checks-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runs Foundry's checks of a review issue's verified head again after they could not run */
+        post: operations["RunChecksAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/{id}/allow-reverted-files": {
         parameters: {
             query?: never;
@@ -1451,6 +1468,26 @@ export interface components {
             inFlight: boolean;
             outcome: null | string;
         };
+        ChecksRunDetails: {
+            commit: string;
+            state: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            result: null | string;
+            /** Format: int32 */
+            exitCode: null | number | string;
+            fault: null | string;
+            /** Format: int32 */
+            durationSeconds: null | number | string;
+            logTail: null | string;
+            wait: null | components["schemas"]["ChecksRunWaitDetails"];
+        };
+        ChecksRunWaitDetails: {
+            reason: string;
+            repositorySlug: null | string;
+            /** Format: int32 */
+            issueNumber: null | number | string;
+        };
         ClarificationDecisionDetails: {
             question: string;
             decision: string;
@@ -1833,6 +1870,7 @@ export interface components {
             summary: components["schemas"]["IssueSummary"];
             revertedFileOffers: components["schemas"]["RevertedFileOfferDetails"][];
             revertedFileRestore: null | components["schemas"]["RevertedFileRestoreDetails"];
+            checksRun: null | components["schemas"]["ChecksRunDetails"];
         };
         IssueFilingResponse: {
             status: string;
@@ -3901,6 +3939,55 @@ export interface operations {
         };
     };
     FixChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RunChecksAgain: {
         parameters: {
             query?: never;
             header?: never;

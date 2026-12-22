@@ -77,6 +77,8 @@
 
 .pane-callout {
   font-size: 0.875rem;
+  // A grid or flex parent would otherwise size the callout to its widest log line.
+  min-width: 0;
   transition: background-color 200ms ease, border-color 200ms ease;
 
   &--neutral {
@@ -176,6 +178,25 @@
   dd {
     margin: 0;
     overflow-wrap: anywhere;
+  }
+}
+
+// A log line keeps its layout and scrolls sideways inside the callout instead of widening the page.
+.pane-callout__log {
+  background: var(--fd-bg-page);
+  border: 1px solid var(--fd-border-default);
+  border-radius: var(--fd-radius-sm);
+  color: var(--fd-text-primary);
+  font-family: var(--fd-font-mono);
+  font-size: 0.75rem;
+  margin: var(--fd-spacing-sm) 0 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: var(--fd-spacing-sm) var(--fd-spacing-md);
+  white-space: pre;
+
+  &:focus-visible {
+    @include focus-ring;
   }
 }
 

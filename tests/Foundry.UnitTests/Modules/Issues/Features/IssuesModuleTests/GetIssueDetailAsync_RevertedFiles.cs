@@ -68,6 +68,8 @@ public sealed class GetIssueDetailAsync_RevertedFiles : IAsyncDisposable
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
             _restoreQueries,
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
     }
 

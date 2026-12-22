@@ -36,6 +36,21 @@ internal sealed class ChecksRunQueries(DbContext dbContext) : IChecksRunQueries
         return run is null ? null : ToSnapshot(run);
     }
 
+    public async Task<ChecksRunSnapshot?> FindNewestAsync(
+        MonitoredRepositoryId repositoryId,
+        int issueNumber,
+        CancellationToken cancellationToken)
+    {
+        // Ordered in memory: SQLite cannot order by a DateTimeOffset column.
+        List<ChecksRun> runs = await dbContext.Set<ChecksRun>()
+            .AsNoTracking()
+            .Where(r => r.RepositoryId == repositoryId && r.IssueNumber == issueNumber)
+            .ToListAsync(cancellationToken);
+
+        ChecksRun? newest = runs.MaxBy(r => r.RequestedAt);
+        return newest is null ? null : ToSnapshot(newest);
+    }
+
     private static ChecksRunSnapshot ToSnapshot(ChecksRun run) => new(
         run.Id,
         run.RepositoryId.Value,

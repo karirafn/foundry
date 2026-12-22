@@ -35,6 +35,7 @@ const ISSUE_ACTIONS: ReadonlySet<IssueActionKind> = new Set<IssueActionKind>([
   'retry_post',
   'retry_review',
   'fix_checks',
+  'run_checks_again',
 ]);
 
 type DialogAction = 'confirm_false_positives' | 'allow_reverted_files';
@@ -262,6 +263,7 @@ export class PaneActionsComponent {
       case 'retry_post':
       case 'retry_review':
       case 'fix_checks':
+      case 'run_checks_again':
         return { kind };
       case 'skip_triage':
         return { kind, issueNumber: d.issueNumber };

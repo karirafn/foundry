@@ -176,6 +176,7 @@ function setup(
     retryTriage: vi.fn(() => of<string | null>(null)),
     skipTriage: vi.fn(() => of<string | null>(null)),
     retriage: vi.fn(() => of<string | null>(null)),
+    runChecksAgain: vi.fn(() => of<string | null>(null)),
   };
   TestBed.configureTestingModule({
     imports: [PaneStatusComponent],
@@ -226,6 +227,63 @@ function text(node: Element | null | undefined): string {
 describe('PaneStatusComponent', () => {
   afterEach(() => {
     document.body.innerHTML = '';
+  });
+
+  describe('checks run by Foundry', () => {
+    function couldNotRun(): IssueDetail {
+      return {
+        ...issue('review', { checksOutcome: 'infrastructure_failed' }),
+        checksRun: {
+          commit: '4f1c9e2a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e',
+          state: 'finished',
+          startedAt: '2026-12-22T09:00:00Z',
+          result: 'could_not_run',
+          exitCode: null,
+          fault: 'command_not_found',
+          durationSeconds: 3,
+          logTail: '+ godot --headless --run-tests\n.foundry/checks.sh: line 4: godot: command not found',
+          wait: null,
+        },
+      };
+    }
+
+    it('shows the end of the log in a focusable, named block that keeps its lines', () => {
+      // Act
+      const { el } = setup(couldNotRun(), { summary: summary({ state: 'review', checksOutcome: 'infrastructure_failed' }) });
+
+      // Assert
+      const log = el.querySelector('pre.pane-callout__log');
+      expect(log?.getAttribute('tabindex')).toBe('0');
+      expect(log?.getAttribute('aria-label')).toBe('End of the checks log');
+      expect(log?.textContent).toBe('+ godot --headless --run-tests\n.foundry/checks.sh: line 4: godot: command not found');
+    });
+
+    it('runs the checks again from the callout', async () => {
+      // Arrange
+      const { el, service, render } = setup(couldNotRun(), {
+        summary: summary({ state: 'review', checksOutcome: 'infrastructure_failed' }),
+      });
+      const button = Array.from(el.querySelectorAll<HTMLButtonElement>('.pane-callout button'))
+        .find((b) => b.textContent?.trim() === 'Run checks again');
+
+      // Act
+      button?.click();
+      await render();
+
+      // Assert
+      expect(button?.getAttribute('aria-label')).toBe('Run checks again for issue #42');
+      expect(service.runChecksAgain).toHaveBeenCalledWith('abc');
+    });
+
+    it('shows no log block for a repository whose provider runs the checks', () => {
+      // Act
+      const { el } = setup(issue('review', { checksOutcome: 'infrastructure_failed' }), {
+        summary: summary({ state: 'review', checksOutcome: 'infrastructure_failed' }),
+      });
+
+      // Assert
+      expect(el.querySelector('.pane-callout__log')).toBeNull();
+    });
   });
 
   it('shows three busy shimmer bars until the detail lands', () => {

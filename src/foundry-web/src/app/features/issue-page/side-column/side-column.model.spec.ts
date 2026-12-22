@@ -63,6 +63,32 @@ describe('mergeRequestRows', () => {
     expect(keys(rows)).toEqual(['Branch']);
   });
 
+  it.each([
+    ['passed', 'Passed, run by Foundry'],
+    ['infrastructure_failed', 'Could not run, run by Foundry'],
+  ])('says Foundry ran the %s checks of a repository it runs the checks for', (outcome, label) => {
+    // Arrange
+    const detail = detailWith({
+      checksRun: {
+        commit: '4f1c9e2a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e',
+        state: 'finished',
+        startedAt: '2026-12-22T09:00:00Z',
+        result: outcome === 'passed' ? 'passed' : 'could_not_run',
+        exitCode: null,
+        fault: null,
+        durationSeconds: 134,
+        logTail: '',
+        wait: null,
+      },
+    });
+
+    // Act
+    const rows = mergeRequestRows(detail, null, summaryWith({ checksOutcome: outcome }));
+
+    // Assert
+    expect(rows.find((r) => r.key === 'Checks')).toMatchObject({ value: label });
+  });
+
   it('reads Merged for a merged pull request', () => {
     // Act
     const rows = mergeRequestRows(FRESH_DETAIL, null, summaryWith({ pullRequestUrl: 'https://x/pr/1', pullRequestMerged: true }));

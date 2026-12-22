@@ -132,7 +132,10 @@ internal sealed class ChecksRunDispatcher : PeriodicBackgroundService
 
         await RequeueInterruptedAsync(dbContext, cancellationToken);
 
-        if (!await IsWorkerImageReadyAsync(services, cancellationToken))
+        if (!await IsWorkerImageReadyAsync(
+            services.GetRequiredService<IGlobalSettingsQueries>(),
+            services.GetRequiredService<IWorkerRoleCatalogStore>(),
+            cancellationToken))
         {
             return;
         }
@@ -185,12 +188,15 @@ internal sealed class ChecksRunDispatcher : PeriodicBackgroundService
     }
 
     // The same gate slot dispatch reads: a building or failed image, or no role catalog yet, launches nothing.
-    private static async Task<bool> IsWorkerImageReadyAsync(IServiceProvider services, CancellationToken cancellationToken)
+    internal static async Task<bool> IsWorkerImageReadyAsync(
+        IGlobalSettingsQueries globalSettingsQueries,
+        IWorkerRoleCatalogStore roleCatalogStore,
+        CancellationToken cancellationToken)
     {
-        ImageBuildStatus status = await services.GetRequiredService<IGlobalSettingsQueries>().GetImageBuildStatusAsync(cancellationToken);
+        ImageBuildStatus status = await globalSettingsQueries.GetImageBuildStatusAsync(cancellationToken);
 
         return status is not (ImageBuildStatus.Building or ImageBuildStatus.Failed)
-            && services.GetRequiredService<IWorkerRoleCatalogStore>().Current is not null;
+            && roleCatalogStore.Current is not null;
     }
 
     private void Launch(ChecksRun run, CancellationToken stoppingToken)

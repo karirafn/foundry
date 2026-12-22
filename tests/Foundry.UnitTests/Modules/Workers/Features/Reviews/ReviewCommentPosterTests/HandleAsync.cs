@@ -7,8 +7,10 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.Checks;
 using Foundry.Modules.Workers.Features.Reviews;
 using Foundry.Modules.Workers.Features.Verdicts;
+using Foundry.Shared;
 using Foundry.UnitTests.Fakes.Workers;
 using Foundry.WebApi.Persistence;
 
@@ -27,6 +29,8 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Reviews.ReviewCommentPoster
 public sealed class HandleAsync : IAsyncDisposable
 {
     private const string PullRequest = "https://github.com/acme/app/pull/7";
+
+    private static readonly MonitoredRepositoryId RepositoryId = MonitoredRepositoryId.New();
 
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
@@ -277,6 +281,60 @@ public sealed class HandleAsync : IAsyncDisposable
             () => publishing.Summaries.ShouldHaveSingleItem().Body.ShouldStartWith("Approval carried to"));
     }
 
+    [Fact]
+    public async Task AReviewOfACommitWhoseFoundryChecksPassed_SaysSoInTheComment()
+    {
+        // Arrange
+        CompletedRun run = await SeedCompletedReviewAsync();
+        await SeedChecksRunAsync(run.ReviewVerdict!.ReviewedCommit, new ChecksRunResult.Passed());
+        RecordingRunPublishingCommands publishing = new();
+
+        // Act
+        await Sut(publishing).HandleAsync(Completed(run), TestContext.Current.CancellationToken);
+
+        // Assert
+        publishing.Summaries.ShouldHaveSingleItem().Body.ShouldBe(
+            ReviewVerdictComment.Compose(run.ReviewVerdict!, [], null, run.ReviewVerdict!.ReviewedCommit));
+    }
+
+    [Theory]
+    [InlineData("failed")]
+    [InlineData("could_not_run")]
+    [InlineData("no_checks_script")]
+    public async Task AReviewOfACommitWhoseFoundryChecksDidNotPass_PostsTheCommentAsBefore(string result)
+    {
+        // Arrange
+        CompletedRun run = await SeedCompletedReviewAsync();
+        await SeedChecksRunAsync(run.ReviewVerdict!.ReviewedCommit, result switch
+        {
+            "failed" => new ChecksRunResult.Failed(1),
+            "could_not_run" => new ChecksRunResult.CouldNotRun(ChecksRunFault.OutOfMemory),
+            _ => new ChecksRunResult.NoChecksScript(),
+        });
+        RecordingRunPublishingCommands publishing = new();
+
+        // Act
+        await Sut(publishing).HandleAsync(Completed(run), TestContext.Current.CancellationToken);
+
+        // Assert
+        publishing.Summaries.ShouldHaveSingleItem().Body.ShouldBe(ReviewVerdictComment.Compose(run.ReviewVerdict!));
+    }
+
+    [Fact]
+    public async Task ACarriedApprovalOfACommitWhoseFoundryChecksPassed_AddsTheLineToItsNote()
+    {
+        // Arrange
+        CompletedRun run = await SeedCompletedReviewAsync(carry: true);
+        await SeedChecksRunAsync(run.ReviewVerdict!.ReviewedCommit, new ChecksRunResult.Passed());
+        RecordingRunPublishingCommands publishing = new();
+
+        // Act
+        await Sut(publishing).HandleAsync(Completed(run), TestContext.Current.CancellationToken);
+
+        // Assert
+        publishing.Summaries.ShouldHaveSingleItem().Body.ShouldEndWith("Checks run by Foundry: passed on `fedcba9`.");
+    }
+
     private static JsonObject VerdictWith(params JsonObject[] findings) =>
         Verdict(findings: [.. findings], dimensionStatuses: new() { ["correctness"] = "checked" });
 
@@ -289,7 +347,17 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     private ReviewCommentPoster Sut(RecordingRunPublishingCommands publishing) =>
-        new(_dbContext, publishing, NullLogger<ReviewCommentPoster>.Instance);
+        new(_dbContext, publishing, new ChecksRunQueries(_dbContext), NullLogger<ReviewCommentPoster>.Instance);
+
+    private async Task SeedChecksRunAsync(string commit, ChecksRunResult result)
+    {
+        DateTimeOffset at = new(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
+        ChecksRun checksRun = ChecksRun.Request(RepositoryId, 7, BranchName.From("feat/7-retry"), CommitSha.From(commit), at);
+        checksRun.Start(RunSourceTokenHash.Of("checks-token"), at);
+        checksRun.End(result, "log tail", at.AddMinutes(2));
+        _dbContext.Set<ChecksRun>().Add(checksRun);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
 
     private async Task<CompletedRun> SeedCompletedReviewAsync(JsonObject? verdict = null, SuppliedReviewFacts? suppliedFacts = null, bool carry = false)
     {
@@ -299,7 +367,7 @@ public sealed class HandleAsync : IAsyncDisposable
             .CheckAgainst(facts, PrincipleIds);
         StartingRun starting = StartingRun.Begin(IssueId.New(), WorkerRunId.New(), WorkerRole.Review);
         starting.RecordSuppliedReviewFacts(facts);
-        starting.RecordPreparedBase(new RunBase(facts.ReviewedCommit, null), MonitoredRepositoryId.New());
+        starting.RecordPreparedBase(new RunBase(facts.ReviewedCommit, null), RepositoryId);
         ActiveRun active = starting.Activate(ContainerId.From("container-review"), branchName: null, MonitoredRepositoryId.New());
         RecordedReviewVerdict recorded = valid.ToRecorded();
         if (carry)

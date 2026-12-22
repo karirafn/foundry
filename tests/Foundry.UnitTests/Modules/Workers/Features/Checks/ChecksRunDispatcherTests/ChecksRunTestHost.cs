@@ -45,6 +45,7 @@ internal sealed class ChecksRunTestHost : IAsyncDisposable
 
     private readonly SqliteConnection _connection;
     private readonly ServiceProvider _services;
+    private readonly SettableTime _time = new(Now);
 
     public ChecksRunTestHost(FakePublisher? publisher = null, StubWorkerRoleCatalogStore? roleCatalog = null)
     {
@@ -77,7 +78,7 @@ internal sealed class ChecksRunTestHost : IAsyncDisposable
         services.AddSingleton<IDispatchPauseQueries>(Pauses);
         services.AddSingleton<IWorkerRoleCatalogStore>(roleCatalog ?? StubWorkerRoleCatalogStore.With(imageTag: "foundry-worker:catalog"));
         services.AddSingleton<IWorkerHostEntryResolver>(new StubHostEntryResolver());
-        services.AddSingleton<TimeProvider>(new FixedTime(Now));
+        services.AddSingleton<TimeProvider>(_time);
         services.AddSingleton<IDockerAvailabilityState>(Docker);
         services.AddSingleton<ILogger<ChecksRunExecution>>(NullLogger<ChecksRunExecution>.Instance);
         services.AddSingleton<ILogger<ChecksRunDispatcher>>(NullLogger<ChecksRunDispatcher>.Instance);
@@ -85,6 +86,7 @@ internal sealed class ChecksRunTestHost : IAsyncDisposable
         services.AddScoped<ChecksRunExecution>();
         services.AddScoped<IChecksRunner, ChecksRunRequests>();
         services.AddScoped<IChecksRunQueries, ChecksRunQueries>();
+        services.AddScoped<IChecksRunWaitQueries, ChecksRunWaitQueries>();
         services.AddScoped<IRunSourceTokenQueries, RunSourceTokenQueries>();
         _services = services.BuildServiceProvider();
 
@@ -92,6 +94,12 @@ internal sealed class ChecksRunTestHost : IAsyncDisposable
     }
 
     public FakePublisher Publisher { get; }
+
+    public DateTimeOffset RequestTime
+    {
+        get => _time.Now;
+        set => _time.Now = value;
+    }
 
     public FakeChecksContainer Container { get; } = new();
 
@@ -109,11 +117,25 @@ internal sealed class ChecksRunTestHost : IAsyncDisposable
 
     public Task TickAsync() => Dispatcher.TickForTest(TestContext.Current.CancellationToken);
 
-    public async Task<ChecksRunId> RequestAsync(string commit = Commit)
+    public async Task<ChecksRunId> RequestAsync(string commit = Commit, int issueNumber = 7)
     {
         await using AsyncServiceScope scope = _services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IChecksRunner>()
-            .RequestAsync(RepositoryId, 7, Branch, commit, TestContext.Current.CancellationToken);
+            .RequestAsync(RepositoryId, issueNumber, Branch, commit, TestContext.Current.CancellationToken);
+    }
+
+    public async Task<ChecksRunSnapshot?> FindNewestAsync(int issueNumber = 7)
+    {
+        await using AsyncServiceScope scope = _services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IChecksRunQueries>()
+            .FindNewestAsync(RepositoryId, issueNumber, TestContext.Current.CancellationToken);
+    }
+
+    public async Task<ChecksRunWait?> GetWaitAsync(ChecksRunId id)
+    {
+        await using AsyncServiceScope scope = _services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IChecksRunWaitQueries>()
+            .GetWaitAsync(id, TestContext.Current.CancellationToken);
     }
 
     public async Task<ChecksRunAgainOutcome> RunAgainAsync(ChecksRunId id)
@@ -162,9 +184,11 @@ internal sealed class ChecksRunTestHost : IAsyncDisposable
         await _connection.DisposeAsync();
     }
 
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    private sealed class SettableTime(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private sealed class StubHostEntryResolver : IWorkerHostEntryResolver

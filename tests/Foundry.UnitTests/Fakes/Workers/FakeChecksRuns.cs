@@ -9,7 +9,7 @@ namespace Foundry.UnitTests.Fakes.Workers;
 /// Stands in for the Workers module's Checks Runs at the module boundary: holds the runs a test gives it and records the
 /// requests made of it, which it answers with a queued run.
 /// </summary>
-internal sealed class FakeChecksRuns : IChecksRunQueries, IChecksRunner
+internal sealed class FakeChecksRuns : IChecksRunQueries, IChecksRunWaitQueries, IChecksRunner
 {
     private readonly List<ChecksRunSnapshot> _runs = [];
 
@@ -20,15 +20,23 @@ internal sealed class FakeChecksRuns : IChecksRunQueries, IChecksRunner
     /// <summary>Whether a request is refused as the runner refuses a branch name or commit it cannot use.</summary>
     public bool RefusesRequests { get; init; }
 
-    public FakeChecksRuns With(MonitoredRepositoryId repositoryId, string headCommit, ChecksRunState state)
+    /// <summary>What <see cref="GetWaitAsync"/> answers for every queued run.</summary>
+    public ChecksRunWait Wait { get; set; } = new ChecksRunWait.StartingShortly();
+
+    public FakeChecksRuns With(
+        MonitoredRepositoryId repositoryId,
+        string headCommit,
+        ChecksRunState state,
+        int issueNumber = 42,
+        DateTimeOffset? requestedAt = null)
     {
         _runs.Add(new ChecksRunSnapshot(
             ChecksRunId.New(),
             repositoryId.Value,
-            42,
-            "feat/42-branch",
+            issueNumber,
+            $"feat/{issueNumber}-branch",
             headCommit,
-            DateTimeOffset.UnixEpoch,
+            requestedAt ?? DateTimeOffset.UnixEpoch,
             state));
         return this;
     }
@@ -52,6 +60,17 @@ internal sealed class FakeChecksRuns : IChecksRunQueries, IChecksRunner
             run.RepositoryId == repositoryId.Value && run.HeadCommit == headCommit));
     }
 
+    public Task<ChecksRunSnapshot?> FindNewestAsync(
+        MonitoredRepositoryId repositoryId,
+        int issueNumber,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(_runs
+            .Where(run => run.RepositoryId == repositoryId.Value && run.IssueNumber == issueNumber)
+            .MaxBy(run => run.RequestedAt));
+
+    public Task<ChecksRunWait?> GetWaitAsync(ChecksRunId id, CancellationToken cancellationToken) =>
+        Task.FromResult(_runs.FirstOrDefault(run => run.Id == id)?.State is ChecksRunState.Queued ? Wait : null);
+
     public Task<ChecksRunId> RequestAsync(
         MonitoredRepositoryId repositoryId,
         int issueNumber,
@@ -69,6 +88,27 @@ internal sealed class FakeChecksRuns : IChecksRunQueries, IChecksRunner
         return Task.FromResult(_runs[^1].Id);
     }
 
-    public Task<ChecksRunAgainOutcome> RunAgainAsync(ChecksRunId id, CancellationToken cancellationToken) =>
-        Task.FromResult(ChecksRunAgainOutcome.NotFound);
+    public List<ChecksRunId> RanAgain { get; } = [];
+
+    /// <summary>Queues a finished could-not-run run again, as the runner does; any other run is left as it is.</summary>
+    public Task<ChecksRunAgainOutcome> RunAgainAsync(ChecksRunId id, CancellationToken cancellationToken)
+    {
+        int index = _runs.FindIndex(run => run.Id == id);
+        if (index < 0)
+        {
+            return Task.FromResult(ChecksRunAgainOutcome.NotFound);
+        }
+
+        if (_runs[index].State is not ChecksRunState.Finished { Result: ChecksRunResult.CouldNotRun })
+        {
+            return Task.FromResult(ChecksRunAgainOutcome.NotCouldNotRun);
+        }
+
+        _runs[index] = _runs[index] with { State = new ChecksRunState.Queued() };
+        RanAgain.Add(id);
+        return Task.FromResult(ChecksRunAgainOutcome.Queued);
+    }
+
+    /// <summary>Removes every run, as if the Workers module no longer had them.</summary>
+    public void Forget() => _runs.Clear();
 }
