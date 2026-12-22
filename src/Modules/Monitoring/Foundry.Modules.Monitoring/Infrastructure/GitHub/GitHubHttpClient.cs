@@ -292,6 +292,12 @@ internal sealed partial class GitHubHttpClient(
             return Result<BranchRules>.Ok(new BranchRules(false, false, false));
         }
 
+        if (await IsPlanLimitAsync(response, cancellationToken))
+        {
+            RecordRestHeadroom(response);
+            return Result<BranchRules>.Ok(BranchRules.UnavailableOnPlan);
+        }
+
         if (!response.IsSuccessStatusCode)
         {
             return Result<BranchRules>.Fail(ErrorFromNonSuccess(response));
@@ -1026,6 +1032,14 @@ internal sealed partial class GitHubHttpClient(
         using HttpResponseMessage response = await SendEmptyPostAsync(apiBaseUrl, slug, "rulesets", token, cancellationToken);
 
         RecordRestHeadroom(response);
+
+        // The plan offers no rulesets, so GitHub refuses before it checks the permission; the permission stays
+        // unverified and a later rules write reports a real refusal.
+        if (await IsPlanLimitAsync(response, cancellationToken))
+        {
+            return Result<WritePermissionProbeResult>.Ok(new WritePermissionProbeResult.Granted());
+        }
+
         return ClassifyStrictWriteProbeResponse(response, WritePermission.Administration);
     }
 
@@ -2086,7 +2100,13 @@ internal sealed partial class GitHubHttpClient(
         string? TargetUrl);
 }
 
-internal sealed record BranchRules(bool RejectDirectPushes, bool RejectForcePushes, bool RejectDeletion);
+internal sealed record BranchRules(bool RejectDirectPushes, bool RejectForcePushes, bool RejectDeletion)
+{
+    /// <summary>The repository's plan offers no branch rules, so none can be read or written.</summary>
+    public static readonly BranchRules UnavailableOnPlan = new(false, false, false) { IsUnavailableOnPlan = true };
+
+    public bool IsUnavailableOnPlan { get; private init; }
+}
 
 internal static class GitHubErrors
 {

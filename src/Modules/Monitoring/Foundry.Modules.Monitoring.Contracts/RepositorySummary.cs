@@ -18,7 +18,8 @@ public sealed record RepositorySummary(
     string WebhookStatus = RepositorySummary.WebhookNotConfigured,
     bool RebaseAfterRun = true,
     bool MergeWhenChecksPass = false,
-    bool ReviewPullRequests = true)
+    bool ReviewPullRequests = true,
+    bool BranchRulesUnavailableOnPlan = false)
 {
     public const string WebhookNotConfigured = "not-configured";
 }

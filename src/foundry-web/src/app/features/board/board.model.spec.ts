@@ -65,6 +65,7 @@ function repository(overrides: Partial<RepositorySummary> = {}): RepositorySumma
     rebaseAfterRun: true,
     mergeWhenChecksPass: false,
     reviewPullRequests: true,
+    branchRulesUnavailableOnPlan: false,
     lastPolledAt: null,
     eligibility: { status: 'ineligible', violations: [], warnings: [], reason: null },
     ...overrides,

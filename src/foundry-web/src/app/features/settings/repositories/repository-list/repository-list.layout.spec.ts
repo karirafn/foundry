@@ -23,6 +23,7 @@ const BASE: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: null,
   eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
   webhookStatus: 'not-configured',

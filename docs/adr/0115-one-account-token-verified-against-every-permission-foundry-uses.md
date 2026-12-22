@@ -23,6 +23,7 @@ Foundry verifies this rather than assuming it:
   Any other token fails validation, and a saved one makes every repository of its account ineligible until the token is replaced.
 - **GitHub fine-grained** permissions are probed per repository with deliberately invalid requests.
   Contents, Issues, Pull requests, Administration (`POST /rulesets`) and Webhooks (`POST /hooks`) read 422 as granted and 403 as missing.
+  The one exception is Administration on a repository whose plan offers no rulesets (a private repository on GitHub Free): GitHub answers a 403 whose `message` starts with `Upgrade to GitHub` before it checks the permission, so Administration is not reported missing and stays unverified there; a later rules write reports a real refusal.
   Actions (write) is probed with `POST /actions/jobs/1/rerun`, a job id that does not exist: 404 is granted, 403 is missing.
   Commit statuses is probed with a GET that reads 200 as granted and 403 as missing.
   Any other response is unknown and fails closed.
@@ -77,3 +78,4 @@ Its account row names the missing permissions with the remedy for its provider.
 - 2026-11-27 — GitLab tokens may reach all memberships; `read_package` is allowed on reach entries (#1339)
 - 2026-12-04 — GitLab account tokens also carry create_markdown_upload so the Publisher can upload pull request screenshots (#1492)
 - 2026-12-07 — GitLab account tokens also carry read_label so a suggestion can be filed as an issue (#1559)
+- 2026-12-21 — The Administration probe does not report the permission missing on GitHub's plan-limit 403 (#1781)

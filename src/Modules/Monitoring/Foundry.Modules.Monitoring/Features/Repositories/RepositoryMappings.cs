@@ -38,7 +38,8 @@ internal static class RepositoryMappings
             ToWebhookStatusToken(repo.EffectiveWebhookStatus(webhookIngressConfigured)),
             repo.RebaseAfterRun,
             repo.MergeWhenChecksPass,
-            repo.ReviewPullRequests);
+            repo.ReviewPullRequests,
+            repo.BranchRulesUnavailableOnPlan);
 
     internal static string ToWebhookStatusToken(WebhookStatus status) =>
         status switch

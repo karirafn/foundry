@@ -47,6 +47,12 @@ internal sealed class BranchRuleEnforcer(
             return new BranchRulesOutcome(BranchRulesOutcome.NotRequestedKind, SettingsUrl: settingsUrl);
         }
 
+        // Checked before the eligibility: a plan-limited repository is Eligible, yet no rules are in place.
+        if (repository.BranchRulesUnavailableOnPlan)
+        {
+            return Skipped(BranchRulesOutcome.PlanLimitReason, settingsUrl);
+        }
+
         // Package source violations (ADR 0112) are independent of the branch rules: the rules are judged without them.
         switch (repository.Eligibility)
         {
