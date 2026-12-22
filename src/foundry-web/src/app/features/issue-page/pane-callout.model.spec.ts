@@ -1,6 +1,6 @@
-import { IssueDetail, IssueStateDetails, IssueSummary } from '../issues/issue.model';
+import { ChecksRun, IssueDetail, IssueStateDetails, IssueSummary } from '../issues/issue.model';
 import { PublishHeldBy, WorkerRunDetail } from '../workers/worker-run.model';
-import { CalloutLink, buildCallout } from './pane-callout.model';
+import { CalloutLink, PaneCallout, buildCallout, formatChecksDuration } from './pane-callout.model';
 import { ACTIVE_STATES, RESOLVED_STATES } from '../issues/issue-lifecycle.model';
 
 // A medium date as DatePipe renders it, in whatever time zone the test runs in.
@@ -2221,5 +2221,258 @@ describe('buildCallout, reverted files', () => {
     // Assert
     expect(callout.title).toBe('PR ready for review');
     expect(callout.actions).toEqual([]);
+  });
+});
+
+describe('buildCallout, checks run by Foundry (ADR 0146)', () => {
+  const PR = 'https://github.com/acme/api/pull/7';
+  const COMMIT = '4f1c9e2a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e';
+
+  function checksRun(overrides: Partial<ChecksRun> = {}): ChecksRun {
+    return {
+      commit: COMMIT,
+      state: 'finished',
+      startedAt: '2026-12-22T09:00:00Z',
+      result: 'passed',
+      exitCode: null,
+      fault: null,
+      durationSeconds: 134,
+      logTail: null,
+      wait: null,
+      ...overrides,
+    };
+  }
+
+  function withRun(
+    state: IssueDetail['state'],
+    run: ChecksRun | null,
+    details: Partial<IssueStateDetails> = {},
+  ): PaneCallout {
+    return buildCallout(
+      { ...detail(state, details), checksRun: run },
+      null,
+      summary({ state, checksOutcome: details.checksOutcome ?? null, pullRequestUrl: PR }),
+      null,
+    );
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('checks pending', () => {
+    it('shows a queued run as Checks queued with the run it waits for and the commit', () => {
+      // Act
+      const callout = withRun('checks_pending', checksRun({
+        state: 'queued',
+        startedAt: null,
+        result: null,
+        durationSeconds: null,
+        wait: { reason: 'checks_run', repositorySlug: 'acme/other-app', issueNumber: 12 },
+      }));
+
+      // Assert
+      expect(callout.tone).toBe('working');
+      expect(callout.title).toBe('Checks queued');
+      expect(callout.lines).toEqual([
+        "Foundry runs this repository's checks itself, one run at a time.",
+        'Waiting for the checks on other-app #12 to finish.',
+      ]);
+      expect(callout.rows).toEqual([{ key: 'Commit', value: '4f1c9e2', href: null, ariaLabel: null, mono: true }]);
+      expect(callout.links.map((l) => l.label)).toEqual(['View PR']);
+    });
+
+    it.each([
+      ['docker', 'Waiting for Docker to be available.'],
+      ['worker_image', 'Waiting for the worker image to be ready.'],
+      ['provider_host', 'Waiting for the provider host to resume.'],
+      ['starting_shortly', 'Starting shortly.'],
+    ] as const)('names what a queued run waits for when no run is ahead: %s', (reason, line) => {
+      // Act
+      const callout = withRun('checks_pending', checksRun({
+        state: 'queued',
+        result: null,
+        wait: { reason, repositorySlug: null, issueNumber: null },
+      }));
+
+      // Assert
+      expect(callout.lines[1]).toBe(line);
+    });
+
+    it('shows a running run with the commit, when it started and the 30-minute limit', () => {
+      // Arrange
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-22T09:03:00Z'));
+
+      // Act
+      const callout = withRun('checks_pending', checksRun({ state: 'running', result: null, durationSeconds: null }));
+
+      // Assert
+      expect(callout.tone).toBe('working');
+      expect(callout.title).toBe('Foundry is running the checks');
+      expect(callout.lines).toEqual(['Running .foundry/checks.sh. It stops after 30 minutes.']);
+      expect(callout.rows.map((r) => [r.key, r.value, r.mono])).toEqual([
+        ['Commit', '4f1c9e2', true],
+        ['Started', '3m ago', false],
+      ]);
+    });
+
+    it('keeps a finished run the checks gate has not routed yet as running', () => {
+      // Act
+      const callout = withRun('checks_pending', checksRun({ result: 'failed', exitCode: 1 }));
+
+      // Assert
+      expect(callout.title).toBe('Foundry is running the checks');
+    });
+
+    it('keeps the CI copy for a repository whose provider runs the checks', () => {
+      // Act
+      const callout = withRun('checks_pending', null);
+
+      // Assert
+      expect(callout.title).toBe('Checks running');
+      expect(callout.lines).toEqual(['Waiting for CI checks on the pull request.']);
+    });
+  });
+
+  describe('review', () => {
+    const couldNotRun = { checksOutcome: 'infrastructure_failed' } as const;
+
+    it.each([
+      ['command_not_found', 'Command not found (exit 127)'],
+      ['out_of_memory', 'Out of memory'],
+      ['container_failed', "Docker couldn't start the container"],
+      ['bundle_failed', "Foundry couldn't bundle the commit"],
+      ['setup_failed', "The container couldn't check out the commit"],
+      ['daemon_failed', "Docker inside the container didn't start"],
+      ['no_result', 'The container exited without a result'],
+      ['disk_full', 'Disk full'],
+    ])('names the cause of checks that could not run: %s', (fault, reason) => {
+      // Act
+      const callout = withRun('review', checksRun({ result: 'could_not_run', fault }), couldNotRun);
+
+      // Assert
+      expect(callout.rows.find((r) => r.key === 'Reason')?.value).toBe(reason);
+    });
+
+    it("shows checks that could not run with the commit, the log and Run checks again", () => {
+      // Act
+      const callout = withRun(
+        'review',
+        checksRun({ result: 'could_not_run', fault: 'command_not_found', logTail: 'godot: command not found' }),
+        couldNotRun,
+      );
+
+      // Assert
+      expect(callout.tone).toBe('warning');
+      expect(callout.title).toBe("Checks couldn't run");
+      expect(callout.lines).toEqual([
+        "A command the checks need isn't available, so Foundry didn't start a fix run.",
+        'Add the missing tool and run the checks again, or review the pull request on GitHub.',
+      ]);
+      expect(callout.rows.map((r) => [r.key, r.value])).toEqual([
+        ['Commit', '4f1c9e2'],
+        ['Reason', 'Command not found (exit 127)'],
+      ]);
+      expect(callout.log).toBe('godot: command not found');
+      expect(callout.list).toBeNull();
+      expect(callout.actions).toEqual(['run_checks_again']);
+      expect(callout.links.map((l) => l.label)).toEqual(['View PR']);
+    });
+
+    it('shows a run a person ran again as queued, without the button', () => {
+      // Act
+      const callout = withRun(
+        'review',
+        checksRun({ state: 'queued', result: null, wait: { reason: 'starting_shortly', repositorySlug: null, issueNumber: null } }),
+        couldNotRun,
+      );
+
+      // Assert
+      expect(callout.title).toBe('Checks queued');
+      expect(callout.actions).toEqual([]);
+    });
+
+    it('shows checks still failing after the last fix run with the exit code, duration and log', () => {
+      // Act
+      const callout = withRun(
+        'review',
+        checksRun({ result: 'failed', exitCode: 1, logTail: '142 tests, 1 failure' }),
+        { checksOutcome: 'still_failing', failingChecks: [{ name: '.foundry/checks.sh', conclusion: 'failure', detailsUrl: null }] },
+      );
+
+      // Assert
+      expect(callout.tone).toBe('error');
+      expect(callout.title).toBe('Checks still failing');
+      expect(callout.lines).toEqual(['Foundry stopped fixing checks after 2 attempts. Review the pull request on GitHub.']);
+      expect(callout.rows.map((r) => [r.key, r.value])).toEqual([
+        ['Commit', '4f1c9e2'],
+        ['Reason', 'Exit 1 after 2m 14s'],
+      ]);
+      expect(callout.log).toBe('142 tests, 1 failure');
+      expect(callout.list).toBeNull();
+      expect(callout.actions).toEqual(['fix_checks']);
+    });
+
+    it('names the 30-minute limit when a failed run has no exit code', () => {
+      // Act
+      const callout = withRun(
+        'review',
+        checksRun({ result: 'failed', exitCode: null, durationSeconds: 1800 }),
+        { checksOutcome: 'still_failing' },
+      );
+
+      // Assert
+      expect(callout.rows.find((r) => r.key === 'Reason')?.value).toBe('Stopped at the 30-minute limit after 30m');
+    });
+
+    it("shows a commit with no checks script as No checks to run, saying Foundry won't merge", () => {
+      // Act
+      const callout = withRun('review', checksRun({ result: 'no_checks_script' }), { checksOutcome: 'none_detected' });
+
+      // Assert
+      expect(callout.tone).toBe('warning');
+      expect(callout.title).toBe('No checks to run');
+      expect(callout.lines).toEqual([
+        "This repository has no .foundry/checks.sh, so nothing was tested and Foundry won't merge the pull request.",
+        'Review it on GitHub.',
+      ]);
+      expect(callout.rows.map((r) => [r.key, r.value])).toEqual([['Commit', '4f1c9e2']]);
+    });
+
+    it('adds a Checks row to a ready pull request whose checks Foundry passed', () => {
+      // Act
+      const callout = withRun('review', checksRun(), { checksOutcome: 'passed' });
+
+      // Assert
+      expect(callout.tone).toBe('success');
+      expect(callout.title).toBe('PR ready for review');
+      expect(callout.rows.map((r) => [r.key, r.value])).toEqual([
+        ['Checks', 'Passed, run by Foundry on 4f1c9e2 in 2m 14s'],
+      ]);
+    });
+
+    it('keeps the CI copy for a repository whose provider runs the checks', () => {
+      // Act
+      const callout = withRun('review', null, couldNotRun);
+
+      // Assert
+      expect(callout.title).toBe("CI couldn't run");
+      expect(callout.log).toBeNull();
+      expect(callout.actions).toEqual([]);
+    });
+  });
+});
+
+describe('formatChecksDuration', () => {
+  it.each([
+    [0, '0s'],
+    [48, '48s'],
+    [120, '2m'],
+    [134, '2m 14s'],
+    [3600, '1h'],
+    [3720, '1h 2m'],
+  ])('reads %d seconds as %s', (seconds, text) => {
+    expect(formatChecksDuration(seconds)).toBe(text);
   });
 });

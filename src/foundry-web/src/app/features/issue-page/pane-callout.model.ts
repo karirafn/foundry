@@ -1,5 +1,5 @@
 import { formatDate } from '@angular/common';
-import { RevertedFileOffer, RevertedFileRestore, IssueDetail, IssueStateDetails, IssueSummary, QUEUED_TIER_STATES } from '../issues/issue.model';
+import { ChecksRun, ChecksRunWait, RevertedFileOffer, RevertedFileRestore, IssueDetail, IssueStateDetails, IssueSummary, QUEUED_TIER_STATES } from '../issues/issue.model';
 import { PublishHeldBy, SecretFinding, WorkerRunDetail } from '../workers/worker-run.model';
 import {
   IssueState,
@@ -33,6 +33,7 @@ export type PaneAction =
   | 'retry_post'
   | 'retry_review'
   | 'fix_checks'
+  | 'run_checks_again'
   | 'allow_reverted_files';
 
 export interface CalloutChip {
@@ -86,6 +87,8 @@ export interface PaneCallout {
   readonly rows: readonly CalloutRow[];
   /** Guidance shown after the list, findings and rows. */
   readonly notes: readonly string[];
+  /** The end of a checks run's output, already redacted by the server; shown as a scrollable block. */
+  readonly log: string | null;
   readonly links: readonly CalloutLink[];
   readonly actions: readonly PaneAction[];
 }
@@ -192,6 +195,15 @@ class CalloutSource {
       && this.rebaseSkippedReason === 'fell-behind';
   }
 
+  get checksRun(): ChecksRun | null {
+    return this.detail.checksRun ?? null;
+  }
+
+  /** The finished checks run's result, or null while it waits, runs, or Foundry does not run the checks. */
+  get checksRunResult(): ChecksRun['result'] {
+    return this.checksRun?.state === 'finished' ? this.checksRun.result : null;
+  }
+
   get revertedFileOffers(): readonly RevertedFileOffer[] {
     return this.detail.revertedFileOffers ?? [];
   }
@@ -238,6 +250,7 @@ interface Draft {
   secretFindings: readonly SecretFinding[] | null;
   rows: CalloutRow[];
   notes: string[];
+  log: string | null;
   links: CalloutLink[];
   actions: PaneAction[];
   /** Facts the winning row already shows, so the leftovers do not repeat them. */
@@ -254,6 +267,7 @@ function draft(tone: CalloutTone, title: string, lines: string[] = []): Draft {
     secretFindings: null,
     rows: [],
     notes: [],
+    log: null,
     links: [],
     actions: [],
     shows: new Set(),
@@ -640,7 +654,93 @@ function mergePendingCallout(src: CalloutSource): Draft {
   return draft('working', 'Merging', [`Checks passed. Foundry is merging the ${pr} on ${src.providerName}.`]);
 }
 
+// The Checks Script's path and time limit (ADR 0146), as the server's ChecksScript.Path and ChecksRunExecution read them.
+const CHECKS_SCRIPT_PATH = '.foundry/checks.sh';
+const CHECKS_TIME_LIMIT_MINUTES = 30;
+
+const SHORT_SHA_LENGTH = 7;
+
+/** The fault of a checks run that couldn't run, as the Reason row reads it. */
+const CHECKS_FAULT_TEXT: Readonly<Record<string, string>> = {
+  command_not_found: 'Command not found (exit 127)',
+  out_of_memory: 'Out of memory',
+  container_failed: "Docker couldn't start the container",
+  bundle_failed: "Foundry couldn't bundle the commit",
+  setup_failed: "The container couldn't check out the commit",
+  daemon_failed: "Docker inside the container didn't start",
+  no_result: 'The container exited without a result',
+};
+
+function shortSha(commit: string): string {
+  return commit.slice(0, SHORT_SHA_LENGTH);
+}
+
+/** A checks run's duration as the callout reads it: `48s`, `2m 14s`, `1h 2m`. */
+export function formatChecksDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.round(totalSeconds));
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) {
+    const rest = seconds % 60;
+    return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`;
+  }
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+}
+
+function commitRow(run: ChecksRun): CalloutRow {
+  return row('Commit', shortSha(run.commit), { mono: true });
+}
+
+function checksWaitLine(wait: ChecksRunWait | null): string {
+  switch (wait?.reason) {
+    case 'docker':
+      return 'Waiting for Docker to be available.';
+    case 'worker_image':
+      return 'Waiting for the worker image to be ready.';
+    case 'provider_host':
+      return 'Waiting for the provider host to resume.';
+    case 'checks_run': {
+      const slug = wait.repositorySlug;
+      const name = slug === null ? 'another repository' : slug.slice(slug.lastIndexOf('/') + 1);
+      return wait.issueNumber === null
+        ? `Waiting for the checks on ${name} to finish.`
+        : `Waiting for the checks on ${name} #${wait.issueNumber} to finish.`;
+    }
+    default:
+      return 'Starting shortly.';
+  }
+}
+
+/** A queued or running checks run; a finished one the checks gate hasn't routed yet still reads as running. */
+function checksRunInFlightCallout(run: ChecksRun): Draft {
+  let d: Draft;
+  if (run.state === 'queued') {
+    d = draft('working', 'Checks queued', [
+      "Foundry runs this repository's checks itself, one run at a time.",
+      checksWaitLine(run.wait),
+    ]);
+    d.rows.push(commitRow(run));
+  } else {
+    d = draft('working', 'Foundry is running the checks', [
+      `Running ${CHECKS_SCRIPT_PATH}. It stops after ${CHECKS_TIME_LIMIT_MINUTES} minutes.`,
+    ]);
+    d.rows.push(commitRow(run));
+    const started = run.startedAt === null ? Number.NaN : Date.parse(run.startedAt);
+    if (!Number.isNaN(started)) {
+      d.rows.push(row('Started', `${formatElapsed(Math.max(0, Date.now() - started))} ago`));
+    }
+  }
+  return d;
+}
+
 function checksPendingCallout(src: CalloutSource): Draft {
+  if (src.checksRun !== null) {
+    return withPrLink(src, checksRunInFlightCallout(src.checksRun));
+  }
   // head_moved, checks_rerun, catch_up and before_ready carry their own copy; after_run, a missing field and a reason
   // a newer backend adds keep the default.
   let d: Draft;
@@ -761,7 +861,80 @@ function restoreRefusedCallout(restore: Extract<RevertedFileRestore, { status: '
   return draft('error', "Couldn't restore the files", ['Foundry pushed nothing.', ...reasons]);
 }
 
+function checksStillFailingByFoundryCallout(src: CalloutSource, run: ChecksRun): Draft {
+  const d = draft('error', 'Checks still failing', [
+    `Foundry stopped fixing checks after ${MAX_CHECKS_FIX_ATTEMPTS} attempts. Review the ${src.pullRequest} on `
+      + `${src.providerName}.`,
+  ]);
+  const duration = formatChecksDuration(run.durationSeconds ?? 0);
+  d.rows.push(
+    commitRow(run),
+    row('Reason', run.exitCode === null
+      ? `Stopped at the ${CHECKS_TIME_LIMIT_MINUTES}-minute limit after ${duration}`
+      : `Exit ${run.exitCode} after ${duration}`),
+  );
+  d.log = run.logTail;
+  d.shows.add('failing_checks');
+  return d;
+}
+
+function checksCouldNotRunCallout(src: CalloutSource, run: ChecksRun): Draft {
+  const missingCommand = run.fault === 'command_not_found';
+  const d = draft('warning', "Checks couldn't run", [
+    missingCommand
+      ? "A command the checks need isn't available, so Foundry didn't start a fix run."
+      : "The checks couldn't run, so Foundry didn't start a fix run.",
+    missingCommand
+      ? `Add the missing tool and run the checks again, or review the ${src.pullRequest} on ${src.providerName}.`
+      : `Run the checks again, or review the ${src.pullRequest} on ${src.providerName}.`,
+  ]);
+  const fault = run.fault ?? '';
+  d.rows.push(
+    commitRow(run),
+    row('Reason', Object.hasOwn(CHECKS_FAULT_TEXT, fault) ? CHECKS_FAULT_TEXT[fault] : sentenceCase(fault)),
+  );
+  d.log = run.logTail;
+  d.shows.add('failing_checks');
+  return d;
+}
+
+function noChecksToRunCallout(src: CalloutSource, run: ChecksRun): Draft {
+  const d = draft('warning', 'No checks to run', [
+    `This repository has no ${CHECKS_SCRIPT_PATH}, so nothing was tested and Foundry won't merge the `
+      + `${src.pullRequest}.`,
+    `Review it on ${src.providerName}.`,
+  ]);
+  d.rows.push(commitRow(run));
+  return d;
+}
+
+/** The callout of a review issue whose checks Foundry ran itself; null when another callout applies. */
+function foundryChecksReviewCallout(src: CalloutSource): Draft | null {
+  const run = src.checksRun;
+  if (run === null) {
+    return null;
+  }
+  // A run a person asked to run again waits or runs while the issue stays in review.
+  if (src.checksInfrastructureFailed && run.state !== 'finished') {
+    return checksRunInFlightCallout(run);
+  }
+  switch (src.checksRunResult) {
+    case 'failed':
+      return src.checksStillFailing ? checksStillFailingByFoundryCallout(src, run) : null;
+    case 'could_not_run':
+      return src.checksInfrastructureFailed ? checksCouldNotRunCallout(src, run) : null;
+    case 'no_checks_script':
+      return noChecksToRunCallout(src, run);
+    default:
+      return null;
+  }
+}
+
 function reviewCallout(src: CalloutSource): Draft {
+  const foundryChecks = foundryChecksReviewCallout(src);
+  if (foundryChecks !== null) {
+    return withPrLink(src, foundryChecks);
+  }
   const link = src.prLink();
   let d: Draft;
   if (src.checksStillFailing) {
@@ -815,6 +988,13 @@ function reviewCallout(src: CalloutSource): Draft {
     d = draft('success', `${src.prAbbrev} ready for review`, [
       `Review the ${src.pullRequest} on ${src.providerName}. Foundry addresses review comments in a revision run.`,
     ]);
+    const run = src.checksRun;
+    if (run !== null && src.checksRunResult === 'passed') {
+      d.rows.push(row(
+        'Checks',
+        `Passed, run by Foundry on ${shortSha(run.commit)} in ${formatChecksDuration(run.durationSeconds ?? 0)}`,
+      ));
+    }
   }
   if (link !== null) {
     d.links.push(link);
@@ -986,6 +1166,9 @@ function actionsFor(src: CalloutSource): PaneAction[] {
   if (state === 'review' && src.checksStillFailing) {
     actions.push('fix_checks');
   }
+  if (state === 'review' && src.checksInfrastructureFailed && src.checksRunResult === 'could_not_run') {
+    actions.push('run_checks_again');
+  }
   // A null verified head never matches on the server, so there is nothing to offer against.
   if (
     state === 'review'
@@ -1089,6 +1272,7 @@ export function buildCallout(
     secretFindings: d.secretFindings,
     rows: d.rows,
     notes: d.notes,
+    log: d.log,
     links: d.links,
     actions: d.actions,
   };

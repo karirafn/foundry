@@ -356,6 +356,30 @@ export interface MergeWaitDetails {
   waitingForIssueNumber: number | null;
 }
 
+/** What a queued checks run waits for; `checks_run` names the run ahead of it. */
+export interface ChecksRunWait {
+  reason: 'docker' | 'worker_image' | 'provider_host' | 'checks_run' | 'starting_shortly';
+  repositorySlug: string | null;
+  issueNumber: number | null;
+}
+
+/**
+ * The checks run Foundry ran itself for a repository whose plan offers no branch rules (ADR 0146). `result`,
+ * `durationSeconds` and `logTail` are set once it finished; `exitCode` only for `failed` (null there at the 30-minute
+ * limit); `fault` only for `could_not_run`; `wait` only while queued.
+ */
+export interface ChecksRun {
+  commit: string;
+  state: 'queued' | 'running' | 'finished';
+  startedAt: string | null;
+  result: 'passed' | 'failed' | 'could_not_run' | 'no_checks_script' | null;
+  exitCode: number | null;
+  fault: string | null;
+  durationSeconds: number | null;
+  logTail: string | null;
+  wait: ChecksRunWait | null;
+}
+
 export interface IssueDetail {
   id: string;
   issueNumber: number;
@@ -384,6 +408,8 @@ export interface IssueDetail {
   /** Files a person can allow; empty unless the issue is in review. */
   revertedFileOffers?: RevertedFileOffer[];
   revertedFileRestore?: RevertedFileRestore | null;
+  /** Foundry's own checks run behind the checks verdict; null for a repository whose provider runs the checks. */
+  checksRun?: ChecksRun | null;
 }
 
 // Live states: a worker is running: implementing, revising, triaging or reviewing.

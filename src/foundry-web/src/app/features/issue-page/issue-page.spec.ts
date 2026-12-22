@@ -693,6 +693,71 @@ describe('IssuePageComponent', () => {
     httpMock.expectOne('/api/issues/f');
   });
 
+  describe('while Foundry runs the checks', () => {
+    const run = {
+      commit: '4f1c9e2a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e',
+      state: 'queued',
+      startedAt: null,
+      result: null,
+      exitCode: null,
+      fault: null,
+      durationSeconds: null,
+      logTail: null,
+      wait: { reason: 'starting_shortly', repositorySlug: null, issueNumber: null },
+    };
+    const finished = { ...run, state: 'finished', startedAt: '2026-12-22T09:00:00Z', result: 'passed', durationSeconds: 134, logTail: '', wait: null };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each(['queued', 'running'])('refetches its detail every 15 seconds while the run is %s', async (state) => {
+      // Arrange
+      const { httpMock, render } = await setup();
+      httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'checks_pending', checksRun: { ...run, state } });
+      await render();
+
+      // Act
+      vi.advanceTimersByTime(15_000);
+
+      // Assert
+      httpMock.expectOne('/api/issues/f');
+    });
+
+    it('stops refetching once the run finished', async () => {
+      // Arrange
+      const { httpMock, render } = await setup();
+      httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'checks_pending', checksRun: run });
+      await render();
+      vi.advanceTimersByTime(15_000);
+      httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'review', checksRun: finished });
+      await render();
+
+      // Act
+      vi.advanceTimersByTime(30_000);
+
+      // Assert
+      httpMock.expectNone('/api/issues/f');
+    });
+
+    it('does not refetch on a timer for a repository whose provider runs the checks', async () => {
+      // Arrange
+      const { httpMock, render } = await setup();
+      httpMock.expectOne('/api/issues/f').flush({ ...detail, state: 'checks_pending' });
+      await render();
+
+      // Act
+      vi.advanceTimersByTime(30_000);
+
+      // Assert
+      httpMock.expectNone('/api/issues/f');
+    });
+  });
+
   it('refetches its detail when the connection gate reloads after a reconnect', async () => {
     // Arrange
     const { httpMock, gate } = await setup();

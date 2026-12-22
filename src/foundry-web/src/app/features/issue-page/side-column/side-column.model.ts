@@ -94,11 +94,13 @@ const CHECKS_LABELS: Readonly<Record<string, string>> = {
   unreadable: 'Unreadable',
 };
 
-function checksLabel(outcome: string | null | undefined): string | null {
+// A checks run on the detail means Foundry ran the checks itself instead of the provider's CI (ADR 0146).
+function checksLabel(outcome: string | null | undefined, runByFoundry: boolean): string | null {
   if (!outcome) {
     return null;
   }
-  return Object.hasOwn(CHECKS_LABELS, outcome) ? CHECKS_LABELS[outcome] : outcome;
+  const label = Object.hasOwn(CHECKS_LABELS, outcome) ? CHECKS_LABELS[outcome] : outcome;
+  return runByFoundry ? `${label}, run by Foundry` : label;
 }
 
 function statusLabel(summary: IssueSummary | null, pullRequestUrl: string | null): string | null {
@@ -136,7 +138,7 @@ export function mergeRequestRows(
     pullRequestUrl === null
       ? null
       : { type: 'link', key: 'Link', label: '', href: pullRequestUrl, mono: false, title: null },
-    text('Checks', checksLabel(summary?.checksOutcome ?? s?.checksOutcome)),
+    text('Checks', checksLabel(summary?.checksOutcome ?? s?.checksOutcome, (detail.checksRun ?? null) !== null)),
     attempts('Checks fixes', s?.checksFixAttempts, MAX_CHECKS_FIX_ATTEMPTS),
     attempts('Conflict fixes', s?.rebaseConflictAttempts, MAX_REBASE_CONFLICT_ATTEMPTS),
     text('Rebase', rebaseOutcomeLabel(s?.rebaseOutcome, s?.rebaseSkippedReason)),

@@ -45,7 +45,8 @@ type IssueAction =
   | 'continue_without_answer'
   | 'retry_post'
   | 'retry_review'
-  | 'fix_checks';
+  | 'fix_checks'
+  | 'run_checks_again';
 
 const AWAITING_INPUT_CONFLICT_ERROR = 'This issue is no longer awaiting input.';
 
@@ -91,6 +92,11 @@ const ISSUE_ACTIONS: Readonly<Record<IssueAction, IssueActionCopy>> = {
     path: 'fix-checks',
     conflictError: "This issue's checks no longer need a fix.",
     error: 'Failed to queue the checks fix.',
+  },
+  run_checks_again: {
+    path: 'run-checks-again',
+    conflictError: "This issue's checks can no longer run again.",
+    error: 'Failed to run the checks again.',
   },
 };
 // Issue ids are GUID-like; anything else (from the wire or a URL) is rejected before use.
@@ -497,6 +503,11 @@ export class IssueService {
   /** Queues a checks-fix revision with a fresh fix budget for a `review` issue whose checks still fail. */
   fixChecks(id: string): Observable<string | null> {
     return this._runIssueAction(id, 'fix_checks');
+  }
+
+  /** Runs Foundry's checks of a `review` issue's verified head once more after they could not run. */
+  runChecksAgain(id: string): Observable<string | null> {
+    return this._runIssueAction(id, 'run_checks_again');
   }
 
   /**
