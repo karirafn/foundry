@@ -229,7 +229,8 @@ public sealed class HandleAsync : IAsyncDisposable
                     WaitsOnBlockers: false,
                     EnteredStateAt: DateTimeOffset.UtcNow),
                 RevertedFileOffers: [],
-                RevertedFileRestore: null);
+                RevertedFileRestore: null,
+                ChecksRun: null);
             return Task.FromResult(Result<IssueDetail>.Ok(detail));
         }
 

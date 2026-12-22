@@ -47,6 +47,8 @@ public sealed class GetIssueSummaryAsync_BoardFacts : IAsyncDisposable
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
             new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
     }
 

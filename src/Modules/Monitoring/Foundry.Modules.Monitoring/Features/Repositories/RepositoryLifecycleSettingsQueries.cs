@@ -25,7 +25,11 @@ internal sealed class RepositoryLifecycleSettingsQueries(DbContext db) : IReposi
             .Where(r => repositoryIds.Contains(r.Id))
             .ToDictionaryAsync(
                 r => r.Id,
-                r => new RepositoryLifecycleSettings(r.RebaseAfterRun, r.ReviewPullRequests, r.MergeWhenChecksPass),
+                r => new RepositoryLifecycleSettings(
+                    r.RebaseAfterRun,
+                    r.ReviewPullRequests,
+                    r.MergeWhenChecksPass,
+                    r.BranchRulesUnavailableOnPlan),
                 cancellationToken);
     }
 }

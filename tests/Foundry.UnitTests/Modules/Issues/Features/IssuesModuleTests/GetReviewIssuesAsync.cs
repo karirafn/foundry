@@ -50,6 +50,8 @@ public sealed class GetReviewIssuesAsync : IAsyncDisposable
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
             new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
     }
 

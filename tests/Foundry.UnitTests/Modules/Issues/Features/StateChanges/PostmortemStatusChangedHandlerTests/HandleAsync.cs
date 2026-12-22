@@ -51,6 +51,8 @@ public sealed class HandleAsync : IAsyncDisposable
             _postmortems,
             new StubPendingPostmortemQueries(),
             new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
         _sut = new PostmortemStatusChangedHandler(new IssueStateChangedHandler(issueQueries, _broadcaster));
     }

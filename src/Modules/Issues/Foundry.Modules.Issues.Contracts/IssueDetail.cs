@@ -14,7 +14,8 @@ namespace Foundry.Modules.Issues.Contracts;
 /// board lists it, so a page opened without the board's lists still has its lifecycle and pull request.
 /// <paramref name="RevertedFileOffers"/> are the files the Diff gate reverted that a person can allow (Allow reverted
 /// files), and <paramref name="RevertedFileRestore"/> is how their newest request stands; both are empty outside
-/// <c>review</c>.
+/// <c>review</c>. <paramref name="ChecksRun"/> is Foundry's own Checks Run behind the issue's checks verdict (ADR 0146),
+/// and <see langword="null"/> for a repository whose provider runs the checks or an issue past no checks gate.
 /// </summary>
 public sealed record IssueDetail(
     Guid Id,
@@ -36,7 +37,52 @@ public sealed record IssueDetail(
     bool DemandEscalated,
     IssueSummary Summary,
     IReadOnlyList<RevertedFileOfferDetails> RevertedFileOffers,
-    RevertedFileRestoreDetails? RevertedFileRestore);
+    RevertedFileRestoreDetails? RevertedFileRestore,
+    ChecksRunDetails? ChecksRun);
+
+/// <summary>
+/// A Checks Run Foundry ran for the issue (ADR 0146). <paramref name="State"/> is <c>queued</c>, <c>running</c> or
+/// <c>finished</c>. <paramref name="StartedAt"/> is when the current or last attempt started, <see langword="null"/>
+/// before the first. <paramref name="Result"/> (<c>passed</c>, <c>failed</c>, <c>could_not_run</c> or
+/// <c>no_checks_script</c>), <paramref name="DurationSeconds"/> and <paramref name="LogTail"/> (already redacted) are
+/// set only once the run finished; <paramref name="ExitCode"/> only for <c>failed</c>, and <see langword="null"/> there
+/// when the run hit its 30-minute limit; <paramref name="Fault"/> only for <c>could_not_run</c>.
+/// <paramref name="Wait"/> is set only while the run is queued.
+/// </summary>
+public sealed record ChecksRunDetails(
+    string Commit,
+    string State,
+    DateTimeOffset? StartedAt,
+    string? Result,
+    int? ExitCode,
+    string? Fault,
+    int? DurationSeconds,
+    string? LogTail,
+    ChecksRunWaitDetails? Wait)
+{
+    public const string QueuedState = "queued";
+    public const string RunningState = "running";
+    public const string FinishedState = "finished";
+
+    public const string PassedResult = "passed";
+    public const string FailedResult = "failed";
+    public const string CouldNotRunResult = "could_not_run";
+    public const string NoChecksScriptResult = "no_checks_script";
+}
+
+/// <summary>
+/// What a queued Checks Run waits for: <paramref name="Reason"/> is <c>docker</c>, <c>worker_image</c>,
+/// <c>provider_host</c>, <c>checks_run</c> or <c>starting_shortly</c>. <paramref name="RepositorySlug"/> and
+/// <paramref name="IssueNumber"/> name the run it waits for, set only for <c>checks_run</c>.
+/// </summary>
+public sealed record ChecksRunWaitDetails(string Reason, string? RepositorySlug, int? IssueNumber)
+{
+    public const string DockerReason = "docker";
+    public const string WorkerImageReason = "worker_image";
+    public const string ProviderHostReason = "provider_host";
+    public const string ChecksRunReason = "checks_run";
+    public const string StartingShortlyReason = "starting_shortly";
+}
 
 /// <summary>
 /// A file the Diff gate reverted that a person can allow, as the newest run reverting it recorded it:

@@ -161,6 +161,7 @@ public static class WorkersModule
         services.AddSingleton<ChecksRunDispatcher>();
         services.AddScoped<IChecksRunner, ChecksRunRequests>();
         services.AddScoped<IChecksRunQueries, ChecksRunQueries>();
+        services.AddScoped<IChecksRunWaitQueries, ChecksRunWaitQueries>();
         services.AddHostedService<WorkerDispatchService>();
         services.AddHostedService<RunPublishingService>();
         services.AddHostedService<AgentActivityFollowerService>();

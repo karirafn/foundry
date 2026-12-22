@@ -81,6 +81,8 @@ public sealed class GetActiveIssueSummariesAsync_QueueOrdering : IAsyncDisposabl
             new StubPostmortemStatusQueries(),
             _pendingPostmortems,
             new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
 
     private FreshQueuedIssue SeedQueuedIssue(

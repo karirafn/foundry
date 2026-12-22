@@ -52,6 +52,8 @@ public sealed class GetIssueSummaryAsync_Lifecycle : IAsyncDisposable
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
             new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
     }
 

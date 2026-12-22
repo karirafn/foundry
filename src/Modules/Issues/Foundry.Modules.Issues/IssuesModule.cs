@@ -60,6 +60,7 @@ public static class IssuesModule
         services.AddCommandHandler<RetryTriage.Command, IssueDetail, RetryTriage.Handler>();
         services.AddCommandHandler<RetryReview.Command, IssueDetail, RetryReview.Handler>();
         services.AddCommandHandler<FixChecks.Command, IssueDetail, FixChecks.Handler>();
+        services.AddCommandHandler<RunChecksAgain.Command, IssueDetail, RunChecksAgain.Handler>();
         services.AddCommandHandler<AllowRevertedFiles.Command, bool, AllowRevertedFiles.Handler, AllowRevertedFiles.Validator>();
         services.AddCommandHandler<SkipTriage.Command, IssueDetail, SkipTriage.Handler>();
         services.AddCommandHandler<ContinueWithoutAnswer.Command, IssueDetail, ContinueWithoutAnswer.Handler>();

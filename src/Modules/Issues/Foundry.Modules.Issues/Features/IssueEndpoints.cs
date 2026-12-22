@@ -20,6 +20,7 @@ internal static class IssueEndpoints
         RetryTriage.Endpoint.Map(group);
         RetryReview.Endpoint.Map(group);
         FixChecks.Endpoint.Map(group);
+        RunChecksAgain.Endpoint.Map(group);
         RevertedFiles.AllowRevertedFiles.Endpoint.Map(group);
         SkipTriage.Endpoint.Map(group);
         Retriage.Endpoint.Map(group);

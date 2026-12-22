@@ -30,6 +30,8 @@ internal static class IssueDependencyApplierFactory
                 new StubPostmortemStatusQueries(),
                 new StubPendingPostmortemQueries(),
                 new StubRevertedFileRestoreQueries(),
+                new NullChecksRunQueries(),
+                new NullChecksRunQueries(),
                 TimeProvider.System),
             dispatcher, TimeProvider.System);
 }

@@ -32,6 +32,8 @@ internal sealed class IssueQueries(
     IPostmortemStatusQueries postmortemStatusQueries,
     IPendingPostmortemQueries pendingPostmortemQueries,
     IRevertedFileRestoreQueries revertedFileRestoreQueries,
+    IChecksRunQueries checksRunQueries,
+    IChecksRunWaitQueries checksRunWaitQueries,
     TimeProvider timeProvider) : IIssueQueries
 {
     public async Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(
@@ -839,6 +841,7 @@ internal sealed class IssueQueries(
         IssueSummary summary = await BuildSummaryAsync(issue, cancellationToken);
         (IReadOnlyList<RevertedFileOfferDetails> offers, RevertedFileRestoreDetails? restore) =
             await BuildRevertedFilesAsync(issue, cancellationToken);
+        ChecksRunDetails? checksRun = await BuildChecksRunAsync(issue, cancellationToken);
 
         return new IssueDetail(
             Id: issue.Id.Value,
@@ -860,8 +863,141 @@ internal sealed class IssueQueries(
             DemandEscalated: issue.DemandEscalated,
             Summary: summary,
             RevertedFileOffers: offers,
-            RevertedFileRestore: restore);
+            RevertedFileRestore: restore,
+            ChecksRun: checksRun);
     }
+
+    /// <summary>
+    /// The Checks Run behind the issue's checks verdict, read only for a repository whose checks Foundry runs (the
+    /// source the checks gate reads, ADR 0146). A verdict bound to a head (ADR 0106) shows that head's run; in
+    /// <c>checks_pending</c> and <c>merge_pending</c> no head is stored, so the issue's newest run is shown.
+    /// </summary>
+    private async Task<ChecksRunDetails?> BuildChecksRunAsync(Issue issue, CancellationToken cancellationToken)
+    {
+        if (issue is not (ReviewIssue or MarkReadyPendingIssue or ChecksPendingIssue or MergePendingIssue))
+        {
+            return null;
+        }
+
+        IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> settings =
+            await lifecycleSettingsQueries.GetLifecycleSettingsAsync(
+                new HashSet<MonitoredRepositoryId> { issue.MonitoredRepositoryId },
+                cancellationToken);
+
+        if (!settings.TryGetValue(issue.MonitoredRepositoryId, out RepositoryLifecycleSettings? repositorySettings)
+            || !repositorySettings.ChecksRunByFoundry)
+        {
+            return null;
+        }
+
+        string? verifiedHead = issue switch
+        {
+            ReviewIssue review => review.VerifiedHeadSha,
+            MarkReadyPendingIssue markReady => markReady.VerifiedHeadSha,
+            _ => null,
+        };
+
+        ChecksRunSnapshot? run = issue is ReviewIssue or MarkReadyPendingIssue
+            ? verifiedHead is null
+                ? null
+                : await checksRunQueries.FindAsync(issue.MonitoredRepositoryId, verifiedHead, cancellationToken)
+            : await checksRunQueries.FindNewestAsync(issue.MonitoredRepositoryId, issue.IssueNumber, cancellationToken);
+
+        return run?.State switch
+        {
+            null => null,
+            ChecksRunState.Queued => QueuedRun(run, await BuildChecksRunWaitAsync(run.Id, cancellationToken)),
+            ChecksRunState.Running running => new ChecksRunDetails(
+                run.HeadCommit,
+                ChecksRunDetails.RunningState,
+                running.StartedAt,
+                Result: null,
+                ExitCode: null,
+                Fault: null,
+                DurationSeconds: null,
+                LogTail: null,
+                Wait: null),
+            ChecksRunState.Finished finished => new ChecksRunDetails(
+                run.HeadCommit,
+                ChecksRunDetails.FinishedState,
+                finished.FinishedAt - finished.Duration,
+                ResultToken(finished.Result),
+                (finished.Result as ChecksRunResult.Failed)?.ExitCode,
+                (finished.Result as ChecksRunResult.CouldNotRun)?.Fault is { } fault ? FaultToken(fault) : null,
+                (int)Math.Round(finished.Duration.TotalSeconds),
+                finished.LogTail,
+                Wait: null),
+            _ => throw new InvalidOperationException($"Unknown checks run state {run.State.GetType().Name}."),
+        };
+    }
+
+    private static ChecksRunDetails QueuedRun(ChecksRunSnapshot run, ChecksRunWaitDetails? wait) =>
+        new(
+            run.HeadCommit,
+            ChecksRunDetails.QueuedState,
+            StartedAt: null,
+            Result: null,
+            ExitCode: null,
+            Fault: null,
+            DurationSeconds: null,
+            LogTail: null,
+            wait);
+
+    private async Task<ChecksRunWaitDetails?> BuildChecksRunWaitAsync(ChecksRunId id, CancellationToken cancellationToken)
+    {
+        ChecksRunWait? wait = await checksRunWaitQueries.GetWaitAsync(id, cancellationToken);
+
+        switch (wait)
+        {
+            case null:
+                return null;
+            case ChecksRunWait.ChecksRun other:
+                MonitoredRepositoryId otherRepositoryId = MonitoredRepositoryId.From(other.RepositoryId);
+                IReadOnlyDictionary<MonitoredRepositoryId, RepositoryDisplayInfo> infos =
+                    await slugQueries.GetRepositoryDisplayInfoAsync(
+                        new HashSet<MonitoredRepositoryId> { otherRepositoryId },
+                        cancellationToken);
+                return new ChecksRunWaitDetails(
+                    ChecksRunWaitDetails.ChecksRunReason,
+                    infos.TryGetValue(otherRepositoryId, out RepositoryDisplayInfo? info) ? info.Slug : null,
+                    other.IssueNumber);
+            default:
+                return new ChecksRunWaitDetails(WaitToken(wait), RepositorySlug: null, IssueNumber: null);
+        }
+    }
+
+    private static string WaitToken(ChecksRunWait wait) =>
+        wait switch
+        {
+            ChecksRunWait.Docker => ChecksRunWaitDetails.DockerReason,
+            ChecksRunWait.WorkerImage => ChecksRunWaitDetails.WorkerImageReason,
+            ChecksRunWait.ProviderHost => ChecksRunWaitDetails.ProviderHostReason,
+            ChecksRunWait.StartingShortly => ChecksRunWaitDetails.StartingShortlyReason,
+            _ => throw new InvalidOperationException($"Unknown checks run wait {wait.GetType().Name}."),
+        };
+
+    private static string ResultToken(ChecksRunResult result) =>
+        result switch
+        {
+            ChecksRunResult.Passed => ChecksRunDetails.PassedResult,
+            ChecksRunResult.Failed => ChecksRunDetails.FailedResult,
+            ChecksRunResult.CouldNotRun => ChecksRunDetails.CouldNotRunResult,
+            ChecksRunResult.NoChecksScript => ChecksRunDetails.NoChecksScriptResult,
+            _ => throw new InvalidOperationException($"Unknown checks run result {result.GetType().Name}."),
+        };
+
+    private static string FaultToken(ChecksRunFault fault) =>
+        fault switch
+        {
+            ChecksRunFault.CommandNotFound => "command_not_found",
+            ChecksRunFault.OutOfMemory => "out_of_memory",
+            ChecksRunFault.ContainerFailed => "container_failed",
+            ChecksRunFault.BundleFailed => "bundle_failed",
+            ChecksRunFault.SetupFailed => "setup_failed",
+            ChecksRunFault.DaemonFailed => "daemon_failed",
+            ChecksRunFault.NoResult => "no_result",
+            _ => throw new InvalidOperationException($"Unknown checks run fault {fault}."),
+        };
 
     /// <summary>
     /// What a person can allow of the files the Diff gate reverted, and how their newest request stands. Only a
