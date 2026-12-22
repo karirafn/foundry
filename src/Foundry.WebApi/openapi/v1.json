@@ -7485,6 +7485,7 @@
           "DockerImage",
           "BrowserRenderingImage",
           "ScreenshotsRequired",
+          "ChecksRunByFoundry",
           "Fresh",
           "Continuation",
           "Revision",

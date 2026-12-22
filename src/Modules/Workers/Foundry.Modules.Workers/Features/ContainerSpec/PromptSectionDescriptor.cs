@@ -25,6 +25,9 @@ internal enum PromptSectionCondition
     /// </summary>
     ScreenshotsRequired,
 
+    /// <summary>The repository's Checks Source is Foundry: its plan offers no branch rules (ADR 0146).</summary>
+    ChecksRunByFoundry,
+
     /// <summary>A fresh run on a new branch.</summary>
     Fresh,
 

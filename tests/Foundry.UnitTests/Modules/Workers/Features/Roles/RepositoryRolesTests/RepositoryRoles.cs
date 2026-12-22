@@ -762,6 +762,20 @@ public sealed class RepositoryRoles
     }
 
     [Fact]
+    public void TheReviewSystemPrompt_RaisesAChangeThatWeakensTheChecksScriptAsAFinding()
+    {
+        // Arrange
+        string prompt = ReadSystemPrompt(WorkerRole.Review.Name);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain($"A change that weakens `{ChecksScript.Path}` or drops tests from it is a finding."),
+            () => prompt.ShouldContain("removing or skipping a build, test or lint step"),
+            () => prompt.ShouldContain("masking an exit code"),
+            () => prompt.ShouldContain("letting a missing tool pass instead of exiting 127"));
+    }
+
+    [Fact]
     public void TheReviewSystemPrompt_JudgesEachCriterionAsTheClarificationLogLeavesItOnce()
     {
         // Arrange

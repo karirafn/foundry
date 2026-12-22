@@ -58,6 +58,10 @@ internal static partial class SystemPromptBuilder
     // only when OwesScreenshots holds).
     internal const string PullRequestScreenshotsSectionMarker = "Screenshots for the pull request:";
 
+    // Unique heading that opens the section telling the agent that Foundry runs the repository's Checks Script (ADR 0146),
+    // emitted only when the repository's Checks Source is Foundry.
+    internal const string ChecksScriptSectionMarker = "Foundry runs your checks:";
+
     // The toolchain names (workers/toolchain.sh) that gate sections: a section is promised only when the image the run
     // uses reported the tool it needs (ADR 0109).
     internal const string CSharpLsTool = "csharp-ls";
@@ -140,6 +144,8 @@ internal static partial class SystemPromptBuilder
     /// never shed; ignored for any other run.</param>
     /// <param name="revertedFiles">The files the Diff gate reverted in the issue's earlier runs, listed for a revision
     /// run and never shed; ignored for any other run.</param>
+    /// <param name="checksRunByFoundry">Whether the repository's Checks Source is Foundry, so the run is told to add,
+    /// keep and run its Checks Script.</param>
     public static Result<string> Build(
         string principles,
         int issueNumber,
@@ -158,7 +164,8 @@ internal static partial class SystemPromptBuilder
         IssueImages? commentImages = null,
         PipelineInput? pipeline = null,
         PullRequestDescription? previousDescription = null,
-        IReadOnlyList<RevertedFile>? revertedFiles = null)
+        IReadOnlyList<RevertedFile>? revertedFiles = null,
+        bool checksRunByFoundry = false)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -174,6 +181,7 @@ internal static partial class SystemPromptBuilder
         string pullRequestScreenshotsSection = OwesScreenshots(toolchain, context, screenshots)
             ? "\n\n" + BuildPullRequestScreenshotsSection()
             : string.Empty;
+        string checksScriptSection = checksRunByFoundry ? "\n\n" + BuildChecksScriptSection() : string.Empty;
         IssueImages images = commentImages ?? IssueImages.None;
         IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], images);
         string pipelineSection = context is DispatchContext.Revision && pipeline is not null
@@ -208,7 +216,7 @@ internal static partial class SystemPromptBuilder
 
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
                 + "\n\n" + TaskListInstruction
-                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value)
+                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + checksScriptSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value)
                 + gateRevertedFilesSection + pipelineSection
                 + previousDescriptionSection
                 + clarificationSection;
@@ -733,6 +741,7 @@ internal static partial class SystemPromptBuilder
                 "Screenshots for the pull request",
                 PromptSectionCondition.ScreenshotsRequired,
                 BuildPullRequestScreenshotsSection()),
+            new("checks-script", "Foundry runs your checks", PromptSectionCondition.ChecksRunByFoundry, BuildChecksScriptSection()),
             new("pre-pr", "Before you exit", PromptSectionCondition.DockerImage, BuildPrePrSection()),
             new(
                 "publishing",
@@ -947,6 +956,22 @@ internal static partial class SystemPromptBuilder
             - Render the before images from the default branch (`origin/HEAD`) built in a `git worktree` outside the repository, and remove the worktree afterwards.
             - Render only the locally built app. Use fixture, seed or mock data, never real credentials or personal data. Do not capture error overlays that show configuration.
             - When a page cannot be captured (for example it needs a sign-in or a back-end the container lacks), attach what you could capture and explain the gap in `attention`.
+            """;
+    }
+
+    // The Checks Run executes the script from the head commit in a credential-free container and reads exit 127 as
+    // "could not run" (ADR 0146), so a skipped step would pass checks that never ran.
+    private static string BuildChecksScriptSection()
+    {
+        return $"""
+            {ChecksScriptSectionMarker}
+
+            - Foundry decides this pull request's checks by running `{ChecksScript.Path}` from its head commit. Without it, the issue never merges automatically.
+            - If `{ChecksScript.Path}` is missing, add it to build, test and lint the repository. Use an existing CI workflow under `.github/workflows/` as the guide, or derive the commands from the repository when there is none.
+            - Keep it current when your change adds or changes a build, test or lint step.
+            - It runs with `bash` from the repository root in this worker image, with no provider token and no Claude credential.
+            - A tool it needs that is missing must make it exit 127; never skip a step.
+            - Run `bash {ChecksScript.Path}` before you finish and fix the failures it reports.
             """;
     }
 

@@ -275,6 +275,7 @@ internal sealed class WorkerRunStart(
             postmortemInput: null,
             await ReadIssueImagesAsync(SpecSubject.Of(claimed), issueContent, trackerContext, cancellationToken),
             prepared.Base.DefaultBranchHead,
+            checksRunByFoundry: dispatchInfo!.BranchRulesUnavailableOnPlan,
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -430,6 +431,7 @@ internal sealed class WorkerRunStart(
             input.Text,
             await ReadIssueImagesAsync(SpecSubject.Of(finished), issueContent, trackerContext, cancellationToken),
             prepared.Base.DefaultBranchHead,
+            checksRunByFoundry: false,
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -1477,6 +1479,7 @@ internal sealed class WorkerRunStart(
         string? postmortemInput,
         IssueImages commentImages,
         CommitSha defaultBranchHead,
+        bool checksRunByFoundry,
         CancellationToken cancellationToken)
     {
         if (catalog?.Content is not { } content || content.Find(startingRun.Role) is not { } role)
@@ -1541,7 +1544,8 @@ internal sealed class WorkerRunStart(
                 commentImages: commentImages,
                 pipeline: revisionPipeline,
                 previousDescription: previousDescription,
-                revertedFiles: revertedFiles);
+                revertedFiles: revertedFiles,
+                checksRunByFoundry: checksRunByFoundry);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {
