@@ -1873,6 +1873,11 @@ internal sealed partial class GitHubHttpClient(
             return error with { Kind = ErrorKind.Unauthorized };
         }
 
+        if (response.StatusCode == HttpStatusCode.TooManyRequests || statusCode >= 500)
+        {
+            return error with { Kind = ErrorKind.Transient };
+        }
+
         return error;
     }
 
@@ -2116,7 +2121,10 @@ internal static class GitHubErrors
 
     public static readonly Error RateLimitExhausted = new(
         "GitHub.RateLimitExhausted",
-        "GitHub API rate limit exhausted. Wait before retrying.");
+        "GitHub API rate limit exhausted. Wait before retrying.")
+    {
+        Kind = ErrorKind.Transient,
+    };
 
     public static readonly Error InvalidPullRequestUrl = new(
         "GitHub.InvalidPullRequestUrl",

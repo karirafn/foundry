@@ -151,4 +151,44 @@ public sealed class GetIssueCommentsAsync
         // Assert
         result.IsFailure.ShouldBeTrue();
     }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task WhenProviderAnswersATransientStatus_ReturnsATransientError(HttpStatusCode status)
+    {
+        // Arrange
+        FakeHandler handler = new(status, "{}");
+        GitHubHttpClient sut = BuildSut(handler);
+
+        // Act
+        Result<IReadOnlyList<ProviderComment>> result = await sut.GetIssueCommentsAsync(
+            ValidBaseUrl, ValidSlug, 7, Since, ValidToken, CancellationToken.None);
+
+        // Assert
+        Error error = result.ShouldBeOfType<Result<IReadOnlyList<ProviderComment>>.Failure>().Error;
+        error.ShouldSatisfyAllConditions(
+            () => error.Kind.ShouldBe(ErrorKind.Transient),
+            () => error.Code.ShouldBe("GitHub.UnexpectedStatusCode"),
+            () => error.Message.ShouldBe($"GitHub API returned unexpected status code {(int)status}."));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, ErrorKind.Unauthorized)]
+    [InlineData(HttpStatusCode.NotFound, ErrorKind.NotFound)]
+    [InlineData(HttpStatusCode.Forbidden, ErrorKind.Unknown)]
+    public async Task WhenProviderAnswersAPermanentStatus_KeepsItsKind(HttpStatusCode status, ErrorKind expectedKind)
+    {
+        // Arrange
+        FakeHandler handler = new(status, "{}");
+        GitHubHttpClient sut = BuildSut(handler);
+
+        // Act
+        Result<IReadOnlyList<ProviderComment>> result = await sut.GetIssueCommentsAsync(
+            ValidBaseUrl, ValidSlug, 7, Since, ValidToken, CancellationToken.None);
+
+        // Assert
+        result.ShouldBeOfType<Result<IReadOnlyList<ProviderComment>>.Failure>().Error.Kind.ShouldBe(expectedKind);
+    }
 }

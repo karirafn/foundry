@@ -46,7 +46,11 @@ public sealed record FailureCategory
     public static readonly FailureCategory AuthInvalid = new(AuthInvalidToken);
     public static readonly FailureCategory ProviderError = new(ProviderErrorToken);
 
-    /// <summary>The Publisher could not reach the git provider (DNS, connection, HTTP 429 or 5xx) after every retry.</summary>
+    /// <summary>
+    /// The git provider could not be reached: the Publisher failed on DNS, a connection, HTTP 429 or a 5xx after
+    /// every retry, or an API call before the container started (the issue read or branch pre-creation) answered
+    /// HTTP 429, a 5xx or a rate-limited 403.
+    /// </summary>
     /// <remarks>Its schedule stretches over about an hour, long enough to outlast a typical provider outage.</remarks>
     public static readonly FailureCategory ProviderUnreachable = new(
         ProviderUnreachableToken,

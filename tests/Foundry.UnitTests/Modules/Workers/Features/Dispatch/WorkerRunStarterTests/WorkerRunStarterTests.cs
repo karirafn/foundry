@@ -847,6 +847,25 @@ public sealed partial class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenBranchCreationFailsTransiently_CreatesFailedRunWithProviderUnreachable()
+    {
+        // Arrange
+        Error transient = new Error("GitHub.UnexpectedStatusCode", "GitHub API returned unexpected status code 503.")
+            with { Kind = ErrorKind.Transient };
+        ClaimedRunPipeline sut = BuildHandler(
+            postExitProviderQueries: new StubPostExitProviderQueries(branchCreationSucceeds: false, transient));
+
+        // Act
+        await sut.HandleAsync(BuildEvent(), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        WorkerRun? run = await _dbContext.Set<WorkerRun>().SingleOrDefaultAsync(TestContext.Current.CancellationToken);
+        run.ShouldBeOfType<FailedRun>().Reason.ShouldBe(
+            new FailureReason.ProviderUnreachable("GitHub API returned unexpected status code 503."));
+    }
+
+    [Fact]
     public async Task WhenBranchCreationFails_DoesNotStartContainer()
     {
         // Arrange
@@ -2139,6 +2158,58 @@ public sealed partial class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenTheRoleIsFullAndTheIssueReadFailsTransiently_FailsTheRunAsProviderUnreachableWithoutPausingAHost()
+    {
+        // Arrange
+        await SeedDispatchPauseAsync();
+        StubWorkerOrchestrator orchestrator = new(succeeds: true);
+        StubPostExitProviderQueries provider = new(branchCreationSucceeds: true);
+        StubIssueContentQueries issueContent = new(Result<IssueContent>.Fail(
+            new Error("GitHub.UnexpectedStatusCode", "GitHub API returned unexpected status code 503.")
+                with { Kind = ErrorKind.Transient }));
+        ClaimedRunPipeline sut = BuildHandler(
+            orchestrator: orchestrator,
+            postExitProviderQueries: provider,
+            issueContentQueries: issueContent);
+
+        // Act
+        await sut.HandleAsync(BuildEvent(), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        WorkerRun run = await _dbContext.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken);
+        DispatchPause settings = await _dbContext.Set<DispatchPause>().SingleAsync(TestContext.Current.CancellationToken);
+        run.ShouldSatisfyAllConditions(
+            () => run.ShouldBeOfType<FailedRun>().Reason.ShouldBe(
+                new FailureReason.ProviderUnreachable("GitHub API returned unexpected status code 503.")),
+            () => provider.CreateBranchCallCount.ShouldBe(0),
+            () => orchestrator.LastSpec.ShouldBeNull(),
+            () => settings.HostPauses.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenTheRoleIsRestrictedAndTheIssueReadFailsTransiently_FailsTheRunAsProviderUnreachable()
+    {
+        // Arrange
+        StubWorkerOrchestrator orchestrator = new(succeeds: true);
+        StubIssueContentQueries issueContent = new(Result<IssueContent>.Fail(
+            new Error("GitLab.RateLimitExhausted", "GitLab API rate limit exhausted. Wait before retrying.")
+                with { Kind = ErrorKind.Transient }));
+        ClaimedRunPipeline sut = BuildRestrictedHandler(orchestrator, issueContentQueries: issueContent);
+
+        // Act
+        await sut.HandleAsync(BuildEvent(), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        WorkerRun run = await _dbContext.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken);
+        run.ShouldSatisfyAllConditions(
+            () => run.ShouldBeOfType<FailedRun>().Reason.ShouldBe(
+                new FailureReason.ProviderUnreachable("GitLab API rate limit exhausted. Wait before retrying.")),
+            () => orchestrator.LastSpec.ShouldBeNull());
+    }
+
+    [Fact]
     public async Task WhenTheRepositoryHasAWorkerNuGetConfig_TheWorkerGetsItBase64Encoded()
     {
         // Arrange
@@ -2267,7 +2338,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         new WorkerProvider.GitHub(),
         "https://api.github.com/repos/owner/repo/issues",
         "github.com");
-    internal sealed class StubPostExitProviderQueries(bool branchCreationSucceeds) : IPostExitProviderQueries
+    internal sealed class StubPostExitProviderQueries(bool branchCreationSucceeds, Error? branchCreationError = null)
+        : IPostExitProviderQueries
     {
         public int CreateBranchCallCount { get; private set; }
 
@@ -2279,7 +2351,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             CreateBranchCallCount++;
             Result<bool> result = branchCreationSucceeds
                 ? Result<bool>.Ok(true)
-                : Result<bool>.Fail(new Error("Provider.BranchCreationFailed", "Branch creation failed"));
+                : Result<bool>.Fail(
+                    branchCreationError ?? new Error("Provider.BranchCreationFailed", "Branch creation failed"));
             return Task.FromResult(result);
         }
 
