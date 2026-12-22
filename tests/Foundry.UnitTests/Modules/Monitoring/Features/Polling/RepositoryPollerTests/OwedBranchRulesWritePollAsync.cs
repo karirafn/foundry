@@ -15,6 +15,7 @@ using Foundry.Modules.Monitoring.Infrastructure.GitHub;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.UnitTests.Fakes.Monitoring;
+using Foundry.UnitTests.Fakes.Workers;
 using Foundry.UnitTests.Modules.Monitoring.Infrastructure;
 using Foundry.WebApi.Persistence;
 
@@ -105,6 +106,8 @@ public sealed class OwedBranchRulesWritePollAsync : IAsyncDisposable
             enforcer,
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
     }
 

@@ -348,6 +348,7 @@ export function repositorySettingTags(repo: RepositorySummary): string[] {
   }
   if (repo.branchRulesUnavailableOnPlan) {
     tags.push('Unprotected: GitHub plan');
+    tags.push('Checks run by Foundry');
   }
   return tags;
 }

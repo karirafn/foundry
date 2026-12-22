@@ -120,6 +120,9 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         services.AddSingleton(new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance));
         services.AddScoped<PostedCommentRegistry>();
         services.AddScoped<BranchRuleEnforcer>();
+        services.AddSingleton<Foundry.UnitTests.Fakes.Workers.FakeChecksRuns>();
+        services.AddSingleton<Foundry.Modules.Workers.Contracts.Queries.IChecksRunQueries>(sp => sp.GetRequiredService<Foundry.UnitTests.Fakes.Workers.FakeChecksRuns>());
+        services.AddSingleton<Foundry.Modules.Workers.Contracts.Commands.IChecksRunner>(sp => sp.GetRequiredService<Foundry.UnitTests.Fakes.Workers.FakeChecksRuns>());
         services.AddScoped<RepositoryPoller>();
 
         // Default: poll interval of 30 seconds (mirrors GlobalSettings default).

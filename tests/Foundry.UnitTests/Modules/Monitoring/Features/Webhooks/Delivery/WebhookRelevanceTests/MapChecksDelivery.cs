@@ -25,7 +25,7 @@ public sealed class MapChecksDelivery
             new ReviewIssueInfo(20, "https://github.com/owner/repo/pull/21", At, null, ChecksPassed: true, IsPullRequestMarkedReady: false, "feat/20-fix", At, 0, 2),
             new ReviewIssueInfo(60, "https://github.com/owner/repo/pull/61", At, null, ChecksPassed: false, IsPullRequestMarkedReady: false, "feat/60-fix", At, 0, 2),
         ],
-        [new ChecksPendingIssueInfo(30, "https://github.com/owner/repo/pull/31", At, At)]);
+        [new ChecksPendingIssueInfo(30, "https://github.com/owner/repo/pull/31", At, At, "feat/30-branch")]);
 
     private static NudgeKey? Map(IReadOnlyList<int> pullNumbers, IReadOnlyList<string> branches) =>
         WebhookRelevance.MapChecksDelivery(RepoId, Tracked, pullNumbers, branches, PullPattern);

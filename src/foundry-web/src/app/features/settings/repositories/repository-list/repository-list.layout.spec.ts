@@ -82,6 +82,18 @@ const REPOSITORIES: RepositorySummary[] = [
   },
   {
     ...BASE,
+    id: 'repo-5',
+    slug: 'acme/example-app-checked-by-foundry-on-a-free-plan',
+    position: 4,
+    maxConcurrentWorkers: 2,
+    mergeWhenChecksPass: true,
+    reviewPullRequests: false,
+    rebaseAfterRun: false,
+    branchRulesUnavailableOnPlan: true,
+    webhookStatus: 'active',
+  },
+  {
+    ...BASE,
     id: 'repo-4',
     slug: 'acme/feeds',
     position: 3,

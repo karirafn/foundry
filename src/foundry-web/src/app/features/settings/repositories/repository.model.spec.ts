@@ -212,8 +212,9 @@ describe('repositorySettingTags', () => {
     expect(repositorySettingTags(repo({ rebaseAfterRun: false }))).toEqual(['No rebase']);
   });
 
-  it('tags a repository whose plan offers no branch rules', () => {
-    expect(repositorySettingTags(repo({ branchRulesUnavailableOnPlan: true }))).toEqual(['Unprotected: GitHub plan']);
+  it('tags a repository whose plan offers no branch rules as unprotected and checked by Foundry', () => {
+    expect(repositorySettingTags(repo({ branchRulesUnavailableOnPlan: true })))
+      .toEqual(['Unprotected: GitHub plan', 'Checks run by Foundry']);
   });
 
   it('returns every non-default tag in order', () => {
@@ -223,7 +224,7 @@ describe('repositorySettingTags', () => {
       mergeWhenChecksPass: true,
       rebaseAfterRun: false,
       branchRulesUnavailableOnPlan: true,
-    }))).toEqual(['3 workers', 'No review', 'Merges on pass', 'No rebase', 'Unprotected: GitHub plan']);
+    }))).toEqual(['3 workers', 'No review', 'Merges on pass', 'No rebase', 'Unprotected: GitHub plan', 'Checks run by Foundry']);
   });
 });
 
