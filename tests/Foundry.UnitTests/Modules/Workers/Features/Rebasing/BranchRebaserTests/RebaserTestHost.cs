@@ -111,8 +111,10 @@ internal sealed class RebaserTestHost : IAsyncDisposable
     {
         public IReadOnlyList<PausedHost> PausedHosts { get; set; } = [];
 
+        public DateTimeOffset? UsageLimitResetsAt { get; set; }
+
         public Task<DispatchPauseState> GetDispatchPauseStateAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new DispatchPauseState(UsageLimitResetsAt: null, IsDispatchPaused: false, PausedHosts));
+            Task.FromResult(new DispatchPauseState(UsageLimitResetsAt, IsDispatchPaused: false, PausedHosts));
     }
 
     internal sealed class ConcurrentCapturingDispatcher : IIntegrationEventDispatcher
