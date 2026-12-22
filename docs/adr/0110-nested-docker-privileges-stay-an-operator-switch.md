@@ -13,8 +13,8 @@ This replaces 0109's Decision clause "`Full` runs get the 0079 allowances and th
 
 ## Decision
 
-A boolean setting on `GlobalSettings`, outside `WorkerImageConfiguration`, decides whether implement runs get nested Docker.
-A run gets the 0079 allowances and a daemon only when its capability profile is `Full` and the setting is on.
+A boolean setting on `GlobalSettings`, outside `WorkerImageConfiguration`, decides whether implement runs and Checks Runs ([ADR 0146](0146-foundry-runs-a-repositorys-checks-itself-where-githubs-plan-offers-no-branch-rules.md)) get nested Docker.
+A run gets the 0079 allowances and a daemon only when its capability profile is `Full` and the setting is on; a Checks Run gets them whenever the setting is on, because it runs the same repository code the implement run already ran with them.
 `Restricted` runs never get them.
 Changing the setting rebuilds nothing, because it governs privileges, not image contents.
 The Settings page states the security cost beside the switch, as 0079 required of the old toggle.
@@ -24,3 +24,6 @@ With the setting off, a `Full` run has no `DOCKER_HOST`, and the prompt's existi
 
 - **No switch, a permanent warning in Settings**: rejected, because the only way to remove the allowances would be a code change, and a configuration that starts unsafe with no way back violates safe defaults.
 - **Keep the install toggle**: rejected by 0109, because installing Docker is harmless and only the privileges carry risk.
+
+## Revisions
+- 2026-12-22 — Checks Runs follow the switch too (ADR 0146)
