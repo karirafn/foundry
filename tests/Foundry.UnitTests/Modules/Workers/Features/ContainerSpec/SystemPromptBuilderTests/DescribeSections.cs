@@ -26,6 +26,7 @@ public sealed class DescribeSections
             ("csharp-lsp", PromptSectionCondition.DotnetImage),
             ("rendering-ui-changes", PromptSectionCondition.BrowserRenderingImage),
             ("pull-request-screenshots", PromptSectionCondition.ScreenshotsRequired),
+            ("checks-script", PromptSectionCondition.ChecksRunByFoundry),
             ("pre-pr", PromptSectionCondition.DockerImage),
             ("publishing", PromptSectionCondition.Always),
             ("fresh", PromptSectionCondition.Fresh),
@@ -68,6 +69,7 @@ public sealed class DescribeSections
             () => sections.Single(s => s.Key == "issue-content").Content.ShouldNotContain("{issueApiUrl}"),
             () => sections.Single(s => s.Key == "review-feedback").Content.ShouldContain("- {reviewComment}"),
             () => sections.Single(s => s.Key == "failing-checks").Content.ShouldContain("- {checkName} ({conclusion}) {detailsUrl}"),
+            () => sections.Single(s => s.Key == "checks-script").Content.ShouldStartWith(SystemPromptBuilder.ChecksScriptSectionMarker),
             () => sections.Single(s => s.Key == "rebase-conflict").Content.ShouldStartWith(SystemPromptBuilder.RebaseConflictSectionMarker),
             () => sections.Single(s => s.Key == "role-prompt").Content.ShouldBe(SystemPromptBuilder.RolePromptSlot),
             () => sections.Single(s => s.Key == "decisions").Content.ShouldBe(SystemPromptBuilder.DecisionsSlot));
