@@ -37,7 +37,7 @@ public sealed class StartOwnership
         await using StarterTestHost host = new(publisher: publisher, timeProvider: _clock);
         publisher.Prepare = (request, _) =>
         {
-            ownedDuringPrepare = host.Ownership.IsOwned(request.RunId);
+            ownedDuringPrepare = host.Ownership.IsOwned(WorkerRunId.From(request.HandOff.OwnerId));
             return Task.CompletedTask;
         };
         await host.ClaimAsync(StarterTestHost.BuildEvent(), TestContext.Current.CancellationToken);

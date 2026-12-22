@@ -156,7 +156,4 @@ public sealed class ChecksRun
         AutomaticRetryAvailable = false;
         return true;
     }
-
-    /// <summary>How long the finished attempt ran.</summary>
-    public TimeSpan? Duration => FinishedAt - StartedAt;
 }

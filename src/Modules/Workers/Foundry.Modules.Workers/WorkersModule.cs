@@ -9,6 +9,7 @@ using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Events;
 using Foundry.Modules.Workers.Features.CredentialsReactions;
 using Foundry.Modules.Workers.Features.Activity;
+using Foundry.Modules.Workers.Features.Checks;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.DependencyScan;
@@ -155,6 +156,11 @@ public static class WorkersModule
         services.AddSingleton<RevertedFileRestorer>();
         services.AddScoped<IRevertedFileRestorer, RevertedFileRestoreRequests>();
         services.AddScoped<IRevertedFileRestoreQueries, RevertedFileRestoreQueries>();
+        services.AddSingleton<IChecksContainer, DockerChecksContainer>();
+        services.AddScoped<ChecksRunExecution>();
+        services.AddSingleton<ChecksRunDispatcher>();
+        services.AddScoped<IChecksRunner, ChecksRunRequests>();
+        services.AddScoped<IChecksRunQueries, ChecksRunQueries>();
         services.AddHostedService<WorkerDispatchService>();
         services.AddHostedService<RunPublishingService>();
         services.AddHostedService<AgentActivityFollowerService>();
@@ -172,6 +178,7 @@ public static class WorkersModule
         services.AddHostedService<PackageProxyProbeService>();
         services.AddHostedService(sp => sp.GetRequiredService<BranchRebaser>());
         services.AddHostedService(sp => sp.GetRequiredService<RevertedFileRestorer>());
+        services.AddHostedService(sp => sp.GetRequiredService<ChecksRunDispatcher>());
 
         return services;
     }

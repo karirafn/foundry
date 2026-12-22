@@ -197,7 +197,7 @@ internal sealed class WorkerRunStart(
         long prepareStartedAt = Stopwatch.GetTimestamp();
         PrepareOutcome prepareOutcome = await publisher.PrepareAsync(
             new PrepareRequest(
-                startingRun.Id,
+                HandOffVolume.ForRun(startingRun.Id),
                 claimed.CloneUrl,
                 gitPat,
                 RunBranchToPrepare(claimed, restricted),
@@ -400,7 +400,7 @@ internal sealed class WorkerRunStart(
         long prepareStartedAt = Stopwatch.GetTimestamp();
         PrepareOutcome prepareOutcome = await publisher.PrepareAsync(
             new PrepareRequest(
-                startingRun.Id,
+                HandOffVolume.ForRun(startingRun.Id),
                 finished.CloneUrl,
                 gitPat,
                 null,

@@ -8,6 +8,8 @@ namespace Foundry.WebApi.Migrations
     /// <inheritdoc />
     public partial class AddChecksRuns : Migration
     {
+        private static readonly string[] RepositoryCommitColumns = ["monitored_repository_id", "head_commit"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -37,7 +39,7 @@ namespace Foundry.WebApi.Migrations
             migrationBuilder.CreateIndex(
                 name: "ix_checks_runs_repository_commit",
                 table: "checks_runs",
-                columns: new[] { "monitored_repository_id", "head_commit" },
+                columns: RepositoryCommitColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(

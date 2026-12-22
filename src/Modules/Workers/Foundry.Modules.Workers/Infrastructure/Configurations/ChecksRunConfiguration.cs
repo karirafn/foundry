@@ -86,8 +86,6 @@ public sealed class ChecksRunConfiguration : IEntityTypeConfiguration<ChecksRun>
             .HasColumnType("TEXT")
             .HasColumnName("log_tail");
 
-        builder.Ignore(r => r.Duration);
-
         // A repository has one run per commit: a second request for it returns the first, even when two race.
         builder.HasIndex(r => new { r.RepositoryId, r.HeadCommit })
             .IsUnique()

@@ -22,7 +22,6 @@ namespace Foundry.Modules.Workers.Infrastructure;
 internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<DockerPublisher> logger)
     : IPublisher, IPackageProxyProbe
 {
-    private const string WorkerRunLabelKey = "foundry.worker-run-id";
     private const string ManagedLabelKey = "foundry.managed";
 
     /// <summary>Bounds a Prepare that hangs (a stalled provider), so the dispatch fails rather than waiting forever.</summary>
@@ -41,7 +40,7 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
 
         try
         {
-            await CreateHandOffVolumeAsync(request.RunId, cancellationToken);
+            await CreateHandOffVolumeAsync(request.HandOff, cancellationToken);
             containerId = await runtime.CreateAndStartAsync(DockerWorkerOrchestrator.ToCreateParameters(spec), cancellationToken);
 
             long? exitCode = await WaitWithinTimeoutAsync(containerId, PrepareTimeout, cancellationToken);
@@ -80,7 +79,7 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
 
         try
         {
-            await CreateHandOffVolumeAsync(request.RunId, cancellationToken);
+            await CreateHandOffVolumeAsync(HandOffVolume.ForRun(request.RunId), cancellationToken);
             containerId = await runtime.CreateAndStartAsync(
                 DockerWorkerOrchestrator.ToCreateParameters(spec),
                 cancellationToken,
@@ -310,15 +309,15 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
 
     // Same per-run pattern as the rootless daemon's data-root volume: labelled with the run ID so the orphan sweep
     // removes it once the run is neither starting nor active.
-    private Task CreateHandOffVolumeAsync(WorkerRunId runId, CancellationToken cancellationToken) =>
+    private Task CreateHandOffVolumeAsync(HandOffVolume handOff, CancellationToken cancellationToken) =>
         runtime.CreateVolumeAsync(
             new VolumesCreateParameters
             {
-                Name = WorkerVolumeNames.HandOffVolumeName(runId),
+                Name = handOff.Name,
                 Labels = new Dictionary<string, string>
                 {
                     [ManagedLabelKey] = "true",
-                    [WorkerRunLabelKey] = runId.Value.ToString(),
+                    [handOff.OwnerLabelKey] = handOff.OwnerId.ToString(),
                 },
             },
             cancellationToken);
