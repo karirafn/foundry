@@ -890,6 +890,37 @@ describe('RepositoryListComponent', () => {
       expect(btn?.textContent?.trim()).toBe('Apply branch rules');
     });
 
+    it('should list the refused automatic write after the violations and keep the Apply button', () => {
+      // Arrange
+      const refused: RepositorySummary = { ...BRANCH_RULES_REPO, branchRulesWriteRefusedAt: '2026-12-22T09:30:00Z' };
+
+      // Act
+      const { el } = setup({ repositories: [refused] });
+
+      // Assert
+      const lines = el.querySelectorAll('.repository-list__problem-list li');
+      expect(lines.length).toBe(3);
+      expect(lines[2]?.textContent?.trim()).toBe(
+        "Foundry couldn't write the branch rules when GitHub started offering them: the account token isn't allowed to change rules on this repository. It needs Administration (read and write).",
+      );
+      expect(el.querySelector('.repository-list__apply-rules-btn')).toBeTruthy();
+    });
+
+    it('should not list a refused automatic write once the repository is eligible', () => {
+      // Arrange
+      const eligible: RepositorySummary = {
+        ...BRANCH_RULES_REPO,
+        branchRulesWriteRefusedAt: '2026-12-22T09:30:00Z',
+        eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
+      };
+
+      // Act
+      const { el } = setup({ repositories: [eligible] });
+
+      // Assert
+      expect(el.textContent).not.toContain("Foundry couldn't write the branch rules");
+    });
+
     it('should not show the button when any violation is not a branch-protection violation', () => {
       // Arrange
       const mixed: RepositorySummary = {

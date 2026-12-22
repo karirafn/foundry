@@ -11,6 +11,7 @@ using Foundry.Modules.Monitoring.Features.Polling;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Shared;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Monitoring;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -81,6 +82,7 @@ public sealed class ChecksPendingPollAsync : IAsyncDisposable
             new NullDomainEventDispatcher(),
             _dispatcher,
             _eligibilityEvaluator,
+            UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(_dbContext),
             NullLogger<RepositoryPoller>.Instance);

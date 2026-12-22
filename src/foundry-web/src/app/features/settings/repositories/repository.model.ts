@@ -52,6 +52,8 @@ export interface RepositorySummary {
   reviewPullRequests: boolean;
   /** Whether the repository's plan offers no branch rules, so it is accepted without them. */
   branchRulesUnavailableOnPlan: boolean;
+  /** When the provider refused, for permission, the branch-rules write Foundry owed once the plan started offering them. */
+  branchRulesWriteRefusedAt?: string | null;
   lastPolledAt: string | null;
   eligibility: RepositoryEligibility | null;
   /** Effective webhook health (ADR 0085). Absent on responses from older servers. */

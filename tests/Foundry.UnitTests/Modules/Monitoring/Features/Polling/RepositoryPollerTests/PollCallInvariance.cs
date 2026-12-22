@@ -112,6 +112,7 @@ public sealed class PollCallInvariance : IAsyncDisposable
             new NullDomainEventDispatcher(),
             new NullIntegrationEventDispatcher(),
             eligibilityEvaluator,
+            UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(_dbContext),
             NullLogger<RepositoryPoller>.Instance);

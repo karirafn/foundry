@@ -69,7 +69,7 @@ public sealed class ToSummary
     {
         // Arrange
         MonitoredRepository repo = new MonitoredRepositoryBuilder().Build();
-        repo.RecordBranchRulesAvailability(unavailableOnPlan: true);
+        repo.RecordBranchRulesAvailability(unavailableOnPlan: true, rulesMissing: false);
 
         // Act
         RepositorySummary summary = RepositoryMappings.ToSummary(
@@ -82,5 +82,29 @@ public sealed class ToSummary
 
         // Assert
         summary.BranchRulesUnavailableOnPlan.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WhenTheOwedBranchRulesWriteWasRefused_CarriesWhenItWasRefused()
+    {
+        // Arrange
+        DateTimeOffset refusedAt = new(2026, 12, 22, 9, 30, 0, TimeSpan.Zero);
+        MonitoredRepository repo = new MonitoredRepositoryBuilder().Build();
+        repo.OptInToBranchRules();
+        repo.RecordBranchRulesAvailability(unavailableOnPlan: true, rulesMissing: false);
+        repo.RecordBranchRulesAvailability(unavailableOnPlan: false, rulesMissing: true);
+        repo.RecordBranchRulesWriteRefused(refusedAt);
+
+        // Act
+        RepositorySummary summary = RepositoryMappings.ToSummary(
+            repo,
+            AccountId,
+            AccountName,
+            ProviderType,
+            defaultPollIntervalSeconds: 60,
+            eligibilityWarnings: []);
+
+        // Assert
+        summary.BranchRulesWriteRefusedAt.ShouldBe(refusedAt);
     }
 }

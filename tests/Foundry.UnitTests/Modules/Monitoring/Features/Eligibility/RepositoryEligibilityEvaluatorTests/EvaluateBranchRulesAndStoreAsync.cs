@@ -629,6 +629,40 @@ public sealed class EvaluateBranchRulesAndStoreAsync
     }
 
     [Fact]
+    public async Task WhenAnOptedInPlanLimitedRepositoryLaterOffersBranchRulesWithoutThem_OwesTheBranchRulesWrite()
+    {
+        // Arrange
+        MonitoredRepository repo = await PlanLimitedRepoAsync();
+        repo.OptInToBranchRules();
+        RepositoryEligibilityEvaluator sut = CreateSut(
+            resolver: new StubCredentialResolver(CreateTokenCredential()),
+            providerFactory: new StubProviderFactory(Result<BranchProtection>.Ok(new BranchProtection("main", false, false, false))));
+
+        // Act
+        await sut.EvaluateBranchRulesAndStoreAsync(repo, CancellationToken.None);
+
+        // Assert
+        repo.BranchRulesWriteOwed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WhenAnOptedInPlanLimitedRepositoryLaterOffersBranchRulesAndHasThem_OwesNothing()
+    {
+        // Arrange
+        MonitoredRepository repo = await PlanLimitedRepoAsync();
+        repo.OptInToBranchRules();
+        RepositoryEligibilityEvaluator sut = CreateSut(
+            resolver: new StubCredentialResolver(CreateTokenCredential()),
+            providerFactory: new StubProviderFactory(Result<BranchProtection>.Ok(new BranchProtection("main", true, true, true))));
+
+        // Act
+        await sut.EvaluateBranchRulesAndStoreAsync(repo, CancellationToken.None);
+
+        // Assert
+        repo.BranchRulesWriteOwed.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task WhenTheBranchRulesReadFailsOnAPlanLimitedRepository_KeepsThePlanLimit()
     {
         // Arrange

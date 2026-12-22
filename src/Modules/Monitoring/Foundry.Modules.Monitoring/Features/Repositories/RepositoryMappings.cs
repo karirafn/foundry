@@ -39,7 +39,8 @@ internal static class RepositoryMappings
             repo.RebaseAfterRun,
             repo.MergeWhenChecksPass,
             repo.ReviewPullRequests,
-            repo.BranchRulesUnavailableOnPlan);
+            repo.BranchRulesUnavailableOnPlan,
+            repo.BranchRulesWriteRefusedAt);
 
     internal static string ToWebhookStatusToken(WebhookStatus status) =>
         status switch

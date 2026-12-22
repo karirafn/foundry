@@ -28,6 +28,7 @@ internal sealed class RepositoryPoller(
     IDomainEventDispatcher domainEventDispatcher,
     IIntegrationEventDispatcher integrationEventDispatcher,
     IRepositoryEligibilityEvaluator eligibilityEvaluator,
+    BranchRuleEnforcer branchRuleEnforcer,
     WebhookNudgeQueue nudgeQueue,
     PostedCommentRegistry postedCommentRegistry,
     ILogger<RepositoryPoller> logger)
@@ -274,6 +275,9 @@ internal sealed class RepositoryPoller(
             // Verdict is current: Granted, or Unknown or Denied within its cooldown — use the cheap path.
             await eligibilityEvaluator.EvaluateBranchRulesAndStoreAsync(repository, cancellationToken);
         }
+
+        // The poll's one branch-rules write (ADR 0084): only when owed because the plan started offering rules.
+        await branchRuleEnforcer.WriteOwedRulesAsync(repository, now, cancellationToken);
     }
 
     private async Task<Result<bool>> RunListingCoreAsync(

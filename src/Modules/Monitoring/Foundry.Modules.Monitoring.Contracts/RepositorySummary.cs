@@ -19,7 +19,8 @@ public sealed record RepositorySummary(
     bool RebaseAfterRun = true,
     bool MergeWhenChecksPass = false,
     bool ReviewPullRequests = true,
-    bool BranchRulesUnavailableOnPlan = false)
+    bool BranchRulesUnavailableOnPlan = false,
+    DateTimeOffset? BranchRulesWriteRefusedAt = null)
 {
     public const string WebhookNotConfigured = "not-configured";
 }

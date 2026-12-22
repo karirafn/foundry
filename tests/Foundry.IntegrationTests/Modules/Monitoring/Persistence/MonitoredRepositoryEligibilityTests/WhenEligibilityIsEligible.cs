@@ -95,7 +95,7 @@ public sealed class WhenEligibilityIsEligible : IAsyncDisposable
         repository.SetEligibility(eligibility);
         if (branchRulesUnavailableOnPlan)
         {
-            repository.RecordBranchRulesAvailability(unavailableOnPlan: true);
+            repository.RecordBranchRulesAvailability(unavailableOnPlan: true, rulesMissing: false);
         }
 
         dbContext.Set<MonitoredRepository>().Add(repository);
