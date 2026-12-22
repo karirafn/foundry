@@ -957,7 +957,11 @@ internal sealed class WorkerRunStart(
         Error error,
         CancellationToken cancellationToken)
     {
-        FailedRun failedRun = startingRun.Fail(new FailureReason.ProviderError(error.Message));
+        // No host pause: its probe runs git ls-remote, which can succeed while the provider's API is failing.
+        FailureReason reason = error.Kind is ErrorKind.Transient
+            ? new FailureReason.ProviderUnreachable(error.Message)
+            : new FailureReason.ProviderError(error.Message);
+        FailedRun failedRun = startingRun.Fail(reason);
         await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
 
         logger.LogWarning(
