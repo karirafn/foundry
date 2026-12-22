@@ -2191,6 +2191,8 @@ export interface components {
             reviewPullRequests: boolean;
             /** @default false */
             branchRulesUnavailableOnPlan: boolean;
+            /** Format: date-time */
+            branchRulesWriteRefusedAt?: null | string;
         };
         RepositoryWebhookInfo: {
             status: string;

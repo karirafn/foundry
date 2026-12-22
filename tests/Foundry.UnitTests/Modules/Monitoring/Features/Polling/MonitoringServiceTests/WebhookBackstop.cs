@@ -973,6 +973,7 @@ public sealed class WebhookBackstop : IAsyncDisposable
         services.AddScoped<ICredentialResolver>(_ => new StubCredentialResolverWithFixedCredential(credential));
         services.AddSingleton(new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance));
         services.AddScoped<PostedCommentRegistry>();
+        services.AddScoped<BranchRuleEnforcer>();
         services.AddScoped<RepositoryPoller>();
         services.AddScoped<IGlobalSettingsQueries>(_ => new StubSettingsQueries(30));
 

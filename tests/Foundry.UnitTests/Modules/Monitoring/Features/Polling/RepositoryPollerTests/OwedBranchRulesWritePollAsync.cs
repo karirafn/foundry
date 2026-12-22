@@ -2,6 +2,7 @@ using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
+using Foundry.Modules.Monitoring.Features.Accounts;
 using Foundry.Modules.Monitoring.Features.Accounts.Tokens;
 using Foundry.Modules.Monitoring.Features.Eligibility;
 using Foundry.Modules.Monitoring.Features.Polling;
@@ -202,7 +203,7 @@ public sealed class OwedBranchRulesWritePollAsync : IAsyncDisposable
 
         await _dbContext.DisposeAsync();
         _dbContext = NewDbContext();
-        MonitoredRepository reloaded = await _dbContext.Set<MonitoredRepository>().SingleAsync(r => r.Id == repository.Id);
+        MonitoredRepository reloaded = await _dbContext.Set<MonitoredRepository>().SingleAsync(r => r.Id == repository.Id, TestContext.Current.CancellationToken);
         ScriptedBranchRulesProvider recovered = new(Missing, Missing, Sufficient);
         RepositoryPoller afterRestart = BuildPoller(recovered);
 
@@ -316,6 +317,66 @@ public sealed class OwedBranchRulesWritePollAsync : IAsyncDisposable
 
         public Task<IReadOnlyDictionary<int, IssueSnapshot>> GetIssueSnapshotsAsync(
             MonitoredRepositoryId repositoryId, IReadOnlySet<int> issueNumbers, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<DependencyEdge>> GetDependencyGraphAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ReviewStepIssueInfo>> GetReviewStepIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<QueuedRevisionIssueInfo>> GetQueuedRevisionIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<MergePendingIssueInfo>> GetMergePendingIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<MergeQueueIssueInfo>> GetMergeQueueIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<RebasePendingIssueInfo>> GetRebasePendingIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ChecksPendingIssueInfo>> GetChecksPendingIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlySet<int>> GetUnpublishedRunIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlySet<int>> GetUntrackableIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlySet<int>> GetDispatchCandidateIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(MonitoredRepositoryId? repositoryId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IssueSummary?> GetIssueSummaryAsync(IssueId issueId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<Result<IssueDetail>> GetIssueDetailAsync(IssueId issueId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
+            MonitoredRepositoryId? repositoryId, IReadOnlyCollection<string>? states, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
+            MonitoredRepositoryId? repositoryId,
+            IReadOnlyCollection<string> states,
+            string? cursor,
+            int limit,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IssueStateCounts> GetIssueStateCountsAsync(MonitoredRepositoryId? repositoryId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
 }
