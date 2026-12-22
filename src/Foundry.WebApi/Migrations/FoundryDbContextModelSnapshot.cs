@@ -1095,6 +1095,18 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("branch_rules_unavailable_on_plan");
 
+                    b.Property<DateTimeOffset?>("BranchRulesWriteFailedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("branch_rules_write_failed_at");
+
+                    b.Property<bool>("BranchRulesWriteOwed")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("branch_rules_write_owed");
+
+                    b.Property<DateTimeOffset?>("BranchRulesWriteRefusedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("branch_rules_write_refused_at");
+
                     b.Property<string>("DeclaredPackageSources")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
