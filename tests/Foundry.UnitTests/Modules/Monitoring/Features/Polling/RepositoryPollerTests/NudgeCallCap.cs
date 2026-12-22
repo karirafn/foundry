@@ -10,6 +10,7 @@ using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Shared;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Monitoring;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -143,6 +144,7 @@ public sealed class NudgeCallCap : IAsyncDisposable
             new NullDomainEventDispatcher(),
             new NullIntegrationEventDispatcher(),
             new NeverCalledEligibilityEvaluator(),
+            UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(_dbContext),
             NullLogger<RepositoryPoller>.Instance);

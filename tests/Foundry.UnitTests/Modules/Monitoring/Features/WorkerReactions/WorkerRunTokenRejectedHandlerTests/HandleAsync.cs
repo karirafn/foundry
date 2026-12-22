@@ -232,6 +232,7 @@ public sealed class HandleAsync : IAsyncDisposable
         services.AddScoped<AccountTokenVerdicts>();
         services.AddSingleton(new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance));
         services.AddScoped<PostedCommentRegistry>();
+        services.AddScoped<BranchRuleEnforcer>();
         services.AddScoped<RepositoryPoller>();
 
         return services.BuildServiceProvider();

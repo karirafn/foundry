@@ -8,6 +8,7 @@ using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Shared;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Monitoring;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -43,7 +44,7 @@ public sealed class EvaluateAndApplyAsync
             BaseUrl.Create("https://github.com").ValueOrThrow());
 
     private static BranchRuleEnforcer CreateSut(ScriptedEvaluator evaluator, RecordingProviderFactory factory) =>
-        new(evaluator, factory, NullLogger<BranchRuleEnforcer>.Instance);
+        new(evaluator, factory, new FixedCredentialResolver(null), NullLogger<BranchRuleEnforcer>.Instance);
 
     [Fact]
     public async Task WhenOnlyBranchProtectionViolationsAndWriteTakesEffect_AppliesWithAccountTokenThenReReads()
@@ -365,117 +366,5 @@ public sealed class EvaluateAndApplyAsync
         // Assert
         outcome.Reason.ShouldBe(BranchRulesOutcome.PlanLimitReason);
         factory.TokensUsed.ShouldBeEmpty();
-    }
-
-    private sealed class ScriptedEvaluator(
-        RepositoryEligibility fullEligibility,
-        RepositoryEligibility? reReadEligibility = null,
-        bool branchRulesUnavailableOnPlan = false) : IRepositoryEligibilityEvaluator
-    {
-        public int FullEvaluations { get; private set; }
-
-        public int BranchRuleEvaluations { get; private set; }
-
-        public Task EvaluateFullyAndStoreAsync(
-            MonitoredRepository repo,
-            DateTimeOffset now,
-            CancellationToken cancellationToken)
-        {
-            FullEvaluations++;
-            repo.RecordBranchRulesAvailability(branchRulesUnavailableOnPlan);
-            repo.SetEligibility(fullEligibility);
-            return Task.CompletedTask;
-        }
-
-        public Task EvaluateBranchRulesAndStoreAsync(
-            MonitoredRepository repo,
-            CancellationToken cancellationToken)
-        {
-            BranchRuleEvaluations++;
-            repo.SetEligibility(reReadEligibility
-                ?? throw new InvalidOperationException("No re-read was scripted."));
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class RecordingProviderFactory : IIssueProviderFactory
-    {
-        public RecordingProviderFactory(Result applyResult)
-        {
-            Provider = new ApplyOnlyProvider(applyResult, null);
-        }
-
-        public RecordingProviderFactory(Exception applyException)
-        {
-            Provider = new ApplyOnlyProvider(null, applyException);
-        }
-
-        public ApplyOnlyProvider Provider { get; }
-
-        public List<string> TokensUsed { get; } = [];
-
-        public IIssueProvider CreateProvider(Credential credential, string token)
-        {
-            TokensUsed.Add(token);
-            return Provider;
-        }
-    }
-
-    private sealed class ApplyOnlyProvider(Result? applyResult, Exception? applyException) : IIssueProvider
-    {
-        public int ApplyCalls { get; private set; }
-
-        public Task<Result> ApplyBranchRulesAsync(RepositorySlug slug, CancellationToken cancellationToken)
-        {
-            ApplyCalls++;
-            if (applyException is not null)
-            {
-                throw applyException;
-            }
-
-            return Task.FromResult(applyResult!);
-        }
-
-        public Task<Result<IssueListing>> GetIssuesAsync(RepositorySlug slug, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<IReadOnlyList<int>>> GetDependenciesAsync(
-            RepositorySlug slug, int issueNumber, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<bool>> IsIssueClosedAsync(
-            RepositorySlug slug, int issueNumber, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<ReviewFeedback>> GetReviewFeedbackAsync(
-            RepositorySlug slug, string pullRequestUrl, DateTimeOffset since, PostedCommentIds postedComments, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<BranchProtection>> GetBranchProtectionAsync(
-            RepositorySlug slug, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<bool>> CreateBranchAsync(
-            RepositorySlug slug, string branchName, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<bool>> DeleteBranchAsync(
-            RepositorySlug slug, string branchName, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<MergeRequestByBranch>> GetMergeRequestByBranchAsync(
-            RepositorySlug slug, string branchName, CommitSha? publishedHead, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<BranchCommitSummary>> GetBranchCommitSummaryAsync(
-            RepositorySlug slug, string branchName, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<bool>> CanPushAsync(RepositorySlug slug, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<Checks>> GetChecksAsync(
-            RepositorySlug slug, string pullRequestUrl, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
     }
 }

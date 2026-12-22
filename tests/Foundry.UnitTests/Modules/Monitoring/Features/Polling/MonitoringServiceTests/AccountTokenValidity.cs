@@ -394,6 +394,7 @@ public sealed class AccountTokenValidity : IAsyncDisposable
         services.AddScoped<AccountTokenVerdicts>();
         services.AddSingleton(new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance));
         services.AddScoped<PostedCommentRegistry>();
+        services.AddScoped<BranchRuleEnforcer>();
         services.AddScoped<RepositoryPoller>();
         services.AddScoped<IGlobalSettingsQueries, NullGlobalSettingsQueries>();
 

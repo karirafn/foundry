@@ -7865,6 +7865,13 @@
           "branchRulesUnavailableOnPlan": {
             "type": "boolean",
             "default": false
+          },
+          "branchRulesWriteRefusedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

@@ -13,6 +13,7 @@ using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
 using Foundry.Shared.Infrastructure.Outbox;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Monitoring;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -100,6 +101,7 @@ public sealed class OutboxHarvestPollAsync : IAsyncDisposable
             new NullDomainEventDispatcher(),
             integrationEventDispatcher,
             new NullEligibilityEvaluator(),
+            UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(dbContext),
             NullLogger<RepositoryPoller>.Instance);
@@ -152,6 +154,7 @@ public sealed class OutboxHarvestPollAsync : IAsyncDisposable
             new NullDomainEventDispatcher(),
             integrationEventDispatcher,
             new NullEligibilityEvaluator(),
+            UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(dbContext),
             NullLogger<RepositoryPoller>.Instance);
@@ -192,6 +195,7 @@ public sealed class OutboxHarvestPollAsync : IAsyncDisposable
             new NullDomainEventDispatcher(),
             integrationEventDispatcher,
             new NullEligibilityEvaluator(),
+            UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(dbContext),
             NullLogger<RepositoryPoller>.Instance);

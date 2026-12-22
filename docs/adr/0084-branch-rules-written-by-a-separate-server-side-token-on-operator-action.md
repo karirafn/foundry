@@ -12,15 +12,16 @@ No worker container holds a provider credential ([ADR 0100](0100-workers-hold-no
 
 ## Decision
 
-Branch rules are written only on an explicit operator action: adding a repository with the opt-in left checked, the repository card's apply action, or replacing an account's token, which applies to that account's opted-in repositories.
-The poll cycle stays read-only toward the provider's branch rules, so a deliberate relaxation of protection made on the provider is reported as `Ineligible`, never silently reverted.
+Branch rules are written on an explicit operator action: adding a repository with the opt-in left checked, the repository card's apply action, or replacing an account's token, which applies to that account's opted-in repositories.
+The poll cycle never repairs the provider's branch rules, so a deliberate relaxation of protection made on the provider is reported as `Ineligible`, never silently reverted.
+There is one exception, which carries the operator's opt-in forward: when a successful branch-rules read finds that the plan now offers branch rules on a repository recorded as plan-limited ([ADR 0013](0013-repository-level-eligibility.md)) with the opt-in on, and the rules are missing, Foundry owes one write and makes it from the poll. There were no rules to relax before, so no relaxation is overridden. The owed write is persisted and retried after a transient failure (rate limit, server error, transport, or a write the re-read does not show in effect), one write-probe cooldown apart and across a restart. It is dropped on a permission refusal, which is kept and shown on the repository, when a read finds sufficient rules, or when the plan limit returns. Only that transition owes a write, so rules a person removes later are reported as `Ineligible`, not rewritten.
 
 The write uses the account token, read only by server-side code and never injected into worker containers; that token must hold the permissions the write needs ([ADR 0115](0115-one-account-token-verified-against-every-permission-foundry-uses.md)).
 
 Foundry writes only what eligibility checks, and only additively: on GitHub a single ruleset named `foundry-eligibility` on `~DEFAULT_BRANCH` (`pull_request` with zero required approvals, `non_fast_forward`, `deletion`, no bypass actors), upserted by name; on GitLab it modifies the existing default-branch protection in place, or creates one if none exists, and never unprotects the branch.
 The outcome of each write is confirmed by re-running the branch-rules GET, never inferred from the write's success status.
 
-The same server-side token also registers provider webhooks ([Webhook Registration](../../DOMAIN.md#webhook-registration), [ADR 0085](0085-webhooks-nudge-the-poll-loop.md)), which needs GitHub's fine-grained **Webhooks: read and write** permission (GitLab's Maintainer role covers both). Webhook write power lets the holder re-point or create hooks and so read every repository event, so it must not reach worker containers either. Unlike branch rules, webhook registration also runs without a per-repository operator action — on repository add, a public-base-URL change, a hook turning `Silent`, and the scheduled poll's stale-stamp step. These writes touch only the hooks Foundry owns; the poll loop still never writes or repairs branch rules.
+The same server-side token also registers provider webhooks ([Webhook Registration](../../DOMAIN.md#webhook-registration), [ADR 0085](0085-webhooks-nudge-the-poll-loop.md)), which needs GitHub's fine-grained **Webhooks: read and write** permission (GitLab's Maintainer role covers both). Webhook write power lets the holder re-point or create hooks and so read every repository event, so it must not reach worker containers either. Unlike branch rules, webhook registration also runs without a per-repository operator action — on repository add, a public-base-URL change, a hook turning `Silent`, and the scheduled poll's stale-stamp step. These writes touch only the hooks Foundry owns; apart from the one owed write above, the poll loop never writes or repairs branch rules.
 
 ## Considered Options
 
@@ -39,3 +40,4 @@ The same server-side token also registers provider webhooks ([Webhook Registrati
 ## Revisions
 - 2026-11-04 — The token gained a second consumer, webhook registration, which also runs on repository add, a public-base-URL change and a hook turning `Silent` ([ADR 0085](0085-webhooks-nudge-the-poll-loop.md))
 - 2026-11-18 — The separate branch-rules token is replaced by the account token; the Context claim that the account token reached every worker had drifted since workers stopped holding a provider credential ([ADR 0115](0115-one-account-token-verified-against-every-permission-foundry-uses.md))
+- 2026-12-22 — The poll makes one owed branch-rules write when the plan starts offering branch rules on an opted-in, plan-limited repository (#1782)

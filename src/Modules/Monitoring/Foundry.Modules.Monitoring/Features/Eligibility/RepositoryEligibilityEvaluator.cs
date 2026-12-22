@@ -194,7 +194,9 @@ internal sealed class RepositoryEligibilityEvaluator(
     {
         if (composed.BranchRulesRead is { } read)
         {
-            repo.RecordBranchRulesAvailability(unavailableOnPlan: read.IsUnavailableOnPlan);
+            repo.RecordBranchRulesAvailability(
+                unavailableOnPlan: read.IsUnavailableOnPlan,
+                rulesMissing: read.Violations.Count > 0);
         }
 
         return composed.Eligibility;
