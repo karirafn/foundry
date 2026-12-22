@@ -7,6 +7,7 @@ using Foundry.Modules.Settings.Contracts.Queries;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Features.Activity;
+using Foundry.Modules.Workers.Features.Checks;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.DependencyScan;
 using Foundry.Modules.Workers.Features.Dispatch;
@@ -94,6 +95,7 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(retrospectiveInputQueries ?? new NullRetrospectiveInputQueries());
         services.AddSingleton(vettingInputQueries ?? new StubVettingInputQueries());
         services.AddSingleton(postmortemSuggestionQueries ?? new StubPostmortemSuggestionQueries());
+        services.AddScoped<IChecksRunQueries, ChecksRunQueries>();
         services.AddScoped<WorkerRunStart>();
         _services = services.BuildServiceProvider();
     }

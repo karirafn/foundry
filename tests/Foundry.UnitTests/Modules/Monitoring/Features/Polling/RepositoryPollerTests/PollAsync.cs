@@ -13,9 +13,11 @@ using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.Polling;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
+using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.UnitTests.Fakes.Monitoring;
+using Foundry.UnitTests.Fakes.Workers;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -67,6 +69,8 @@ public sealed class PollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             _nudgeQueue,
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
     }
 
@@ -90,7 +94,7 @@ public sealed class PollAsync : IAsyncDisposable
         // Arrange
         MonitoredRepository repository = SeedRepository();
         CapturingDomainEventDispatcher domainEvents = new();
-        RepositoryPoller sut = new(new StubIssueQueries(), _dbContext, domainEvents, _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(new StubIssueQueries(), _dbContext, domainEvents, _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         await sut.RunBranchRulesStepAsync(repository, Now, CancellationToken.None);
@@ -150,7 +154,7 @@ public sealed class PollAsync : IAsyncDisposable
             new HashSet<int> { 5 },
             new Dictionary<int, IssueSnapshot> { [5] = snapshot });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([existingIssue]);
 
         // Act
@@ -181,7 +185,7 @@ public sealed class PollAsync : IAsyncDisposable
             new HashSet<int> { 7 },
             new Dictionary<int, IssueSnapshot> { [7] = oldSnapshot });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([updatedIssue]);
 
         // Act
@@ -210,7 +214,7 @@ public sealed class PollAsync : IAsyncDisposable
             new HashSet<int> { 7 },
             new Dictionary<int, IssueSnapshot> { [7] = oldSnapshot });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([updatedIssue]);
 
         // Act
@@ -246,7 +250,7 @@ public sealed class PollAsync : IAsyncDisposable
             new HashSet<int> { 3 },
             new Dictionary<int, IssueSnapshot> { [3] = snapshot });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([issue]);
 
         // Act
@@ -276,7 +280,7 @@ public sealed class PollAsync : IAsyncDisposable
             new HashSet<int> { 9 },
             new Dictionary<int, IssueSnapshot> { [9] = snapshot });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([issue]);
 
         // Act
@@ -351,7 +355,7 @@ public sealed class PollAsync : IAsyncDisposable
             knownNumbers: new HashSet<int> { 42 },
             snapshots: new Dictionary<int, IssueSnapshot>(),
             dispatchCandidateNumbers: new HashSet<int> { 42 });
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([]);
 
         // Act
@@ -381,7 +385,7 @@ public sealed class PollAsync : IAsyncDisposable
             knownNumbers: new HashSet<int> { 42 },
             snapshots: new Dictionary<int, IssueSnapshot>(),
             dispatchCandidateNumbers: new HashSet<int> { 42 });
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([], dependencyResults);
 
         // Act
@@ -408,7 +412,7 @@ public sealed class PollAsync : IAsyncDisposable
             knownNumbers: new HashSet<int> { 7 },
             snapshots: new Dictionary<int, IssueSnapshot>(),
             dispatchCandidateNumbers: new HashSet<int> { 7 });
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([], dependencyResults);
 
         // Act
@@ -437,7 +441,7 @@ public sealed class PollAsync : IAsyncDisposable
             knownNumbers: new HashSet<int> { 5, 6 },
             snapshots: new Dictionary<int, IssueSnapshot>(),
             dispatchCandidateNumbers: new HashSet<int> { 5, 6 });
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([], dependencyResults);
 
         // Act
@@ -474,7 +478,7 @@ public sealed class PollAsync : IAsyncDisposable
             snapshots: new Dictionary<int, IssueSnapshot>(),
             dispatchCandidateNumbers: new HashSet<int> { 15, 16 });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([newIssue]);
 
         // Act
@@ -510,7 +514,7 @@ public sealed class PollAsync : IAsyncDisposable
             [42] = Result<bool>.Ok(true),
         };
         StubIssueProvider provider = new([], isClosedResults: isClosedResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -547,7 +551,7 @@ public sealed class PollAsync : IAsyncDisposable
             [prUrl] = Result<PullRequestState>.Ok(new PullRequestState.Closed()),
         };
         StubIssueProvider provider = new([], isClosedResults: isClosedResults, pullRequestStateResults: prStatusResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -577,7 +581,7 @@ public sealed class PollAsync : IAsyncDisposable
             [42] = Result<bool>.Ok(true),
         };
         StubIssueProvider provider = new([], isClosedResults: isClosedResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, TestContext.Current.CancellationToken);
@@ -613,7 +617,7 @@ public sealed class PollAsync : IAsyncDisposable
             [prUrl] = StateOf(isClosed, isMerged),
         };
         StubIssueProvider provider = new([], isClosedResults: isClosedResults, pullRequestStateResults: prStatusResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         await sut.PollAsync(repository, provider, Now, TestContext.Current.CancellationToken);
@@ -639,7 +643,7 @@ public sealed class PollAsync : IAsyncDisposable
             {
                 [prUrl] = Result<PullRequestState>.Fail(PullRequestStateErrors.MissingHead()),
             });
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         await sut.PollAsync(repository, provider, Now, TestContext.Current.CancellationToken);
@@ -671,7 +675,7 @@ public sealed class PollAsync : IAsyncDisposable
             [prUrl] = StateOf(isClosed, isMerged),
         };
         StubIssueProvider provider = new([], pullRequestStateResults: prStatusResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         await sut.PollAsync(repository, provider, Now, TestContext.Current.CancellationToken);
@@ -704,7 +708,7 @@ public sealed class PollAsync : IAsyncDisposable
             [prUrl] = Result<PullRequestState>.Ok(new PullRequestState.Open(CommitSha.From(VerifiedHead), IsDraft: false)),
         };
         StubIssueProvider provider = new([], isClosedResults: isClosedResults, pullRequestStateResults: prStatusResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -739,7 +743,7 @@ public sealed class PollAsync : IAsyncDisposable
             [20] = Result<bool>.Ok(true),
         };
         StubIssueProvider provider = new([], isClosedResults: isClosedResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -776,7 +780,7 @@ public sealed class PollAsync : IAsyncDisposable
             [prUrl] = Result<PullRequestState>.Ok(new PullRequestState.Merged()),
         };
         StubIssueProvider provider = new([], isClosedResults: isClosedResults, pullRequestStateResults: prStatusResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -810,7 +814,7 @@ public sealed class PollAsync : IAsyncDisposable
             [prUrl] = Result<PullRequestState>.Fail(providerError),
         };
         StubIssueProvider provider = new([], isClosedResults: isClosedResults, pullRequestStateResults: prStatusResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -885,7 +889,7 @@ public sealed class PollAsync : IAsyncDisposable
             isClosedResults: isClosedResults,
             pullRequestStateResults: prStatusResults,
             reviewFeedbackResults: feedbackResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -924,7 +928,7 @@ public sealed class PollAsync : IAsyncDisposable
             {
                 [prUrl] = Result<PullRequestState>.Ok(new PullRequestState.Open(CommitSha.From(VerifiedHead), IsDraft: false)),
             });
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -965,7 +969,7 @@ public sealed class PollAsync : IAsyncDisposable
             isClosedResults: isClosedResults,
             pullRequestStateResults: prStatusResults,
             reviewFeedbackResults: feedbackResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -1012,7 +1016,7 @@ public sealed class PollAsync : IAsyncDisposable
             isClosedResults: isClosedResults,
             pullRequestStateResults: prStatusResults,
             reviewFeedbackResults: feedbackResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -1070,6 +1074,8 @@ public sealed class PollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             _nudgeQueue,
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
 
         // Act
@@ -1108,7 +1114,7 @@ public sealed class PollAsync : IAsyncDisposable
         };
         // No feedback configured — if called, stub returns empty feedback (not a problem for this test's assertion)
         StubIssueProvider provider = new([], isClosedResults: isClosedResults, pullRequestStateResults: prStatusResults);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -1137,7 +1143,7 @@ public sealed class PollAsync : IAsyncDisposable
             {
                 [prUrl] = Result<PullRequestState>.Ok(new PullRequestState.Merged()),
             });
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         await sut.RunReviewPassAsync(repository, provider, issueNumber: null, CancellationToken.None);
@@ -1162,7 +1168,7 @@ public sealed class PollAsync : IAsyncDisposable
             dispatchCandidateNumbers: new HashSet<int>());
 
         CountingIssueProvider provider = new();
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         Result result = await sut.PollAsync(repository, provider, Now, CancellationToken.None);
@@ -1341,6 +1347,8 @@ public sealed class PollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             _nudgeQueue,
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([]);
 
@@ -1368,6 +1376,8 @@ public sealed class PollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             _nudgeQueue,
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([]);
 
@@ -1402,7 +1412,7 @@ public sealed class PollAsync : IAsyncDisposable
             reviewIssues: null,
             untrackableNumbers: new HashSet<int> { 7 });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([otherIssue]);
 
         // Act
@@ -1438,7 +1448,7 @@ public sealed class PollAsync : IAsyncDisposable
             reviewIssues: null,
             untrackableNumbers: new HashSet<int> { 7 });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([existingIssue]);
 
         // Act
@@ -1463,7 +1473,7 @@ public sealed class PollAsync : IAsyncDisposable
             reviewIssues: null,
             untrackableNumbers: new HashSet<int>());
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([]);
 
         // Act
@@ -1495,7 +1505,7 @@ public sealed class PollAsync : IAsyncDisposable
             reviewIssues: null,
             untrackableNumbers: new HashSet<int> { 5, 6 });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([otherIssue]);
 
         // Act
@@ -1532,7 +1542,7 @@ public sealed class PollAsync : IAsyncDisposable
             reviewIssues: null,
             untrackableNumbers: new HashSet<int> { 7 });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([newIssue], isComplete: false);
 
         // Act
@@ -1560,7 +1570,7 @@ public sealed class PollAsync : IAsyncDisposable
             reviewIssues: null,
             untrackableNumbers: new HashSet<int> { 3, 4 });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([]);
 
         // Act
@@ -1588,7 +1598,7 @@ public sealed class PollAsync : IAsyncDisposable
             reviewIssues: null,
             untrackableNumbers: new HashSet<int> { 7 });
 
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
         StubIssueProvider provider = new([new ProviderIssue(
             Number: 99, Title: "New", Author: "octocat",
             Url: "https://github.com/owner/repo/issues/99", Labels: [], IssueKindLabel: "feature")],
@@ -1623,6 +1633,8 @@ public sealed class PollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             _nudgeQueue,
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             capturingLogger);
 
         StubIssueProvider incompleteProvider = new([], isComplete: false);
@@ -1657,6 +1669,8 @@ public sealed class PollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             _nudgeQueue,
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
 
         StubIssueProvider incompleteProvider = new([], isComplete: false);
@@ -1695,6 +1709,8 @@ public sealed class PollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             _nudgeQueue,
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
 
         StubIssueProvider incompleteProvider = new([], isComplete: false);
@@ -1736,6 +1752,8 @@ public sealed class PollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             _nudgeQueue,
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
 
         StubIssueProvider incompleteProvider = new([], isComplete: false);
@@ -1762,7 +1780,7 @@ public sealed class PollAsync : IAsyncDisposable
             reviewIssues: null,
             untrackableNumbers: null,
             unpublishedRunNumbers: unpublishedRunNumbers.ToHashSet());
-        return new RepositoryPoller(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        return new RepositoryPoller(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
     }
 
     [Fact]
@@ -2060,6 +2078,66 @@ public sealed class PollAsync : IAsyncDisposable
             () => changed.ShouldBeTrue());
     }
 
+    [Fact]
+    public async Task WhenPlanLimitedAndTheChecksRunOfTheUnchangedHeadPassed_RaisesChecksPassedWithoutReadingProviderChecks()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        repository.RecordBranchRulesAvailability(unavailableOnPlan: true, rulesMissing: true);
+        FakeChecksRuns checksRuns = new FakeChecksRuns().Finished(repository.Id, VerifiedHead, new ChecksRunResult.Passed());
+        (RepositoryPoller sut, StubIssueProvider provider) = BuildReviewSut(
+            NoFeedback,
+            verifiedHeadSha: VerifiedHead,
+            pullRequest: OpenAt(VerifiedHead),
+            checksPassed: false,
+            checksResult: Result<Checks>.Ok(new Checks.Red([new FailingCheck("build", "failure", null)])),
+            checksRuns: checksRuns);
+
+        // Act
+        bool changed = await sut.RunReviewPassAsync(repository, provider, issueNumber: 42, CancellationToken.None);
+
+        // Assert
+        _dispatcher.DispatchedEvents.ShouldSatisfyAllConditions(
+            () => _dispatcher.DispatchedEvents.ShouldHaveSingleItem()
+                .ShouldBe(new ProviderPullRequestChecksPassed(repository.Id, 42)),
+            () => provider.GetChecksCalls.ShouldBeEmpty(),
+            () => changed.ShouldBeFalse());
+    }
+
+    [Theory]
+    [InlineData("failed")]
+    [InlineData("running")]
+    [InlineData("absent")]
+    public async Task WhenPlanLimitedAndTheChecksRunOfTheUnchangedHeadIsNotPassed_RaisesNothingEvenWhenProviderChecksAreGreen(
+        string run)
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        repository.RecordBranchRulesAvailability(unavailableOnPlan: true, rulesMissing: true);
+        FakeChecksRuns checksRuns = run switch
+        {
+            "failed" => new FakeChecksRuns().Finished(repository.Id, VerifiedHead, new ChecksRunResult.Failed(1)),
+            "running" => new FakeChecksRuns().With(repository.Id, VerifiedHead, new ChecksRunState.Running(Now)),
+            _ => new FakeChecksRuns(),
+        };
+        (RepositoryPoller sut, StubIssueProvider provider) = BuildReviewSut(
+            NoFeedback,
+            verifiedHeadSha: VerifiedHead,
+            pullRequest: OpenAt(VerifiedHead),
+            checksPassed: false,
+            checksResult: Result<Checks>.Ok(new Checks.Green()),
+            checksRuns: checksRuns);
+
+        // Act
+        await sut.RunReviewPassAsync(repository, provider, issueNumber: 42, CancellationToken.None);
+
+        // Assert
+        _dispatcher.DispatchedEvents.ShouldSatisfyAllConditions(
+            () => _dispatcher.DispatchedEvents.ShouldBeEmpty(),
+            () => provider.GetChecksCalls.ShouldBeEmpty(),
+            () => checksRuns.FoundCommits.ShouldBe([VerifiedHead]));
+    }
+
     private static Checks NonGreenRead(string kind) => kind switch
     {
         "red" => new Checks.Red([new FailingCheck("build", "failed", null)]),
@@ -2207,8 +2285,10 @@ public sealed class PollAsync : IAsyncDisposable
         string? verifiedHeadSha = VerifiedHead,
         Result<PullRequestState>? pullRequest = null,
         bool checksPassed = true,
-        Result<Checks>? checksResult = null)
+        Result<Checks>? checksResult = null,
+        FakeChecksRuns? checksRuns = null)
     {
+        checksRuns ??= new FakeChecksRuns();
         string prUrl = "https://github.com/owner/repo/pull/99";
         ReviewIssueInfo reviewIssue = new(IssueNumber: 42, PullRequestUrl: prUrl, FeedbackCutoffAt: Now.AddHours(-1), VerifiedHeadSha: verifiedHeadSha, ChecksPassed: checksPassed, IsPullRequestMarkedReady: true, BranchName: "feat/branch", EnteredReviewAt: DateTimeOffset.UnixEpoch, RebaseConflictAttempts: 0, RebaseConflictAttemptLimit: 2);
         StubIssueQueries issueQueries = new(
@@ -2228,7 +2308,7 @@ public sealed class PollAsync : IAsyncDisposable
                 [prUrl] = Result<ReviewFeedback>.Ok(feedback),
             },
             checksResult: checksResult);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), checksRuns, checksRuns, NullLogger<RepositoryPoller>.Instance);
         return (sut, provider);
     }
 
@@ -2248,6 +2328,8 @@ public sealed class PollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             _nudgeQueue,
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             capturingLogger);
 
         StubIssueProvider completeEmptyProvider = new([]);
@@ -2296,7 +2378,7 @@ public sealed class PollAsync : IAsyncDisposable
                     new PullRequestState.Open(CommitSha.From(VerifiedHead), isDraft)),
             },
             markReadyResult: markReadyResult);
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         await sut.RunReviewPassAsync(repository, provider, issueNumber: null, CancellationToken.None);
 
@@ -2424,7 +2506,7 @@ public sealed class PollAsync : IAsyncDisposable
                 [GitHubPullRequestUrl] = Result<PullRequestState>.Ok(
                     new PullRequestState.Open(CommitSha.From(VerifiedHead), true)),
             });
-        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), NullLogger<RepositoryPoller>.Instance);
+        RepositoryPoller sut = new(issueQueries, _dbContext, new NullDomainEventDispatcher(), _dispatcher, _eligibilityEvaluator, UnusedBranchRuleEnforcer.Create(), _nudgeQueue, new PostedCommentRegistry(_dbContext), new FakeChecksRuns(), new FakeChecksRuns(), NullLogger<RepositoryPoller>.Instance);
 
         // Act
         await sut.RunReviewPassAsync(repository, provider, issueNumber: null, CancellationToken.None);

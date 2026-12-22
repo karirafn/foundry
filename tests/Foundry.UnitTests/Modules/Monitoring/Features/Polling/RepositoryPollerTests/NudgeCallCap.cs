@@ -11,6 +11,7 @@ using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.UnitTests.Fakes.Monitoring;
+using Foundry.UnitTests.Fakes.Workers;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -89,7 +90,8 @@ public sealed class NudgeCallCap : IAsyncDisposable
             IssueNumber,
             "https://github.com/owner/repo/pull/8",
             T0,
-            T0);
+            T0,
+            "feat/7-branch");
         RepositoryPoller poller = BuildPoller(new FixedIssueQueries([checksPending]));
         NudgeKey key = new(repository.Id, NudgePass.Checks, IssueNumber);
 
@@ -147,6 +149,8 @@ public sealed class NudgeCallCap : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
 
     /// <summary>Targeted listing and checks passes never evaluate eligibility.</summary>

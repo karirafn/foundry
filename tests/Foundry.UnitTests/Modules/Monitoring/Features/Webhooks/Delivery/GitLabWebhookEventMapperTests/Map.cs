@@ -26,7 +26,7 @@ public sealed class Map
             new ReviewIssueInfo(20, "https://gitlab.com/group/sub/project/-/merge_requests/21", At, null, ChecksPassed: true, IsPullRequestMarkedReady: false, "feat/20-fix", At, 0, 2),
             new ReviewIssueInfo(60, "https://gitlab.com/group/sub/project/-/merge_requests/61", At, null, ChecksPassed: false, IsPullRequestMarkedReady: false, "feat/60-fix", At, 0, 2),
         ],
-        [new ChecksPendingIssueInfo(30, "https://gitlab.com/group/sub/project/-/merge_requests/31", At, At)],
+        [new ChecksPendingIssueInfo(30, "https://gitlab.com/group/sub/project/-/merge_requests/31", At, At, "feat/30-branch")],
         new HashSet<int> { 77, 20 },
         [
             new AwaitingInputThread(40, null, null),

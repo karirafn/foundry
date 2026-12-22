@@ -219,6 +219,7 @@ internal sealed class IssueQueries(
                 i.PullRequestUrl,
                 i.EnteredChecksPendingAt,
                 i.FeedbackCutoffAt,
+                i.BranchName,
                 i.OwedChecksRetryHeadSha,
                 i.ChecksRetriedAt,
                 i.InfrastructureChecksRetryHeadSha))

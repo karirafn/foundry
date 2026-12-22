@@ -62,6 +62,7 @@ internal sealed class WorkerRunStart(
     IWorkerHostEntryResolver hostEntryResolver,
     IDependencyScanner dependencyScanner,
     IPipelineResultQueries pipelineResultQueries,
+    IChecksRunQueries checksRunQueries,
     ILogger<WorkerRunStart> logger)
 {
     private const string NuGetConfigVariable = "FOUNDRY_NUGET_CONFIG";
@@ -1067,9 +1068,39 @@ internal sealed class WorkerRunStart(
             return ([], new CiTestReport.NotApplicable());
         }
 
+        if (failedChecks.FailingChecks.Any(check => check.Name == ChecksScript.Path))
+        {
+            return (await ReadChecksRunLogAsync(claimed, failedChecks, cancellationToken), new CiTestReport.NotApplicable());
+        }
+
         IReadOnlyList<FailingJobLog> logs = await ReadFailingJobLogsAsync(claimed, failedChecks, cancellationToken);
         CiTestReport testReport = await ReadFailingTestReportAsync(claimed, failedChecks, cancellationToken);
         return ([.. logs.Select(log => log.WithTestsFrom(testReport))], testReport);
+    }
+
+    // A verdict of Foundry's own Checks Run (ADR 0146) has no CI job: its log is the stored tail of the run of the head
+    // the verdict was read on. A run that cannot be found leaves the check listed without a log.
+    private async Task<IReadOnlyList<FailingJobLog>> ReadChecksRunLogAsync(
+        ClaimedIssueDispatch claimed,
+        RevisionTrigger.FailedChecks failedChecks,
+        CancellationToken cancellationToken)
+    {
+        if (failedChecks.HeadSha is not { } headSha)
+        {
+            return [];
+        }
+
+        ChecksRunSnapshot? run = await checksRunQueries.FindAsync(claimed.MonitoredRepositoryId, headSha, cancellationToken);
+        if (run?.State is not ChecksRunState.Finished finished)
+        {
+            logger.LogWarning(
+                "No finished checks run of {HeadSha} for issue #{IssueNumber}; listing its checks without a log.",
+                headSha,
+                claimed.IssueNumber);
+            return [];
+        }
+
+        return [new FailingJobLog(ChecksScript.Path, finished.LogTail, Encoding.UTF8.GetByteCount(finished.LogTail), [], [])];
     }
 
     // A report that cannot be read is logged and the revision proceeds on the log-scanned tests. A failure to reach

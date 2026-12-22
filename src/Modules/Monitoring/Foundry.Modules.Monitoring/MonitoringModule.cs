@@ -240,6 +240,7 @@ public static class MonitoringModule
         services.TryAddSingleton<WebhookIngressProbe>();
         services.TryAddSingleton<IWebhookIngressProbe>(static sp => sp.GetRequiredService<WebhookIngressProbe>());
         services.AddIntegrationEventHandler<IssueEnteredChecksPending, IssueEnteredChecksPendingHandler>();
+        services.AddIntegrationEventHandler<ChecksRunFinished, ChecksRunFinishedHandler>();
         services.AddIntegrationEventHandler<IssueEnteredRebasePending, IssueEnteredRebasePendingHandler>();
         services.AddIntegrationEventHandler<IssueEnteredTriageQueue, IssueEnteredTriageQueueHandler>();
         services.AddIntegrationEventHandler<SuggestionIssueRequested, SuggestionIssueRequestedHandler>();

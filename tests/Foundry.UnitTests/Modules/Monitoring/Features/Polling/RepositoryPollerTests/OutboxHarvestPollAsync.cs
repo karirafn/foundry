@@ -14,6 +14,7 @@ using Foundry.Shared.Infrastructure;
 using Foundry.Shared.Infrastructure.Outbox;
 using Foundry.Testing;
 using Foundry.UnitTests.Fakes.Monitoring;
+using Foundry.UnitTests.Fakes.Workers;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -104,6 +105,8 @@ public sealed class OutboxHarvestPollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
 
         ProviderIssue newIssue = new(
@@ -157,6 +160,8 @@ public sealed class OutboxHarvestPollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
 
         StubIssueProvider provider = new(
@@ -198,6 +203,8 @@ public sealed class OutboxHarvestPollAsync : IAsyncDisposable
             UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
 
         StubIssueProvider provider = new([]);
