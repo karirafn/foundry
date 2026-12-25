@@ -76,7 +76,7 @@ public sealed class ChecksPendingPollAsync : IAsyncDisposable
         return repository;
     }
 
-    private RepositoryPoller BuildPoller(IIssueQueries issueQueries, FakeChecksRuns? checksRuns = null)
+    private RepositoryPoller BuildPoller(IIssuePollQueries issueQueries, FakeChecksRuns? checksRuns = null)
     {
         checksRuns ??= new FakeChecksRuns();
         return new RepositoryPoller(
@@ -1559,7 +1559,7 @@ public sealed class ChecksPendingPollAsync : IAsyncDisposable
     }
 
     private sealed class StubChecksPendingIssueQueries(
-        IReadOnlyList<ChecksPendingIssueInfo> checksPendingIssues) : IIssueQueries
+        IReadOnlyList<ChecksPendingIssueInfo> checksPendingIssues) : IIssuePollQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -1630,40 +1630,6 @@ public sealed class ChecksPendingPollAsync : IAsyncDisposable
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<IssueSummary>>([]);
-
-        public Task<IssueSummary?> GetIssueSummaryAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IssueSummary?>(null);
-
-        public Task<Result<IssueDetail>> GetIssueDetailAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult(Result<IssueDetail>.Fail(IssueErrors.NotFound(issueId)));
-
-        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string>? states,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string> states,
-            string? cursor,
-            int limit,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<IssueStateCounts> GetIssueStateCountsAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
     }
 
     private sealed class StubIssueProvider(

@@ -25,7 +25,7 @@ namespace Foundry.Modules.Monitoring.Features.AwaitingInput;
 /// <see cref="NudgePass.AwaitingInput"/> nudges.
 /// </summary>
 internal sealed class AwaitingInputStep(
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     IAwaitingInputCommands awaitingInputCommands,
     DbContext dbContext,
     IIntegrationEventDispatcher integrationEventDispatcher,
@@ -45,7 +45,7 @@ internal sealed class AwaitingInputStep(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        List<AwaitingInputIssueInfo> waiting = [.. (await issueQueries.GetAwaitingInputIssuesAsync(repository.Id, cancellationToken))
+        List<AwaitingInputIssueInfo> waiting = [.. (await issuePollQueries.GetAwaitingInputIssuesAsync(repository.Id, cancellationToken))
             .Where(info => issueNumber is null || info.IssueNumber == issueNumber)];
 
         Dictionary<int, IssueWatch> watches = await dbContext.Set<IssueWatch>()

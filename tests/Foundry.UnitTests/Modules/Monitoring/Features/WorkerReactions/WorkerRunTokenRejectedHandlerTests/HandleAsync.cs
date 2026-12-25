@@ -1,4 +1,5 @@
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Issues.Features;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
@@ -219,7 +220,8 @@ public sealed class HandleAsync : IAsyncDisposable
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<FoundryDbContext>());
         services.AddLogging();
         services.AddSingleton<TimeProvider>(new FakeTimeProvider(Now));
-        services.AddScoped<IIssueQueries>(_ => new StubIssueQueries());
+        services.AddScoped<IIssuePollQueries>(sp =>
+            new IssuePollQueries(sp.GetRequiredService<DbContext>(), new NullGlobalSettingsQueries()));
         services.AddScoped<IDomainEventDispatcher, NullDomainEventDispatcher>();
         services.AddScoped<IIntegrationEventDispatcher, NullIntegrationEventDispatcher>();
         services.AddScoped<IIssueProviderFactory, NoProviderFactory>();

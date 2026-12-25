@@ -26,7 +26,7 @@ using Watch = Foundry.Modules.Monitoring.Features.PullRequestWatch.PullRequestWa
 namespace Foundry.Modules.Monitoring.Features.Polling;
 
 internal sealed class RepositoryPoller(
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     DbContext dbContext,
     IDomainEventDispatcher domainEventDispatcher,
     IIntegrationEventDispatcher integrationEventDispatcher,
@@ -198,7 +198,7 @@ internal sealed class RepositoryPoller(
         CancellationToken cancellationToken)
     {
         // Re-query after the listing save so issues newly detected in this cycle are included.
-        IReadOnlySet<int> candidateNumbers = await issueQueries.GetDispatchCandidateIssueNumbersAsync(
+        IReadOnlySet<int> candidateNumbers = await issuePollQueries.GetDispatchCandidateIssueNumbersAsync(
             repository.Id,
             cancellationToken);
 
@@ -292,7 +292,7 @@ internal sealed class RepositoryPoller(
         bool markPolled,
         CancellationToken cancellationToken)
     {
-        IReadOnlySet<int> knownNumbers = await issueQueries.GetKnownIssueNumbersAsync(
+        IReadOnlySet<int> knownNumbers = await issuePollQueries.GetKnownIssueNumbersAsync(
             repository.Id,
             cancellationToken);
 
@@ -331,7 +331,7 @@ internal sealed class RepositoryPoller(
             // A previously-suppressed repo has recovered — clear suppression before the untrack pass.
             repository.ClearUntrackSuppression();
 
-            IReadOnlySet<int> untrackableNumbers = await issueQueries.GetUntrackableIssueNumbersAsync(
+            IReadOnlySet<int> untrackableNumbers = await issuePollQueries.GetUntrackableIssueNumbersAsync(
                 repository.Id,
                 cancellationToken);
 
@@ -339,7 +339,7 @@ internal sealed class RepositoryPoller(
 
             // Absence alone cannot tell a closed issue from a removed trigger label, so a missing issue whose run
             // holds unpublished work asks the provider; it completes only when the issue is closed.
-            IReadOnlySet<int> unpublishedRunNumbers = await issueQueries.GetUnpublishedRunIssueNumbersAsync(
+            IReadOnlySet<int> unpublishedRunNumbers = await issuePollQueries.GetUnpublishedRunIssueNumbersAsync(
                 repository.Id,
                 cancellationToken);
 
@@ -481,7 +481,7 @@ internal sealed class RepositoryPoller(
             return false;
         }
 
-        IReadOnlyDictionary<int, IssueSnapshot> snapshots = await issueQueries.GetIssueSnapshotsAsync(
+        IReadOnlyDictionary<int, IssueSnapshot> snapshots = await issuePollQueries.GetIssueSnapshotsAsync(
             repository.Id,
             knownFetchedNumbers,
             cancellationToken);
@@ -516,7 +516,7 @@ internal sealed class RepositoryPoller(
         int? issueNumber,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<ReviewIssueInfo> reviewIssues = await issueQueries.GetReviewIssuesAsync(
+        IReadOnlyList<ReviewIssueInfo> reviewIssues = await issuePollQueries.GetReviewIssuesAsync(
             repository.Id,
             cancellationToken);
 
@@ -665,7 +665,7 @@ internal sealed class RepositoryPoller(
         int? issueNumber,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<ReviewStepIssueInfo> reviewStepIssues = await issueQueries.GetReviewStepIssuesAsync(
+        IReadOnlyList<ReviewStepIssueInfo> reviewStepIssues = await issuePollQueries.GetReviewStepIssuesAsync(
             repository.Id,
             cancellationToken);
 
@@ -702,7 +702,7 @@ internal sealed class RepositoryPoller(
         int? issueNumber,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<QueuedRevisionIssueInfo> queuedRevisions = await issueQueries.GetQueuedRevisionIssuesAsync(
+        IReadOnlyList<QueuedRevisionIssueInfo> queuedRevisions = await issuePollQueries.GetQueuedRevisionIssuesAsync(
             repository.Id,
             cancellationToken);
 
@@ -738,7 +738,7 @@ internal sealed class RepositoryPoller(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<ChecksPendingIssueInfo> checksPendingIssues = await issueQueries.GetChecksPendingIssuesAsync(
+        IReadOnlyList<ChecksPendingIssueInfo> checksPendingIssues = await issuePollQueries.GetChecksPendingIssuesAsync(
             repository.Id,
             cancellationToken);
 

@@ -10,12 +10,10 @@ using Foundry.Shared;
 
 namespace Foundry.UnitTests.Modules.Monitoring.Features.ReviewConflict;
 
-/// <summary>An <see cref="IIssueQueries"/> that reads only the review issues and issue summaries a test sets.</summary>
-internal sealed class ReviewIssueQueries : IIssueQueries
+/// <summary>An <see cref="IIssuePollQueries"/> that reads only the review issues a test sets.</summary>
+internal sealed class ReviewIssuePollQueries : IIssuePollQueries
 {
     public List<ReviewIssueInfo> ReviewIssues { get; } = [];
-
-    public Dictionary<IssueId, IssueSummary> Summaries { get; } = [];
 
     public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -86,6 +84,12 @@ internal sealed class ReviewIssueQueries : IIssueQueries
         MonitoredRepositoryId repositoryId,
         CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
+}
+
+/// <summary>An <see cref="IIssueQueries"/> that reads only the issue summaries a test sets.</summary>
+internal sealed class IssueSummaryQueries : IIssueQueries
+{
+    public Dictionary<IssueId, IssueSummary> Summaries { get; } = [];
 
     public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
         MonitoredRepositoryId? repositoryId,

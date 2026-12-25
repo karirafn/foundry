@@ -92,7 +92,7 @@ public sealed class PollCallInvariance : IAsyncDisposable
     /// counting provider instance, so every call the evaluator or poll cycle makes
     /// is counted in <c>TotalCalls</c>.
     /// </summary>
-    private RepositoryPoller BuildPoller(CountingIssueProvider countingProvider, IIssueQueries issueQueries)
+    private RepositoryPoller BuildPoller(CountingIssueProvider countingProvider, IIssuePollQueries issueQueries)
     {
         GitHubCredential credential = GitHubCredential.Create(
             AccountName.Create("test").ValueOrThrow(),
@@ -147,7 +147,7 @@ public sealed class PollCallInvariance : IAsyncDisposable
     public async Task WhenIssueCounts5And200_TotalProviderCallsAreEqual()
     {
         // Arrange
-        IIssueQueries issueQueries = new EmptyIssueQueries();
+        IIssuePollQueries issueQueries = new EmptyIssueQueries();
 
         MonitoredRepository repo5 = SeedRepositoryWithGrantedVerdict("owner/repo-a", position: 0);
         CountingIssueProvider provider5 = new(BuildIssues(5));
@@ -314,7 +314,7 @@ public sealed class PollCallInvariance : IAsyncDisposable
     /// Returns empty results for all queries — ensures the poll sees no dispatch candidates
     /// and no review issues, so the fixed-cost path is fully deterministic.
     /// </summary>
-    private sealed class EmptyIssueQueries : IIssueQueries
+    private sealed class EmptyIssueQueries : IIssuePollQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -386,39 +386,5 @@ public sealed class PollCallInvariance : IAsyncDisposable
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<IssueSummary>>([]);
-
-        public Task<IssueSummary?> GetIssueSummaryAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IssueSummary?>(null);
-
-        public Task<Result<IssueDetail>> GetIssueDetailAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult(Result<IssueDetail>.Fail(IssueErrors.NotFound(issueId)));
-
-        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string>? states,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string> states,
-            string? cursor,
-            int limit,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<IssueStateCounts> GetIssueStateCountsAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
     }
 }
