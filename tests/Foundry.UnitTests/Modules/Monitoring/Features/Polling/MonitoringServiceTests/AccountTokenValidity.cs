@@ -381,7 +381,7 @@ public sealed class AccountTokenValidity : IAsyncDisposable
             new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite(connection).Options));
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<FoundryDbContext>());
         services.AddLogging();
-        services.AddScoped<IIssueQueries, EmptyIssueQueries>();
+        services.AddScoped<IIssuePollQueries, EmptyIssueQueries>();
         services.AddScoped<IDomainEventDispatcher, NullDomainEventDispatcher>();
         services.AddScoped<IIntegrationEventDispatcher, NullIntegrationEventDispatcher>();
         services.AddScoped<IIssueProviderFactory>(_ => new FixedProviderFactory(provider));
@@ -453,7 +453,7 @@ public sealed class AccountTokenValidity : IAsyncDisposable
             Task.CompletedTask;
     }
 
-    private sealed class EmptyIssueQueries : IIssueQueries
+    private sealed class EmptyIssueQueries : IIssuePollQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -521,23 +521,6 @@ public sealed class AccountTokenValidity : IAsyncDisposable
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<ChecksPendingIssueInfo>>([]);
 
-        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-        {
-            return Task.FromResult<IReadOnlyList<IssueSummary>>([]);
-        }
-
-        public Task<IssueSummary?> GetIssueSummaryAsync(IssueId issueId, CancellationToken cancellationToken)
-        {
-            return Task.FromResult<IssueSummary?>(null);
-        }
-
-        public Task<Result<IssueDetail>> GetIssueDetailAsync(IssueId issueId, CancellationToken cancellationToken)
-        {
-            return Task.FromResult(Result<IssueDetail>.Fail(IssueErrors.NotFound(issueId)));
-        }
-
         public Task<IReadOnlySet<int>> GetUnpublishedRunIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
 
@@ -554,24 +537,5 @@ public sealed class AccountTokenValidity : IAsyncDisposable
         {
             return Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
         }
-
-        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string>? states,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string> states,
-            string? cursor,
-            int limit,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<IssueStateCounts> GetIssueStateCountsAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
     }
 }

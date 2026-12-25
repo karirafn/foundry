@@ -1,3 +1,5 @@
+using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Issues.Features;
 using Foundry.Modules.Monitoring;
 using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -10,6 +12,7 @@ using Foundry.Modules.Monitoring.Features.PackageSources.Probing;
 using Foundry.Modules.Monitoring.Features.Webhooks.MissedChanges;
 using Foundry.Modules.Monitoring.Infrastructure.GitHub;
 using Foundry.Modules.Monitoring.Infrastructure.GitLab;
+using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -184,20 +187,21 @@ public sealed class MonitoringModuleTests
     }
 
     [Fact]
-    public void AddMonitoringModule_RegistersIMergeQueueQueriesWithoutResolvingIssueQueriesUpFront()
+    public void AddMonitoringModule_RegistersIMergeQueueQueries()
     {
         // Arrange
         ServiceCollection services = new();
         services.AddHttpClient();
         services.AddDbContext<DbContext, FoundryDbContext>(opts =>
             opts.UseSqlite(new SqliteConnectionStringBuilder { DataSource = ":memory:" }.ToString()));
+        services.AddScoped<IIssuePollQueries>(sp =>
+            new IssuePollQueries(sp.GetRequiredService<DbContext>(), new NullGlobalSettingsQueries()));
 
         // Act
         services.AddMonitoringModule();
         ServiceProvider provider = services.BuildServiceProvider();
 
-        // Assert: IIssueQueries is not registered here; the Issues module's queries read this query, so it must be
-        // resolved on use, not at construction.
+        // Assert
         using IServiceScope scope = provider.CreateScope();
         scope.ServiceProvider.GetRequiredService<IMergeQueueQueries>()
             .ShouldBeOfType<MergeQueueQueries>();

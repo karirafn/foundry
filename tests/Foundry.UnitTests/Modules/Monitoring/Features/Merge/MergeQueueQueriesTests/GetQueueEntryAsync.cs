@@ -53,23 +53,8 @@ public sealed class GetQueueEntryAsync : IAsyncDisposable
         _dbContext.Set<MonitoredRepository>().Add(_repository);
         _dbContext.SaveChanges();
 
-        IssueQueries issueQueries = new(
-            _dbContext,
-            new NullRepositorySlugQueries(),
-            new NullRepositoryEligibilityQuery(),
-            new NullWorkerRunQueries(),
-            new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
-            new NullGlobalSettingsQueries(),
-            new NullMergeQueueQueries(),
-            new NullReviewConflictQueries(),
-            new NullRepositoryLifecycleSettingsQueries(),
-            new StubPostmortemStatusQueries(),
-            new StubPendingPostmortemQueries(),
-            new StubRevertedFileRestoreQueries(),
-            new NullChecksRunQueries(),
-            new NullChecksRunQueries(),
-            TimeProvider.System);
-        _sut = new MergeQueueQueries(_dbContext, () => issueQueries);
+        IssuePollQueries issueQueries = new(_dbContext, new NullGlobalSettingsQueries());
+        _sut = new MergeQueueQueries(_dbContext, issueQueries);
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()

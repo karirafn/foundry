@@ -36,7 +36,7 @@ namespace Foundry.Modules.Monitoring.Features.Merge;
 /// </para>
 /// </summary>
 internal sealed class MergeStep(
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     DbContext dbContext,
     PostedCommentRegistry postedCommentRegistry,
     IIntegrationEventDispatcher integrationEventDispatcher,
@@ -61,10 +61,10 @@ internal sealed class MergeStep(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<MergePendingIssueInfo> pendingIssues = await issueQueries.GetMergePendingIssuesAsync(
+        IReadOnlyList<MergePendingIssueInfo> pendingIssues = await issuePollQueries.GetMergePendingIssuesAsync(
             repository.Id,
             cancellationToken);
-        IReadOnlyList<MergeQueueIssueInfo> queueIssues = await issueQueries.GetMergeQueueIssuesAsync(
+        IReadOnlyList<MergeQueueIssueInfo> queueIssues = await issuePollQueries.GetMergeQueueIssuesAsync(
             repository.Id,
             cancellationToken);
 
