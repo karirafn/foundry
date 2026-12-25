@@ -1,16 +1,16 @@
 import { ChangeDetectionStrategy, Component, Signal, WritableSignal, computed, effect, inject, signal, untracked } from '@angular/core';
 import { IsActiveMatchOptions, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { SystemBannerComponent } from './shared/components/system-banner/system-banner';
-import { ForgeOverlayComponent } from './shared/components/forge-overlay/forge-overlay';
-import { ToastHostComponent } from './shared/components/toast-host/toast-host';
-import { AccountChipComponent } from './shared/components/account-chip/account-chip';
-import { UsageWidgetComponent } from './shared/components/usage-widget/usage-widget';
-import { AgentsChipComponent, agentsWorkingText } from './shared/components/agents-chip/agents-chip';
-import { ConnectionGateService } from './core/services/connection-gate.service';
-import { WorkerSignalRService } from './core/services/worker-signalr.service';
-import { SettingsService } from './core/services/settings.service';
-import { AccountService } from './features/settings/accounts/account.service';
-import { SuggestionCountService } from './features/suggestions/suggestion-count.service';
+import { SystemBannerComponent } from '../shared/components/system-banner/system-banner';
+import { ForgeOverlayComponent } from '../shared/components/forge-overlay/forge-overlay';
+import { ToastHostComponent } from '../shared/components/toast-host/toast-host';
+import { AccountChipComponent } from '../shared/components/account-chip/account-chip';
+import { UsageWidgetComponent } from '../shared/components/usage-widget/usage-widget';
+import { AgentsChipComponent, agentsWorkingText } from '../shared/components/agents-chip/agents-chip';
+import { ConnectionGateService } from '../core/services/connection-gate.service';
+import { WorkerSignalRService } from '../core/services/worker-signalr.service';
+import { SettingsService } from '../core/services/settings.service';
+import { AccountService } from '../features/settings/accounts/account.service';
+import { SuggestionCountService } from '../features/suggestions/suggestion-count.service';
 
 function pendingSuggestionsText(count: number): string {
   return count === 1 ? '1 pending suggestion' : `${count} pending suggestions`;
@@ -22,13 +22,17 @@ function isSuggestionsUrl(url: string): boolean {
 }
 
 @Component({
-  selector: 'fd-root',
+  selector: 'fd-shell',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, SystemBannerComponent, ForgeOverlayComponent, ToastHostComponent, AccountChipComponent, UsageWidgetComponent, AgentsChipComponent],
-  templateUrl: './app.html',
-  styleUrl: './app.scss',
+  templateUrl: './shell.html',
+  styleUrl: './shell.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class App {
+/**
+ * The dashboard around every page but sign-in: header, banners, overlay and the live connections. It is a layout
+ * route, so the sign-in page never creates it and opens no hub connection.
+ */
+export class ShellComponent {
   /**
    * Board and History are active only on their own lists, so neither lights up on an issue's page
    * under `/issues/:id`.

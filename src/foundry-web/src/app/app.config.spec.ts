@@ -6,6 +6,8 @@ import { NEVER } from 'rxjs';
 import { SettingsService } from './core/services/settings.service';
 import { AccountService } from './features/settings/accounts/account.service';
 import { SystemSignalRService } from './core/services/system-signalr.service';
+import { loadOperatorData } from './app.config';
+import { FakeBrowserLocation, provideFakeBrowserLocation } from './core/testing/fake-browser-location';
 
 const mockSystemSignalR = { reconnected: NEVER, reloadTrigger: NEVER, loginSessionUpdate: NEVER, notifications: signal([]).asReadonly() };
 
@@ -104,5 +106,48 @@ describe('app initializer', () => {
     await p;
     expect(settingsService.hasUsableImage()).toBe(true);
     expect(accountService.accounts().length).toBe(1);
+  });
+});
+
+describe('loadOperatorData', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('loads nothing on the sign-in page, which has no session yet', async () => {
+    // Arrange
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideFakeBrowserLocation(new FakeBrowserLocation('/sign-in', '?returnUrl=%2F')),
+        { provide: SystemSignalRService, useValue: mockSystemSignalR },
+      ],
+    });
+    const httpMock = TestBed.inject(HttpTestingController);
+
+    // Act
+    await TestBed.runInInjectionContext(() => loadOperatorData());
+
+    // Assert
+    httpMock.expectNone(() => true);
+  });
+
+  it('loads settings and accounts on a dashboard page', () => {
+    // Arrange
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideFakeBrowserLocation(new FakeBrowserLocation('/board')),
+        { provide: SystemSignalRService, useValue: mockSystemSignalR },
+      ],
+    });
+    const httpMock = TestBed.inject(HttpTestingController);
+
+    // Act
+    void TestBed.runInInjectionContext(() => loadOperatorData());
+
+    // Assert
+    httpMock.expectOne('/api/settings');
+    httpMock.expectOne('/api/accounts');
   });
 });

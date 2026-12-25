@@ -4,18 +4,18 @@ import { Router, Routes, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Subject } from 'rxjs';
-import { App } from './app';
-import { routes } from './app.routes';
-import { SystemSignalRService } from './core/services/system-signalr.service';
-import { SettingsService } from './core/services/settings.service';
-import { AccountService } from './features/settings/accounts/account.service';
-import { DispatchService } from './core/services/dispatch.service';
-import { CreditsService } from './core/services/credits.service';
-import { UsageService } from './core/services/usage.service';
-import { UsageSnapshot } from './core/models/usage.model';
-import { FakeHubTransport, provideFakeHubs } from './core/testing/fake-hub-transport';
-import { FakeConnectionGate, provideFakeConnectionGate } from './core/testing/fake-connection-gate';
-import { AgentActivity } from './core/models/agent-activity.model';
+import { ShellComponent } from './shell';
+import { shellRoutes } from '../app.routes';
+import { SystemSignalRService } from '../core/services/system-signalr.service';
+import { SettingsService } from '../core/services/settings.service';
+import { AccountService } from '../features/settings/accounts/account.service';
+import { DispatchService } from '../core/services/dispatch.service';
+import { CreditsService } from '../core/services/credits.service';
+import { UsageService } from '../core/services/usage.service';
+import { UsageSnapshot } from '../core/models/usage.model';
+import { FakeHubTransport, provideFakeHubs } from '../core/testing/fake-hub-transport';
+import { FakeConnectionGate, provideFakeConnectionGate } from '../core/testing/fake-connection-gate';
+import { AgentActivity } from '../core/models/agent-activity.model';
 
 /** Stands in for a routed page whose own dependencies the shell spec does not provide. */
 @Component({ template: '' })
@@ -155,14 +155,14 @@ function setupApp(
   isColdBuildBlocking = false,
   usageSnapshot: UsageSnapshot | null = buildTestSnapshot(),
   gate = new FakeConnectionGate(),
-  appRoutes: Routes = routes,
+  appRoutes: Routes = shellRoutes,
 ) {
   const mockAccountService = createMockAccountService();
   const workerHub = new FakeHubTransport();
   workerHub.invokeResult = () => Promise.resolve({ workerActivities: [], agentActivities: [] });
   const suggestionsHub = new FakeHubTransport();
   TestBed.configureTestingModule({
-    imports: [App],
+    imports: [ShellComponent],
     providers: [
       provideRouter(appRoutes),
       provideHttpClient(),
@@ -177,13 +177,13 @@ function setupApp(
       { provide: UsageService, useValue: createMockUsageService(usageSnapshot) },
     ],
   });
-  const fixture = TestBed.createComponent(App);
+  const fixture = TestBed.createComponent(ShellComponent);
   fixture.detectChanges();
   return { fixture, mockAccountService, workerHub, suggestionsHub };
 }
 
 /** Answers the pending-count request the shell's count service has in flight. */
-function flushPendingCount(fixture: ComponentFixture<App>, total: number | 'error'): void {
+function flushPendingCount(fixture: ComponentFixture<ShellComponent>, total: number | 'error'): void {
   const http = TestBed.inject(HttpTestingController);
   const req = http.expectOne((r) => r.url === '/api/suggestions' && r.params.get('state') === 'open');
   if (total === 'error') {
@@ -196,7 +196,7 @@ function flushPendingCount(fixture: ComponentFixture<App>, total: number | 'erro
 
 /** A suggestion changed: the count service refetches, and the new count is answered. */
 function pendingCountChangesTo(
-  fixture: ComponentFixture<App>,
+  fixture: ComponentFixture<ShellComponent>,
   suggestionsHub: FakeHubTransport,
   total: number,
 ): void {
@@ -204,15 +204,15 @@ function pendingCountChangesTo(
   flushPendingCount(fixture, total);
 }
 
-function suggestionsLink(fixture: ComponentFixture<App>): HTMLAnchorElement {
+function suggestionsLink(fixture: ComponentFixture<ShellComponent>): HTMLAnchorElement {
   return (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('nav a[href="/suggestions"]')!;
 }
 
-function announcement(fixture: ComponentFixture<App>): string {
+function announcement(fixture: ComponentFixture<ShellComponent>): string {
   return (fixture.nativeElement as HTMLElement).querySelector('.app__sr-announcer')?.textContent?.trim() ?? '';
 }
 
-describe('App', () => {
+describe('ShellComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('should create the app', () => {

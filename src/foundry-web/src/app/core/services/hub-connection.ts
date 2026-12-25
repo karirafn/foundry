@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, InjectionToken, Signal, WritableSignal, inject, signal } from '@angular/core';
-import { HubConnectionBuilder, IStreamResult } from '@microsoft/signalr';
+import { HttpError, HubConnectionBuilder, IStreamResult } from '@microsoft/signalr';
+import { SignInRedirect } from './sign-in-redirect.service';
 import { retryDelayMs } from './retry-schedule';
 
 /**
@@ -54,6 +55,18 @@ export const HUB_TRANSPORT_FACTORY = new InjectionToken<(hub: HubName) => HubTra
 );
 
 /**
+ * The hub refused to negotiate because the Operator Session is missing or expired. SignalR keeps the status only in
+ * the message of the error it rejects the start with: wrapped as `Status code '401'` when the response has a status
+ * text or body, and as `negotiate '401'` when it has neither.
+ */
+export function isSessionRefusal(error: unknown): boolean {
+  if (error instanceof HttpError) {
+    return error.statusCode === 401;
+  }
+  return error instanceof Error && /(Status code|negotiate) '401'/.test(error.message);
+}
+
+/**
  * One hub's connection: its status, its handlers and its retry loop. A failed start or a dropped
  * connection is retried on {@link retryDelayMs}'s schedule with no limit, and {@link tryNow} cuts a
  * pending wait short. Handlers live on the transport, so they keep receiving after every reconnect.
@@ -79,7 +92,13 @@ export class SharedHubConnection {
   private _timer: ReturnType<typeof setTimeout> | null = null;
   private _disposed = false;
 
-  constructor(private readonly _transport: HubTransport) {
+  /**
+   * @param _onSessionRefused runs when an attempt fails because the session is gone, which retrying cannot fix.
+   */
+  constructor(
+    private readonly _transport: HubTransport,
+    private readonly _onSessionRefused: () => void = () => undefined
+  ) {
     _transport.onclose(() => this._onDropped());
   }
 
@@ -138,6 +157,9 @@ export class SharedHubConnection {
       () => this._onConnected(),
       (error: unknown) => {
         this._onAttemptFailed();
+        if (isSessionRefusal(error)) {
+          this._onSessionRefused();
+        }
         throw error;
       }
     );
@@ -207,6 +229,7 @@ export class SharedHubConnection {
 @Injectable({ providedIn: 'root' })
 export class HubConnections {
   private readonly _transportFactory = inject(HUB_TRANSPORT_FACTORY);
+  private readonly _signInRedirect = inject(SignInRedirect);
   private readonly _connections = new Map<HubName, SharedHubConnection>();
 
   constructor() {
@@ -220,7 +243,7 @@ export class HubConnections {
   get(hub: HubName): SharedHubConnection {
     let connection = this._connections.get(hub);
     if (connection === undefined) {
-      connection = new SharedHubConnection(this._transportFactory(hub));
+      connection = new SharedHubConnection(this._transportFactory(hub), () => this._signInRedirect.go());
       this._connections.set(hub, connection);
     }
     return connection;
