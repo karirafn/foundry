@@ -400,7 +400,7 @@ internal sealed class IssueQueries(
             await workerRunQueries.GetIssueIdsWithSlotHoldingRunAsync(issueIds, cancellationToken);
 
         return issues
-            .Select(i => ToSummary(
+            .Select(i => IssueSummaryMapping.ToSummary(
                 i,
                 displayInfos.GetValueOrDefault(i.MonitoredRepositoryId),
                 eligibilityStatuses.TryGetValue(i.MonitoredRepositoryId.Value, out string? status) ? status : null,
@@ -456,11 +456,6 @@ internal sealed class IssueQueries(
         return new PostmortemStatuses(selfImprovementEnabled, records, now);
     }
 
-    private sealed record PostmortemStatuses(
-        bool SelfImprovementEnabled,
-        IReadOnlyDictionary<Guid, PostmortemStatusInfo> Records,
-        DateTimeOffset Now);
-
     // Only a working issue has a run that is starting or publishing, so the other issues are never asked about.
     private async Task<IReadOnlyDictionary<Guid, WorkerRunPhase>> GetRunPhasesAsync(
         IReadOnlyCollection<Issue> issues,
@@ -481,8 +476,6 @@ internal sealed class IssueQueries(
 
     private static bool IsWorking(Issue issue) =>
         issue is InProgressIssue or RevisionInProgressIssue or TriageInProgressIssue or ReviewInProgressIssue;
-
-    private static bool PublishesCommits(Issue issue) => issue is InProgressIssue or RevisionInProgressIssue;
 
     // Only a merge-pending issue can wait in the catch-up queue, so the queue is read only when the batch holds one.
     private async Task<IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)>> GetCatchUpWaitingAsync(
@@ -520,34 +513,6 @@ internal sealed class IssueQueries(
 
         return await reviewConflictQueries.GetConflictWaitsAsync(reviewIssues, cancellationToken);
     }
-
-    // The board reads a non-null publish phase as "no longer running", so a starting run leaves it null.
-    private static string? PublishPhaseName(
-        Issue issue,
-        IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases)
-    {
-        if (!PublishesCommits(issue) || !runPhases.TryGetValue(issue.Id.Value, out WorkerRunPhase phase))
-        {
-            return null;
-        }
-
-        return phase switch
-        {
-            WorkerRunPhase.Publishing => IssueSummary.PublishingPhase,
-            WorkerRunPhase.Retrying => IssueSummary.RetryingPhase,
-            WorkerRunPhase.Held => IssueSummary.HeldPhase,
-            _ => null,
-        };
-    }
-
-    private static RunStats MapRunStats(RunAggregate aggregate) =>
-        new(
-            RunCount: aggregate.RunCount,
-            DurationMs: aggregate.DurationMs,
-            NumTurns: aggregate.NumTurns,
-            TotalCostUsd: aggregate.TotalCostUsd,
-            InputTokens: aggregate.InputTokens,
-            OutputTokens: aggregate.OutputTokens);
 
     public async Task<IssueSummary?> GetIssueSummaryAsync(
         IssueId issueId,
@@ -597,7 +562,7 @@ internal sealed class IssueQueries(
         IReadOnlySet<Guid> slotHolders =
             await workerRunQueries.GetIssueIdsWithSlotHoldingRunAsync([issue.Id.Value], cancellationToken);
 
-        return ToSummary(
+        return IssueSummaryMapping.ToSummary(
             issue,
             displayInfos.GetValueOrDefault(issue.MonitoredRepositoryId),
             eligibilityStatus,
@@ -610,206 +575,12 @@ internal sealed class IssueQueries(
             slotHolders);
     }
 
-    private static IssueSummary ToSummary(
-        Issue issue,
-        RepositoryDisplayInfo? displayInfo,
-        string? eligibilityStatus,
-        IReadOnlyDictionary<Guid, RunAggregate> runAggregates,
-        IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases,
-        IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting,
-        IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int> conflictWaits,
-        IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings,
-        PostmortemStatuses postmortems,
-        IReadOnlySet<Guid> slotHolders)
-    {
-        RebaseOutcome? rebaseOutcome = GetRebaseOutcome(issue);
-        MergeOutcome? mergeOutcome = GetMergeOutcome(issue);
-        ReviewOutcome? reviewOutcome = (issue as ReviewIssue)?.ReviewOutcome;
-        string? publishPhase = PublishPhaseName(issue, runPhases);
-        bool waitsToCatchUp = catchUpWaiting.Contains((issue.MonitoredRepositoryId, issue.IssueNumber));
-        PostmortemStatusInfo? latestPostmortem = postmortems.Records.GetValueOrDefault(issue.Id.Value);
-        PostmortemStatusInfo? postmortem = IssueLifecyclePath.CurrentPostmortem(issue, latestPostmortem);
-        IReadOnlyList<LifecyclePathStep> lifecycle = IssueLifecyclePath.For(
-            issue,
-            runPhases.TryGetValue(issue.Id.Value, out WorkerRunPhase runPhase) ? runPhase : null,
-            waitsToCatchUp,
-            lifecycleSettings.GetValueOrDefault(issue.MonitoredRepositoryId) ?? RepositoryLifecycleSettings.Default,
-            postmortems.SelfImprovementEnabled,
-            postmortem);
-
-        return new IssueSummary(
-            Id: issue.Id.Value,
-            IssueNumber: issue.IssueNumber,
-            Title: issue.Title,
-            State: GetStateDiscriminator(issue),
-            RepositorySlug: displayInfo?.Slug ?? string.Empty,
-            DetectedAt: issue.DetectedAt,
-            Url: issue.Url.Value.ToString(),
-            FailureClassification: GetFailureCategory(issue),
-            RepositoryEligibilityStatus: eligibilityStatus,
-            RunStats: runAggregates.TryGetValue(issue.Id.Value, out RunAggregate? aggregate)
-                ? MapRunStats(aggregate)
-                : null,
-            Stage: StageName(issue.Stage),
-            NeedsAction: issue.NeedsAction,
-            AwaitsDispatch: issue.AwaitsDispatch,
-            RepositoryId: issue.MonitoredRepositoryId.Value,
-            WaitsOnBlockers: issue.WaitsOnBlockers,
-            EnteredStateAt: issue.EnteredStateAt,
-            ChecksOutcome: GetChecksOutcomeDiscriminator(issue),
-            PullRequestUrl: issue.LinkedPullRequestUrl,
-            RebaseOutcome: rebaseOutcome?.Discriminator,
-            RebaseSkippedReason: (rebaseOutcome as RebaseOutcome.Skipped)?.Reason,
-            MergeOutcome: mergeOutcome?.Discriminator,
-            MergeSkippedReason: (mergeOutcome as MergeOutcome.Skipped)?.Reason,
-            ProviderType: displayInfo?.ProviderType,
-            RevisionTriggerKind: GetRevisionTriggerKind(issue),
-            PublishPhase: publishPhase,
-            RunKind: RunKindName(issue.RunKind),
-            ReviewOutcome: reviewOutcome?.Discriminator,
-            ReviewSkippedReason: (reviewOutcome as ReviewOutcome.Skipped)?.Reason,
-            Round: issue.Round,
-            Lifecycle: lifecycle.Select(ToStepInfo).ToList(),
-            QuestionPostStatus: QuestionPostStatusName(issue),
-            QuestionCommentUrl: ((issue as AwaitingInputIssue)?.QuestionPost as QuestionPost.Posted)?.CommentUrl,
-            PostmortemSkippedReason: postmortem?.SkippedReason,
-            PostmortemFailureCategory: postmortem?.FailureCategory,
-            StartedAt: issue.StartedAt,
-            HoldsSlot: slotHolders.Contains(issue.Id.Value),
-            PullRequestMerged: (issue as CompletedIssue)?.PullRequestMerged,
-            BlockedBy: BlockersOf(issue)?.Select(blocker => blocker.IssueNumber).ToList() ?? [],
-            AwaitsPostmortem: IssueLifecyclePath.AwaitsPostmortem(issue, latestPostmortem, postmortems.Now),
-            ConflictWaitsFor: conflictWaits.TryGetValue((issue.MonitoredRepositoryId, issue.IssueNumber), out int holder)
-                ? holder
-                : null,
-            PullRequestMarkedReady: issue.IsPullRequestMarkedReady);
-    }
-
-    private static string? QuestionPostStatusName(Issue issue) =>
-        (issue as AwaitingInputIssue)?.QuestionPost switch
-        {
-            null => null,
-            QuestionPost.Posted => IssueSummary.QuestionPostPosted,
-            QuestionPost.Failed => IssueSummary.QuestionPostFailed,
-            _ => IssueSummary.QuestionPostPending,
-        };
-
-    private static LifecycleStepInfo ToStepInfo(LifecyclePathStep step) =>
-        new(
-            IssueLifecycleStepTokens.ToToken(step.Step),
-            LifecycleActorName(step.Actor),
-            LifecycleStatusName(step.Status),
-            step.Phase is { } phase ? LifecyclePhaseName(phase) : null);
-
-    private static string LifecycleActorName(LifecycleActor actor) =>
-        actor switch
-        {
-            LifecycleActor.Claude => LifecycleStepInfo.ClaudeActor,
-            LifecycleActor.Code => LifecycleStepInfo.CodeActor,
-            LifecycleActor.Person => LifecycleStepInfo.PersonActor,
-            _ => throw new InvalidOperationException($"Unknown lifecycle actor: {actor}"),
-        };
-
-    private static string LifecycleStatusName(LifecycleStepStatus status) =>
-        status switch
-        {
-            LifecycleStepStatus.Done => LifecycleStepInfo.DoneStatus,
-            LifecycleStepStatus.Current => LifecycleStepInfo.CurrentStatus,
-            LifecycleStepStatus.Upcoming => LifecycleStepInfo.UpcomingStatus,
-            LifecycleStepStatus.Off => LifecycleStepInfo.OffStatus,
-            LifecycleStepStatus.Skipped => LifecycleStepInfo.SkippedStatus,
-            _ => throw new InvalidOperationException($"Unknown lifecycle step status: {status}"),
-        };
-
-    private static string LifecyclePhaseName(LifecyclePhase phase) =>
-        phase switch
-        {
-            LifecyclePhase.Waiting => LifecycleStepInfo.WaitingPhase,
-            LifecyclePhase.Preparing => LifecycleStepInfo.PreparingPhase,
-            LifecyclePhase.Running => LifecycleStepInfo.RunningPhase,
-            LifecyclePhase.NeedsYou => LifecycleStepInfo.NeedsYouPhase,
-            LifecyclePhase.Failed => LifecycleStepInfo.FailedPhase,
-            LifecyclePhase.Retrying => LifecycleStepInfo.RetryingPhase,
-            _ => throw new InvalidOperationException($"Unknown lifecycle phase: {phase}"),
-        };
-
-    private static string StageName(IssueStage stage) =>
-        stage switch
-        {
-            IssueStage.Triage => IssueSummary.TriageStage,
-            IssueStage.Implement => IssueSummary.ImplementStage,
-            IssueStage.Review => IssueSummary.ReviewStage,
-            IssueStage.Merge => IssueSummary.MergeStage,
-            IssueStage.Done => IssueSummary.DoneStage,
-            _ => throw new InvalidOperationException($"Unknown issue stage: {stage}"),
-        };
-
-    private static string? RunKindName(RunKind? runKind) =>
-        runKind switch
-        {
-            RunKind.Triage => IssueSummary.TriageRunKind,
-            RunKind.Fresh => IssueSummary.FreshRunKind,
-            RunKind.Continuation => IssueSummary.ContinuationRunKind,
-            RunKind.ReviewFix => IssueSummary.ReviewFixRunKind,
-            RunKind.ChecksFix => IssueSummary.ChecksFixRunKind,
-            RunKind.ConflictFix => IssueSummary.ConflictFixRunKind,
-            RunKind.InputResume => IssueSummary.InputResumeRunKind,
-            RunKind.Review => IssueSummary.ReviewRunKind,
-            RunKind.FindingsFix => IssueSummary.FindingsFixRunKind,
-            null => null,
-            _ => throw new InvalidOperationException($"Unknown run kind: {runKind}"),
-        };
-
-    private static string? GetFailureCategory(Issue issue) =>
-        issue switch
-        {
-            FailedIssue failed => failed.FailureCategory.Value,
-            ContinuableFailedIssue continuableFailed => continuableFailed.FailureCategory.Value,
-            RevisionFailedIssue revisionFailed => revisionFailed.FailureCategory.Value,
-            TriageFailedIssue triageFailed => triageFailed.FailureCategory.Value,
-            ReviewFailedIssue reviewFailed => reviewFailed.FailureCategory.Value,
-            _ => null,
-        };
-
-    private static string? GetRevisionTriggerKind(Issue issue) =>
-        issue switch
-        {
-            RevisionQueuedIssue revisionQueued => revisionQueued.Trigger.Discriminator,
-            RevisionInProgressIssue revisionInProgress => revisionInProgress.Trigger.Discriminator,
-            RevisionFailedIssue revisionFailed => revisionFailed.Trigger.Discriminator,
-            RevisionBlockedIssue revisionBlocked => revisionBlocked.Trigger.Discriminator,
-            _ => null,
-        };
-
-    private static string? GetChecksOutcomeDiscriminator(Issue issue) =>
-        issue switch
-        {
-            ReviewIssue review => review.ChecksOutcome.Discriminator,
-            _ => null,
-        };
-
-    private static RebaseOutcome? GetRebaseOutcome(Issue issue) =>
-        issue switch
-        {
-            ReviewIssue review => review.RebaseOutcome,
-            ChecksPendingIssue checksPending => checksPending.RebaseOutcome,
-            MergePendingIssue mergePending => mergePending.RebaseOutcome,
-            _ => null,
-        };
-
-    private static MergeOutcome? GetMergeOutcome(Issue issue) =>
-        issue switch
-        {
-            ReviewIssue review => review.MergeOutcome,
-            _ => null,
-        };
-
     public async Task<Result<IssueDetail>> GetIssueDetailAsync(
         IssueId issueId,
         CancellationToken cancellationToken)
     {
         // Full entity load is required here — EF cannot translate the is-pattern discriminator
-        // matching used in BuildStateDetails into SQL, so projection is not feasible.
+        // matching used in IssueStateDetailsMapping.BuildStateDetails into SQL, so projection is not feasible.
         Issue? issue = await db.Set<Issue>()
             .AsNoTracking()
             .FirstOrDefaultAsync(i => i.Id == issueId, cancellationToken);
@@ -828,16 +599,16 @@ internal sealed class IssueQueries(
             ? displayInfo.Slug
             : string.Empty;
 
-        string state = GetStateDiscriminator(issue);
+        string state = IssueSummaryMapping.GetStateDiscriminator(issue);
 
         TransientRetryDetails? transientRetry = await BuildTransientRetryDetailsAsync(issue, cancellationToken);
         IssueStateDetails? stateDetails = await WithCatchUpAsync(
             issue,
-            BuildStateDetails(issue, transientRetry),
+            IssueStateDetailsMapping.BuildStateDetails(issue, transientRetry),
             cancellationToken);
         stateDetails = await WithConflictWaitAsync(issue, stateDetails, cancellationToken);
         stateDetails = await WithReminderDueAsync(issue, stateDetails, cancellationToken);
-        stateDetails = WithLatestReview(issue, stateDetails);
+        stateDetails = IssueStateDetailsMapping.WithLatestReview(issue, stateDetails);
         IssueSummary summary = await BuildSummaryAsync(issue, cancellationToken);
         (IReadOnlyList<RevertedFileOfferDetails> offers, RevertedFileRestoreDetails? restore) =
             await BuildRevertedFilesAsync(issue, cancellationToken);
@@ -854,10 +625,10 @@ internal sealed class IssueQueries(
             Author: issue.Author.Value,
             Labels: issue.Labels,
             StateDetails: stateDetails,
-            Kind: BuildKindDetails(issue),
-            Triage: BuildTriageDetails(issue),
-            Clarifications: BuildClarificationDetails(issue),
-            RunKind: RunKindName(issue.RunKind),
+            Kind: TriageDetailsMapping.BuildKindDetails(issue),
+            Triage: TriageDetailsMapping.BuildTriageDetails(issue),
+            Clarifications: ClarificationMapping.BuildClarificationDetails(issue),
+            RunKind: IssueSummaryMapping.RunKindName(issue.RunKind),
             ImplementDemand: issue.TriageVerdict is TriageVerdict.Ready ? issue.ImplementDemand : null,
             DemandReason: (issue.TriageVerdict as TriageVerdict.Ready)?.DemandReason,
             DemandEscalated: issue.DemandEscalated,
@@ -906,7 +677,7 @@ internal sealed class IssueQueries(
         return run?.State switch
         {
             null => null,
-            ChecksRunState.Queued => QueuedRun(run, await BuildChecksRunWaitAsync(run.Id, cancellationToken)),
+            ChecksRunState.Queued => ChecksRunTokens.QueuedRun(run, await BuildChecksRunWaitAsync(run.Id, cancellationToken)),
             ChecksRunState.Running running => new ChecksRunDetails(
                 run.HeadCommit,
                 ChecksRunDetails.RunningState,
@@ -921,27 +692,15 @@ internal sealed class IssueQueries(
                 run.HeadCommit,
                 ChecksRunDetails.FinishedState,
                 finished.FinishedAt - finished.Duration,
-                ResultToken(finished.Result),
+                ChecksRunTokens.ResultToken(finished.Result),
                 (finished.Result as ChecksRunResult.Failed)?.ExitCode,
-                (finished.Result as ChecksRunResult.CouldNotRun)?.Fault is { } fault ? FaultToken(fault) : null,
+                (finished.Result as ChecksRunResult.CouldNotRun)?.Fault is { } fault ? ChecksRunTokens.FaultToken(fault) : null,
                 (int)Math.Round(finished.Duration.TotalSeconds),
                 finished.LogTail,
                 Wait: null),
             _ => throw new InvalidOperationException($"Unknown checks run state {run.State.GetType().Name}."),
         };
     }
-
-    private static ChecksRunDetails QueuedRun(ChecksRunSnapshot run, ChecksRunWaitDetails? wait) =>
-        new(
-            run.HeadCommit,
-            ChecksRunDetails.QueuedState,
-            StartedAt: null,
-            Result: null,
-            ExitCode: null,
-            Fault: null,
-            DurationSeconds: null,
-            LogTail: null,
-            wait);
 
     private async Task<ChecksRunWaitDetails?> BuildChecksRunWaitAsync(ChecksRunId id, CancellationToken cancellationToken)
     {
@@ -962,42 +721,9 @@ internal sealed class IssueQueries(
                     infos.TryGetValue(otherRepositoryId, out RepositoryDisplayInfo? info) ? info.Slug : null,
                     other.IssueNumber);
             default:
-                return new ChecksRunWaitDetails(WaitToken(wait), RepositorySlug: null, IssueNumber: null);
+                return new ChecksRunWaitDetails(ChecksRunTokens.WaitToken(wait), RepositorySlug: null, IssueNumber: null);
         }
     }
-
-    private static string WaitToken(ChecksRunWait wait) =>
-        wait switch
-        {
-            ChecksRunWait.Docker => ChecksRunWaitDetails.DockerReason,
-            ChecksRunWait.WorkerImage => ChecksRunWaitDetails.WorkerImageReason,
-            ChecksRunWait.ProviderHost => ChecksRunWaitDetails.ProviderHostReason,
-            ChecksRunWait.StartingShortly => ChecksRunWaitDetails.StartingShortlyReason,
-            _ => throw new InvalidOperationException($"Unknown checks run wait {wait.GetType().Name}."),
-        };
-
-    private static string ResultToken(ChecksRunResult result) =>
-        result switch
-        {
-            ChecksRunResult.Passed => ChecksRunDetails.PassedResult,
-            ChecksRunResult.Failed => ChecksRunDetails.FailedResult,
-            ChecksRunResult.CouldNotRun => ChecksRunDetails.CouldNotRunResult,
-            ChecksRunResult.NoChecksScript => ChecksRunDetails.NoChecksScriptResult,
-            _ => throw new InvalidOperationException($"Unknown checks run result {result.GetType().Name}."),
-        };
-
-    private static string FaultToken(ChecksRunFault fault) =>
-        fault switch
-        {
-            ChecksRunFault.CommandNotFound => "command_not_found",
-            ChecksRunFault.OutOfMemory => "out_of_memory",
-            ChecksRunFault.ContainerFailed => "container_failed",
-            ChecksRunFault.BundleFailed => "bundle_failed",
-            ChecksRunFault.SetupFailed => "setup_failed",
-            ChecksRunFault.DaemonFailed => "daemon_failed",
-            ChecksRunFault.NoResult => "no_result",
-            _ => throw new InvalidOperationException($"Unknown checks run fault {fault}."),
-        };
 
     /// <summary>
     /// What a person can allow of the files the Diff gate reverted, and how their newest request stands. Only a
@@ -1023,28 +749,8 @@ internal sealed class IssueQueries(
 
         return (
             [.. offers.Select(offer => new RevertedFileOfferDetails(offer.Path, offer.Reason, offer.SizeBytes, offer.Sha256, offer.FileUrl))],
-            BuildRestoreDetails(status));
+            RevertedFileRestoreTokens.BuildRestoreDetails(status));
     }
-
-    private static RevertedFileRestoreDetails? BuildRestoreDetails(RevertedFileRestoreStatus status) =>
-        status switch
-        {
-            RevertedFileRestoreStatus.None => null,
-            RevertedFileRestoreStatus.Pending pending => new RevertedFileRestoreDetails.Pending(pending.RequestedAt, pending.Files),
-            RevertedFileRestoreStatus.Refused refused => new RevertedFileRestoreDetails.Refused(
-                [.. refused.Reasons.Select(refusal => new RevertedFileRestoreReasonDetails(RefusalToken(refusal.Reason), refusal.Path))]),
-            RevertedFileRestoreStatus.Failed => new RevertedFileRestoreDetails.Failed([]),
-            _ => throw new InvalidOperationException($"Unknown restore status {status.GetType().Name}."),
-        };
-
-    private static string RefusalToken(RevertedFileRestoreRefusalReason reason) =>
-        reason switch
-        {
-            RevertedFileRestoreRefusalReason.BlobUnreachable => RevertedFileRestoreReasonDetails.BlobUnreachableReason,
-            RevertedFileRestoreRefusalReason.PathChanged => RevertedFileRestoreReasonDetails.PathChangedReason,
-            RevertedFileRestoreRefusalReason.StaleHead => RevertedFileRestoreReasonDetails.StaleHeadReason,
-            _ => throw new InvalidOperationException($"Unknown restore refusal reason {reason}."),
-        };
 
     /// <summary>
     /// Adds when a posted question's reminder is due, computed as the awaiting-input step computes it. Only a posted
@@ -1068,86 +774,6 @@ internal sealed class IssueQueries(
             AwaitingInput = awaitingInput with { ReminderDueAt = awaiting.Reminder.DueAt(posted.PostedAt, reminderDelay) },
         };
     }
-
-    /// <summary>
-    /// Adds the run of the issue's latest review verdict (ADR 0113). It outlives the review states: during a findings
-    /// fix the current run is the fix run, while the verdict that explains it belongs to the review run.
-    /// </summary>
-    private static IssueStateDetails? WithLatestReview(Issue issue, IssueStateDetails? stateDetails)
-    {
-        if (issue.LatestReview is not { } latestReview)
-        {
-            return stateDetails;
-        }
-
-        IssueStateDetails details = stateDetails ?? new IssueStateDetails(
-            WorkerRunId: null,
-            BranchName: null,
-            FeedbackCutoffAt: null,
-            FailureReason: null,
-            FailedAt: null,
-            CompletedAt: null,
-            BlockedBy: null,
-            TransientRetry: null);
-
-        return details with { ReviewRunId = latestReview.RunId.Value };
-    }
-
-    private static List<ClarificationDetails> BuildClarificationDetails(Issue issue) =>
-        [.. issue.Clarifications.Select(round => round switch
-        {
-            Clarification.Asked asked => new ClarificationDetails(
-                asked.Questions,
-                asked.Input is null ? null : [.. asked.Input.Parts.Select(part => BuildInputPartDetails(issue.Url, part))],
-                asked.AskedAt,
-                asked.AnsweredAt,
-                BuildDecisionDetails(asked.Decisions),
-                Feedback: null),
-            Clarification.Decided decided => new ClarificationDetails(
-                Questions: [],
-                Input: null,
-                AskedAt: decided.DecidedAt,
-                AnsweredAt: null,
-                BuildDecisionDetails(decided.Decisions),
-                Feedback: null),
-            Clarification.Requested requested => new ClarificationDetails(
-                Questions: [],
-                Input: null,
-                AskedAt: requested.ReceivedAt,
-                AnsweredAt: null,
-                Decisions: [],
-                new ClarificationFeedbackDetails(
-                    [.. requested.Comments.Select(comment => new ReviewCommentDetails(comment.Body, comment.FilePath, comment.Line))],
-                    requested.OmittedCommentCount)),
-            _ => throw new InvalidOperationException($"Unknown clarification round {round.GetType().Name}."),
-        })];
-
-    internal static List<ClarificationDecisionDetails> BuildDecisionDetails(IReadOnlyList<TriageDecision> decisions) =>
-        [.. decisions.Select(decision => new ClarificationDecisionDetails(
-            decision.Question,
-            decision.Decision,
-            decision.Ground switch
-            {
-                TriageDecisionGround.SettledBusiness => ClarificationDecisionDetails.SettledBusinessGround,
-                TriageDecisionGround.ImplementationDetail => ClarificationDecisionDetails.ImplementationDetailGround,
-                _ => throw new InvalidOperationException($"Unknown triage decision ground {decision.Ground}."),
-            },
-            decision.Evidence))];
-
-    internal static InputPartDetails BuildInputPartDetails(ProviderUrl issueUrl, InputPart part) =>
-        part switch
-        {
-            InputPart.Comments comments => new InputPartDetails.Comments(comments.Text),
-            InputPart.DescriptionEdited => new InputPartDetails.DescriptionEdited(),
-            InputPart.BranchUpdated branchUpdated => new InputPartDetails.BranchUpdated(
-                branchUpdated.FromSha,
-                branchUpdated.ToSha,
-                branchUpdated.FromSha is { } fromSha
-                    ? ProviderWebUrl.Compare(issueUrl, fromSha, branchUpdated.ToSha)
-                    : ProviderWebUrl.Commit(issueUrl, branchUpdated.ToSha)),
-            InputPart.ContinuedWithoutAnswer => new InputPartDetails.ContinuedWithoutAnswer(),
-            _ => throw new InvalidOperationException($"Unknown input part {part.GetType().Name}."),
-        };
 
     /// <summary>
     /// Adds the catch-up fields (ADR 0111) from the issue's catch-up queue entry: the round while a catch-up has
@@ -1209,42 +835,6 @@ internal sealed class IssueQueries(
         return stateDetails with { ConflictWaitsFor = waitsFor };
     }
 
-    private static string GetStateDiscriminator(Issue issue) =>
-        issue switch
-        {
-            DetectedIssue => "detected",
-            FreshQueuedIssue => "queued",
-            BlockedIssue => "blocked",
-            TriageBlockedIssue => "triage_blocked",
-            InProgressIssue => "in_progress",
-            ReviewIssue => "review",
-            UnchangedIssue => "unchanged",
-            FailedIssue => "failed",
-            ContinuableFailedIssue => "continuable_failed",
-            ContinuationQueuedIssue => "continuation_queued",
-            CompletedIssue => "completed",
-            RevisionQueuedIssue => "revision_queued",
-            RevisionInProgressIssue => "revision_in_progress",
-            RevisionFailedIssue => "revision_failed",
-            ChecksPendingIssue => "checks_pending",
-            RebasePendingIssue => "rebase_pending",
-            MergePendingIssue => "merge_pending",
-            MarkReadyPendingIssue => "mark_ready_pending",
-            AwaitingInputIssue => "awaiting_input",
-            TriageQueuedIssue => "triage_queued",
-            TriageInProgressIssue => "triage_in_progress",
-            TriageFailedIssue => "triage_failed",
-            PublishFailedIssue => "publish_failed",
-            PublishBlockedIssue => "publish_blocked",
-            BranchDivergedIssue => "branch_diverged",
-            ReviewQueuedIssue => "review_queued",
-            ReviewInProgressIssue => "review_in_progress",
-            ReviewFailedIssue => "review_failed",
-            RevisionBlockedIssue => "revision_blocked",
-            ContinuationBlockedIssue => "continuation_blocked",
-            _ => throw new InvalidOperationException($"Unknown issue type: {issue.GetType().Name}")
-        };
-
     private async Task<TransientRetryDetails?> BuildTransientRetryDetailsAsync(
         Issue issue,
         CancellationToken cancellationToken)
@@ -1278,421 +868,6 @@ internal sealed class IssueQueries(
             IsExhausted: isExhausted,
             NextAttemptDueAt: isExhausted ? null : failure.FailedAt + schedule.BackoffAfter(consecutiveRuns));
     }
-
-    private static IssueKindDetails BuildKindDetails(Issue issue) =>
-        issue.KindClassification switch
-        {
-            KindClassification.Labelled labelled => new IssueKindDetails(
-                IssueKindDetails.LabelledSource,
-                labelled.Kind.Value,
-                issue.ConflictingTriageKind?.Value),
-            KindClassification.Triaged triaged => new IssueKindDetails(IssueKindDetails.TriagedSource, triaged.Kind.Value, null),
-            _ => new IssueKindDetails(IssueKindDetails.UnclassifiedSource, null, null),
-        };
-
-    private static TriageVerdictDetails? BuildTriageDetails(Issue issue) =>
-        issue.TriageVerdict switch
-        {
-            TriageVerdict.Ready ready => new TriageVerdictDetails(
-                TriageVerdictDetails.ReadyOutcome,
-                ready.Kind.Value,
-                [],
-                ready.DecidedAt,
-                ready.Screenshots switch
-                {
-                    ScreenshotRequirement.Required => TriageVerdictDetails.RequiredScreenshots,
-                    ScreenshotRequirement.None => TriageVerdictDetails.NoScreenshots,
-                    _ => throw new System.Diagnostics.UnreachableException($"Unknown ScreenshotRequirement: {ready.Screenshots}"),
-                },
-                ready.ScreenshotsReason),
-            TriageVerdict.NeedsInput needsInput => new TriageVerdictDetails(
-                TriageVerdictDetails.NeedsInputOutcome,
-                needsInput.Kind.Value,
-                [.. needsInput.Questions.Select(q => q.Question)],
-                needsInput.DecidedAt),
-            TriageVerdict.Blocked blocked => new TriageVerdictDetails(
-                TriageVerdictDetails.BlockedOutcome,
-                blocked.Kind.Value,
-                [],
-                blocked.DecidedAt),
-            _ => null,
-        };
-
-    private static string ResumeTargetName(ResumeTarget target) =>
-        target switch
-        {
-            ResumeTarget.Revision => "revision",
-            ResumeTarget.Continuation => "continuation",
-            ResumeTarget.Retriage => "retriage",
-            _ => "fresh",
-        };
-
-    private static AwaitingInputDetails BuildAwaitingInputDetails(AwaitingInputIssue issue) =>
-        issue.QuestionPost switch
-        {
-            QuestionPost.Posted posted => new AwaitingInputDetails(
-                issue.Questions,
-                "posted",
-                posted.PostedAt,
-                posted.CommentUrl,
-                PostFailureReason: null,
-                NextPostAttemptAt: null,
-                ResumeTargetName(issue.ResumeTarget),
-                issue.Reminder is QuestionReminder.Sent sent ? sent.SentAt : null,
-                ReminderDueAt: null),
-            QuestionPost.Failed failed => new AwaitingInputDetails(
-                issue.Questions,
-                "failed",
-                PostedAt: null,
-                CommentUrl: null,
-                failed.Reason,
-                failed.NextAttemptAt,
-                ResumeTargetName(issue.ResumeTarget),
-                ReminderSentAt: null,
-                ReminderDueAt: null),
-            _ => new AwaitingInputDetails(
-                issue.Questions,
-                "pending",
-                PostedAt: null,
-                CommentUrl: null,
-                PostFailureReason: null,
-                NextPostAttemptAt: null,
-                ResumeTargetName(issue.ResumeTarget),
-                ReminderSentAt: null,
-                ReminderDueAt: null),
-        };
-
-    // The one source of an issue's served blockers, for both the summary row and the detail pane: an issue lists them
-    // only in a state that waits on them.
-    private static List<BlockerDetails>? BlockersOf(Issue issue)
-    {
-        if (issue is not (BlockedIssue or TriageBlockedIssue or RevisionBlockedIssue or ContinuationBlockedIssue))
-        {
-            return null;
-        }
-
-        TriageVerdict.Blocked? verdict = issue.TriageVerdict as TriageVerdict.Blocked;
-        return [.. issue.BlockedBy.Select(number => new BlockerDetails(number, verdict?.ReasonFor(number)))];
-    }
-
-    internal static IssueStateDetails? BuildStateDetails(Issue issue, TransientRetryDetails? transientRetry) =>
-        issue switch
-        {
-            BlockedIssue blocked => new IssueStateDetails(
-                WorkerRunId: null,
-                BranchName: null,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: BlockersOf(blocked),
-                TransientRetry: null),
-
-            TriageBlockedIssue triageBlocked => new IssueStateDetails(
-                WorkerRunId: null,
-                BranchName: null,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: BlockersOf(triageBlocked),
-                TransientRetry: null),
-
-            RevisionBlockedIssue revisionBlocked => new IssueStateDetails(
-                WorkerRunId: null,
-                BranchName: revisionBlocked.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: BlockersOf(revisionBlocked),
-                TransientRetry: null,
-                RevisionTriggerKind: revisionBlocked.Trigger.Discriminator,
-                ChecksFixAttempts: revisionBlocked.ChecksFixAttempts,
-                RebaseConflictAttempts: revisionBlocked.RebaseConflictAttempts),
-
-            ContinuationBlockedIssue continuationBlocked => new IssueStateDetails(
-                WorkerRunId: null,
-                BranchName: continuationBlocked.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: BlockersOf(continuationBlocked),
-                TransientRetry: null),
-
-            InProgressIssue inProgress => new IssueStateDetails(
-                WorkerRunId: inProgress.WorkerRunId.Value,
-                BranchName: null,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null),
-
-            ReviewIssue review => new IssueStateDetails(
-                WorkerRunId: review.WorkerRunId.Value,
-                BranchName: review.BranchName,
-                FeedbackCutoffAt: review.FeedbackCutoffAt,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                ChecksOutcome: review.ChecksOutcome.Discriminator,
-                FailingChecks: review.ChecksOutcome switch
-                {
-                    ChecksOutcome.StillFailing sf => sf.FailingChecks,
-                    ChecksOutcome.InfrastructureFailed inf => inf.FailingChecks,
-                    _ => null,
-                },
-                RebaseOutcome: review.RebaseOutcome?.Discriminator,
-                RebaseSkippedReason: (review.RebaseOutcome as RebaseOutcome.Skipped)?.Reason,
-                MergeOutcome: review.MergeOutcome?.Discriminator,
-                MergeSkippedReason: (review.MergeOutcome as MergeOutcome.Skipped)?.Reason,
-                ReviewOutcome: review.ReviewOutcome?.Discriminator,
-                ReviewSkippedReason: (review.ReviewOutcome as ReviewOutcome.Skipped)?.Reason,
-                VerifiedHeadSha: review.VerifiedHeadSha),
-
-            UnchangedIssue unchanged => new IssueStateDetails(
-                WorkerRunId: unchanged.WorkerRunId.Value,
-                BranchName: null,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null),
-
-            FailedIssue failed => new IssueStateDetails(
-                WorkerRunId: failed.WorkerRunId.Value,
-                BranchName: null,
-                FeedbackCutoffAt: null,
-                FailureReason: failed.FailureReason,
-                FailedAt: failed.FailedAt,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: transientRetry),
-
-            CompletedIssue completed => new IssueStateDetails(
-                WorkerRunId: null,
-                BranchName: completed.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: completed.CompletedAt,
-                BlockedBy: null,
-                TransientRetry: null),
-
-            RevisionQueuedIssue revisionQueued => new IssueStateDetails(
-                WorkerRunId: null,
-                BranchName: revisionQueued.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                RevisionTriggerKind: revisionQueued.Trigger.Discriminator,
-                ChecksFixAttempts: revisionQueued.ChecksFixAttempts,
-                RebaseConflictAttempts: revisionQueued.RebaseConflictAttempts),
-
-            RevisionInProgressIssue revisionInProgress => new IssueStateDetails(
-                WorkerRunId: revisionInProgress.WorkerRunId.Value,
-                BranchName: revisionInProgress.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                RevisionTriggerKind: revisionInProgress.Trigger.Discriminator,
-                ChecksFixAttempts: revisionInProgress.ChecksFixAttempts,
-                RebaseConflictAttempts: revisionInProgress.RebaseConflictAttempts),
-
-            RevisionFailedIssue revisionFailed => new IssueStateDetails(
-                WorkerRunId: revisionFailed.WorkerRunId.Value,
-                BranchName: revisionFailed.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: revisionFailed.FailureReason,
-                FailedAt: revisionFailed.FailedAt,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: transientRetry,
-                RevisionTriggerKind: revisionFailed.Trigger.Discriminator,
-                ChecksFixAttempts: revisionFailed.ChecksFixAttempts,
-                RebaseConflictAttempts: revisionFailed.RebaseConflictAttempts),
-
-            ContinuableFailedIssue continuableFailed => new IssueStateDetails(
-                WorkerRunId: continuableFailed.WorkerRunId?.Value,
-                BranchName: continuableFailed.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: continuableFailed.FailureReason,
-                FailedAt: continuableFailed.FailedAt,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: transientRetry),
-
-            ContinuationQueuedIssue continuationQueued => new IssueStateDetails(
-                WorkerRunId: null,
-                BranchName: continuationQueued.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null),
-
-            ChecksPendingIssue checksPending => new IssueStateDetails(
-                WorkerRunId: checksPending.WorkerRunId.Value,
-                BranchName: checksPending.BranchName,
-                FeedbackCutoffAt: checksPending.FeedbackCutoffAt,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                RebaseOutcome: checksPending.RebaseOutcome?.Discriminator,
-                RebaseSkippedReason: (checksPending.RebaseOutcome as RebaseOutcome.Skipped)?.Reason,
-                ChecksPendingReason: checksPending.Reason.Discriminator,
-                BeforeReadyRounds: checksPending.Reason is ChecksPendingReason.BeforeReady
-                    ? checksPending.BeforeReadyRounds
-                    : null,
-                BeforeReadyRoundLimit: checksPending.Reason is ChecksPendingReason.BeforeReady
-                    ? Issue.MaxBeforeReadyRounds
-                    : null),
-
-            RebasePendingIssue rebasePending => new IssueStateDetails(
-                WorkerRunId: rebasePending.WorkerRunId.Value,
-                BranchName: rebasePending.BranchName,
-                FeedbackCutoffAt: rebasePending.FeedbackCutoffAt,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                RebasePendingReason: rebasePending.Reason.Discriminator,
-                BeforeReadyRounds: rebasePending.Reason is RebasePendingReason.BeforeReady
-                    ? rebasePending.BeforeReadyRounds
-                    : null,
-                BeforeReadyRoundLimit: rebasePending.Reason is RebasePendingReason.BeforeReady
-                    ? Issue.MaxBeforeReadyRounds
-                    : null),
-
-            MergePendingIssue mergePending => new IssueStateDetails(
-                WorkerRunId: mergePending.WorkerRunId.Value,
-                BranchName: mergePending.BranchName,
-                FeedbackCutoffAt: mergePending.FeedbackCutoffAt,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                ChecksOutcome: mergePending.ChecksOutcome.Discriminator,
-                RebaseOutcome: mergePending.RebaseOutcome?.Discriminator,
-                RebaseSkippedReason: (mergePending.RebaseOutcome as RebaseOutcome.Skipped)?.Reason),
-
-            TriageInProgressIssue triageInProgress => new IssueStateDetails(
-                WorkerRunId: triageInProgress.WorkerRunId.Value,
-                BranchName: null,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null),
-
-            TriageFailedIssue triageFailed => new IssueStateDetails(
-                WorkerRunId: triageFailed.WorkerRunId.Value,
-                BranchName: null,
-                FeedbackCutoffAt: null,
-                FailureReason: triageFailed.FailureReason,
-                FailedAt: triageFailed.FailedAt,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: transientRetry),
-
-            AwaitingInputIssue awaitingInput => new IssueStateDetails(
-                WorkerRunId: awaitingInput.WorkerRunId.Value,
-                BranchName: awaitingInput.ResumeTarget switch
-                {
-                    ResumeTarget.Revision revision => revision.BranchName,
-                    ResumeTarget.Continuation continuation => continuation.BranchName,
-                    _ => null,
-                },
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                AwaitingInput: BuildAwaitingInputDetails(awaitingInput)),
-
-            PublishFailedIssue publishFailed => new IssueStateDetails(
-                WorkerRunId: publishFailed.WorkerRunId.Value,
-                BranchName: publishFailed.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: publishFailed.FailureReason,
-                FailedAt: publishFailed.FailedAt,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                RevisionTriggerKind: publishFailed.Trigger?.Discriminator,
-                ChecksFixAttempts: publishFailed.IsRevision ? publishFailed.ChecksFixAttempts : null,
-                RebaseConflictAttempts: publishFailed.IsRevision ? publishFailed.RebaseConflictAttempts : null),
-
-            PublishBlockedIssue blocked => new IssueStateDetails(
-                WorkerRunId: blocked.WorkerRunId.Value,
-                BranchName: blocked.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                RevisionTriggerKind: blocked.Trigger?.Discriminator,
-                ChecksFixAttempts: blocked.IsRevision ? blocked.ChecksFixAttempts : null,
-                RebaseConflictAttempts: blocked.IsRevision ? blocked.RebaseConflictAttempts : null),
-
-            BranchDivergedIssue diverged => new IssueStateDetails(
-                WorkerRunId: diverged.WorkerRunId.Value,
-                BranchName: diverged.BranchName,
-                FeedbackCutoffAt: null,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                BranchUrl: ProviderWebUrl.Branch(diverged.Url, diverged.BranchName),
-                SideBranchName: diverged.SideBranchName,
-                SideBranchUrl: ProviderWebUrl.Branch(diverged.Url, diverged.SideBranchName),
-                DivergenceReason: BranchDivergenceReasonTokens.ToToken(diverged.DivergenceReason)),
-
-            ReviewFailedIssue reviewFailed => new IssueStateDetails(
-                WorkerRunId: reviewFailed.WorkerRunId.Value,
-                BranchName: reviewFailed.BranchName,
-                FeedbackCutoffAt: reviewFailed.FeedbackCutoffAt,
-                FailureReason: reviewFailed.FailureReason,
-                FailedAt: reviewFailed.FailedAt,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: transientRetry,
-                ChecksOutcome: reviewFailed.ChecksOutcome.Discriminator),
-
-            IReviewStepState reviewStep => new IssueStateDetails(
-                WorkerRunId: reviewStep.WorkerRunId.Value,
-                BranchName: reviewStep.BranchName,
-                FeedbackCutoffAt: reviewStep.FeedbackCutoffAt,
-                FailureReason: null,
-                FailedAt: null,
-                CompletedAt: null,
-                BlockedBy: null,
-                TransientRetry: null,
-                ChecksOutcome: reviewStep.ChecksOutcome.Discriminator),
-
-            _ => null
-        };
 
     public async Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
         MonitoredRepositoryId? repositoryId,
@@ -1927,7 +1102,7 @@ internal sealed class IssueQueries(
             await workerRunQueries.GetIssueIdsWithSlotHoldingRunAsync(issueIds, cancellationToken);
 
         return orderedIssues
-            .Select(i => ToSummary(
+            .Select(i => IssueSummaryMapping.ToSummary(
                 i,
                 displayInfos.GetValueOrDefault(i.MonitoredRepositoryId),
                 eligibilityStatuses.TryGetValue(i.MonitoredRepositoryId.Value, out string? status) ? status : null,
