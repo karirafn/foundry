@@ -210,16 +210,35 @@ npm_vulnerable_findings() {
         "$(npm_finding "$commit" minimist 1.2.0 moderate "$MINIMIST_MODERATE_ADVISORY" "$lockfile")"
 }
 
-@test "scan: a clean change reports both commits scanned and no findings" {
+@test "scan: a tool whose head scans clean is neither restored nor reported at the base" {
     make_scan_bundle clean -- clean
 
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base scanned
-FOUNDRY_SCAN_STATUS npm base not_applicable
-FOUNDRY_SCAN_STATUS dotnet head scanned
-FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head scanned
+FOUNDRY_SCAN_STATUS npm head not_applicable
+FOUNDRY_SCAN_STATUS npm base not_applicable" ]
+    local root
+    root="$(cd "$FOUNDRY_SCAN_DIR" && pwd -P)"
+    [ "$(cat "$BATS_TEST_TMPDIR/dotnet_calls")" = "restore $root/Fixture.slnx
+list $root/Fixture.slnx package --vulnerable --include-transitive --format json" ]
+}
+
+@test "scan: only the tool with head findings is scanned at the base" {
+    make_scan_bundle clean npm:clean -- clean npm:vulnerable
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    local expected
+    expected="FOUNDRY_SCAN_STATUS dotnet head scanned
+$(npm_vulnerable_findings head package-lock.json)
+FOUNDRY_SCAN_STATUS npm head scanned
+FOUNDRY_SCAN_STATUS npm base scanned"
+    [ "$output" = "$expected" ]
+    [ "$(grep -c '^restore ' "$BATS_TEST_TMPDIR/dotnet_calls")" -eq 1 ]
+    [ "$(wc -l < "$BATS_TEST_TMPDIR/npm_calls")" -eq 2 ]
 }
 
 @test "scan: a vulnerable package at head only is reported at head, deduplicated, with relative project paths" {
@@ -229,36 +248,42 @@ FOUNDRY_SCAN_STATUS npm head not_applicable" ]
 
     [ "$status" -eq 0 ]
     local expected
-    expected="FOUNDRY_SCAN_STATUS dotnet base scanned
-FOUNDRY_SCAN_STATUS npm base not_applicable
-$(finding head Newtonsoft.Json 12.0.1 High "$NEWTONSOFT_ADVISORY" src/App/App.csproj)
+    expected="$(finding head Newtonsoft.Json 12.0.1 High "$NEWTONSOFT_ADVISORY" src/App/App.csproj)
 $(finding head Newtonsoft.Json 12.0.1 High "$NEWTONSOFT_ADVISORY" src/Lib/Lib.csproj)
 $(finding head System.Text.Encodings.Web 4.5.0 Critical "$ENCODINGS_ADVISORY" src/Lib/Lib.csproj)
 FOUNDRY_SCAN_STATUS dotnet head scanned
-FOUNDRY_SCAN_STATUS npm head not_applicable"
+FOUNDRY_SCAN_STATUS npm head not_applicable
+FOUNDRY_SCAN_STATUS dotnet base scanned
+FOUNDRY_SCAN_STATUS npm base not_applicable"
     [ "$output" = "$expected" ]
 }
 
 @test "scan: the base is the merge base, not the default branch tip" {
     # make_scan_bundle leaves a vulnerable commit on main after the review branch point.
-    make_scan_bundle clean -- clean
+    make_scan_bundle clean -- vulnerable
 
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [[ "$output" != *FOUNDRY_SCAN_FINDING* ]]
+    [[ "$output" == *"FOUNDRY_SCAN_STATUS dotnet base scanned"* ]]
+    [[ "$output" != *"FOUNDRY_SCAN_FINDING dotnet base"* ]]
 }
 
 @test "scan: a restore failure at the base fails only the base" {
-    make_scan_bundle vulnerable restore-fails -- clean
+    make_scan_bundle vulnerable restore-fails -- vulnerable
 
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed restore
-FOUNDRY_SCAN_STATUS npm base not_applicable
+    local expected
+    expected="$(finding head Newtonsoft.Json 12.0.1 High "$NEWTONSOFT_ADVISORY" src/App/App.csproj)
+$(finding head Newtonsoft.Json 12.0.1 High "$NEWTONSOFT_ADVISORY" src/Lib/Lib.csproj)
+$(finding head System.Text.Encodings.Web 4.5.0 Critical "$ENCODINGS_ADVISORY" src/Lib/Lib.csproj)
 FOUNDRY_SCAN_STATUS dotnet head scanned
-FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+FOUNDRY_SCAN_STATUS npm head not_applicable
+FOUNDRY_SCAN_STATUS dotnet base failed restore
+FOUNDRY_SCAN_STATUS npm base not_applicable"
+    [ "$output" = "$expected" ]
     [[ "$stderr" == *"error NU1101"* ]]
 }
 
@@ -268,10 +293,10 @@ FOUNDRY_SCAN_STATUS npm head not_applicable" ]
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base not_applicable
-FOUNDRY_SCAN_STATUS npm base not_applicable
-FOUNDRY_SCAN_STATUS dotnet head not_applicable
-FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head not_applicable
+FOUNDRY_SCAN_STATUS npm head not_applicable
+FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base not_applicable" ]
     [ ! -e "$BATS_TEST_TMPDIR/dotnet_calls" ]
     [ ! -e "$BATS_TEST_TMPDIR/npm_calls" ]
 }
@@ -282,22 +307,22 @@ FOUNDRY_SCAN_STATUS npm head not_applicable" ]
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base scanned
-FOUNDRY_SCAN_STATUS npm base not_applicable
-FOUNDRY_SCAN_STATUS dotnet head failed malformed_output
-FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head failed malformed_output
+FOUNDRY_SCAN_STATUS npm head not_applicable
+FOUNDRY_SCAN_STATUS dotnet base scanned
+FOUNDRY_SCAN_STATUS npm base not_applicable" ]
 }
 
 @test "scan: dotnet list package exiting non-zero fails the commit as tool_error" {
-    make_scan_bundle restore-problem -- clean
+    make_scan_bundle clean -- restore-problem
 
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed tool_error
-FOUNDRY_SCAN_STATUS npm base not_applicable
-FOUNDRY_SCAN_STATUS dotnet head scanned
-FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head failed tool_error
+FOUNDRY_SCAN_STATUS npm head not_applicable
+FOUNDRY_SCAN_STATUS dotnet base scanned
+FOUNDRY_SCAN_STATUS npm base not_applicable" ]
 }
 
 @test "scan: a non-zero exit explained only by a project without frameworks that is not a .NET project reports scanned" {
@@ -306,11 +331,11 @@ FOUNDRY_SCAN_STATUS npm head not_applicable" ]
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base scanned
-FOUNDRY_SCAN_STATUS npm base not_applicable
-$(finding head Newtonsoft.Json 12.0.1 High "$NEWTONSOFT_ADVISORY" app/app.csproj)
+    [ "$output" = "$(finding head Newtonsoft.Json 12.0.1 High "$NEWTONSOFT_ADVISORY" app/app.csproj)
 FOUNDRY_SCAN_STATUS dotnet head scanned
-FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+FOUNDRY_SCAN_STATUS npm head not_applicable
+FOUNDRY_SCAN_STATUS dotnet base scanned
+FOUNDRY_SCAN_STATUS npm base not_applicable" ]
 }
 
 @test "scan: a skipped project is logged on stderr by its path relative to the clone root" {
@@ -327,14 +352,14 @@ FOUNDRY_SCAN_STATUS npm head not_applicable" ]
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base scanned
-FOUNDRY_SCAN_STATUS npm base not_applicable
-FOUNDRY_SCAN_STATUS dotnet head failed tool_error
-FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head failed tool_error
+FOUNDRY_SCAN_STATUS npm head not_applicable
+FOUNDRY_SCAN_STATUS dotnet base scanned
+FOUNDRY_SCAN_STATUS npm base not_applicable" ]
 }
 
 @test "scan: each commit restores and lists every solution from the clone root" {
-    make_scan_bundle clean -- clean
+    make_scan_bundle clean -- vulnerable
 
     run --separate-stderr bash "$SCAN"
 
@@ -347,16 +372,15 @@ restore $root/Fixture.slnx
 list $root/Fixture.slnx package --vulnerable --include-transitive --format json" ]
 }
 
-@test "scan: npm audit of a clean lockfile reports both commits scanned and no findings" {
+@test "scan: npm audit of a clean lockfile at head reports it scanned and skips npm at the base" {
     make_scan_bundle none npm:clean -- none npm:clean
 
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base not_applicable
-FOUNDRY_SCAN_STATUS npm base scanned
-FOUNDRY_SCAN_STATUS dotnet head not_applicable
-FOUNDRY_SCAN_STATUS npm head scanned" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head not_applicable
+FOUNDRY_SCAN_STATUS npm head scanned
+FOUNDRY_SCAN_STATUS dotnet base not_applicable" ]
 }
 
 @test "scan: npm audit reads a vulnerable package at head only from its JSON despite the non-zero exit" {
@@ -366,11 +390,11 @@ FOUNDRY_SCAN_STATUS npm head scanned" ]
 
     [ "$status" -eq 0 ]
     local expected
-    expected="FOUNDRY_SCAN_STATUS dotnet base not_applicable
-FOUNDRY_SCAN_STATUS npm base scanned
-FOUNDRY_SCAN_STATUS dotnet head not_applicable
+    expected="FOUNDRY_SCAN_STATUS dotnet head not_applicable
 $(npm_vulnerable_findings head package-lock.json)
-FOUNDRY_SCAN_STATUS npm head scanned"
+FOUNDRY_SCAN_STATUS npm head scanned
+FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base scanned"
     [ "$output" = "$expected" ]
 }
 
@@ -381,9 +405,7 @@ FOUNDRY_SCAN_STATUS npm head scanned"
 
     [ "$status" -eq 0 ]
     local expected
-    expected="FOUNDRY_SCAN_STATUS dotnet base not_applicable
-FOUNDRY_SCAN_STATUS npm base not_applicable
-FOUNDRY_SCAN_STATUS dotnet head not_applicable
+    expected="FOUNDRY_SCAN_STATUS dotnet head not_applicable
 $(npm_finding head minimist 0.0.8 critical "$MINIMIST_CRITICAL_ADVISORY" api/package-lock.json)
 $(npm_finding head minimist 0.0.8 critical "$MINIMIST_CRITICAL_ADVISORY" web/package-lock.json)
 $(npm_finding head minimist 0.0.8 moderate "$MINIMIST_MODERATE_ADVISORY" api/package-lock.json)
@@ -392,7 +414,9 @@ $(npm_finding head minimist 1.2.0 critical "$MINIMIST_CRITICAL_ADVISORY" api/pac
 $(npm_finding head minimist 1.2.0 critical "$MINIMIST_CRITICAL_ADVISORY" web/package-lock.json)
 $(npm_finding head minimist 1.2.0 moderate "$MINIMIST_MODERATE_ADVISORY" api/package-lock.json)
 $(npm_finding head minimist 1.2.0 moderate "$MINIMIST_MODERATE_ADVISORY" web/package-lock.json)
-FOUNDRY_SCAN_STATUS npm head scanned"
+FOUNDRY_SCAN_STATUS npm head scanned
+FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base not_applicable"
     [ "$output" = "$expected" ]
     local root
     root="$(cd "$FOUNDRY_SCAN_DIR" && pwd -P)"
@@ -416,10 +440,10 @@ $root/web audit --package-lock-only --json" ]
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base not_applicable
-FOUNDRY_SCAN_STATUS npm base not_applicable
-FOUNDRY_SCAN_STATUS dotnet head not_applicable
-FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head not_applicable
+FOUNDRY_SCAN_STATUS npm head not_applicable
+FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base not_applicable" ]
     [ ! -e "$BATS_TEST_TMPDIR/npm_calls" ]
 }
 
@@ -429,10 +453,10 @@ FOUNDRY_SCAN_STATUS npm head not_applicable" ]
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base not_applicable
-FOUNDRY_SCAN_STATUS npm base scanned
-FOUNDRY_SCAN_STATUS dotnet head not_applicable
-FOUNDRY_SCAN_STATUS npm head failed malformed_output" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head not_applicable
+FOUNDRY_SCAN_STATUS npm head failed malformed_output
+FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base scanned" ]
 }
 
 @test "scan: one failing lockfile fails the commit's npm audit" {
@@ -441,20 +465,20 @@ FOUNDRY_SCAN_STATUS npm head failed malformed_output" ]
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [[ "$output" == *"FOUNDRY_SCAN_STATUS npm head failed malformed_output" ]]
+    [[ "$output" == *"FOUNDRY_SCAN_STATUS npm head failed malformed_output"* ]]
     [[ "$output" != *"FOUNDRY_SCAN_FINDING npm"* ]]
 }
 
 @test "scan: an npm audit error report fails the commit as tool_error" {
-    make_scan_bundle none npm:registry-unreachable -- none npm:clean
+    make_scan_bundle none npm:clean -- none npm:registry-unreachable
 
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base not_applicable
-FOUNDRY_SCAN_STATUS npm base failed tool_error
-FOUNDRY_SCAN_STATUS dotnet head not_applicable
-FOUNDRY_SCAN_STATUS npm head scanned" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head not_applicable
+FOUNDRY_SCAN_STATUS npm head failed tool_error
+FOUNDRY_SCAN_STATUS dotnet base not_applicable
+FOUNDRY_SCAN_STATUS npm base scanned" ]
     [[ "$stderr" == *"ECONNREFUSED"* ]]
 }
 
@@ -465,7 +489,7 @@ FOUNDRY_SCAN_STATUS npm head scanned" ]
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [[ "$output" == *"FOUNDRY_SCAN_STATUS npm head failed tool_error" ]]
+    [[ "$output" == *"FOUNDRY_SCAN_STATUS npm head failed tool_error"* ]]
 }
 
 @test "scan: npm runs with Corepack strict mode off and without credentials" {
@@ -526,10 +550,9 @@ FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed restore
-FOUNDRY_SCAN_STATUS npm base scanned
-FOUNDRY_SCAN_STATUS dotnet head failed restore
-FOUNDRY_SCAN_STATUS npm head scanned" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head failed restore
+FOUNDRY_SCAN_STATUS npm head scanned
+FOUNDRY_SCAN_STATUS dotnet base failed restore" ]
     [[ "$stderr" == *"FOUNDRY_BOOTSTRAP_FAILED stage=package-sources"* ]]
     [ ! -e "$BATS_TEST_TMPDIR/dotnet_calls" ]
 }
@@ -558,8 +581,6 @@ FOUNDRY_SCAN_STATUS npm head scanned" ]
     local root
     root="$(cd "$FOUNDRY_SCAN_DIR" && pwd -P)"
     [ "$(cat "$BATS_TEST_TMPDIR/dotnet_calls")" = "restore $root/Fixture.slnx --configfile $HOME/.foundry/nuget.config
-list $root/Fixture.slnx package --vulnerable --include-transitive --format json --config $HOME/.foundry/nuget.config
-restore $root/Fixture.slnx --configfile $HOME/.foundry/nuget.config
 list $root/Fixture.slnx package --vulnerable --include-transitive --format json --config $HOME/.foundry/nuget.config" ]
 }
 
@@ -589,10 +610,10 @@ list $root/Fixture.slnx package --vulnerable --include-transitive --format json 
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed restore
-FOUNDRY_SCAN_STATUS npm base not_applicable
-FOUNDRY_SCAN_STATUS dotnet head failed restore
-FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head failed restore
+FOUNDRY_SCAN_STATUS npm head failed tool_error
+FOUNDRY_SCAN_STATUS dotnet base failed restore
+FOUNDRY_SCAN_STATUS npm base not_applicable" ]
 }
 
 @test "scan: a deadline already spent fails every tool and commit without running any" {
@@ -602,10 +623,10 @@ FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
     run --separate-stderr bash "$SCAN"
 
     [ "$status" -eq 0 ]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed restore
-FOUNDRY_SCAN_STATUS npm base failed tool_error
-FOUNDRY_SCAN_STATUS dotnet head failed restore
-FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head failed restore
+FOUNDRY_SCAN_STATUS npm head failed tool_error
+FOUNDRY_SCAN_STATUS dotnet base failed restore
+FOUNDRY_SCAN_STATUS npm base failed tool_error" ]
     [ ! -e "$BATS_TEST_TMPDIR/dotnet_calls" ]
     [ ! -e "$BATS_TEST_TMPDIR/npm_calls" ]
 }
@@ -617,10 +638,9 @@ FOUNDRY_SCAN_STATUS npm head failed tool_error" ]
 
     [ "$status" -eq 0 ]
     [[ "$stderr" == *"Scan: deadline 840s"* ]]
-    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base scanned
-FOUNDRY_SCAN_STATUS npm base not_applicable
-FOUNDRY_SCAN_STATUS dotnet head scanned
-FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet head scanned
+FOUNDRY_SCAN_STATUS npm head not_applicable
+FOUNDRY_SCAN_STATUS npm base not_applicable" ]
 }
 
 @test "scan: a deadline that is not a non-negative integer fails every tool and commit as tool_error" {
