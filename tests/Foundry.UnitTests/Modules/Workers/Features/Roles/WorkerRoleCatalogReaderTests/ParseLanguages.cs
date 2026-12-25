@@ -16,7 +16,7 @@ public sealed class ParseLanguages
     {
         Dictionary<string, string> files = new(StringComparer.Ordinal);
 
-        foreach (string role in new[] { "implement", "triage", "review", "postmortem", "retrospective" })
+        foreach (string role in new[] { "implement", "triage", "review", "postmortem", "retrospective", "vetting" })
         {
             files[$"{role}/.claude-plugin/plugin.json"] = $$"""{"name":"{{role}}"}""";
             files[$"{role}/prompts/system.md"] = "You are {issueNumber} {issueContent}\n";
@@ -24,6 +24,7 @@ public sealed class ParseLanguages
         }
 
         files["retrospective/prompts/system.md"] = "Audit.\n";
+        files["vetting/prompts/system.md"] = "Vet.\n";
         files["shared/.claude-plugin/plugin.json"] = Manifest;
         files["shared/prompts/principles.md"] = "Principles.\n";
         files["shared/prompts/principles/testing.md"] = "Testing:\n- A.\n";

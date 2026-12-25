@@ -9,15 +9,14 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
-using Foundry.Shared.Infrastructure.Docker;
 
 namespace Foundry.Modules.Workers.Features.ContainerSpec;
 
 internal static partial class SystemPromptBuilder
 {
-    // The prompt is one env string and one argv string of claude, so it stays under MAX_ARG_STRLEN with headroom for
-    // the SYSTEM_PROMPT= prefix and drift (ADR 0071).
-    internal const int MaxSystemPromptBytes = IDockerContainerRuntime.MaxArgStringBytes - 11_071;
+    // Bounds what one run's prompt spends of the model's context on issue and repository facts (ADR 0071); the
+    // prompt travels as a file (ADR 0138), so no kernel limit applies to it.
+    internal const int MaxSystemPromptBytes = 120_000;
 
     // Each failing job contributes at most this many bytes of its log tail: a failure's cause is
     // usually near the end of the log, and the cap keeps one noisy job from crowding out the others.
@@ -59,6 +58,10 @@ internal static partial class SystemPromptBuilder
     // only when OwesScreenshots holds).
     internal const string PullRequestScreenshotsSectionMarker = "Screenshots for the pull request:";
 
+    // Unique heading that opens the section telling the agent that Foundry runs the repository's Checks Script (ADR 0146),
+    // emitted only when the repository's Checks Source is Foundry.
+    internal const string ChecksScriptSectionMarker = "Foundry runs your checks:";
+
     // The toolchain names (workers/toolchain.sh) that gate sections: a section is promised only when the image the run
     // uses reported the tool it needs (ADR 0109).
     internal const string CSharpLsTool = "csharp-ls";
@@ -75,6 +78,15 @@ internal static partial class SystemPromptBuilder
     // requires linear history, while the provider still reports it mergeable. A linear branch merges under every method.
     internal const string CatchUpInstruction =
         "Catch the branch up with the default branch only by `git rebase origin/HEAD`, never by merging it.";
+
+    // ADR 0100: the worker holds no provider credential, so a fetch cannot succeed; origin/HEAD is the head Prepare recorded.
+    internal const string NoFetchFact =
+        "`origin/HEAD` is commit {0}, the default-branch head Foundry fetched as this run started. This container holds no provider credential, so `git fetch` is not possible and is denied; do not try it.";
+
+    private static readonly CompositeFormat NoFetchFactFormat = CompositeFormat.Parse(NoFetchFact);
+
+    internal static string RenderNoFetchFact(string defaultBranchHead) =>
+        string.Format(CultureInfo.InvariantCulture, NoFetchFactFormat, defaultBranchHead);
 
     // Unique heading that opens the clarification-log section (ADR 0096). Tests anchor on this constant.
     internal const string ClarificationSectionMarker = "Clarifications from earlier runs on this issue:";
@@ -128,6 +140,12 @@ internal static partial class SystemPromptBuilder
     /// </summary>
     /// <param name="principles">The role's assembled Worker Principles; empty when the role selects no section.</param>
     /// <param name="decisionRule">The ask-or-decide rule; empty when the role does not carry it.</param>
+    /// <param name="previousDescription">The description the issue's previous run stored, shown to a revision run and
+    /// never shed; ignored for any other run.</param>
+    /// <param name="revertedFiles">The files the Diff gate reverted in the issue's earlier runs, listed for a revision
+    /// run and never shed; ignored for any other run.</param>
+    /// <param name="checksRunByFoundry">Whether the repository's Checks Source is Foundry, so the run is told to add,
+    /// keep and run its Checks Script.</param>
     public static Result<string> Build(
         string principles,
         int issueNumber,
@@ -136,14 +154,18 @@ internal static partial class SystemPromptBuilder
         IssueContent issue,
         int timeoutMinutes,
         Toolchain toolchain,
+        CommitSha defaultBranchHead,
         IReadOnlyList<FailingJobLog>? failingJobLogs = null,
         IReadOnlyList<Clarification>? clarifications = null,
         TrackerContext? trackerContext = null,
         string decisionRule = "",
         ScreenshotRequirement screenshots = ScreenshotRequirement.None,
         CiTestReport? testReport = null,
-        CommentImages? commentImages = null,
-        PipelineInput? pipeline = null)
+        IssueImages? commentImages = null,
+        PipelineInput? pipeline = null,
+        PullRequestDescription? previousDescription = null,
+        IReadOnlyList<RevertedFile>? revertedFiles = null,
+        bool checksRunByFoundry = false)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -159,10 +181,17 @@ internal static partial class SystemPromptBuilder
         string pullRequestScreenshotsSection = OwesScreenshots(toolchain, context, screenshots)
             ? "\n\n" + BuildPullRequestScreenshotsSection()
             : string.Empty;
-        CommentImages images = commentImages ?? CommentImages.None;
+        string checksScriptSection = checksRunByFoundry ? "\n\n" + BuildChecksScriptSection() : string.Empty;
+        IssueImages images = commentImages ?? IssueImages.None;
         IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], images);
         string pipelineSection = context is DispatchContext.Revision && pipeline is not null
             ? "\n\n" + RenderPipeline(pipeline, "## CI pipeline", RevisionPipelineUseText).TrimEnd('\n')
+            : string.Empty;
+        string previousDescriptionSection = context is DispatchContext.Revision && previousDescription is not null
+            ? "\n\n" + RenderPreviousDescription(previousDescription)
+            : string.Empty;
+        string gateRevertedFilesSection = context is DispatchContext.Revision && revertedFiles is { Count: > 0 }
+            ? "\n\n" + RenderGateRevertedFiles(revertedFiles)
             : string.Empty;
 
         // Line endings are normalised to \n so bytes measured == bytes delivered, regardless of whether AppendLine
@@ -182,18 +211,20 @@ internal static partial class SystemPromptBuilder
                 .Replace(RolePromptPlaceholders.IssueNumber, issueNumberStr, StringComparison.Ordinal)
                 .Replace(
                     RolePromptPlaceholders.IssueContent,
-                    WithTrackerContext(issueContent, trackerContext, trackerFit),
+                    WithTrackerContext(issueContent, trackerContext, trackerFit, images),
                     StringComparison.Ordinal);
 
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
                 + "\n\n" + TaskListInstruction
-                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes) + pipelineSection
+                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + checksScriptSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value)
+                + gateRevertedFilesSection + pipelineSection
+                + previousDescriptionSection
                 + clarificationSection;
 
             // A revision section budgets its own feedback against the prompt it extends, so it returns the full prompt.
             string fullPrompt = dispatchContext switch
             {
-                DispatchContext.Revision revision => BuildRevisionContextSection(prompt, revision, jobLogs, testReport, images),
+                DispatchContext.Revision revision => BuildRevisionContextSection(prompt, revision, jobLogs, testReport, images, defaultBranchHead.Value),
                 DispatchContext.Continuation continuation => prompt + "\n\n" + BuildContinuationSection(continuation),
                 DispatchContext.Fresh fresh => prompt + "\n\n" + BuildCheckoutInstruction(fresh.BranchName),
                 _ => throw new UnreachableException(
@@ -204,7 +235,8 @@ internal static partial class SystemPromptBuilder
         }
 
         string encodedTitle = EncodeForXmlData(issue.Title);
-        string encodedBody = EncodeForXmlData(issue.Body.Replace("\r\n", "\n", StringComparison.Ordinal));
+        string normalisedBody = issue.Body.Replace("\r\n", "\n", StringComparison.Ordinal);
+        string encodedBody = EncodeForXmlData(WithImageLines(normalisedBody, images));
 
         IReadOnlyList<FailingJobLog> resolvedJobLogs = failingJobLogs ?? [];
 
@@ -220,15 +252,20 @@ internal static partial class SystemPromptBuilder
                 TrackerFit.Minimal)));
 
         // The issue thread gets only the room the rest of the prompt leaves, so a revision's feedback outranks it.
-        // One byte under the ceiling, as the check below is exclusive; the reserve holds the omission note.
+        // One byte under the ceiling, as the check below is exclusive; the reserve holds the omission note. A revision
+        // section budgets its feedback against the prompt it extends and keeps its own reserve on top of it, so the
+        // thread leaves room for both, or the thread's note alone would push the newest feedback out.
+        int threadReserveBytes = context is DispatchContext.Revision
+            ? 2 * OmissionNoteReservedBytes
+            : OmissionNoteReservedBytes;
         int scaffoldBytes = Encoding.UTF8.GetByteCount(Assemble(
             RenderIssueContent(FullIssueContentLead, encodedTitle, encodedBody, [], 0),
             fittedLog,
             context,
             resolvedJobLogs,
             TrackerFit.Minimal));
-        int commentBudgetBytes = MaxSystemPromptBytes - 1 - scaffoldBytes - OmissionNoteReservedBytes;
-        List<string> admitted = AdmitNewestComments(issue.Comments, ref commentBudgetBytes);
+        int commentBudgetBytes = MaxSystemPromptBytes - 1 - scaffoldBytes - threadReserveBytes;
+        List<string> admitted = AdmitNewestComments(issue.Comments, images, ref commentBudgetBytes);
 
         string admittedIssueContent = RenderIssueContent(
             FullIssueContentLead,
@@ -243,7 +280,7 @@ internal static partial class SystemPromptBuilder
                 Assemble(admittedIssueContent, fittedLog, context, resolvedJobLogs, TrackerFit.Minimal)),
             admitted.Count,
             issue.Comments.Count);
-        TrackerFit trackerFit = AllotTrackerContext(trackerContext, ref trackerSlackBytes);
+        TrackerFit trackerFit = AllotTrackerContext(trackerContext, images, ref trackerSlackBytes);
 
         string normalised = Assemble(admittedIssueContent, fittedLog, context, resolvedJobLogs, trackerFit);
 
@@ -312,7 +349,7 @@ internal static partial class SystemPromptBuilder
         ReviewPromptInput? review = null,
         string decisionRule = "",
         string? postmortemInput = null,
-        CommentImages? commentImages = null)
+        IssueImages? commentImages = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -325,8 +362,10 @@ internal static partial class SystemPromptBuilder
         string reviewFactsSection = review is null ? string.Empty : "\n\n" + RenderReviewFacts(review);
         string postmortemSection = postmortemInput is null ? string.Empty : "\n\n" + postmortemInput;
 
+        IssueImages images = commentImages ?? IssueImages.None;
+
         // A re-triage after answered questions (ADR 0097) reads the clarification log, as an implement run does.
-        IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], commentImages ?? CommentImages.None);
+        IReadOnlyList<LogRound> log = LogRound.FromLog(clarifications ?? [], images);
 
         string Assemble(string issueContent, IReadOnlyList<LogRound> fittedLog, TrackerFit trackerFit) =>
             (RestrictedSafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule)
@@ -334,7 +373,7 @@ internal static partial class SystemPromptBuilder
                     .Replace(RolePromptPlaceholders.IssueNumber, issueNumberStr, StringComparison.Ordinal)
                     .Replace(
                         RolePromptPlaceholders.IssueContent,
-                        WithTrackerContext(issueContent, trackerContext, trackerFit),
+                        WithTrackerContext(issueContent, trackerContext, trackerFit, images),
                         StringComparison.Ordinal)
                 + reviewFactsSection
                 + postmortemSection
@@ -364,14 +403,14 @@ internal static partial class SystemPromptBuilder
 
         AllotNewestInput(log, newestAnswered, fittedInputs, ref slackBytes);
 
-        string encodedBody = EncodeForXmlData(Allot(issue.Body, ref slackBytes));
+        string encodedBody = EncodeForXmlData(AllotWithImageLines(issue.Body, images, ref slackBytes));
 
         AllotOlderInputs(log, newestAnswered, fittedInputs, ref slackBytes);
 
-        List<string> admitted = AdmitNewestComments(issue.Comments, ref slackBytes);
+        List<string> admitted = AdmitNewestComments(issue.Comments, images, ref slackBytes);
 
         slackBytes = TrackerRoomAfterComments(slackBytes, admitted.Count, issue.Comments.Count);
-        TrackerFit trackerFit = AllotTrackerContext(trackerContext, ref slackBytes);
+        TrackerFit trackerFit = AllotTrackerContext(trackerContext, images, ref slackBytes);
 
         string prompt = Assemble(
             RenderIssueContent(
@@ -416,13 +455,16 @@ internal static partial class SystemPromptBuilder
         admittedCount < commentCount ? 0 : slackBytes;
 
     // The budget is drawn down by every admitted comment, so the caller keeps what is left.
-    private static List<string> AdmitNewestComments(IReadOnlyList<IssueContentComment> comments, ref int budgetBytes)
+    private static List<string> AdmitNewestComments(
+        IReadOnlyList<IssueContentComment> comments,
+        IssueImages images,
+        ref int budgetBytes)
     {
         List<string> admitted = [];
 
         for (int i = comments.Count - 1; i >= 0; i--)
         {
-            string rendered = RenderIssueComment(comments[i]);
+            string rendered = RenderIssueComment(comments[i], images);
             int renderedBytes = Encoding.UTF8.GetByteCount(rendered);
 
             if (renderedBytes > budgetBytes)
@@ -466,16 +508,23 @@ internal static partial class SystemPromptBuilder
         return sb.ToString();
     }
 
-    private static string RenderIssueComment(IssueContentComment comment)
+    // The comment's image lines are inside its element, so a comment shed for size takes its lines with it.
+    private static string RenderIssueComment(IssueContentComment comment, IssueImages images)
     {
         string id = comment.CommentId is { } commentId
             ? $" id=\"{commentId.ToString(CultureInfo.InvariantCulture)}\""
             : string.Empty;
         string createdAt = comment.CreatedAt.ToString("O", CultureInfo.InvariantCulture);
 
+        string body = comment.Body.Replace("\r\n", "\n", StringComparison.Ordinal);
+
         return $"<issue-comment{id} author=\"{EncodeForXmlAttribute(comment.Author)}\" created-at=\"{createdAt}\">\n"
-            + $"{EncodeForXmlData(comment.Body.Replace("\r\n", "\n", StringComparison.Ordinal))}\n</issue-comment>\n";
+            + $"{EncodeForXmlData(WithImageLines(body, images))}\n</issue-comment>\n";
     }
+
+    // A text's image lines end the text, so whatever sheds or cuts the text sheds or cuts them with it. A link a cut
+    // removed gets no line.
+    private static string WithImageLines(string text, IssueImages images) => text + images.LinesFor(text);
 
     private static int EncodedByteCount(string raw) => Encoding.UTF8.GetByteCount(EncodeForXmlData(raw));
 
@@ -519,6 +568,30 @@ internal static partial class SystemPromptBuilder
         string fitted = FitToEncodedBytes(raw, minimalBytes + Math.Max(0, slackBytes));
         slackBytes -= Math.Max(0, EncodedByteCount(fitted) - minimalBytes);
         return fitted;
+    }
+
+    // Allot, with the image lines of the links the kept text holds appended and paid from the same slack. A link cut
+    // away gets no line; each pass shrinks the text by what the lines overran, so the loop ends.
+    private static string AllotWithImageLines(string raw, IssueImages images, ref int slackBytes)
+    {
+        int minimalBytes = EncodedByteCount(MinimalForm(raw));
+        int budgetBytes = minimalBytes + Math.Max(0, slackBytes);
+        int textBudgetBytes = budgetBytes;
+
+        while (true)
+        {
+            string fitted = FitToEncodedBytes(raw, textBudgetBytes);
+            string withLines = WithImageLines(fitted, images);
+            int fittedBytes = EncodedByteCount(withLines);
+
+            if (fittedBytes <= budgetBytes || textBudgetBytes <= minimalBytes)
+            {
+                slackBytes -= Math.Max(0, fittedBytes - minimalBytes);
+                return withLines;
+            }
+
+            textBudgetBytes -= fittedBytes - budgetBytes;
+        }
     }
 
     // The newest round carrying person input (an answered round or a requested round, ADR 0126) is the one a re-run
@@ -668,12 +741,13 @@ internal static partial class SystemPromptBuilder
                 "Screenshots for the pull request",
                 PromptSectionCondition.ScreenshotsRequired,
                 BuildPullRequestScreenshotsSection()),
+            new("checks-script", "Foundry runs your checks", PromptSectionCondition.ChecksRunByFoundry, BuildChecksScriptSection()),
             new("pre-pr", "Before you exit", PromptSectionCondition.DockerImage, BuildPrePrSection()),
             new(
                 "publishing",
                 "Foundry publishes your work",
                 PromptSectionCondition.Always,
-                BuildPublishingSection(timeoutMinutes)),
+                BuildPublishingSection(timeoutMinutes, "{defaultBranchHead}")),
             new("fresh", "New branch", PromptSectionCondition.Fresh, BuildCheckoutInstruction(BranchName)),
             new(
                 "continuation",
@@ -689,7 +763,7 @@ internal static partial class SystemPromptBuilder
                     BranchName,
                     "{pullRequestUrl}",
                     new RevisionTrigger.ReviewFeedback([new ReviewComment("{reviewComment}")], 0, null),
-                    CommentImages.None).TrimStart('\n')),
+                    IssueImages.None).TrimStart('\n')),
             new(
                 "review-findings",
                 "Fixing review findings",
@@ -730,7 +804,7 @@ internal static partial class SystemPromptBuilder
                 "rebase-conflict",
                 "Resolving a rebase conflict",
                 PromptSectionCondition.RebaseConflict,
-                BuildRebaseConflictSection(string.Empty, BranchName).TrimStart('\n')),
+                BuildRebaseConflictSection(string.Empty, BranchName, "{defaultBranchHead}").TrimStart('\n')),
             new(
                 "input-provided",
                 "Resuming after input",
@@ -787,9 +861,15 @@ internal static partial class SystemPromptBuilder
     // Stands in for the role's ask-or-decide rule in DescribeSections; a role card that does not carry it shows it excluded.
     internal const string DecisionsSlot = "{decisions}";
 
+    // Mirrors DIFF_GATE_MAX_FILE_BYTES in workers/publisher/publisher.sh.
+    internal const long DiffGateMaxFileBytes = 5242880;
+
+    // Mirrors DIFF_GATE_REVERT_SUBJECT in workers/publisher/publisher.sh.
+    internal const string DiffGateRevertSubject = "chore: revert files blocked by the Foundry diff gate";
+
     // The worker holds no provider credential (ADR 0100): it commits, and the Publisher pushes the run's commits only
     // when they descend from the branch's base, or from the default branch once rebased onto it (ADR 0101).
-    private static string BuildPublishingSection(int timeoutMinutes)
+    private static string BuildPublishingSection(int timeoutMinutes, string defaultBranchHead)
     {
         return $"""
             {PublishingSectionMarker}
@@ -798,8 +878,12 @@ internal static partial class SystemPromptBuilder
             - Do not try to publish the work yourself: this run holds no provider credential.
             - Build on the branch's existing commits; do not amend or squash them.
             - {CatchUpInstruction}
+            - {RenderNoFetchFact(defaultBranchHead)}
             - Describe the change in your verdict's `pullRequest`. Give a one-line `summary` of at most {PullRequestSummary.MaxLength.ToString(CultureInfo.InvariantCulture)} characters. Give `changes` (1–{PullRequestDescription.MaxChanges.ToString(CultureInfo.InvariantCulture)} lines of at most {PullRequestDescription.ItemMaxLength.ToString(CultureInfo.InvariantCulture)} characters: what the change does) and `verification` (1–{PullRequestDescription.MaxVerification.ToString(CultureInfo.InvariantCulture)} such lines: what you ran and its result). Add, only when they apply, a `cause` (at most {PullRequestDescription.CauseMaxLength.ToString(CultureInfo.InvariantCulture)} characters: for a fix, what failed and why). Add `attention` (at most {PullRequestDescription.MaxAttention.ToString(CultureInfo.InvariantCulture)} lines of at most {PullRequestDescription.AttentionItemMaxLength.ToString(CultureInfo.InvariantCulture)} characters: only what a reviewer must check before merging). Add Markdown `notes` (at most {PullRequestDescription.NotesMaxLength.ToString(CultureInfo.InvariantCulture)} characters, shown collapsed). Foundry lays out the pull request text and links the issue.
             - `pullRequest` describes the whole change on the branch as it stands after your commits, not only this run's commits. It repeats every `attention` item that still applies, because Foundry may replace the pull request description with it.
+            - Before pushing, Foundry's diff gate reverts every file you add or change that is binary or larger than {(DiffGateMaxFileBytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture)} MiB. Git detects binary by a NUL byte in a file's first 8000 bytes, as in fonts, bitmap pictures, archives or compiled output. Text formats such as SVG, CSS or JSON pass. Deleting a file is not gated.
+            - Do not commit such a file. When the issue needs one, leave it out. Add the `attention` item `- [ ] A person commits <path> before merge`. Put the file's source, size and sha256 (when known) in `notes`.
+            - Never commit again a file that a `{DiffGateRevertSubject}` commit on the branch reverted; carry its `attention` item instead. Leave a file a person already committed unchanged, and name any needed change to it in `attention`.
             - You have roughly {timeoutMinutes.ToString(CultureInfo.InvariantCulture)} minutes of wall-clock budget for this run; commit your work and exit before it runs out so the run does not time out.
             """;
     }
@@ -851,6 +935,7 @@ internal static partial class SystemPromptBuilder
 
             - After changing a stylesheet, template or component layout, render the affected component or page in headless Chromium and measure what changed (`getBoundingClientRect`, computed styles). Measure at the narrowest and widest widths the layout supports, with empty, typical and extreme content (for example very long text or very many items).
             - When the repository has its own browser layout tests, run and extend those instead.
+            - A repository's Playwright .NET tests use the browser installed at worker start for their Microsoft.Playwright version. Never edit a fixture or test setup to point at another browser (for example CHROME_BIN); if the fixture reports the browser missing, say so in `attention`.
             - Load Playwright with `require('/opt/claude-code/node_modules/playwright-core')`, or in an ES module with `import { chromium } from '/opt/claude-code/node_modules/playwright-core/index.mjs'` (an absolute path, because ES module resolution ignores `NODE_PATH`). Launch Chromium with `chromium.launch({ executablePath: process.env.CHROME_BIN })`.
             - For every change to rendered UI, take viewport-sized screenshots at the narrowest and widest widths the layout supports. Shoot the viewport, not the full page, unless the change sits below the fold. `Read` each image and judge it against the issue's intent and acceptance criteria: layout, spacing, overflow, alignment, states, a blank page, an error overlay, a login wall. Fix what is wrong and retake the screenshots, at most once.
             - Render only local content, and keep scratch scripts and screenshots under `/tmp`, outside the repository.
@@ -871,6 +956,22 @@ internal static partial class SystemPromptBuilder
             - Render the before images from the default branch (`origin/HEAD`) built in a `git worktree` outside the repository, and remove the worktree afterwards.
             - Render only the locally built app. Use fixture, seed or mock data, never real credentials or personal data. Do not capture error overlays that show configuration.
             - When a page cannot be captured (for example it needs a sign-in or a back-end the container lacks), attach what you could capture and explain the gap in `attention`.
+            """;
+    }
+
+    // The Checks Run executes the script from the head commit in a credential-free container and reads exit 127 as
+    // "could not run" (ADR 0146), so a skipped step would pass checks that never ran.
+    private static string BuildChecksScriptSection()
+    {
+        return $"""
+            {ChecksScriptSectionMarker}
+
+            - Foundry decides this pull request's checks by running `{ChecksScript.Path}` from its head commit. Without it, the issue never merges automatically.
+            - If `{ChecksScript.Path}` is missing, add it to build, test and lint the repository. Use an existing CI workflow under `.github/workflows/` as the guide, or derive the commands from the repository when there is none.
+            - Keep it current when your change adds or changes a build, test or lint step.
+            - It runs with `bash` from the repository root in this worker image, with no provider token and no Claude credential.
+            - A tool it needs that is missing must make it exit 127; never skip a step.
+            - Run `bash {ChecksScript.Path}` before you finish and fix the failures it reports.
             """;
     }
 
@@ -908,13 +1009,14 @@ internal static partial class SystemPromptBuilder
         DispatchContext.Revision revision,
         IReadOnlyList<FailingJobLog> failingJobLogs,
         CiTestReport? testReport,
-        CommentImages images) =>
+        IssueImages images,
+        string defaultBranchHead) =>
         revision.Trigger switch
         {
             RevisionTrigger.ReviewFeedback rf => BuildRevisionSection(promptFloor, revision.BranchName, revision.PullRequestUrl, rf, images),
             RevisionTrigger.ReviewFindings findings => BuildReviewFindingsSection(promptFloor, revision.BranchName, findings),
             RevisionTrigger.FailedChecks fc => BuildFailingChecksSection(promptFloor, revision.BranchName, fc, failingJobLogs, testReport),
-            RevisionTrigger.RebaseConflict => BuildRebaseConflictSection(promptFloor, revision.BranchName),
+            RevisionTrigger.RebaseConflict => BuildRebaseConflictSection(promptFloor, revision.BranchName, defaultBranchHead),
             RevisionTrigger.InputProvided => BuildInputProvidedSection(promptFloor, revision.BranchName),
             RevisionTrigger.SpecChanged => BuildSpecChangedSection(promptFloor, revision.BranchName),
             _ => throw new UnreachableException($"Unhandled RevisionTrigger variant: {revision.Trigger.GetType().Name}"),
@@ -925,7 +1027,7 @@ internal static partial class SystemPromptBuilder
         string branchName,
         string pullRequestUrl,
         RevisionTrigger.ReviewFeedback reviewFeedback,
-        CommentImages images)
+        IssueImages images)
     {
         // Measure the fixed floor so we know how many bytes we can spend on comments.
         // Normalise now (same as the main Build normalisation pass) for accurate measurement.
@@ -1413,7 +1515,7 @@ internal static partial class SystemPromptBuilder
 
     // Foundry's rebase of the branch through the Publisher conflicted (ADR 0087). The worker rebases the branch
     // itself and resolves the conflicts at each stop; the Publisher pushes the rebased tip with a lease (ADR 0101).
-    private static string BuildRebaseConflictSection(string promptFloor, string branchName)
+    private static string BuildRebaseConflictSection(string promptFloor, string branchName, string defaultBranchHead)
     {
         string normalisedFloor = promptFloor.Replace("\r\n", "\n", StringComparison.Ordinal);
 
@@ -1426,6 +1528,7 @@ internal static partial class SystemPromptBuilder
         sb.AppendLine(CultureInfo.InvariantCulture, $"<branch-name>{EncodeForXmlData(branchName)}</branch-name>");
         sb.AppendLine("Check out that existing branch, then:");
         sb.AppendLine("1. Rebase the branch onto the default branch with `git rebase origin/HEAD`.");
+        sb.AppendLine(RenderNoFetchFact(defaultBranchHead));
         sb.AppendLine("2. At each stop, resolve every conflict and preserve both the branch's intent and the default branch's changes. Stage the resolved files and continue with `git rebase --continue` until the rebase completes.");
         sb.Append("3. Run the tests, fix anything the rebase broke, and commit the fixes.");
 
@@ -1677,7 +1780,7 @@ internal static partial class SystemPromptBuilder
     private static string EncodeForXmlAttribute(string value) =>
         EncodeForXmlData(value).Replace("\"", "&quot;", StringComparison.Ordinal);
 
-    private static string FormatComment(ReviewComment comment, CommentImages images)
+    private static string FormatComment(ReviewComment comment, IssueImages images)
     {
         string imageLines = ImageLines(comment, images);
 
@@ -1690,7 +1793,7 @@ internal static partial class SystemPromptBuilder
     }
 
     // Indented under the comment's list item, so each image line reads as part of that comment.
-    private static string ImageLines(ReviewComment comment, CommentImages images) =>
+    private static string ImageLines(ReviewComment comment, IssueImages images) =>
         EncodeForXmlData(images.LinesFor(comment.Body).Replace("\n", "\n  ", StringComparison.Ordinal));
 
     /// <summary>
@@ -1778,14 +1881,14 @@ internal static partial class SystemPromptBuilder
         IReadOnlyList<TriageDecision> Decisions,
         int OmittedCommentCount = 0)
     {
-        public static List<LogRound> FromLog(IReadOnlyList<Clarification> log, CommentImages images) =>
+        public static List<LogRound> FromLog(IReadOnlyList<Clarification> log, IssueImages images) =>
             [.. log.Select(round => round switch
             {
                 Clarification.Asked asked => new LogRound(
                     LogRoundKind.Asked,
                     asked.Questions,
                     asked.AskedAt,
-                    asked.Input is { } input ? Render(input) : null,
+                    asked.Input is { } input ? Render(input, images) : null,
                     asked.Decisions),
                 Clarification.Decided decided => new LogRound(
                     LogRoundKind.Decided,
@@ -1805,7 +1908,7 @@ internal static partial class SystemPromptBuilder
 
         // A comment with a line but no path names no place in the change, so only a path anchors it.
         // Each comment's image lines follow its body, so they are cut with it.
-        private static string Render(IReadOnlyList<ReviewComment> comments, CommentImages images) =>
+        private static string Render(IReadOnlyList<ReviewComment> comments, IssueImages images) =>
             string.Join("\n\n", comments.Select(comment => comment switch
             {
                 { FilePath: { } path, Line: { } line } => $"On {path}:{line.ToString(CultureInfo.InvariantCulture)}:\n{comment.Body}",
@@ -1813,10 +1916,11 @@ internal static partial class SystemPromptBuilder
                 _ => comment.Body,
             } + images.LinesFor(comment.Body)));
 
-        private static string Render(ClarificationInput input) =>
+        // The answer's image lines follow its text, so they are cut with it.
+        private static string Render(ClarificationInput input, IssueImages images) =>
             string.Join("\n\n", input.Parts.Select(part => part switch
             {
-                InputPart.Comments comments => comments.Text,
+                InputPart.Comments comments => WithImageLines(comments.Text, images),
                 InputPart.DescriptionEdited => "The issue description was edited after the question was posted.",
                 InputPart.BranchUpdated { FromSha: { } fromSha } branchUpdated =>
                     $"Someone pushed to the branch after the question was posted: {fromSha}..{branchUpdated.ToSha}. "

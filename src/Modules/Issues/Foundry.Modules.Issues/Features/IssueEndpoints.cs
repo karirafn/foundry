@@ -14,11 +14,14 @@ internal static class IssueEndpoints
         GetIssues.Endpoint.Map(group);
         GetIssueCounts.Endpoint.Map(group);
         GetIssueById.Endpoint.Map(group);
+        Timeline.GetIssueTimeline.Endpoint.Map(group);
         RetryIssue.Endpoint.Map(group);
         RetryIssueFresh.Endpoint.Map(group);
         RetryTriage.Endpoint.Map(group);
         RetryReview.Endpoint.Map(group);
         FixChecks.Endpoint.Map(group);
+        RunChecksAgain.Endpoint.Map(group);
+        RevertedFiles.AllowRevertedFiles.Endpoint.Map(group);
         SkipTriage.Endpoint.Map(group);
         Retriage.Endpoint.Map(group);
         AwaitingInput.ContinueWithoutAnswer.Endpoint.Map(group);

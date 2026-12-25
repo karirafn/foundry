@@ -33,7 +33,7 @@ describe('RevertedFilesComponent', () => {
     expect(headingId).toBeTruthy();
     const heading = el.querySelector(`#${headingId}`);
     expect(heading).not.toBeNull();
-    expect(text(heading!)).toBe('Reverted files');
+    expect(text(heading!)).toBe('Reverted by the diff gate');
   });
 
   it('should explain that the files were reverted in a separate commit', () => {
@@ -124,5 +124,30 @@ describe('RevertedFilesComponent', () => {
     const idA = (a.nativeElement as HTMLElement).querySelector('ul')?.getAttribute('aria-labelledby');
     const idB = (b.nativeElement as HTMLElement).querySelector('ul')?.getAttribute('aria-labelledby');
     expect(idA).not.toBe(idB);
+  });
+
+  it('lists sha256 and a provider link when the run recorded them, and omits the link without a URL', () => {
+    // Arrange
+    const files: RevertedFile[] = [
+      { path: 'a.png', reason: 'binary', sizeBytes: 10, sha256: 'c'.repeat(64), fileUrl: 'https://gitlab.com/acme/api/-/blob/abc/a.png' },
+      { path: 'b.png', reason: 'binary', sizeBytes: 10, sha256: 'd'.repeat(64), fileUrl: null },
+      { path: 'c.png', reason: 'binary', sizeBytes: 10 },
+    ];
+    TestBed.configureTestingModule({ imports: [RevertedFilesComponent] });
+    const fixture = TestBed.createComponent(RevertedFilesComponent);
+    fixture.componentRef.setInput('files', files);
+    fixture.componentRef.setInput('providerType', 'gitlab');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Assert
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('a'));
+    expect(links.length).toBe(1);
+    expect(links[0].textContent?.trim()).toBe('Open on GitLab');
+    expect(links[0].rel).toBe('noopener noreferrer');
+    expect(Array.from(el.querySelectorAll('.reverted-files__sha')).map((e) => e.textContent?.trim())).toEqual([
+      `sha256 ${'c'.repeat(64)}`,
+      `sha256 ${'d'.repeat(64)}`,
+    ]);
   });
 });

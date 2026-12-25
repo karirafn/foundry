@@ -23,14 +23,14 @@ public sealed class PendingFiling
 
     private static Suggestion RaiseWithPendingRequest()
     {
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         suggestion.RequestIssue(IssueText, Repository, RequestedAt).IsSuccess.ShouldBeTrue();
         return suggestion;
     }
 
     private static Suggestion RaiseOneVerdictShortOfStaleWithPendingRequest()
     {
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         for (int verdict = 1; verdict < ImprovementThresholds.RetrospectivesUntilStale; verdict++)
         {
             suggestion.CountUncitedRetrospective(RaisedAt.AddHours(verdict), RoleRunId);

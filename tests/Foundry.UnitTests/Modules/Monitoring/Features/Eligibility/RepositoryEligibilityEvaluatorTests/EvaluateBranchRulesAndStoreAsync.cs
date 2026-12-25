@@ -581,6 +581,141 @@ public sealed class EvaluateBranchRulesAndStoreAsync
         ineligible.Violations.ShouldHaveSingleItem().Rule.ShouldStartWith(EligibilityViolationInfo.NoCredentialRulePrefix);
     }
 
+    private static GitHubCredential CreateTokenCredential() =>
+        GitHubCredential.Create(
+            AccountName.Create("test").ValueOrThrow(),
+            new IssuedToken("token", new TokenExpiry.NotChecked()),
+            BaseUrl.Create("https://github.com").ValueOrThrow());
+
+    private static async Task<MonitoredRepository> PlanLimitedRepoAsync()
+    {
+        MonitoredRepository repo = CreateRepo(verdict: new WriteProbeVerdict.Granted());
+        await CreateSut(
+                resolver: new StubCredentialResolver(CreateTokenCredential()),
+                providerFactory: new StubProviderFactory(Result<BranchProtection>.Ok(BranchProtection.UnavailableOnPlan("main"))))
+            .EvaluateBranchRulesAndStoreAsync(repo, CancellationToken.None);
+        return repo;
+    }
+
+    [Fact]
+    public async Task WhenThePlanOffersNoBranchRules_SetsEligibleAndRecordsThePlanLimit()
+    {
+        // Arrange / Act
+        MonitoredRepository repo = await PlanLimitedRepoAsync();
+
+        // Assert
+        repo.ShouldSatisfyAllConditions(
+            () => repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Eligible>()
+                .BranchRulesUnavailableOnPlan.ShouldBeTrue(),
+            () => repo.BranchRulesUnavailableOnPlan.ShouldBeTrue());
+    }
+
+    [Fact]
+    public async Task WhenAPlanLimitedRepositoryLaterOffersBranchRules_ClearsThePlanLimit()
+    {
+        // Arrange
+        MonitoredRepository repo = await PlanLimitedRepoAsync();
+        RepositoryEligibilityEvaluator sut = CreateSut(
+            resolver: new StubCredentialResolver(CreateTokenCredential()),
+            providerFactory: new StubProviderFactory(Result<BranchProtection>.Ok(new BranchProtection("main", false, false, false))));
+
+        // Act
+        await sut.EvaluateBranchRulesAndStoreAsync(repo, CancellationToken.None);
+
+        // Assert
+        repo.ShouldSatisfyAllConditions(
+            () => repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>(),
+            () => repo.BranchRulesUnavailableOnPlan.ShouldBeFalse());
+    }
+
+    [Fact]
+    public async Task WhenAnOptedInPlanLimitedRepositoryLaterOffersBranchRulesWithoutThem_OwesTheBranchRulesWrite()
+    {
+        // Arrange
+        MonitoredRepository repo = await PlanLimitedRepoAsync();
+        repo.OptInToBranchRules();
+        RepositoryEligibilityEvaluator sut = CreateSut(
+            resolver: new StubCredentialResolver(CreateTokenCredential()),
+            providerFactory: new StubProviderFactory(Result<BranchProtection>.Ok(new BranchProtection("main", false, false, false))));
+
+        // Act
+        await sut.EvaluateBranchRulesAndStoreAsync(repo, CancellationToken.None);
+
+        // Assert
+        repo.BranchRulesWriteOwed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WhenAnOptedInPlanLimitedRepositoryLaterOffersBranchRulesAndHasThem_OwesNothing()
+    {
+        // Arrange
+        MonitoredRepository repo = await PlanLimitedRepoAsync();
+        repo.OptInToBranchRules();
+        RepositoryEligibilityEvaluator sut = CreateSut(
+            resolver: new StubCredentialResolver(CreateTokenCredential()),
+            providerFactory: new StubProviderFactory(Result<BranchProtection>.Ok(new BranchProtection("main", true, true, true))));
+
+        // Act
+        await sut.EvaluateBranchRulesAndStoreAsync(repo, CancellationToken.None);
+
+        // Assert
+        repo.BranchRulesWriteOwed.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenTheBranchRulesReadFailsOnAPlanLimitedRepository_KeepsThePlanLimit()
+    {
+        // Arrange
+        MonitoredRepository repo = await PlanLimitedRepoAsync();
+        RepositoryEligibilityEvaluator sut = CreateSut(
+            resolver: new StubCredentialResolver(CreateTokenCredential()),
+            providerFactory: new StubProviderFactory(Result<BranchProtection>.Fail(GitHubErrors.RateLimitExhausted)));
+
+        // Act
+        await sut.EvaluateBranchRulesAndStoreAsync(repo, CancellationToken.None);
+
+        // Assert
+        repo.ShouldSatisfyAllConditions(
+            () => repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Unreachable>(),
+            () => repo.BranchRulesUnavailableOnPlan.ShouldBeTrue());
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictIsDeniedOnAPlanLimitedRepository_KeepsThePlanLimit()
+    {
+        // Arrange
+        MonitoredRepository repo = await PlanLimitedRepoAsync();
+        repo.SetWriteProbeVerdict(new WriteProbeVerdict.Denied(ProbedAt: DateTimeOffset.UnixEpoch));
+        RepositoryEligibilityEvaluator sut = CreateSut(
+            resolver: new StubCredentialResolver(CreateTokenCredential()),
+            providerFactory: new StubProviderFactory(Result<BranchProtection>.Ok(new BranchProtection("main", false, false, false))));
+
+        // Act
+        await sut.EvaluateBranchRulesAndStoreAsync(repo, CancellationToken.None);
+
+        // Assert
+        repo.BranchRulesUnavailableOnPlan.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WhenThePlanOffersNoBranchRulesAndASourceIsUnreadable_KeepsThePlanLimitBesideTheIneligibility()
+    {
+        // Arrange
+        MonitoredRepository repo = CreateRepo(verdict: new WriteProbeVerdict.Granted());
+        repo.RecordRootListing(new RootNuGetConfig.Invalid("sha", "<configuration", "unexpected end of file"), listingETag: null);
+        RepositoryEligibilityEvaluator sut = CreateSut(
+            resolver: new StubCredentialResolver(CreateTokenCredential()),
+            providerFactory: new StubProviderFactory(Result<BranchProtection>.Ok(BranchProtection.UnavailableOnPlan("main"))));
+
+        // Act
+        await sut.EvaluateBranchRulesAndStoreAsync(repo, CancellationToken.None);
+
+        // Assert
+        repo.ShouldSatisfyAllConditions(
+            () => repo.Eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>(),
+            () => repo.BranchRulesUnavailableOnPlan.ShouldBeTrue());
+    }
+
     private sealed class NullCredentialResolver : ICredentialResolver
     {
         public Task<Credential?> ResolveAsync(

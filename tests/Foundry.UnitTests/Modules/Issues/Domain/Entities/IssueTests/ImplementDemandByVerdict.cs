@@ -80,7 +80,7 @@ public sealed class ImplementDemandByVerdict
             .Claim(WorkerRunId.New(), Now)
             .MarkRebasePending(Now, Now)
             .MarkChecksPending(new RebaseOutcome.UpToDate(), Now)
-            .ToReview(new ChecksOutcome.Passed(), Head, Now)
+            .ToReviewMarkedReady(new ChecksOutcome.Passed(), Head, Now)
             .RetriageRewrittenSpec(Now)
             .Claim(WorkerRunId.New(), Now);
 }

@@ -8,7 +8,7 @@ using ProviderChecks = Foundry.Modules.Monitoring.Features.Providers.Checks.Chec
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.Providers.IssueFiling;
 using Foundry.Modules.Monitoring.Features.Providers.Merge;
-using Foundry.Modules.Monitoring.Features.Providers.ReviewImages;
+using Foundry.Modules.Monitoring.Features.Providers.IssueImages;
 using Foundry.Modules.Monitoring.Features.Providers.RootDirectory;
 using Foundry.Modules.Monitoring.Features.Providers.TrackerReads;
 using Foundry.Shared;
@@ -54,6 +54,18 @@ internal interface IIssueProvider
     Task<Result<BranchHead>> GetBranchHeadAsync(
         RepositorySlug slug,
         string branchName,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<BranchHead>.Fail(TrackerReadErrors.NotSupported()));
+
+    /// <summary>
+    /// Reads where the repository's default branch points: its name, then its head, as
+    /// <see cref="GetBranchHeadAsync"/> reports it. The name is read each time rather than stored, so a rename is
+    /// followed at once.
+    /// </summary>
+    /// <remarks>Providers without a branch-head read keep this default, which fails with
+    /// <see cref="TrackerReadErrors.NotSupportedCode"/> without any provider call.</remarks>
+    Task<Result<BranchHead>> GetDefaultBranchHeadAsync(
+        RepositorySlug slug,
         CancellationToken cancellationToken)
         => Task.FromResult(Result<BranchHead>.Fail(TrackerReadErrors.NotSupported()));
 
@@ -513,7 +525,7 @@ internal interface IIssueProvider
     /// repository's provider; <see langword="null"/> for any other link, which is never fetched with the token.
     /// </summary>
     /// <remarks>Providers without uploads keep this default, so no link is fetched.</remarks>
-    ReviewImageRequest? ResolveReviewImage(RepositorySlug slug, string link) => null;
+    IssueImageRequest? ResolveIssueImage(RepositorySlug slug, string link) => null;
 
     /// <summary>
     /// Retries the CI job <paramref name="jobId"/> on the commit it ran on. Any answer other than a success fails

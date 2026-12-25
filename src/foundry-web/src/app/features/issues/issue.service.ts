@@ -25,6 +25,8 @@ type PagedIssues = components['schemas']['PagedIssues'];
 // publishPhase (#787) is read defensively until the generated schema carries it.
 type GeneratedIssueSummary = components['schemas']['IssueSummary'] & { publishPhase?: string | null };
 type GeneratedTokenTotal = components['schemas']['TokenTotal'];
+/** A detail as served: its own fields are read as served, its summary is mapped as a board summary is. */
+type ServedIssueDetail = Omit<IssueDetail, 'summary'> & { summary: GeneratedIssueSummary };
 
 const LOAD_ISSUES_ERROR = 'Failed to load issues';
 const LOAD_RESOLVED_ERROR = 'Failed to load resolved issues';
@@ -43,7 +45,8 @@ type IssueAction =
   | 'continue_without_answer'
   | 'retry_post'
   | 'retry_review'
-  | 'fix_checks';
+  | 'fix_checks'
+  | 'run_checks_again';
 
 const AWAITING_INPUT_CONFLICT_ERROR = 'This issue is no longer awaiting input.';
 
@@ -89,6 +92,11 @@ const ISSUE_ACTIONS: Readonly<Record<IssueAction, IssueActionCopy>> = {
     path: 'fix-checks',
     conflictError: "This issue's checks no longer need a fix.",
     error: 'Failed to queue the checks fix.',
+  },
+  run_checks_again: {
+    path: 'run-checks-again',
+    conflictError: "This issue's checks can no longer run again.",
+    error: 'Failed to run the checks again.',
   },
 };
 // Issue ids are GUID-like; anything else (from the wire or a URL) is rejected before use.
@@ -172,6 +180,8 @@ function isDispatchableQueued(issue: IssueSummary): boolean {
   );
 }
 
+const ALLOW_REVERTED_FILES_ERROR = 'Failed to allow the reverted files.';
+
 @Injectable({ providedIn: 'root' })
 export class IssueService {
   private readonly _http = inject(HttpClient);
@@ -216,6 +226,10 @@ export class IssueService {
   readonly queueOrderStale: Signal<boolean> = this._queueOrderStaleSignal.asReadonly();
 
   private _detailSub: Subscription | null = null;
+  // A refresh asked for while a detail request was in flight, and who waits on each request.
+  private _detailQueued = false;
+  private _detailWaiters: ((outcome: LoadOutcome) => void)[] = [];
+  private _queuedDetailWaiters: ((outcome: LoadOutcome) => void)[] = [];
   private _reconcileDebounceHandle: ReturnType<typeof setTimeout> | null = null;
   private _reconcileIntervalHandle: ReturnType<typeof setInterval> | null = null;
   private _resolvedRequestToken = 0;
@@ -331,11 +345,18 @@ export class IssueService {
     );
   }
 
+  /**
+   * Loads the issue's detail, cancelling a detail request already in flight; the request it starts
+   * also stands in for a refresh queued behind the cancelled one.
+   */
   loadDetail(id: string): void {
     this._detailSub?.unsubscribe();
+    this._detailQueued = false;
+    this._detailWaiters.push(...this._queuedDetailWaiters);
+    this._queuedDetailWaiters = [];
     this._detailErrorSignal.set(null);
     this.detailLoading.set(true);
-    this._detailSub = this._http.get<IssueDetail>(`/api/issues/${encodeURIComponent(id)}`).subscribe({
+    this._detailSub = this._getDetail(id).subscribe({
       next: (detail) => {
         const selected = this.selectedIssueId();
         if (selected !== null && selected !== id) {
@@ -345,6 +366,7 @@ export class IssueService {
         this.detailLoading.set(false);
         this._detailErrorSignal.set(null);
         this._detailMissingSignal.set(false);
+        this._detailSettled(id, 'loaded');
       },
       error: (err: HttpErrorResponse) => {
         const selected = this.selectedIssueId();
@@ -355,13 +377,52 @@ export class IssueService {
         this.detailLoading.set(false);
         this._detailErrorSignal.set(LOAD_DETAIL_ERROR);
         this._detailMissingSignal.set(err.status === 404);
+        this._detailSettled(id, 'failed');
       },
     });
   }
 
-  /** The issue's detail, read without touching the pane's; null when it cannot be loaded. */
+  /**
+   * Refetches the selected issue's detail, coalesced: with no request in flight it starts one;
+   * with one in flight it queues a single follow-up, run once that request settles. Resolves once
+   * a request started after this call has settled.
+   */
+  refreshDetail(): Promise<LoadOutcome> {
+    const id = this.selectedIssueId();
+    if (id === null) {
+      return Promise.resolve('loaded');
+    }
+    return new Promise<LoadOutcome>((resolve) => {
+      if (this._detailSub !== null && !this._detailSub.closed) {
+        this._detailQueued = true;
+        this._queuedDetailWaiters.push(resolve);
+        return;
+      }
+      this._detailWaiters.push(resolve);
+      this.loadDetail(id);
+    });
+  }
+
+  // Nothing is left to load once the selection clears, so whoever waits is released.
+  private _resolveDetailWaiters(): void {
+    const waiters = [...this._detailWaiters, ...this._queuedDetailWaiters];
+    this._detailWaiters = [];
+    this._queuedDetailWaiters = [];
+    waiters.forEach((resolve) => resolve('loaded'));
+  }
+
+  private _detailSettled(id: string, outcome: LoadOutcome): void {
+    const waiters = this._detailWaiters;
+    this._detailWaiters = [];
+    if (this._detailQueued) {
+      this.loadDetail(id);
+    }
+    waiters.forEach((resolve) => resolve(outcome));
+  }
+
+  /** The issue's detail, read without touching the page's; null when it cannot be loaded. */
   fetchDetail(id: string): Observable<IssueDetail | null> {
-    return this._http.get<IssueDetail>(`/api/issues/${encodeURIComponent(id)}`).pipe(
+    return this._getDetail(id).pipe(
       catchError((err: HttpErrorResponse) => {
         console.error(err);
         return of(null);
@@ -377,8 +438,12 @@ export class IssueService {
     this._detailMissingSignal.set(false);
 
     if (id === null) {
+      this._detailSub?.unsubscribe();
+      this._detailQueued = false;
       this.selectedIssueId.set(null);
       this.issueDetail.set(null);
+      this.detailLoading.set(false);
+      this._resolveDetailWaiters();
       return;
     }
 
@@ -440,6 +505,32 @@ export class IssueService {
     return this._runIssueAction(id, 'fix_checks');
   }
 
+  /** Runs Foundry's checks of a `review` issue's verified head once more after they could not run. */
+  runChecksAgain(id: string): Observable<string | null> {
+    return this._runIssueAction(id, 'run_checks_again');
+  }
+
+  /**
+   * Asks Foundry to allow the named reverted files, against the head the person saw. Null on success; the
+   * server's message on 400 or 409, which also reloads a detail that moved on.
+   */
+  allowRevertedFiles(id: string, paths: readonly string[], headSha: string): Observable<string | null> {
+    return this._http
+      .post(`/api/issues/${encodeURIComponent(id)}/allow-reverted-files`, { paths, headSha })
+      .pipe(
+        tap(() => this._reloadIfOpen(id)),
+        map(() => null),
+        catchError((err: HttpErrorResponse) => {
+          console.error(err);
+          if (err.status === 409) {
+            this._reloadIfOpen(id);
+          }
+          const detail = (err.error as { detail?: unknown } | null)?.detail;
+          return of(typeof detail === 'string' && detail !== '' ? detail : ALLOW_REVERTED_FILES_ERROR);
+        }),
+      );
+  }
+
   private _runIssueAction(id: string, action: IssueAction): Observable<string | null> {
     const copy = ISSUE_ACTIONS[action];
     return this._postAction(id, copy.path, (err) => (err.status === 409 ? copy.conflictError : copy.error));
@@ -460,11 +551,11 @@ export class IssueService {
     );
   }
 
-  // A board row acts on issues the pane does not show; reloading those would replace the pane's detail
+  // A board row acts on issues the page does not show; reloading those would replace the page's detail
   // request, and IssueUpdated delivers the row's new summary anyway.
   private _reloadIfOpen(id: string): void {
     if (this.selectedIssueId() === id) {
-      this.loadDetail(id);
+      void this.refreshDetail();
     }
   }
 
@@ -516,7 +607,7 @@ export class IssueService {
     }
 
     if (this.selectedIssueId() === updated.id) {
-      this.loadDetail(updated.id);
+      void this.refreshDetail();
     }
 
     this._scheduleDebouncedReconcile();
@@ -568,6 +659,12 @@ export class IssueService {
     return result;
   }
 
+  private _getDetail(id: string): Observable<IssueDetail> {
+    return this._http.get<ServedIssueDetail>(`/api/issues/${encodeURIComponent(id)}`).pipe(
+      map((detail) => ({ ...detail, summary: this._toDomainIssueSummary(detail.summary, detail.state) })),
+    );
+  }
+
   // Maps a generated schema IssueSummary to the domain IssueSummary. Callers must pass the state
   // already narrowed to IssueState (via isKnownState type guard) to avoid an unsafe cast.
   // The generated schema uses number | string for numeric fields (openapi-typescript widens integer
@@ -611,6 +708,8 @@ export class IssueService {
       pullRequestMerged: i.pullRequestMerged ?? null,
       blockedBy: (i.blockedBy ?? []).map((n) => this._toFiniteNumber(n)),
       awaitsPostmortem: i.awaitsPostmortem === true,
+      conflictWaitsFor: i.conflictWaitsFor == null ? null : this._toFiniteNumber(i.conflictWaitsFor),
+      pullRequestMarkedReady: i.pullRequestMarkedReady,
       ...(i.lifecycle ? { lifecycle: i.lifecycle.map(toLifecycleStep) } : {}),
       ...toPlacement(i),
     };

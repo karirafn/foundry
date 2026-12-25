@@ -1268,6 +1268,11 @@ internal sealed partial class GitLabHttpClient(
             return error with { Kind = ErrorKind.Unauthorized };
         }
 
+        if (response.StatusCode == HttpStatusCode.TooManyRequests || statusCode >= 500)
+        {
+            return error with { Kind = ErrorKind.Transient };
+        }
+
         return error;
     }
 
@@ -1367,7 +1372,10 @@ internal static class GitLabErrors
 
     public static readonly Error RateLimitExhausted = new(
         "GitLab.RateLimitExhausted",
-        "GitLab API rate limit exhausted. Wait before retrying.");
+        "GitLab API rate limit exhausted. Wait before retrying.")
+    {
+        Kind = ErrorKind.Transient,
+    };
 
     public static readonly Error InvalidMergeRequestUrl = new(
         "GitLab.InvalidMergeRequestUrl",

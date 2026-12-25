@@ -208,7 +208,7 @@ public sealed class RunResultSummaryCapture : WorkerDispatchServiceTestBase
             .Append("2026-11-02T17:40:00.000000000Z " + StreamJsonFixtures.RecordedResultLine);
         string logs = string.Join('\n', lines);
         logs.Length.ShouldBeGreaterThan(65_536);
-        ContainerOutputParser parser = new(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+        ContainerOutputParser parser = new(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
         StubPostExitProviderQueries queries = new(
             hasCommits: true,
             mergeRequest: new MergeRequestByBranch(MergeRequestPresence.Open, "https://github.com/owner/repo/pull/1"));
@@ -249,6 +249,8 @@ public sealed class RunResultSummaryCapture : WorkerDispatchServiceTestBase
         public Toolchain? ParseToolchain(string? fullLog) => null;
 
         public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
+
+        public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
 
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }

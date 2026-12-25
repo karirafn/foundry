@@ -22,6 +22,7 @@ const MOCK_REPO: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: '2026-06-14T12:00:00Z',
   eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
 };
@@ -41,6 +42,7 @@ const MOCK_REPO_2: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: null,
   eligibility: { status: 'ineligible', violations: [{ rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' }], warnings: [], reason: null },
 };
@@ -60,6 +62,7 @@ const MOCK_REPO_INELIGIBLE: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: '2026-06-14T12:00:00Z',
   eligibility: {
     status: 'ineligible',
@@ -86,6 +89,7 @@ const MOCK_REPO_MULTI_VIOLATIONS: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: '2026-06-14T12:00:00Z',
   eligibility: {
     status: 'ineligible',
@@ -113,6 +117,7 @@ const MOCK_REPO_NULL_ELIGIBILITY: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: null,
   eligibility: null,
 };
@@ -132,6 +137,7 @@ const MOCK_REPO_UNREACHABLE: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: '2026-06-14T12:00:00Z',
   eligibility: { status: 'unreachable', violations: [], warnings: [], reason: null },
 };
@@ -151,6 +157,7 @@ const MOCK_REPO_RATE_LIMITED: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: '2026-06-14T12:00:00Z',
   eligibility: { status: 'unreachable', violations: [], warnings: [], reason: 'rate-limited' },
 };
@@ -170,6 +177,7 @@ const MOCK_REPO_PAUSED: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: '2026-06-14T12:00:00Z',
   eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
 };
@@ -882,6 +890,37 @@ describe('RepositoryListComponent', () => {
       expect(btn?.textContent?.trim()).toBe('Apply branch rules');
     });
 
+    it('should list the refused automatic write after the violations and keep the Apply button', () => {
+      // Arrange
+      const refused: RepositorySummary = { ...BRANCH_RULES_REPO, branchRulesWriteRefusedAt: '2026-12-22T09:30:00Z' };
+
+      // Act
+      const { el } = setup({ repositories: [refused] });
+
+      // Assert
+      const lines = el.querySelectorAll('.repository-list__problem-list li');
+      expect(lines.length).toBe(3);
+      expect(lines[2]?.textContent?.trim()).toBe(
+        "Foundry couldn't write the branch rules when GitHub started offering them: the account token isn't allowed to change rules on this repository. It needs Administration (read and write).",
+      );
+      expect(el.querySelector('.repository-list__apply-rules-btn')).toBeTruthy();
+    });
+
+    it('should not list a refused automatic write once the repository is eligible', () => {
+      // Arrange
+      const eligible: RepositorySummary = {
+        ...BRANCH_RULES_REPO,
+        branchRulesWriteRefusedAt: '2026-12-22T09:30:00Z',
+        eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
+      };
+
+      // Act
+      const { el } = setup({ repositories: [eligible] });
+
+      // Assert
+      expect(el.textContent).not.toContain("Foundry couldn't write the branch rules");
+    });
+
     it('should not show the button when any violation is not a branch-protection violation', () => {
       // Arrange
       const mixed: RepositorySummary = {
@@ -1146,6 +1185,7 @@ describe('RepositoryListComponent', () => {
       rebaseAfterRun: true,
       mergeWhenChecksPass: false,
       reviewPullRequests: true,
+      branchRulesUnavailableOnPlan: false,
       webhookStatus: 'not-configured',
     };
     const SECOND: RepositorySummary = { ...BASE, id: '00000000-0000-0000-0000-000000000102', slug: 'acme/web', position: 1 };

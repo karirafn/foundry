@@ -6,6 +6,7 @@ using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Issues.Features.Claiming;
+using Foundry.Modules.Issues.Features.RevertedFiles;
 using Foundry.Modules.Issues.Features.StateChanges;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
@@ -26,9 +27,13 @@ internal sealed class IssueQueries(
     InFlightWorkerCountQuery inFlightWorkerCountQuery,
     IGlobalSettingsQueries globalSettingsQueries,
     IMergeQueueQueries mergeQueueQueries,
+    IReviewConflictQueries reviewConflictQueries,
     IRepositoryLifecycleSettingsQueries lifecycleSettingsQueries,
     IPostmortemStatusQueries postmortemStatusQueries,
     IPendingPostmortemQueries pendingPostmortemQueries,
+    IRevertedFileRestoreQueries revertedFileRestoreQueries,
+    IChecksRunQueries checksRunQueries,
+    IChecksRunWaitQueries checksRunWaitQueries,
     TimeProvider timeProvider) : IIssueQueries
 {
     public async Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(
@@ -121,6 +126,21 @@ internal sealed class IssueQueries(
         return numbers.ToHashSet();
     }
 
+    public async Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+        MonitoredRepositoryId repositoryId,
+        CancellationToken cancellationToken)
+    {
+        return await db.Set<MarkReadyPendingIssue>()
+            .AsNoTracking()
+            .Where(i => i.MonitoredRepositoryId == repositoryId)
+            .Select(i => new MarkReadyPendingIssueInfo(
+                i.IssueNumber,
+                i.PullRequestUrl,
+                i.EnteredStateAt,
+                i.IsPullRequestMarkedReady))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
         MonitoredRepositoryId repositoryId,
         CancellationToken cancellationToken)
@@ -135,7 +155,11 @@ internal sealed class IssueQueries(
                 i.FeedbackCutoffAt,
                 i.VerifiedHeadSha,
                 i.ChecksOutcome is ChecksOutcome.Passed,
-                i.IsPullRequestMarkedReady))
+                i.IsPullRequestMarkedReady,
+                i.BranchName,
+                i.EnteredStateAt,
+                i.RebaseConflictAttempts,
+                RebasePendingIssue.MaxRebaseConflictAttempts))
             .ToListAsync(cancellationToken);
     }
 
@@ -197,6 +221,7 @@ internal sealed class IssueQueries(
                 i.PullRequestUrl,
                 i.EnteredChecksPendingAt,
                 i.FeedbackCutoffAt,
+                i.BranchName,
                 i.OwedChecksRetryHeadSha,
                 i.ChecksRetriedAt,
                 i.InfrastructureChecksRetryHeadSha))
@@ -365,6 +390,8 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases = await GetRunPhasesAsync(issues, cancellationToken);
         IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting =
             await GetCatchUpWaitingAsync(issues, cancellationToken);
+        IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int> conflictWaits =
+            await GetConflictWaitsAsync(issues, cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repositoryIds, cancellationToken);
         PostmortemStatuses postmortems =
@@ -380,6 +407,7 @@ internal sealed class IssueQueries(
                 runAggregates,
                 runPhases,
                 catchUpWaiting,
+                conflictWaits,
                 lifecycleSettings,
                 postmortems,
                 slotHolders))
@@ -474,6 +502,25 @@ internal sealed class IssueQueries(
         return await mergeQueueQueries.GetWaitingIssuesAsync(repositoryIds, cancellationToken);
     }
 
+    // Only a review issue's conflict fix can wait for another's, so the conflict checks are read only when the batch
+    // holds one.
+    private async Task<IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int>> GetConflictWaitsAsync(
+        IReadOnlyCollection<Issue> issues,
+        CancellationToken cancellationToken)
+    {
+        List<(MonitoredRepositoryId RepositoryId, int IssueNumber, string? PullRequestHeadSha)> reviewIssues = issues
+            .OfType<ReviewIssue>()
+            .Select(i => (i.MonitoredRepositoryId, i.IssueNumber, i.VerifiedHeadSha))
+            .ToList();
+
+        if (reviewIssues.Count == 0)
+        {
+            return new Dictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int>();
+        }
+
+        return await reviewConflictQueries.GetConflictWaitsAsync(reviewIssues, cancellationToken);
+    }
+
     // The board reads a non-null publish phase as "no longer running", so a starting run leaves it null.
     private static string? PublishPhaseName(
         Issue issue,
@@ -515,6 +562,11 @@ internal sealed class IssueQueries(
             return null;
         }
 
+        return await BuildSummaryAsync(issue, cancellationToken);
+    }
+
+    private async Task<IssueSummary> BuildSummaryAsync(Issue issue, CancellationToken cancellationToken)
+    {
         HashSet<MonitoredRepositoryId> repoIds = [issue.MonitoredRepositoryId];
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryDisplayInfo> displayInfos = await slugQueries.GetRepositoryDisplayInfoAsync(
             repoIds,
@@ -536,6 +588,8 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases = await GetRunPhasesAsync([issue], cancellationToken);
         IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting =
             await GetCatchUpWaitingAsync([issue], cancellationToken);
+        IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int> conflictWaits =
+            await GetConflictWaitsAsync([issue], cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repoIds, cancellationToken);
         PostmortemStatuses postmortems =
@@ -550,6 +604,7 @@ internal sealed class IssueQueries(
             runAggregates,
             runPhases,
             catchUpWaiting,
+            conflictWaits,
             lifecycleSettings,
             postmortems,
             slotHolders);
@@ -562,6 +617,7 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<Guid, RunAggregate> runAggregates,
         IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases,
         IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting,
+        IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int> conflictWaits,
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings,
         PostmortemStatuses postmortems,
         IReadOnlySet<Guid> slotHolders)
@@ -622,7 +678,11 @@ internal sealed class IssueQueries(
             HoldsSlot: slotHolders.Contains(issue.Id.Value),
             PullRequestMerged: (issue as CompletedIssue)?.PullRequestMerged,
             BlockedBy: BlockersOf(issue)?.Select(blocker => blocker.IssueNumber).ToList() ?? [],
-            AwaitsPostmortem: IssueLifecyclePath.AwaitsPostmortem(issue, latestPostmortem, postmortems.Now));
+            AwaitsPostmortem: IssueLifecyclePath.AwaitsPostmortem(issue, latestPostmortem, postmortems.Now),
+            ConflictWaitsFor: conflictWaits.TryGetValue((issue.MonitoredRepositoryId, issue.IssueNumber), out int holder)
+                ? holder
+                : null,
+            PullRequestMarkedReady: issue.IsPullRequestMarkedReady);
     }
 
     private static string? QuestionPostStatusName(Issue issue) =>
@@ -775,8 +835,13 @@ internal sealed class IssueQueries(
             issue,
             BuildStateDetails(issue, transientRetry),
             cancellationToken);
+        stateDetails = await WithConflictWaitAsync(issue, stateDetails, cancellationToken);
         stateDetails = await WithReminderDueAsync(issue, stateDetails, cancellationToken);
         stateDetails = WithLatestReview(issue, stateDetails);
+        IssueSummary summary = await BuildSummaryAsync(issue, cancellationToken);
+        (IReadOnlyList<RevertedFileOfferDetails> offers, RevertedFileRestoreDetails? restore) =
+            await BuildRevertedFilesAsync(issue, cancellationToken);
+        ChecksRunDetails? checksRun = await BuildChecksRunAsync(issue, cancellationToken);
 
         return new IssueDetail(
             Id: issue.Id.Value,
@@ -795,8 +860,191 @@ internal sealed class IssueQueries(
             RunKind: RunKindName(issue.RunKind),
             ImplementDemand: issue.TriageVerdict is TriageVerdict.Ready ? issue.ImplementDemand : null,
             DemandReason: (issue.TriageVerdict as TriageVerdict.Ready)?.DemandReason,
-            DemandEscalated: issue.DemandEscalated);
+            DemandEscalated: issue.DemandEscalated,
+            Summary: summary,
+            RevertedFileOffers: offers,
+            RevertedFileRestore: restore,
+            ChecksRun: checksRun);
     }
+
+    /// <summary>
+    /// The Checks Run behind the issue's checks verdict, read only for a repository whose checks Foundry runs (the
+    /// source the checks gate reads, ADR 0146). A verdict bound to a head (ADR 0106) shows that head's run; in
+    /// <c>checks_pending</c> and <c>merge_pending</c> no head is stored, so the issue's newest run is shown.
+    /// </summary>
+    private async Task<ChecksRunDetails?> BuildChecksRunAsync(Issue issue, CancellationToken cancellationToken)
+    {
+        if (issue is not (ReviewIssue or MarkReadyPendingIssue or ChecksPendingIssue or MergePendingIssue))
+        {
+            return null;
+        }
+
+        IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> settings =
+            await lifecycleSettingsQueries.GetLifecycleSettingsAsync(
+                new HashSet<MonitoredRepositoryId> { issue.MonitoredRepositoryId },
+                cancellationToken);
+
+        if (!settings.TryGetValue(issue.MonitoredRepositoryId, out RepositoryLifecycleSettings? repositorySettings)
+            || !repositorySettings.ChecksRunByFoundry)
+        {
+            return null;
+        }
+
+        string? verifiedHead = issue switch
+        {
+            ReviewIssue review => review.VerifiedHeadSha,
+            MarkReadyPendingIssue markReady => markReady.VerifiedHeadSha,
+            _ => null,
+        };
+
+        ChecksRunSnapshot? run = issue is ReviewIssue or MarkReadyPendingIssue
+            ? verifiedHead is null
+                ? null
+                : await checksRunQueries.FindAsync(issue.MonitoredRepositoryId, verifiedHead, cancellationToken)
+            : await checksRunQueries.FindNewestAsync(issue.MonitoredRepositoryId, issue.IssueNumber, cancellationToken);
+
+        return run?.State switch
+        {
+            null => null,
+            ChecksRunState.Queued => QueuedRun(run, await BuildChecksRunWaitAsync(run.Id, cancellationToken)),
+            ChecksRunState.Running running => new ChecksRunDetails(
+                run.HeadCommit,
+                ChecksRunDetails.RunningState,
+                running.StartedAt,
+                Result: null,
+                ExitCode: null,
+                Fault: null,
+                DurationSeconds: null,
+                LogTail: null,
+                Wait: null),
+            ChecksRunState.Finished finished => new ChecksRunDetails(
+                run.HeadCommit,
+                ChecksRunDetails.FinishedState,
+                finished.FinishedAt - finished.Duration,
+                ResultToken(finished.Result),
+                (finished.Result as ChecksRunResult.Failed)?.ExitCode,
+                (finished.Result as ChecksRunResult.CouldNotRun)?.Fault is { } fault ? FaultToken(fault) : null,
+                (int)Math.Round(finished.Duration.TotalSeconds),
+                finished.LogTail,
+                Wait: null),
+            _ => throw new InvalidOperationException($"Unknown checks run state {run.State.GetType().Name}."),
+        };
+    }
+
+    private static ChecksRunDetails QueuedRun(ChecksRunSnapshot run, ChecksRunWaitDetails? wait) =>
+        new(
+            run.HeadCommit,
+            ChecksRunDetails.QueuedState,
+            StartedAt: null,
+            Result: null,
+            ExitCode: null,
+            Fault: null,
+            DurationSeconds: null,
+            LogTail: null,
+            wait);
+
+    private async Task<ChecksRunWaitDetails?> BuildChecksRunWaitAsync(ChecksRunId id, CancellationToken cancellationToken)
+    {
+        ChecksRunWait? wait = await checksRunWaitQueries.GetWaitAsync(id, cancellationToken);
+
+        switch (wait)
+        {
+            case null:
+                return null;
+            case ChecksRunWait.ChecksRun other:
+                MonitoredRepositoryId otherRepositoryId = MonitoredRepositoryId.From(other.RepositoryId);
+                IReadOnlyDictionary<MonitoredRepositoryId, RepositoryDisplayInfo> infos =
+                    await slugQueries.GetRepositoryDisplayInfoAsync(
+                        new HashSet<MonitoredRepositoryId> { otherRepositoryId },
+                        cancellationToken);
+                return new ChecksRunWaitDetails(
+                    ChecksRunWaitDetails.ChecksRunReason,
+                    infos.TryGetValue(otherRepositoryId, out RepositoryDisplayInfo? info) ? info.Slug : null,
+                    other.IssueNumber);
+            default:
+                return new ChecksRunWaitDetails(WaitToken(wait), RepositorySlug: null, IssueNumber: null);
+        }
+    }
+
+    private static string WaitToken(ChecksRunWait wait) =>
+        wait switch
+        {
+            ChecksRunWait.Docker => ChecksRunWaitDetails.DockerReason,
+            ChecksRunWait.WorkerImage => ChecksRunWaitDetails.WorkerImageReason,
+            ChecksRunWait.ProviderHost => ChecksRunWaitDetails.ProviderHostReason,
+            ChecksRunWait.StartingShortly => ChecksRunWaitDetails.StartingShortlyReason,
+            _ => throw new InvalidOperationException($"Unknown checks run wait {wait.GetType().Name}."),
+        };
+
+    private static string ResultToken(ChecksRunResult result) =>
+        result switch
+        {
+            ChecksRunResult.Passed => ChecksRunDetails.PassedResult,
+            ChecksRunResult.Failed => ChecksRunDetails.FailedResult,
+            ChecksRunResult.CouldNotRun => ChecksRunDetails.CouldNotRunResult,
+            ChecksRunResult.NoChecksScript => ChecksRunDetails.NoChecksScriptResult,
+            _ => throw new InvalidOperationException($"Unknown checks run result {result.GetType().Name}."),
+        };
+
+    private static string FaultToken(ChecksRunFault fault) =>
+        fault switch
+        {
+            ChecksRunFault.CommandNotFound => "command_not_found",
+            ChecksRunFault.OutOfMemory => "out_of_memory",
+            ChecksRunFault.ContainerFailed => "container_failed",
+            ChecksRunFault.BundleFailed => "bundle_failed",
+            ChecksRunFault.SetupFailed => "setup_failed",
+            ChecksRunFault.DaemonFailed => "daemon_failed",
+            ChecksRunFault.NoResult => "no_result",
+            _ => throw new InvalidOperationException($"Unknown checks run fault {fault}."),
+        };
+
+    /// <summary>
+    /// What a person can allow of the files the Diff gate reverted, and how their newest request stands. Only a
+    /// <c>review</c> issue offers files: elsewhere a request could not be made, so nothing is shown.
+    /// </summary>
+    private async Task<(IReadOnlyList<RevertedFileOfferDetails> Offers, RevertedFileRestoreDetails? Restore)> BuildRevertedFilesAsync(
+        Issue issue,
+        CancellationToken cancellationToken)
+    {
+        if (issue is not ReviewIssue review)
+        {
+            return ([], null);
+        }
+
+        IReadOnlyList<RevertedFileOffer> offers = await RevertedFileOffers.OfAsync(
+            review,
+            revertedFileRestoreQueries,
+            cancellationToken);
+        RevertedFileRestoreStatus status = await revertedFileRestoreQueries.GetAsync(
+            review.MonitoredRepositoryId,
+            review.IssueNumber,
+            cancellationToken);
+
+        return (
+            [.. offers.Select(offer => new RevertedFileOfferDetails(offer.Path, offer.Reason, offer.SizeBytes, offer.Sha256, offer.FileUrl))],
+            BuildRestoreDetails(status));
+    }
+
+    private static RevertedFileRestoreDetails? BuildRestoreDetails(RevertedFileRestoreStatus status) =>
+        status switch
+        {
+            RevertedFileRestoreStatus.None => null,
+            RevertedFileRestoreStatus.Pending pending => new RevertedFileRestoreDetails.Pending(pending.RequestedAt, pending.Files),
+            RevertedFileRestoreStatus.Refused refused => new RevertedFileRestoreDetails.Refused(
+                [.. refused.Reasons.Select(refusal => new RevertedFileRestoreReasonDetails(RefusalToken(refusal.Reason), refusal.Path))]),
+            RevertedFileRestoreStatus.Failed => new RevertedFileRestoreDetails.Failed([]),
+            _ => throw new InvalidOperationException($"Unknown restore status {status.GetType().Name}."),
+        };
+
+    private static string RefusalToken(RevertedFileRestoreRefusalReason reason) =>
+        reason switch
+        {
+            RevertedFileRestoreRefusalReason.BlobUnreachable => RevertedFileRestoreReasonDetails.BlobUnreachableReason,
+            RevertedFileRestoreRefusalReason.PathChanged => RevertedFileRestoreReasonDetails.PathChangedReason,
+            RevertedFileRestoreRefusalReason.StaleHead => RevertedFileRestoreReasonDetails.StaleHeadReason,
+            _ => throw new InvalidOperationException($"Unknown restore refusal reason {reason}."),
+        };
 
     /// <summary>
     /// Adds when a posted question's reminder is due, computed as the awaiting-input step computes it. Only a posted
@@ -874,7 +1122,7 @@ internal sealed class IssueQueries(
             _ => throw new InvalidOperationException($"Unknown clarification round {round.GetType().Name}."),
         })];
 
-    private static List<ClarificationDecisionDetails> BuildDecisionDetails(IReadOnlyList<TriageDecision> decisions) =>
+    internal static List<ClarificationDecisionDetails> BuildDecisionDetails(IReadOnlyList<TriageDecision> decisions) =>
         [.. decisions.Select(decision => new ClarificationDecisionDetails(
             decision.Question,
             decision.Decision,
@@ -886,7 +1134,7 @@ internal sealed class IssueQueries(
             },
             decision.Evidence))];
 
-    private static InputPartDetails BuildInputPartDetails(ProviderUrl issueUrl, InputPart part) =>
+    internal static InputPartDetails BuildInputPartDetails(ProviderUrl issueUrl, InputPart part) =>
         part switch
         {
             InputPart.Comments comments => new InputPartDetails.Comments(comments.Text),
@@ -943,6 +1191,24 @@ internal sealed class IssueQueries(
         };
     }
 
+    private async Task<IssueStateDetails?> WithConflictWaitAsync(
+        Issue issue,
+        IssueStateDetails? stateDetails,
+        CancellationToken cancellationToken)
+    {
+        if (stateDetails is null || issue is not ReviewIssue review)
+        {
+            return stateDetails;
+        }
+
+        int? waitsFor = await reviewConflictQueries.GetConflictWaitsForAsync(
+            review.MonitoredRepositoryId,
+            review.IssueNumber,
+            review.VerifiedHeadSha,
+            cancellationToken);
+        return stateDetails with { ConflictWaitsFor = waitsFor };
+    }
+
     private static string GetStateDiscriminator(Issue issue) =>
         issue switch
         {
@@ -963,6 +1229,7 @@ internal sealed class IssueQueries(
             ChecksPendingIssue => "checks_pending",
             RebasePendingIssue => "rebase_pending",
             MergePendingIssue => "merge_pending",
+            MarkReadyPendingIssue => "mark_ready_pending",
             AwaitingInputIssue => "awaiting_input",
             TriageQueuedIssue => "triage_queued",
             TriageInProgressIssue => "triage_in_progress",
@@ -1108,7 +1375,7 @@ internal sealed class IssueQueries(
         return [.. issue.BlockedBy.Select(number => new BlockerDetails(number, verdict?.ReasonFor(number)))];
     }
 
-    private static IssueStateDetails? BuildStateDetails(Issue issue, TransientRetryDetails? transientRetry) =>
+    internal static IssueStateDetails? BuildStateDetails(Issue issue, TransientRetryDetails? transientRetry) =>
         issue switch
         {
             BlockedIssue blocked => new IssueStateDetails(
@@ -1185,7 +1452,8 @@ internal sealed class IssueQueries(
                 MergeOutcome: review.MergeOutcome?.Discriminator,
                 MergeSkippedReason: (review.MergeOutcome as MergeOutcome.Skipped)?.Reason,
                 ReviewOutcome: review.ReviewOutcome?.Discriminator,
-                ReviewSkippedReason: (review.ReviewOutcome as ReviewOutcome.Skipped)?.Reason),
+                ReviewSkippedReason: (review.ReviewOutcome as ReviewOutcome.Skipped)?.Reason,
+                VerifiedHeadSha: review.VerifiedHeadSha),
 
             UnchangedIssue unchanged => new IssueStateDetails(
                 WorkerRunId: unchanged.WorkerRunId.Value,
@@ -1650,6 +1918,8 @@ internal sealed class IssueQueries(
         IReadOnlyDictionary<Guid, WorkerRunPhase> runPhases = await GetRunPhasesAsync(issues, cancellationToken);
         IReadOnlySet<(MonitoredRepositoryId RepositoryId, int IssueNumber)> catchUpWaiting =
             await GetCatchUpWaitingAsync(issues, cancellationToken);
+        IReadOnlyDictionary<(MonitoredRepositoryId RepositoryId, int IssueNumber), int> conflictWaits =
+            await GetConflictWaitsAsync(issues, cancellationToken);
         IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> lifecycleSettings =
             await lifecycleSettingsQueries.GetLifecycleSettingsAsync(repositoryIds, cancellationToken);
         PostmortemStatuses postmortems = await GetPostmortemStatusesAsync(issueIds, now, cancellationToken);
@@ -1664,6 +1934,7 @@ internal sealed class IssueQueries(
                 runAggregates,
                 runPhases,
                 catchUpWaiting,
+                conflictWaits,
                 lifecycleSettings,
                 postmortems,
                 slotHolders))

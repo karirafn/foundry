@@ -8,19 +8,22 @@ import {
   input,
   output,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { IssueSummary } from '../../issues/issue.model';
+import { IssueOrigin, IssueOriginState } from '../../issue-page/issue-origin';
 import { CardPhase } from '../board-state.service';
 import { IssueRefComponent } from '../issue-ref/issue-ref';
+import { siblingIssueUrl } from '../../../shared/utils/provider.util';
 
 /**
  * The board's issue row, one five-track grid for every band: a projected `[rowLead]`, the repository
- * and number, the title as the row's one button, a projected `[rowBar]` and `[rowMarker]`. A track a
+ * and number, the title as the row's one link to the issue's page (a button on the audit's row), a projected `[rowBar]` and `[rowMarker]`. A track a
  * band has nothing for stays empty. An optional second line carries `[rowExplanation]` under the
  * title and a projected `fd-row-action` (button under the marker, error under the bar).
  */
 @Component({
   selector: 'fd-board-row',
-  imports: [IssueRefComponent],
+  imports: [IssueRefComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[attr.data-issue-id]': 'issue()?.id ?? null',
@@ -43,8 +46,12 @@ export class BoardRowComponent {
   /** Names a revision round past the first in the title's tooltip and label, for bands with no room for a chip. */
   readonly showRound: InputSignal<boolean> = input<boolean>(false);
   readonly moved: InputSignal<boolean> = input<boolean>(false);
-  /** Emits the row's button, so focus can return to it when the pane closes. */
-  readonly open: OutputEmitterRef<HTMLElement> = output<HTMLElement>();
+  /** The list the row sits in, which the issue page's breadcrumb leads back to. */
+  readonly origin: InputSignal<IssueOrigin> = input<IssueOrigin>('board');
+  /** The title of a row with no issue was pressed. */
+  readonly pressed: OutputEmitterRef<void> = output<void>();
+
+  protected readonly originState: Signal<IssueOriginState> = computed(() => ({ origin: this.origin() }));
 
   // The audit is the one row with no issue, and at most one exists; its key is the glide name's suffix.
   protected readonly key: Signal<string> = computed(() => this.issue()?.id ?? 'audit');
@@ -67,8 +74,29 @@ export class BoardRowComponent {
     const round = this._round();
     return round === null ? this.text() : `${this.text()} · Round ${round}`;
   });
+  protected readonly conflict: Signal<ConflictWait | null> = computed(() => {
+    const issue = this.issue();
+    const holder = issue?.conflictWaitsFor;
+    if (issue === null || holder == null) {
+      return null;
+    }
+    return {
+      holder,
+      text: `Conflicts with the default branch — fix waits for #${holder}`,
+      holderUrl: siblingIssueUrl(issue.url, holder),
+    };
+  });
   protected readonly describedBy: Signal<string> = computed(() => {
     const base = this.idBase();
-    return `${base}-lead ${base}-repo ${base}-marker ${base}-why`;
+    const ids = `${base}-lead ${base}-repo ${base}-marker ${base}-why`;
+    return this.conflict() === null ? ids : `${ids} ${base}-conflict`;
   });
 }
+
+interface ConflictWait {
+  readonly holder: number;
+  readonly text: string;
+  /** Null when the row's issue url does not end in its number, so the holder's page cannot be derived. */
+  readonly holderUrl: string | null;
+}
+

@@ -100,6 +100,28 @@ public sealed class ProbeWriteAccessAsync
     }
 
     [Fact]
+    public async Task WhenAdministrationAnswersThePlanLimit_DoesNotReportItMissingAndRunsTheRemainingProbes()
+    {
+        // Arrange
+        // Captured 2026-12-21 from POST rulesets with {} on a private repository of a GitHub Free personal account.
+        (HttpStatusCode, string) planLimited = (
+            HttpStatusCode.Forbidden,
+            """{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}""");
+        SequentialFakeHandler handler = new(
+            [Granted, Granted, Granted, planLimited, Refused, DefaultBranch, ReadGranted, ActionsGranted]);
+        GitHubHttpClient sut = CreateSut(handler);
+
+        // Act
+        Result<WritePermissionProbeResult> result = await ProbeAsync(sut);
+
+        // Assert
+        result.ShouldBeOfType<Result<WritePermissionProbeResult>.Success>()
+            .Value.ShouldBeOfType<WritePermissionProbeResult.Missing>()
+            .Permissions.ShouldBe([WritePermission.Webhooks]);
+        handler.Requests.Count.ShouldBe(8);
+    }
+
+    [Fact]
     public async Task WhenContentsIsRefused_RunsEveryRemainingProbe()
     {
         // Arrange

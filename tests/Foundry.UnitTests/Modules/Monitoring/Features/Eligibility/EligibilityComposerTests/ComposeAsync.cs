@@ -44,8 +44,8 @@ public sealed class ComposeAsync
         WriteProbeVerdict verdict = new WriteProbeVerdict.Unknown(Reason: UnknownReason.Transport);
 
         // Act
-        RepositoryEligibility eligibility = await composer.ComposeAsync(
-            Slug, verdict, credential, "ghp_token", CancellationToken.None);
+        RepositoryEligibility eligibility = (await composer.ComposeAsync(
+            Slug, verdict, credential, "ghp_token", CancellationToken.None)).Eligibility;
 
         // Assert
         RepositoryEligibility.Unreachable unreachable = eligibility.ShouldBeOfType<RepositoryEligibility.Unreachable>();
@@ -60,8 +60,8 @@ public sealed class ComposeAsync
         WriteProbeVerdict verdict = new WriteProbeVerdict.Unknown(Reason: UnknownReason.RateLimited);
 
         // Act
-        RepositoryEligibility eligibility = await composer.ComposeAsync(
-            Slug, verdict, credential, "ghp_token", CancellationToken.None);
+        RepositoryEligibility eligibility = (await composer.ComposeAsync(
+            Slug, verdict, credential, "ghp_token", CancellationToken.None)).Eligibility;
 
         // Assert
         RepositoryEligibility.Unreachable unreachable = eligibility.ShouldBeOfType<RepositoryEligibility.Unreachable>();
@@ -76,8 +76,8 @@ public sealed class ComposeAsync
         WriteProbeVerdict verdict = new WriteProbeVerdict.Unknown(Reason: UnknownReason.AccessRefused);
 
         // Act
-        RepositoryEligibility eligibility = await composer.ComposeAsync(
-            Slug, verdict, credential, "ghp_token", CancellationToken.None);
+        RepositoryEligibility eligibility = (await composer.ComposeAsync(
+            Slug, verdict, credential, "ghp_token", CancellationToken.None)).Eligibility;
 
         // Assert
         RepositoryEligibility.Unreachable unreachable = eligibility.ShouldBeOfType<RepositoryEligibility.Unreachable>();
@@ -106,8 +106,8 @@ public sealed class ComposeAsync
         WriteProbeVerdict verdict = new WriteProbeVerdict.Denied();
 
         // Act
-        RepositoryEligibility eligibility = await composer.ComposeAsync(
-            Slug, verdict, credential, "ghp_token", CancellationToken.None);
+        RepositoryEligibility eligibility = (await composer.ComposeAsync(
+            Slug, verdict, credential, "ghp_token", CancellationToken.None)).Eligibility;
 
         // Assert
         RepositoryEligibility.Ineligible ineligible = eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>();
@@ -127,8 +127,8 @@ public sealed class ComposeAsync
         WriteProbeVerdict verdict = new WriteProbeVerdict.Granted();
 
         // Act
-        RepositoryEligibility eligibility = await composer.ComposeAsync(
-            Slug, verdict, credential, "ghp_token", CancellationToken.None);
+        RepositoryEligibility eligibility = (await composer.ComposeAsync(
+            Slug, verdict, credential, "ghp_token", CancellationToken.None)).Eligibility;
 
         // Assert
         eligibility.ShouldBeOfType<RepositoryEligibility.Eligible>();
@@ -143,8 +143,8 @@ public sealed class ComposeAsync
         WriteProbeVerdict verdict = new WriteProbeVerdict.Granted();
 
         // Act
-        RepositoryEligibility eligibility = await composer.ComposeAsync(
-            Slug, verdict, credential, "ghp_token", CancellationToken.None);
+        RepositoryEligibility eligibility = (await composer.ComposeAsync(
+            Slug, verdict, credential, "ghp_token", CancellationToken.None)).Eligibility;
 
         // Assert
         RepositoryEligibility.Unreachable unreachable = eligibility.ShouldBeOfType<RepositoryEligibility.Unreachable>();

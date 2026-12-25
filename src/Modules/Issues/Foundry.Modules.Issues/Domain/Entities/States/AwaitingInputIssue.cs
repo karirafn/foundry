@@ -64,6 +64,8 @@ public sealed class AwaitingInputIssue : Issue
     // The step is the one the answer resumes, as the stage is.
     public override string? TransitionCause => null;
 
+    public override TimeBucket TimeBucket => TimeBucket.You;
+
     public override IssueLifecycleStep LifecycleStep =>
         ResumeTarget is ResumeTarget.Retriage ? IssueLifecycleStep.Triage : IssueLifecycleStep.Implement;
 

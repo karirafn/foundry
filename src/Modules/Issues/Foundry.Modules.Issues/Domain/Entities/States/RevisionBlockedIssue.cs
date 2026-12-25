@@ -28,6 +28,8 @@ public sealed class RevisionBlockedIssue : Issue
 
     public override string? TransitionCause => Trigger.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.Waiting;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Queued;
 
     public override RunKind? RunKind => RevisionRunKind.Of(Trigger);

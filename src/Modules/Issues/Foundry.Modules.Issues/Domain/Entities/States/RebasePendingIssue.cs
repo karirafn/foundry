@@ -30,6 +30,8 @@ public sealed class RebasePendingIssue : Issue
 
     public override string? TransitionCause => Reason.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.FoundryCode;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Rebase;
 
     public override RunKind? RunKind => null;
@@ -290,8 +292,15 @@ public sealed class RebasePendingIssue : Issue
     /// A catch-up rebase could not bring the branch up to date: the issue waits in review with its checks passed,
     /// the merge recorded as <c>skipped(catch_up_failed)</c> and the rebase's own outcome kept.
     /// </summary>
-    private ReviewIssue FailCatchUp(RebaseOutcome rebaseOutcome, DateTimeOffset transitionedAt)
+    private Issue FailCatchUp(RebaseOutcome rebaseOutcome, DateTimeOffset transitionedAt)
     {
+        if (!IsPullRequestMarkedReady)
+        {
+            MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromFailedCatchUp(this, rebaseOutcome, transitionedAt);
+            AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            return pending;
+        }
+
         ReviewIssue review = ReviewIssue.FromFailedCatchUp(this, rebaseOutcome, transitionedAt);
         AddDomainEvent(new Events.IssueInReview(Id, MonitoredRepositoryId, IssueNumber));
         return review;
@@ -301,9 +310,16 @@ public sealed class RebasePendingIssue : Issue
     /// A Before Ready rebase left the branch as it was: the pull request enters review with the verdicts and head it
     /// reached this state with, and the rebase's own outcome.
     /// </summary>
-    private ReviewIssue EnterReview(RebaseOutcome rebaseOutcome, DateTimeOffset transitionedAt)
+    private Issue EnterReview(RebaseOutcome rebaseOutcome, DateTimeOffset transitionedAt)
     {
         SpendBeforeReadyRound(rebaseOutcome);
+        if (!IsPullRequestMarkedReady)
+        {
+            MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromBeforeReady(this, rebaseOutcome, transitionedAt);
+            AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            return pending;
+        }
+
         ReviewIssue review = ReviewIssue.FromBeforeReady(this, rebaseOutcome, transitionedAt);
         AddDomainEvent(new Events.IssueInReview(Id, MonitoredRepositoryId, IssueNumber));
         return review;

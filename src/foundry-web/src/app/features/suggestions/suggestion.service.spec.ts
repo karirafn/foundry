@@ -86,6 +86,21 @@ describe('SuggestionService', () => {
     req.flush({});
   });
 
+  it('posts a vetting retry and returns the suggestion it answers with', () => {
+    // Arrange
+    const { svc, http } = setup();
+    let answered: unknown = null;
+
+    // Act
+    svc.retryVetting('s-1').subscribe((item) => (answered = item));
+    const req = http.expectOne('/api/suggestions/s-1/vetting/retry');
+    req.flush({ id: 's-1', state: 'vetting' });
+
+    // Assert
+    expect(req.request.method).toBe('POST');
+    expect(answered).toEqual({ id: 's-1', state: 'vetting' });
+  });
+
   it('posts the edited issue draft', () => {
     // Arrange
     const { svc, http } = setup();

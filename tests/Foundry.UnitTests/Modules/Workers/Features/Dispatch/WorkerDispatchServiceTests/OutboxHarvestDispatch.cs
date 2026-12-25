@@ -281,7 +281,7 @@ public sealed class OutboxHarvestDispatch : IAsyncDisposable
         services.AddScoped<IGlobalSettingsQueries>(_ => settingsQueries);
         services.AddScoped<IDispatchPauseQueries>(_ => settingsQueries);
         services.AddScoped<IPostExitProviderQueries, NullPostExitProviderQueries>();
-        services.AddSingleton<IContainerOutputParser>(new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()));
+        services.AddSingleton<IContainerOutputParser>(new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System));
         services.AddScoped<WorkerOutcomeResolver>(sp => new WorkerOutcomeResolver(
             sp.GetRequiredService<IPostExitProviderQueries>(),
             sp.GetRequiredService<IContainerOutputParser>(),
@@ -428,6 +428,8 @@ public sealed class OutboxHarvestDispatch : IAsyncDisposable
         public Toolchain? ParseToolchain(string? fullLog) => null;
 
         public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
+
+        public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
 
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }

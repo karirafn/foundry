@@ -145,6 +145,8 @@ export function branchRulesExplanation(outcome: BranchRulesOutcome): string | nu
           return "Skipped: the account token can't confirm the access Foundry needs on this repository, so Foundry left the rules alone.";
         case 'unverifiable':
           return "Skipped: the repository's current rules couldn't be verified, so Foundry left them alone.";
+        case 'plan-limit':
+          return "Skipped: GitHub doesn't offer branch rules on this repository's plan, so Foundry wrote none.";
         default:
           return 'Skipped: Foundry did not change the rules.';
       }

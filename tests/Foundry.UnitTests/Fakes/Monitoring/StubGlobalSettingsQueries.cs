@@ -44,8 +44,12 @@ internal sealed class StubGlobalSettingsQueries(IReadOnlyList<string> allowedHos
     public Task<bool> GetAutoResumeOnUsageResetAsync(CancellationToken cancellationToken)
         => Task.FromResult(true);
 
+    public ImageBuildStatus ImageBuildStatus { get; set; } = ImageBuildStatus.Idle;
+
+    public bool NestedDockerEnabled { get; set; }
+
     public Task<ImageBuildStatus> GetImageBuildStatusAsync(CancellationToken cancellationToken)
-        => Task.FromResult(ImageBuildStatus.Idle);
+        => Task.FromResult(ImageBuildStatus);
 
     public Task<string> GetWorkerImageTagAsync(CancellationToken cancellationToken)
         => Task.FromResult(string.Empty);
@@ -63,5 +67,5 @@ internal sealed class StubGlobalSettingsQueries(IReadOnlyList<string> allowedHos
         => Task.FromResult<IReadOnlyList<string>>([]);
 
     public Task<bool> GetNestedDockerEnabledAsync(CancellationToken cancellationToken)
-        => Task.FromResult(false);
+        => Task.FromResult(NestedDockerEnabled);
 }

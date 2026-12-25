@@ -132,6 +132,8 @@ setup() {
     export FOUNDRY_HANDOFF_DIR="$BATS_TEST_TMPDIR/handoff"
     /bin/mkdir -p "$FOUNDRY_HANDOFF_DIR/in"
     : > "$FOUNDRY_HANDOFF_DIR/in/base.bundle"
+    # Foundry uploads the run's system prompt as a file on the same volume.
+    printf 'test-system' > "$FOUNDRY_HANDOFF_DIR/in/system-prompt.md"
 
     # Inside a live worker the passwd home holds the rootless dockerd's runtime dir, so
     # answer `getent passwd <uid>` with a per-test home (see make_fake_getent).
@@ -477,7 +479,6 @@ EOF
     export ANTHROPIC_API_KEY="test-key"
     export CLONE_URL="https://github.com/example/repo"
     export WORKER_PROMPT="test-prompt"
-    export SYSTEM_PROMPT="test-system"
     export ISSUE_NUMBER="1"
     export CLAUDE_SETTINGS_JSON=""
 
@@ -505,7 +506,6 @@ set_required_env() {
     export ANTHROPIC_API_KEY="test-key"
     export CLONE_URL="https://github.com/example/repo"
     export WORKER_PROMPT="test-prompt"
-    export SYSTEM_PROMPT="test-system"
     export ISSUE_NUMBER="1"
     export CLAUDE_SETTINGS_JSON=""
 }
@@ -890,7 +890,6 @@ set_required_env_no_auth() {
     unset CLAUDE_CODE_OAUTH_TOKEN
     export CLONE_URL="https://github.com/example/repo"
     export WORKER_PROMPT="test-prompt"
-    export SYSTEM_PROMPT="test-system"
     export ISSUE_NUMBER="1"
     export CLAUDE_SETTINGS_JSON=""
 }
@@ -1593,7 +1592,6 @@ EOF
     unset ANTHROPIC_API_KEY
     export CLONE_URL="https://github.com/example/repo"
     export WORKER_PROMPT="test-prompt"
-    export SYSTEM_PROMPT="test-system"
     export ISSUE_NUMBER="1"
 
     run bash "$ENTRYPOINT"
@@ -1707,7 +1705,7 @@ EOF
     make_fake_claude
     make_fake_git
     # No auth and no required env at all: the managed-settings failure must come first.
-    unset ANTHROPIC_API_KEY CLONE_URL GIT_PAT WORKER_PROMPT SYSTEM_PROMPT ISSUE_NUMBER
+    unset ANTHROPIC_API_KEY CLONE_URL GIT_PAT WORKER_PROMPT ISSUE_NUMBER
     export FAKE_MANAGED_STAT="missing"
     printf '{}' > "$HOME/.claude/settings.json"
 
@@ -1721,83 +1719,98 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
-# SYSTEM_PROMPT byte-size guard tests
+# System prompt file tests
 # ---------------------------------------------------------------------------
 #
-# The kernel MAX_ARG_STRLEN (131071 bytes) limits individual env/argv strings
-# passed via execve. Env vars at or above this size cannot be passed to a child
-# process, so tests must fake `wc` to simulate oversized counts without needing
-# to export a physically oversized string.
+# Foundry uploads the system prompt to in/system-prompt.md on the Hand-off volume
+# so no process command line carries issue text: an agent that stops a process
+# by matching `ps` output would otherwise match claude itself.
 
-# Helper: write a fake `wc` that returns a controlled byte count for stdin.
-# The fake responds to `wc -c` by printing the value from WC_FAKE_BYTES.
-# All other wc invocations fall through to the real binary.
-make_fake_wc_bytes() {
-    local fake_count="$1"
-    cat > "$FAKE_BIN_DIR/wc" <<EOF
+# Write a fake claude that records its argv and, while it runs, every process's
+# command line as `ps -eo args` lists it.
+make_fake_claude_record_ps() {
+    local args_file="$BATS_TEST_TMPDIR/claude_args"
+    local ps_file="$BATS_TEST_TMPDIR/ps_args"
+    cat > "$FAKE_BIN_DIR/claude" <<EOF
 #!/bin/bash
-if [[ "\${1:-}" == "-c" ]]; then
-    printf '%s\n' "${fake_count}"
-else
-    exec /usr/bin/wc "\$@"
-fi
+printf '%s\n' "\$*" >> "${args_file}"
+ps -eo args > "${ps_file}"
+printf '%s\n' '{"is_error":false,"result":"Completed","subtype":"success","type":"result"}'
+exit 0
 EOF
-    chmod +x "$FAKE_BIN_DIR/wc"
+    chmod +x "$FAKE_BIN_DIR/claude"
 }
 
-@test "oversized SYSTEM_PROMPT exits non-zero before reaching claude" {
-    make_fake_claude
-    make_fake_git
-    # Fake wc -c to report 131071 bytes — at the ceiling
-    make_fake_wc_bytes 131071
+@test "system prompt: claude gets the prompt file's path and no process command line carries its text" {
     set_required_env
+    make_fake_git
+    make_fake_claude_record_ps
+    printf 'You are working on PROMPT-ONLY-MARKER-7f3c.' > "$FOUNDRY_HANDOFF_DIR/in/system-prompt.md"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    local args
+    args="$(head -n 1 "$BATS_TEST_TMPDIR/claude_args")"
+    [[ "$args" == *"--append-system-prompt-file $FOUNDRY_HANDOFF_DIR/in/system-prompt.md"* ]]
+    [[ "$args" != *"--append-system-prompt "* ]]
+    grep -q 'claude' "$BATS_TEST_TMPDIR/ps_args"
+    ! grep -q 'PROMPT-ONLY-MARKER-7f3c' "$BATS_TEST_TMPDIR/ps_args"
+}
+
+@test "system prompt: the transient-retry resume passes no system prompt" {
+    set_required_env
+    make_fake_git
+    make_fake_claude_transient_then_success
+
+    run bash "$ENTRYPOINT"
+
+    local args
+    args="$(cat "$BATS_TEST_TMPDIR/claude_resume_args")"
+    [[ "$args" =~ (^| )-c( |$) ]]
+    [[ "$args" != *"--append-system-prompt"* ]]
+}
+
+@test "system prompt: a missing prompt file fails bootstrap before cloning" {
+    set_required_env
+    make_fake_claude
+    make_fake_git_clone_fail
+    rm "$FOUNDRY_HANDOFF_DIR/in/system-prompt.md"
 
     run bash "$ENTRYPOINT"
 
     [ "$status" -ne 0 ]
     [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=system-prompt detail=system prompt file $FOUNDRY_HANDOFF_DIR/in/system-prompt.md is missing or empty; rebuild the worker image"* ]]
+    [[ "$output" != *"stage=clone"* ]]
 }
 
-@test "oversized SYSTEM_PROMPT emits diagnostic naming the ceiling and actual size" {
-    make_fake_claude
-    make_fake_git
-    # Fake wc -c to report 145000 bytes — clearly over the ceiling
-    make_fake_wc_bytes 145000
+@test "system prompt: an empty prompt file fails bootstrap before cloning" {
     set_required_env
+    make_fake_claude
+    make_fake_git_clone_fail
+    : > "$FOUNDRY_HANDOFF_DIR/in/system-prompt.md"
 
     run bash "$ENTRYPOINT"
-
-    # Diagnostic must name both the ceiling (131071) and the actual byte size
-    [[ "$output" == *"131071"* ]]
-    [[ "$output" == *"145000"* ]]
-}
-
-@test "SYSTEM_PROMPT byte-count uses bytes not chars: wc -c called even in UTF-8 locale" {
-    make_fake_claude
-    make_fake_git
-    # Fake wc -c to report 196608 bytes — 65536 three-byte '€' chars.
-    # In a UTF-8 locale ${#SYSTEM_PROMPT} would return 65536 (chars, under the limit)
-    # while wc -c returns 196608 (bytes, over the limit).
-    # The guard must use the byte count to reject this.
-    make_fake_wc_bytes 196608
-    set_required_env
-
-    run env LC_ALL=C.utf8 bash "$ENTRYPOINT"
 
     [ "$status" -ne 0 ]
-    [[ "$output" == *"131071"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=system-prompt detail=system prompt file $FOUNDRY_HANDOFF_DIR/in/system-prompt.md is missing or empty; rebuild the worker image"* ]]
+    [[ "$output" != *"stage=clone"* ]]
 }
 
-@test "SYSTEM_PROMPT at one byte under the limit passes the guard and reaches claude" {
+@test "system prompt: a SYSTEM_PROMPT env var is no fallback for a missing prompt file" {
+    set_required_env
     make_fake_claude
     make_fake_git
-    # Fake wc -c to report 131070 bytes — one below the 131071 ceiling
-    make_fake_wc_bytes 131070
-    set_required_env
+    rm "$FOUNDRY_HANDOFF_DIR/in/system-prompt.md"
+    export SYSTEM_PROMPT="test-system"
 
     run bash "$ENTRYPOINT"
 
-    [ -f "$BATS_TEST_TMPDIR/claude_called" ]
+    [ "$status" -ne 0 ]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=system-prompt"* ]]
 }
 
 # ---------------------------------------------------------------------------
@@ -3155,7 +3168,7 @@ FAKE
 
     [ "$status" -eq 0 ]
     local plugins="--plugin-dir $FOUNDRY_ROLES_DIR/implement --plugin-dir $FOUNDRY_ROLES_DIR/shared"
-    [ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args")" = "-p test-prompt --append-system-prompt test-system --dangerously-skip-permissions --output-format stream-json --verbose --max-turns 300 $plugins" ]
+    [ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args")" = "-p test-prompt --append-system-prompt-file $FOUNDRY_HANDOFF_DIR/in/system-prompt.md --dangerously-skip-permissions --output-format stream-json --verbose --max-turns 300 $plugins" ]
     [ "$(sed -n 2p "$BATS_TEST_TMPDIR/claude_args")" = "-c -p test-prompt --dangerously-skip-permissions --output-format stream-json --verbose --max-turns 300 $plugins" ]
 }
 
@@ -4434,6 +4447,65 @@ prepare_review_test() {
     ! grep -q '^checkout ' "$BATS_TEST_TMPDIR/git_args"
 }
 
+# ---------------------------------------------------------------------------
+# A restricted run reads the issue images Foundry downloaded to in/images
+# through a scoped --add-dir, and nothing else on the Hand-off volume.
+# ---------------------------------------------------------------------------
+
+@test "images: a restricted run with in/images gets --add-dir on it in both claude invocations" {
+    set_required_env
+    export WORKER_CAPABILITY="restricted"
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/in/images"
+    make_fake_git
+    make_fake_claude_record_args_and_env_transient_then_success
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$BATS_TEST_TMPDIR/claude_args")" -eq 2 ]
+    [ "$(sed -n 1p "$BATS_TEST_TMPDIR/claude_args" | grep -o -- "--add-dir $FOUNDRY_HANDOFF_DIR/in/images" | wc -l)" -eq 1 ]
+    [ "$(sed -n 2p "$BATS_TEST_TMPDIR/claude_args" | grep -o -- "--add-dir $FOUNDRY_HANDOFF_DIR/in/images" | wc -l)" -eq 1 ]
+}
+
+@test "images: the images directory is the only --add-dir, so in/base.bundle stays unreadable" {
+    set_required_env
+    export WORKER_CAPABILITY="restricted"
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/in/images"
+    [ -e "$FOUNDRY_HANDOFF_DIR/in/base.bundle" ]
+    make_fake_git
+    make_fake_claude_record_args
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(grep -o -- '--add-dir [^ ]*' "$BATS_TEST_TMPDIR/claude_args" | sort -u)" = "--add-dir $FOUNDRY_HANDOFF_DIR/in/images" ]
+}
+
+@test "images: a restricted run without in/images passes no --add-dir" {
+    set_required_env
+    export WORKER_CAPABILITY="restricted"
+    make_fake_git
+    make_fake_claude_record_args
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    ! grep -q -- '--add-dir' "$BATS_TEST_TMPDIR/claude_args"
+}
+
+@test "images: a full run passes no --add-dir even with in/images" {
+    set_required_env
+    export WORKER_CAPABILITY="full"
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/in/images"
+    make_fake_git
+    make_fake_claude_record_args
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    ! grep -q -- '--add-dir' "$BATS_TEST_TMPDIR/claude_args"
+}
+
 @test "review: REVIEW_COMMIT on a full run fails bootstrap at stage=role before cloning" {
     set_required_env
     export WORKER_CAPABILITY="full"
@@ -4605,6 +4677,87 @@ FAKE
     [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
 }
 
+# make_target_bundle — writes in/target.bundle the way the Publisher's audit mode
+# does: one commit holding lib/Target.cs, as refs/foundry/target.  Sets TARGET_SHA.
+make_target_bundle() {
+    local seed="$BATS_TEST_TMPDIR/target-seed"
+    command git init --quiet -b trunk "$seed"
+    /bin/mkdir -p "$seed/lib"
+    printf 'class Target {}\n' > "$seed/lib/Target.cs"
+    command git -C "$seed" add lib/Target.cs
+    command git -C "$seed" -c user.name=t -c user.email=t@t commit --quiet -m target
+    command git -C "$seed" update-ref refs/foundry/target HEAD
+    command git -C "$seed" bundle create "$FOUNDRY_HANDOFF_DIR/in/target.bundle" refs/foundry/target > /dev/null 2>&1
+    TARGET_SHA="$(command git -C "$seed" rev-parse HEAD)"
+}
+
+@test "no subject: a target bundle is checked out read-only at target/ beside the source checkout" {
+    prepare_no_subject_test
+    make_source_bundle
+    make_target_bundle
+    make_fake_claude_record_cwd
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/claude_cwd")" = "$FOUNDRY_WORKSPACE_DIR" ]
+    [ "$(workspace_git rev-parse HEAD)" = "$SOURCE_COMMIT" ]
+    [ "$(command git -C "$FOUNDRY_WORKSPACE_DIR/target" rev-parse HEAD)" = "$TARGET_SHA" ]
+    ! command git -C "$FOUNDRY_WORKSPACE_DIR/target" symbolic-ref --quiet HEAD
+    [ "$(cat "$FOUNDRY_WORKSPACE_DIR/target/lib/Target.cs")" = "class Target {}" ]
+    [ "$(cat "$FOUNDRY_WORKSPACE_DIR/src/App.cs")" = "class App {}" ]
+    [ -z "$(workspace_git status --porcelain)" ]
+    [ -z "$(find "$FOUNDRY_WORKSPACE_DIR" -perm /222)" ]
+}
+
+@test "no subject: a target bundle without a source bundle is checked out read-only in an otherwise empty workspace" {
+    prepare_no_subject_test
+    make_target_bundle
+    make_fake_claude_record_cwd
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(ls -A "$FOUNDRY_WORKSPACE_DIR")" = "target" ]
+    [ "$(command git -C "$FOUNDRY_WORKSPACE_DIR/target" rev-parse HEAD)" = "$TARGET_SHA" ]
+    [ -z "$(find "$FOUNDRY_WORKSPACE_DIR" -perm /222)" ]
+}
+
+@test "no subject: an unreadable target bundle fails bootstrap at stage=source before claude" {
+    prepare_no_subject_test
+    make_source_bundle
+    printf 'not a bundle\n' > "$FOUNDRY_HANDOFF_DIR/in/target.bundle"
+    make_fake_claude
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=source detail=could not check out the target from the target bundle"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
+@test "no subject: a source tree holding a target/ path fails bootstrap at stage=source rather than mix the trees" {
+    prepare_no_subject_test
+    local seed="$BATS_TEST_TMPDIR/seed"
+    command git init --quiet -b main "$seed"
+    /bin/mkdir -p "$seed/target"
+    printf 'x\n' > "$seed/target/own.txt"
+    command git -C "$seed" add target/own.txt
+    command git -C "$seed" -c user.name=t -c user.email=t@t commit --quiet -m source
+    command git -C "$seed" update-ref refs/foundry/source HEAD
+    command git -C "$seed" bundle create "$FOUNDRY_HANDOFF_DIR/in/source.bundle" refs/foundry/source > /dev/null 2>&1
+    export SOURCE_COMMIT
+    SOURCE_COMMIT="$(seed_sha HEAD)"
+    make_target_bundle
+    make_fake_claude
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"FOUNDRY_BOOTSTRAP_FAILED stage=source detail=could not check out the target from the target bundle"* ]]
+    [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
 @test "no subject: a missing audit input fails bootstrap at stage=clone before claude" {
     prepare_no_subject_test
     rm -rf "$FOUNDRY_HANDOFF_DIR/in/audit"
@@ -4654,4 +4807,196 @@ FAKE
     [ "$status" -ne 0 ]
     [[ "$output" == *"ISSUE_NUMBER is required"* ]]
     [ ! -f "$BATS_TEST_TMPDIR/claude_called" ]
+}
+
+load_restore_dotnet_tools() {
+    # shellcheck source=../package-sources.sh
+    source "$PACKAGE_SOURCES"
+}
+
+@test "dotnet tools: a manifest is restored with --configfile pointing at the generated config" {
+    load_restore_dotnet_tools
+    make_fake_dotnet
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" .config/dotnet-tools.json
+    export RestoreConfigFile="$BATS_TEST_TMPDIR/nuget.config"
+
+    restore_dotnet_tools "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ "$(cat "$BATS_TEST_TMPDIR/dotnet_calls")" = "tool restore --configfile $BATS_TEST_TMPDIR/nuget.config" ]
+    grep -qx "Dotnet tools: restored" "$BATS_TEST_TMPDIR/log"
+}
+
+@test "dotnet tools: a manifest is restored without --configfile when no config was generated" {
+    load_restore_dotnet_tools
+    make_fake_dotnet
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" .config/dotnet-tools.json
+    unset RestoreConfigFile
+
+    restore_dotnet_tools "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ "$(cat "$BATS_TEST_TMPDIR/dotnet_calls")" = "tool restore" ]
+}
+
+@test "dotnet tools: without a manifest no tool restore runs" {
+    load_restore_dotnet_tools
+    make_fake_dotnet
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" src/App.slnx
+    export RestoreConfigFile="$BATS_TEST_TMPDIR/nuget.config"
+
+    restore_dotnet_tools "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ ! -e "$BATS_TEST_TMPDIR/dotnet_calls" ]
+}
+
+@test "dotnet tools: a failed restore is logged and does not fail the caller" {
+    load_restore_dotnet_tools
+    make_fake_dotnet
+    local repo="$BATS_TEST_TMPDIR/repo"
+    make_fixture_tree "$repo" .config/dotnet-tools.json
+    export FAKE_DOTNET_FAIL_MATCH="nuget.config" FAKE_DOTNET_FAIL_EXIT=3 FAKE_DOTNET_FAIL_OUTPUT="error NU1301"
+    export RestoreConfigFile="$BATS_TEST_TMPDIR/nuget.config"
+
+    run restore_dotnet_tools "$repo"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"error NU1301"* ]]
+    [[ "$output" == *"Dotnet tools: restore failed with exit code 3"* ]]
+}
+
+make_fake_playwright_node() {
+    cat > "$FAKE_BIN_DIR/node" <<EOF2
+#!/bin/bash
+printf '%s browsers=%s\n' "\$*" "\${PLAYWRIGHT_BROWSERS_PATH:-unset}" >> "$BATS_TEST_TMPDIR/node_calls"
+printf '%s\n' "\${PLAYWRIGHT_SKIP_BROWSER_GC:-unset}" >> "$BATS_TEST_TMPDIR/node_gc"
+if [[ -n "\${FAKE_NODE_SLEEP:-}" ]]; then
+    sleep "\${FAKE_NODE_SLEEP}"
+fi
+exit "\${FAKE_NODE_EXIT:-0}"
+EOF2
+    chmod +x "$FAKE_BIN_DIR/node"
+}
+
+setup_playwright_dotnet_repo() {
+    load_restore_dotnet_tools
+    make_fake_dotnet
+    make_fake_playwright_node
+    export NUGET_PACKAGES="$BATS_TEST_TMPDIR/packages"
+    export PLAYWRIGHT_BROWSERS_PATH="$BATS_TEST_TMPDIR/image-browsers"
+    mkdir -p "$PLAYWRIGHT_BROWSERS_PATH/chromium-1234"
+    repo="$BATS_TEST_TMPDIR/repo"
+    mkdir -p "$repo/tests/E2E"
+}
+
+@test "playwright dotnet: a referenced version is installed into a per-run dir that keeps the image builds" {
+    setup_playwright_dotnet_repo
+    printf '<Project><ItemGroup><PackageReference Include="Microsoft.Playwright.NUnit" Version="1.49.0" /></ItemGroup></Project>' > "$repo/tests/E2E/E2E.csproj"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    grep -qx "Playwright .NET: chromium for 1.49.0 installed" "$BATS_TEST_TMPDIR/log"
+    [[ "$(cat "$BATS_TEST_TMPDIR/node_calls")" == "$NUGET_PACKAGES/microsoft.playwright/1.49.0/.playwright/package/cli.js install chromium browsers=$HOME/.foundry/playwright-browsers" ]]
+    [ "$PLAYWRIGHT_BROWSERS_PATH" = "$HOME/.foundry/playwright-browsers" ]
+    [ -L "$HOME/.foundry/playwright-browsers/chromium-1234" ]
+}
+
+@test "playwright dotnet: an installed browser is driven by the image's node, not the driver's bundled one" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="1.49.0" />' > "$repo/tests/E2E/E2E.csproj"
+    unset PLAYWRIGHT_NODEJS_PATH
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ "$PLAYWRIGHT_NODEJS_PATH" = "$FAKE_BIN_DIR/node" ]
+}
+
+@test "playwright dotnet: a short version is installed from the package's normalised cache path" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="1.49" />' > "$repo/tests/E2E/E2E.csproj"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    grep -qx "Playwright .NET: chromium for 1.49.0 installed" "$BATS_TEST_TMPDIR/log"
+    [[ "$(cat "$BATS_TEST_TMPDIR/node_calls")" == "$NUGET_PACKAGES/microsoft.playwright/1.49.0/.playwright/package/cli.js install chromium "* ]]
+}
+
+@test "playwright dotnet: the install skips browser garbage collection so the linked image builds survive" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="1.49.0" />' > "$repo/tests/E2E/E2E.csproj"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ "$(cat "$BATS_TEST_TMPDIR/node_gc")" = "1" ]
+}
+
+@test "playwright dotnet: the highest literal version across csproj and Directory.Packages.props wins" {
+    setup_playwright_dotnet_repo
+    printf '<PackageVersion Include="Microsoft.Playwright" Version="1.9.0" />' > "$repo/Directory.Packages.props"
+    printf '<PackageReference Include="Microsoft.Playwright.Xunit" Version="1.10.1" />' > "$repo/tests/E2E/E2E.csproj"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    grep -qx "Playwright .NET: chromium for 1.10.1 installed" "$BATS_TEST_TMPDIR/log"
+}
+
+@test "playwright dotnet: the package is restored through the generated config when set" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="1.49.0" />' > "$repo/tests/E2E/E2E.csproj"
+    export RestoreConfigFile="$BATS_TEST_TMPDIR/nuget.config"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [[ "$(cat "$BATS_TEST_TMPDIR/dotnet_calls")" == "restore Driver.csproj --configfile $BATS_TEST_TMPDIR/nuget.config" ]]
+}
+
+@test "playwright dotnet: a version that is not a literal is logged and skipped" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="$(PlaywrightVersion)" />' > "$repo/tests/E2E/E2E.csproj"
+    local before="$PLAYWRIGHT_BROWSERS_PATH"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    grep -qx "Playwright .NET: version not resolved" "$BATS_TEST_TMPDIR/log"
+    [ ! -e "$BATS_TEST_TMPDIR/node_calls" ]
+    [ "$PLAYWRIGHT_BROWSERS_PATH" = "$before" ]
+}
+
+@test "playwright dotnet: a failed install is logged, leaves the browsers path alone and does not fail the caller" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="1.49.0" />' > "$repo/tests/E2E/E2E.csproj"
+    export FAKE_NODE_EXIT=7
+    unset PLAYWRIGHT_NODEJS_PATH
+    local before="$PLAYWRIGHT_BROWSERS_PATH"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    grep -qx "Playwright .NET: install for 1.49.0 failed with exit code 7" "$BATS_TEST_TMPDIR/log"
+    [ "$PLAYWRIGHT_BROWSERS_PATH" = "$before" ]
+    [ -z "${PLAYWRIGHT_NODEJS_PATH+set}" ]
+}
+
+@test "playwright dotnet: a slow install is cut off and logged" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Microsoft.Playwright" Version="1.49.0" />' > "$repo/tests/E2E/E2E.csproj"
+    export FAKE_NODE_SLEEP=30
+
+    run env PLAYWRIGHT_DOTNET_INSTALL_TIMEOUT_SECONDS=1 PACKAGE_SOURCES="$PACKAGE_SOURCES" repo="$repo" \
+        bash -c 'source "$PACKAGE_SOURCES" && install_playwright_dotnet_browser "$repo"'
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Playwright .NET: install for 1.49.0 exceeded 1s"* ]]
+}
+
+@test "playwright dotnet: without a Microsoft.Playwright reference nothing is installed" {
+    setup_playwright_dotnet_repo
+    printf '<PackageReference Include="Newtonsoft.Json" Version="13.0.1" />' > "$repo/tests/E2E/E2E.csproj"
+    local before="$PLAYWRIGHT_BROWSERS_PATH"
+
+    install_playwright_dotnet_browser "$repo" 2> "$BATS_TEST_TMPDIR/log"
+
+    [ ! -e "$BATS_TEST_TMPDIR/dotnet_calls" ]
+    [ ! -e "$BATS_TEST_TMPDIR/node_calls" ]
+    [ "$PLAYWRIGHT_BROWSERS_PATH" = "$before" ]
 }

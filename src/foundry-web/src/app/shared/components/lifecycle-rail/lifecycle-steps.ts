@@ -19,6 +19,7 @@ const STEPS: Readonly<Record<string, StepCopy>> = {
   checks: { label: 'Checks', kind: 'node', doing: 'Waiting for checks' },
   review_queued: { label: 'Queued for review', kind: 'wait', doing: 'Queued for review' },
   review: { label: 'Review', kind: 'node', doing: 'Reviewing the pull request' },
+  mark_ready: { label: 'Marking ready', kind: 'wait', doing: 'Marking the pull request ready' },
   your_review: { label: 'Your review', kind: 'node', doing: 'Waiting for your review' },
   merge: { label: 'Merge', kind: 'node', doing: 'Merging the pull request' },
   done: { label: 'Resolved', kind: 'node', doing: 'Resolved' },

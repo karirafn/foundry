@@ -44,9 +44,13 @@ public sealed class GetUntrackableIssueNumbersAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
+            new NullReviewConflictQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
     }
 
@@ -560,6 +564,7 @@ public sealed class GetUntrackableIssueNumbersAsync : IAsyncDisposable
         ("checks_pending", b => b.ChecksPending()),
         ("rebase_pending", b => b.RebasePending()),
         ("merge_pending", b => b.MergePending()),
+        ("mark_ready_pending", b => b.MarkReadyPending()),
         ("review_queued", b => b.ReviewQueued()),
         ("review_in_progress", b => b.ReviewInProgress()),
         ("review_failed", b => b.ReviewFailed()),

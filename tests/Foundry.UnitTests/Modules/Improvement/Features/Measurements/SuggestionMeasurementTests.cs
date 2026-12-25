@@ -212,7 +212,7 @@ public sealed class SuggestionMeasurementTests : RetrospectiveDatabase
 
     private async Task StoreMergedAsync(MonitoredRepositoryId? target, string cited = Cited)
     {
-        Suggestion suggestion = Raise(Entry(cited), at: MergedAt.AddDays(-5), target: target);
+        Suggestion suggestion = RaiseOpen(Entry(cited), at: MergedAt.AddDays(-5), target: target);
         suggestion.RequestIssue(
             Foundry.Modules.Improvement.Domain.Filing.IssueText.Create("Title", "Body")
                 .ShouldBeOfType<Result<Foundry.Modules.Improvement.Domain.Filing.IssueText>.Success>().Value,

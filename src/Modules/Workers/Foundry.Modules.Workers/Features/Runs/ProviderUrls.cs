@@ -13,7 +13,23 @@ internal static class ProviderUrls
     /// The web URL of <paramref name="sha"/> in the repository of <paramref name="pullRequestUrl"/>, or
     /// <see langword="null"/> when there is no pull request to derive the repository from.
     /// </summary>
-    public static string? CommitUrl(string? pullRequestUrl, CommitSha sha)
+    public static string? CommitUrl(string? pullRequestUrl, CommitSha sha) =>
+        RepositoryPageUrl(pullRequestUrl, "commit", sha.Value);
+
+    /// <summary>
+    /// The web URL of the file at <paramref name="path"/> as of <paramref name="sha"/>, in the repository of
+    /// <paramref name="pullRequestUrl"/>, or <see langword="null"/> when there is no pull request to derive it from.
+    /// </summary>
+    public static string? FileUrl(string? pullRequestUrl, CommitSha sha, string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        string encodedPath = string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+        return RepositoryPageUrl(pullRequestUrl, "blob", $"{sha.Value}/{encodedPath}");
+    }
+
+    // GitHub serves <repo>/<page>/<rest>; GitLab serves <project>/-/<page>/<rest>.
+    private static string? RepositoryPageUrl(string? pullRequestUrl, string page, string rest)
     {
         if (pullRequestUrl is null)
         {
@@ -23,10 +39,10 @@ internal static class ProviderUrls
         int gitLab = pullRequestUrl.IndexOf(GitLabMergeRequestSegment, StringComparison.Ordinal);
         if (gitLab > 0)
         {
-            return $"{pullRequestUrl[..gitLab]}/-/commit/{sha.Value}";
+            return $"{pullRequestUrl[..gitLab]}/-/{page}/{rest}";
         }
 
         int gitHub = pullRequestUrl.IndexOf(GitHubPullSegment, StringComparison.Ordinal);
-        return gitHub > 0 ? $"{pullRequestUrl[..gitHub]}/commit/{sha.Value}" : null;
+        return gitHub > 0 ? $"{pullRequestUrl[..gitHub]}/{page}/{rest}" : null;
     }
 }

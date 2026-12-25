@@ -160,6 +160,34 @@ public sealed class HandleAsyncDispatchPayload : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenARevisionOfAnIssueWithGateRevertedPathsIsClaimed_TheDispatchCarriesThePaths()
+    {
+        // Arrange
+        (MonitoredRepository repository, _) = await SeedRepositoryAsync("myorg/myrepo");
+        const string verifiedHead = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+        ReviewIssue review = new IssueBuilder()
+            .WithMonitoredRepositoryId(repository.Id)
+            .WithIssueNumber(7)
+            .WithVerifiedHeadSha(verifiedHead)
+            .WithGateRevertedPaths(["fonts/a.woff2", "img/logo.png"])
+            .Review();
+        _dbContext.Set<Issue>().Add(review);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        RevisionQueuedIssue revisionQueued = review.ReviseForConflict(verifiedHead, DateTimeOffset.UtcNow).ShouldNotBeNull();
+        await _dbContext.TransitionAsync(review, revisionQueued, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await _sut.HandleAsync(new WorkerCapacityAvailable(WorkerRunId.New()), TestContext.Current.CancellationToken);
+
+        // Assert
+        _dispatcher.DispatchedEvents
+            .OfType<IssueClaimed>()
+            .ShouldHaveSingleItem()
+            .Dispatch.GateRevertedPaths.ShouldBe(["fonts/a.woff2", "img/logo.png"]);
+    }
+
+    [Fact]
     public async Task WhenQueuedIssueClaimed_OutboxPayloadDoesNotCarryTheAccountToken()
     {
         // Arrange

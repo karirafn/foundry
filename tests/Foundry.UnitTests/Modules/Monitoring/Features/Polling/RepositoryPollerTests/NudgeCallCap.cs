@@ -10,6 +10,8 @@ using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Shared;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Monitoring;
+using Foundry.UnitTests.Fakes.Workers;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -88,7 +90,8 @@ public sealed class NudgeCallCap : IAsyncDisposable
             IssueNumber,
             "https://github.com/owner/repo/pull/8",
             T0,
-            T0);
+            T0,
+            "feat/7-branch");
         RepositoryPoller poller = BuildPoller(new FixedIssueQueries([checksPending]));
         NudgeKey key = new(repository.Id, NudgePass.Checks, IssueNumber);
 
@@ -143,8 +146,11 @@ public sealed class NudgeCallCap : IAsyncDisposable
             new NullDomainEventDispatcher(),
             new NullIntegrationEventDispatcher(),
             new NeverCalledEligibilityEvaluator(),
+            UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
 
     /// <summary>Targeted listing and checks passes never evaluate eligibility.</summary>
@@ -192,6 +198,11 @@ public sealed class NudgeCallCap : IAsyncDisposable
         public Task<IReadOnlyList<QueuedRevisionIssueInfo>> GetQueuedRevisionIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
 
             Task.FromResult<IReadOnlyList<QueuedRevisionIssueInfo>>([]);
+
+        public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<MarkReadyPendingIssueInfo>>([]);
 
         public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
             MonitoredRepositoryId repositoryId,

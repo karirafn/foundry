@@ -82,6 +82,32 @@
   }
 }
 
+// Its own line under the explanation, wrapping rather than ellipsising, so the holder's number always shows.
+// The text carries the meaning; the warning tint only reinforces it.
+.board-row__conflict {
+  background: var(--fd-bg-warning-subtle);
+  border: 1px solid var(--fd-border-warning);
+  border-radius: var(--fd-radius-sm);
+  color: var(--fd-text-warning);
+  font-size: 0.75rem;
+  grid-column: 3;
+  grid-row: 3;
+  justify-self: start;
+  margin-top: 2px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 0 var(--fd-spacing-xs);
+
+  // Above the title's stretched overlay, so the holder link takes its own click.
+  a {
+    color: inherit;
+    position: relative;
+    text-decoration: underline;
+    z-index: 1;
+  }
+}
+
 .board-row__title {
   background: transparent;
   border: 0;
@@ -95,10 +121,11 @@
   overflow: hidden;
   padding: 0;
   text-align: start;
+  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 
-  // Stretches the button over the row, so the whole row opens the pane.
+  // Stretches the link over the row, so the whole row opens the issue's page.
   &::after {
     content: '';
     inset: 0;
@@ -136,6 +163,7 @@
       'title title title'
       'bar bar bar'
       'line2 line2 action'
+      'conflict conflict conflict'
       'error error error';
     // The repository keeps room for a six-character number, so a long marker ellipsises rather than
     // covering it; the slug's own min-content is its whole name, so it can't set the floor.
@@ -172,10 +200,18 @@
     grid-area: line2;
     margin-top: 2px;
   }
+
+  .board-row__conflict {
+    grid-area: conflict;
+  }
 }
 
 @media (forced-colors: active) {
   .board-row--next {
     border-inline-start-color: CanvasText;
+  }
+
+  .board-row__conflict {
+    border-color: CanvasText;
   }
 }

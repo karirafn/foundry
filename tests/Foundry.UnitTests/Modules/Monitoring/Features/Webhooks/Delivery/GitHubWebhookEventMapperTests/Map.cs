@@ -24,10 +24,10 @@ public sealed class Map
     private static readonly WebhookTrackingContext Tracked = new(
         new HashSet<int> { 10, 20, 30, 40, 50, 60, 80, 90 },
         [
-            new ReviewIssueInfo(20, "https://github.com/owner/repo/pull/21", At, null, ChecksPassed: true, IsPullRequestMarkedReady: false),
-            new ReviewIssueInfo(60, "https://github.com/owner/repo/pull/61", At, null, ChecksPassed: false, IsPullRequestMarkedReady: false),
+            new ReviewIssueInfo(20, "https://github.com/owner/repo/pull/21", At, null, ChecksPassed: true, IsPullRequestMarkedReady: false, "feat/20-fix", At, 0, 2),
+            new ReviewIssueInfo(60, "https://github.com/owner/repo/pull/61", At, null, ChecksPassed: false, IsPullRequestMarkedReady: false, "feat/60-fix", At, 0, 2),
         ],
-        [new ChecksPendingIssueInfo(30, "https://github.com/owner/repo/pull/31", At, At)],
+        [new ChecksPendingIssueInfo(30, "https://github.com/owner/repo/pull/31", At, At, "feat/30-branch")],
         new HashSet<int> { 77, 20 },
         [
             new AwaitingInputThread(40, null, null),
@@ -70,6 +70,37 @@ public sealed class Map
         MapEvent("issues", """{"action":"opened","issue":{"number":99,"labels":[{"name":"bug"}]}}""")
             .ShouldBeEmpty();
     }
+
+    [Fact]
+    public void WhenTrackedReviewIssueCloses_NudgesListingAndEveryClosurePass()
+    {
+        MapEvent("issues", """{"action":"closed","issue":{"number":60,"labels":[]}}""")
+            .ShouldBe(ClosureKeys(60));
+    }
+
+    [Fact]
+    public void WhenUntrackedIssueCloses_NudgesNoClosurePass()
+    {
+        MapEvent("issues", """{"action":"closed","issue":{"number":99,"labels":[]}}""")
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenTrackedBlockerCloses_NudgesListingAndDependenciesThenClosurePasses()
+    {
+        MapEvent("issues", """{"action":"closed","issue":{"number":20,"labels":[]}}""")
+            .ShouldBe([new NudgeKey(RepoId, NudgePass.IssueListingAndDependencies), .. ClosureKeys(20).Skip(1)]);
+    }
+
+    private static NudgeKey[] ClosureKeys(int issueNumber) =>
+    [
+        new NudgeKey(RepoId, NudgePass.IssueListing),
+        new NudgeKey(RepoId, NudgePass.Review, issueNumber),
+        new NudgeKey(RepoId, NudgePass.Checks, issueNumber),
+        new NudgeKey(RepoId, NudgePass.Rebase, issueNumber),
+        new NudgeKey(RepoId, NudgePass.Merge, issueNumber),
+        new NudgeKey(RepoId, NudgePass.AwaitingInput, issueNumber),
+    ];
 
     [Fact]
     public void WhenIssueDependenciesEventTouchesTrackedIssue_NudgesListingAndDependencies()
@@ -328,14 +359,14 @@ public sealed class Map
     public void WhenIssuesEventClosesTrackedBlocker_NudgesListingAndDependencies()
     {
         MapEvent("issues", """{"action":"closed","issue":{"number":20,"labels":[{"name":"foundry"}]}}""")
-            .ShouldBe([new NudgeKey(RepoId, NudgePass.IssueListingAndDependencies)]);
+            .ShouldBe([new NudgeKey(RepoId, NudgePass.IssueListingAndDependencies), .. ClosureKeys(20).Skip(1)]);
     }
 
     [Fact]
-    public void WhenIssuesEventClosesTrackedIssueThatBlocksNothing_NudgesIssueListing()
+    public void WhenIssuesEventClosesTrackedIssueThatBlocksNothing_NudgesIssueListingAndClosurePasses()
     {
         MapEvent("issues", """{"action":"closed","issue":{"number":10,"labels":[]}}""")
-            .ShouldBe([new NudgeKey(RepoId, NudgePass.IssueListing)]);
+            .ShouldBe(ClosureKeys(10));
     }
 
     [Fact]
@@ -411,10 +442,19 @@ public sealed class Map
     [Theory]
     [InlineData("refs/heads/main")]
     [InlineData("refs/heads/feat/20-thing")]
-    [InlineData("refs/tags/feat/70-continue")]
-    public void WhenPushMovesNoAwaitingInputIssuesBranch_IsDropped(string pushedRef)
+    public void WhenPushMovesABranchFoundryDoesNotTrack_NudgesTheReviewConflictCheck(string pushedRef)
     {
-        MapEvent("push", $$"""{"ref":"{{pushedRef}}"}""").ShouldBeEmpty();
+        MapEvent("push", $$"""{"ref":"{{pushedRef}}"}""")
+            .ShouldBe([new NudgeKey(RepoId, NudgePass.ReviewConflict)]);
+    }
+
+    [Fact]
+    public void WhenPushIsATag_IsDropped()
+    {
+        string pushedRef = "refs/tags/feat/70-continue";
+
+        MapEvent("push", $$"""{"ref":"{{pushedRef}}"}""")
+            .ShouldBeEmpty();
     }
 
     [Fact]

@@ -33,7 +33,7 @@ public sealed class CreditsExhaustedDetection : WorkerDispatchServiceTestBase
         WorkerStatus exitedStatus,
         IIntegrationEventDispatcher? integrationEventDispatcher = null)
     {
-        IContainerOutputParser outputParser = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+        IContainerOutputParser outputParser = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
         ExitedWorkerOrchestrator orchestrator = new(exitedStatus, containerLogs);
 
         return base.BuildService(
@@ -124,7 +124,7 @@ public sealed class CreditsExhaustedDetection : WorkerDispatchServiceTestBase
         WorkerStatus exitedStatus = new(IsRunning: false, ExitCode: 1, FinishedAt: DateTimeOffset.UtcNow);
         CapturingIntegrationEventDispatcher dispatcher = new();
 
-        IContainerOutputParser outputParser = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+        IContainerOutputParser outputParser = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
         ExitedWorkerOrchestrator orchestrator = new(exitedStatus, Credits429OnlyOutput);
 
         DispatchAndPublishTicker sut = base.BuildService(

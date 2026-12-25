@@ -189,6 +189,18 @@ public sealed class Members
     }
 
     [Fact]
+    public void AgentKilled_ValueIsAgentKilled()
+    {
+        // Arrange
+
+        // Act
+        FailureCategory category = FailureCategory.AgentKilled;
+
+        // Assert
+        category.Value.ShouldBe("agent_killed");
+    }
+
+    [Fact]
     public void CreditsExhausted_ValueMatchesToken()
     {
         // Arrange

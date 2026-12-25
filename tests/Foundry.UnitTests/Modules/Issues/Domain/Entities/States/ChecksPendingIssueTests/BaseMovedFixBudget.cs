@@ -92,6 +92,8 @@ public sealed class BaseMovedFixBudget
         ChecksPendingIssue checksPending = SpendGrantedBudget().MarkChecksPending(new RebaseOutcome.Rebased(), Now);
         ChecksOutcome.StillFailing stillFailing = new(Failing);
 
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
+
         // Act
         Issue next = checksPending.ResolveVerdict(stillFailing, autoMerge: true, reviewPullRequests: false, Head, Now);
 
@@ -192,7 +194,7 @@ public sealed class BaseMovedFixBudget
         // Arrange
         ReviewIssue review = SpendGrantedBudget()
             .MarkChecksPending(new RebaseOutcome.Rebased(), Now)
-            .ToReview(new ChecksOutcome.StillFailing(Failing), Head, Now);
+            .ToReviewMarkedReady(new ChecksOutcome.StillFailing(Failing), Head, Now);
         review.BaseMovedFixBudgetGranted.ShouldBeTrue();
 
         // Act

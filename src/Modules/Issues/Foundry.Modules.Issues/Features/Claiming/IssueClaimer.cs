@@ -63,7 +63,8 @@ internal sealed class IssueClaimer(
             issueApiUrl,
             issue.Clarifications,
             issue.Context.Role == DispatchRole.Implement ? issue.ImplementDemand : null,
-            issue.Context.Role == DispatchRole.Implement ? issue.Screenshots : null);
+            issue.Context.Role == DispatchRole.Implement ? issue.Screenshots : null,
+            issue.GateRevertedPaths);
 
         await integrationEventDispatcher.DispatchAsync([new IssueClaimed(dispatch)], cancellationToken);
 

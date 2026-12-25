@@ -2,11 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   InputSignal,
-  OutputEmitterRef,
   Signal,
   computed,
   input,
-  output,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { LifecycleBarComponent } from '../../../shared/components/lifecycle-bar/lifecycle-bar';
@@ -14,7 +12,7 @@ import { formatWaiting } from '../../../shared/utils/format-waiting';
 import { BoardBandComponent } from '../board-band/board-band';
 import { BoardRowComponent } from '../board-row/board-row';
 import { ItemView } from '../board-state.service';
-import { CardOpened, NeedsItem, RepoAlert, countWords } from '../board.model';
+import { NeedsItem, RepoAlert, countWords } from '../board.model';
 import { RowActionComponent } from '../board-row/row-action/row-action';
 import { RepoAlertComponent } from './repo-alert/repo-alert';
 
@@ -41,7 +39,6 @@ export class NeedsGroupComponent {
   readonly items: InputSignal<readonly ItemView<NeedsItem>[]> =
     input.required<readonly ItemView<NeedsItem>[]>();
   readonly now: InputSignal<number> = input.required<number>();
-  readonly open: OutputEmitterRef<CardOpened> = output<CardOpened>();
 
   protected readonly count: Signal<number> = computed(
     () => this.alerts().length + this.items().filter((i) => i.phase === 'live').length,

@@ -50,6 +50,10 @@ export interface RepositorySummary {
   mergeWhenChecksPass: boolean;
   /** Whether the review role reviews a green pull request before Foundry merges it or hands it to a person (ADR 0113). */
   reviewPullRequests: boolean;
+  /** Whether the repository's plan offers no branch rules, so it is accepted without them. */
+  branchRulesUnavailableOnPlan: boolean;
+  /** When the provider refused, for permission, the branch-rules write Foundry owed once the plan started offering them. */
+  branchRulesWriteRefusedAt?: string | null;
   lastPolledAt: string | null;
   eligibility: RepositoryEligibility | null;
   /** Effective webhook health (ADR 0085). Absent on responses from older servers. */
@@ -191,6 +195,7 @@ export type BranchRulesOutcomeKind = 'applied' | 'already-present' | 'not-reques
 export type BranchRulesOutcomeReason =
   | 'access-failure'
   | 'unverifiable'
+  | 'plan-limit'
   | 'insufficient-permission'
   | 'provider-error';
 
@@ -340,6 +345,10 @@ export function repositorySettingTags(repo: RepositorySummary): string[] {
   }
   if (!repo.rebaseAfterRun) {
     tags.push('No rebase');
+  }
+  if (repo.branchRulesUnavailableOnPlan) {
+    tags.push('Unprotected: GitHub plan');
+    tags.push('Checks run by Foundry');
   }
   return tags;
 }

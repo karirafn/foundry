@@ -23,11 +23,11 @@ public sealed class Map
     private static readonly WebhookTrackingContext Tracked = new(
         new HashSet<int> { 10, 20, 30, 40, 50, 60, 80, 90 },
         [
-            new ReviewIssueInfo(20, "https://gitlab.com/group/sub/project/-/merge_requests/21", At, null, ChecksPassed: true, IsPullRequestMarkedReady: false),
-            new ReviewIssueInfo(60, "https://gitlab.com/group/sub/project/-/merge_requests/61", At, null, ChecksPassed: false, IsPullRequestMarkedReady: false),
+            new ReviewIssueInfo(20, "https://gitlab.com/group/sub/project/-/merge_requests/21", At, null, ChecksPassed: true, IsPullRequestMarkedReady: false, "feat/20-fix", At, 0, 2),
+            new ReviewIssueInfo(60, "https://gitlab.com/group/sub/project/-/merge_requests/61", At, null, ChecksPassed: false, IsPullRequestMarkedReady: false, "feat/60-fix", At, 0, 2),
         ],
-        [new ChecksPendingIssueInfo(30, "https://gitlab.com/group/sub/project/-/merge_requests/31", At, At)],
-        new HashSet<int> { 77 },
+        [new ChecksPendingIssueInfo(30, "https://gitlab.com/group/sub/project/-/merge_requests/31", At, At, "feat/30-branch")],
+        new HashSet<int> { 77, 20 },
         [
             new AwaitingInputThread(40, null, null),
             new AwaitingInputThread(50, "https://gitlab.com/group/sub/project/-/merge_requests/51", "feat/50-revise"),
@@ -147,6 +147,37 @@ public sealed class Map
         MapEvent("""{"object_kind":"issue","object_attributes":{"iid":99,"action":"open"},"labels":[{"title":"bug"}]}""")
             .ShouldBeEmpty();
     }
+
+    [Fact]
+    public void WhenTrackedReviewIssueCloses_NudgesListingAndEveryClosurePass()
+    {
+        MapEvent("""{"object_kind":"issue","object_attributes":{"iid":60,"action":"close"},"labels":[]}""")
+            .ShouldBe(ClosureKeys(60));
+    }
+
+    [Fact]
+    public void WhenUntrackedIssueCloses_NudgesNoClosurePass()
+    {
+        MapEvent("""{"object_kind":"issue","object_attributes":{"iid":99,"action":"close"},"labels":[]}""")
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenTrackedBlockerCloses_NudgesListingAndDependenciesThenClosurePasses()
+    {
+        MapEvent("""{"object_kind":"issue","object_attributes":{"iid":20,"action":"close"},"labels":[]}""")
+            .ShouldBe([new NudgeKey(RepoId, NudgePass.IssueListingAndDependencies), .. ClosureKeys(20).Skip(1)]);
+    }
+
+    private static NudgeKey[] ClosureKeys(int issueNumber) =>
+    [
+        new NudgeKey(RepoId, NudgePass.IssueListing),
+        new NudgeKey(RepoId, NudgePass.Review, issueNumber),
+        new NudgeKey(RepoId, NudgePass.Checks, issueNumber),
+        new NudgeKey(RepoId, NudgePass.Rebase, issueNumber),
+        new NudgeKey(RepoId, NudgePass.Merge, issueNumber),
+        new NudgeKey(RepoId, NudgePass.AwaitingInput, issueNumber),
+    ];
 
     [Fact]
     public void WhenBlockerOfTrackedIssueCloses_NudgesListingAndDependencies()
@@ -330,9 +361,17 @@ public sealed class Map
     [Theory]
     [InlineData("refs/heads/main")]
     [InlineData("refs/heads/feat/20-thing")]
-    [InlineData("refs/tags/feat/70-continue")]
-    public void WhenPushMovesNoAwaitingInputIssuesBranch_IsDropped(string pushedRef)
+    public void WhenPushMovesABranchFoundryDoesNotTrack_NudgesTheReviewConflictCheck(string pushedRef)
     {
+        MapEvent($$"""{"object_kind":"push","event_name":"push","ref":"{{pushedRef}}"}""")
+            .ShouldBe([new NudgeKey(RepoId, NudgePass.ReviewConflict)]);
+    }
+
+    [Fact]
+    public void WhenPushIsATag_IsDropped()
+    {
+        string pushedRef = "refs/tags/feat/70-continue";
+
         MapEvent($$"""{"object_kind":"push","event_name":"push","ref":"{{pushedRef}}"}""")
             .ShouldBeEmpty();
     }

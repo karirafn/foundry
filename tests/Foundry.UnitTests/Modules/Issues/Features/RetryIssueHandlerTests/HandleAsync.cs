@@ -402,7 +402,27 @@ public sealed class HandleAsync : IAsyncDisposable
                 RunKind: null,
                 ImplementDemand: null,
                 DemandReason: null,
-                DemandEscalated: false);
+                DemandEscalated: false,
+                Summary: new IssueSummary(
+                    issueId.Value,
+                    1,
+                    "stub",
+                    "queued",
+                    "owner/repo",
+                    DateTimeOffset.UtcNow,
+                    "https://github.com/owner/repo/issues/1",
+                    FailureClassification: null,
+                    RepositoryEligibilityStatus: null,
+                    RunStats: null,
+                    Stage: IssueSummary.ImplementStage,
+                    NeedsAction: false,
+                    AwaitsDispatch: true,
+                    RepositoryId: Guid.Empty,
+                    WaitsOnBlockers: false,
+                    EnteredStateAt: DateTimeOffset.UtcNow),
+                RevertedFileOffers: [],
+                RevertedFileRestore: null,
+                ChecksRun: null);
             return Task.FromResult(Result<IssueDetail>.Ok(detail));
         }
 
@@ -424,6 +444,11 @@ public sealed class HandleAsync : IAsyncDisposable
         public Task<IReadOnlyList<QueuedRevisionIssueInfo>> GetQueuedRevisionIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
 
             Task.FromResult<IReadOnlyList<QueuedRevisionIssueInfo>>([]);
+
+        public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<MarkReadyPendingIssueInfo>>([]);
 
         public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
             MonitoredRepositoryId repositoryId,

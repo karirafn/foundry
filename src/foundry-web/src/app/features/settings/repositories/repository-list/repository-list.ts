@@ -210,6 +210,9 @@ function problemToneOf(repo: RepositorySummary): RepositoryStatusTone {
                             [attr.aria-label]="'View account ' + row.repo.accountName + ' in Accounts settings'"
                           >View account</a>}</li>
                       }
+                      @if (row.repo.branchRulesWriteRefusedAt) {
+                        <li>Foundry couldn't write the branch rules when GitHub started offering them: the account token isn't allowed to change rules on this repository. It needs Administration (read and write).</li>
+                      }
                     } @else {
                       <li>{{ _unreachableExplanation(row.repo) }}</li>
                     }

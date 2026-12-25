@@ -12,6 +12,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="Fixtures/ProbeLogs/*.log" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Foundry.Testing\Foundry.Testing.csproj" />
     <ProjectReference Include="..\..\src\Foundry.Shared.Infrastructure.Docker\Foundry.Shared.Infrastructure.Docker.csproj" />
     <ProjectReference Include="..\..\src\Foundry.WebApi\Foundry.WebApi.csproj" />

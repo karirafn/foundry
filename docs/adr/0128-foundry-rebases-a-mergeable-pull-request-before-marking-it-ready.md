@@ -15,8 +15,9 @@ A pull request about to enter review that a person can merge as it stands — a 
 ## Consequences
 
 - One extra pipeline per behind handoff, at most three per episode; a repository that merges behind branches pays it with no mergeability gain.
-- Pull requests that fall behind while waiting in review are still not re-synced.
+- A pull request that falls merely behind while waiting in review is still not re-synced. One that conflicts with the default branch is checked without a push on each default-branch push, oldest first, and the first conflicting one gets a conflict-fix revision, one per repository at a time, held until that pull request merges, closes or leaves review for any reason other than its own fix. `RebaseAfterRun` off disables the check.
 - The Publisher rebase (ADR 0087) serves `BeforeReady` beside `AfterRun` and `CatchUp`; a check-only pass reads only whether the branch is behind and runs no Publisher.
 
 ## Revisions
 - 2026-11-30 — The rebase step rebases through the Publisher instead of the provider, and a check-only pass reads the branch with `IsAncestorAsync` (ADR 0087)
+- 2026-12-15 — A conflicting pull request waiting in review gets a conflict-fix revision, serialized per repository (#1688)

@@ -112,6 +112,9 @@ internal sealed class RepositoryRemoval(
         await dbContext.Set<PendingMerge>()
             .Where(m => repositoryIds.Contains(m.MonitoredRepositoryId))
             .ExecuteDeleteAsync(cancellationToken);
+        await dbContext.Set<PendingMarkReady>()
+            .Where(m => repositoryIds.Contains(m.MonitoredRepositoryId))
+            .ExecuteDeleteAsync(cancellationToken);
         await dbContext.Set<PendingRebase>()
             .Where(r => repositoryIds.Contains(r.MonitoredRepositoryId))
             .ExecuteDeleteAsync(cancellationToken);

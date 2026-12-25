@@ -2,6 +2,7 @@ using Foundry.Modules.Credentials.Infrastructure.Configurations;
 using Foundry.Modules.Improvement.Infrastructure.Configurations;
 using Foundry.Modules.Issues.Infrastructure;
 using Foundry.Modules.Issues.Infrastructure.Configurations;
+using Foundry.Modules.Monitoring.Features.ReviewConflict;
 using Foundry.Modules.Monitoring.Infrastructure.Configurations;
 using Foundry.Modules.Settings.Infrastructure.Configurations;
 using Foundry.Modules.Workers.Infrastructure.Configurations;
@@ -63,6 +64,8 @@ public sealed class FoundryDbContext(
         modelBuilder.ApplyConfiguration(new CredentialNamespaceConfiguration());
         modelBuilder.ApplyConfiguration(new PendingRebaseConfiguration());
         modelBuilder.ApplyConfiguration(new PendingMergeConfiguration());
+        modelBuilder.ApplyConfiguration(new PendingMarkReadyConfiguration());
+        modelBuilder.ApplyConfiguration(new ReviewConflictCheckConfiguration());
         modelBuilder.ApplyConfiguration(new IssueWatchConfiguration());
         modelBuilder.ApplyConfiguration(new PostedCommentConfiguration());
         modelBuilder.ApplyConfiguration(new MissedWebhookChangeConfiguration());

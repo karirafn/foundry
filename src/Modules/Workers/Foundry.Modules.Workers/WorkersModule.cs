@@ -9,6 +9,7 @@ using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Events;
 using Foundry.Modules.Workers.Features.CredentialsReactions;
 using Foundry.Modules.Workers.Features.Activity;
+using Foundry.Modules.Workers.Features.Checks;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Dispatch;
 using Foundry.Modules.Workers.Features.DependencyScan;
@@ -26,12 +27,14 @@ using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.PackageProxyProbe;
 using Foundry.Modules.Workers.Features.Publishing;
 using Foundry.Modules.Workers.Features.Rebasing;
+using Foundry.Modules.Workers.Features.Restores;
 using Foundry.Modules.Workers.Features.Reviews;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Modules.Workers.Features.Roles.Models;
 using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Workers.Features.Postmortems;
 using Foundry.Modules.Workers.Features.Retrospectives;
+using Foundry.Modules.Workers.Features.Vetting;
 using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Features.Verdicts;
 using Foundry.Modules.Workers.Infrastructure;
@@ -115,7 +118,9 @@ public static class WorkersModule
         services.AddIntegrationEventHandler<PostmortemSlotGranted, PostmortemSlotGrantedHandler>();
         services.AddIntegrationEventHandler<PostmortemRequested, PostmortemRequestedHandler>();
         services.AddIntegrationEventHandler<RetrospectiveRequested, RetrospectiveRequestedHandler>();
+        services.AddIntegrationEventHandler<SuggestionVettingRequested, SuggestionVettingRequestedHandler>();
         services.AddIntegrationEventHandler<IssueClosedWithUnpublishedRun, IssueClosedWithUnpublishedRunHandler>();
+        services.AddIntegrationEventHandler<AllowRevertedFilesRequested, AllowRevertedFilesRequestedHandler>();
         services.AddIntegrationEventHandler<IssueFinished, IssueFinishedScreenshotsHandler>();
         services.AddIntegrationEventHandler<MonitoredRepositoryRemoved, MonitoredRepositoryRemovedHandler>();
         services.AddIntegrationEventHandler<ReviewRunCompleted, ReviewCommentPoster>();
@@ -147,6 +152,16 @@ public static class WorkersModule
         services.AddScoped<BranchRebase>();
         services.AddSingleton<BranchRebaser>();
         services.AddSingleton<IBranchRebaser>(sp => sp.GetRequiredService<BranchRebaser>());
+        services.AddScoped<RevertedFileRestore>();
+        services.AddSingleton<RevertedFileRestorer>();
+        services.AddScoped<IRevertedFileRestorer, RevertedFileRestoreRequests>();
+        services.AddScoped<IRevertedFileRestoreQueries, RevertedFileRestoreQueries>();
+        services.AddSingleton<IChecksContainer, DockerChecksContainer>();
+        services.AddScoped<ChecksRunExecution>();
+        services.AddSingleton<ChecksRunDispatcher>();
+        services.AddScoped<IChecksRunner, ChecksRunRequests>();
+        services.AddScoped<IChecksRunQueries, ChecksRunQueries>();
+        services.AddScoped<IChecksRunWaitQueries, ChecksRunWaitQueries>();
         services.AddHostedService<WorkerDispatchService>();
         services.AddHostedService<RunPublishingService>();
         services.AddHostedService<AgentActivityFollowerService>();
@@ -163,6 +178,8 @@ public static class WorkersModule
         services.AddHostedService<HostProbeService>();
         services.AddHostedService<PackageProxyProbeService>();
         services.AddHostedService(sp => sp.GetRequiredService<BranchRebaser>());
+        services.AddHostedService(sp => sp.GetRequiredService<RevertedFileRestorer>());
+        services.AddHostedService(sp => sp.GetRequiredService<ChecksRunDispatcher>());
 
         return services;
     }

@@ -79,7 +79,7 @@ public sealed class WhenVettingIsRetried : IAsyncDisposable
     public async Task WhenTheSuggestionIsOpen_TheRetryIsRefusedWith409()
     {
         // Arrange
-        Guid id = await SeedAsync(spendBudget: false, enterVetting: false);
+        Guid id = await SeedAsync(spendBudget: false, uphold: true);
 
         // Act
         HttpResponseMessage response = await RetryAsync(id);
@@ -124,7 +124,7 @@ public sealed class WhenVettingIsRetried : IAsyncDisposable
         return [.. messages.Where(m => m.Type.Contains(nameof(SuggestionVettingRequested), StringComparison.Ordinal))];
     }
 
-    private async Task<Guid> SeedAsync(bool spendBudget, bool enterVetting = true)
+    private async Task<Guid> SeedAsync(bool spendBudget, bool uphold = false)
     {
         MetricEntry entry = MetricEntry.Create(
                 MetricEntryId.Create("e1").ValueOrThrow(),
@@ -157,9 +157,9 @@ public sealed class WhenVettingIsRetried : IAsyncDisposable
                     RaisedAt))
             .Raised.ShouldHaveSingleItem();
 
-        if (enterVetting)
+        if (uphold)
         {
-            suggestion.EnterVetting(RaisedAt.AddHours(1), "routed through vetting", workerRunId: null).ShouldBeTrue();
+            SuggestionVetting.Uphold(suggestion, RaisedAt.AddHours(1));
         }
 
         for (int attempt = 0; spendBudget && attempt < Suggestion.VettingAttemptBudget; attempt++)

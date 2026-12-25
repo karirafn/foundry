@@ -72,8 +72,22 @@ public sealed record WorkerRole
         loadsCodeIntelligence: false,
         RunSubjectKind.None);
 
+    /// <summary>
+    /// Tries to prove one suggestion wrong against a read-only checkout of Foundry's source and, when the suggestion
+    /// targets a repository, that repository's default branch (ADR 0144). Its run belongs to no issue. Returns a verdict
+    /// only.
+    /// </summary>
+    public static readonly WorkerRole Vetting = new(
+        "vetting",
+        WorkerCapability.Restricted,
+        PrincipleSectionSet.None,
+        carriesDecisionRule: false,
+        carriesLanguageRules: false,
+        loadsCodeIntelligence: false,
+        RunSubjectKind.None);
+
     /// <summary>Every role Foundry can dispatch, in display order.</summary>
-    public static readonly IReadOnlyList<WorkerRole> All = [Triage, Implement, Review, Postmortem, Retrospective];
+    public static readonly IReadOnlyList<WorkerRole> All = [Triage, Implement, Review, Postmortem, Retrospective, Vetting];
 
     private WorkerRole(
         string name,

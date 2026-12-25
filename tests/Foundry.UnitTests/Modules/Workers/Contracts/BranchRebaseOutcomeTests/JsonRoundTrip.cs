@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
@@ -19,6 +20,10 @@ public sealed class JsonRoundTrip
     [Fact]
     public void UpToDate_RoundTripsAsItsKind() =>
         RoundTrips(new BranchRebaseOutcome.UpToDate(), """{"kind":"up_to_date"}""");
+
+    [Fact]
+    public void Clean_RoundTripsAsItsKind() =>
+        RoundTrips(new BranchRebaseOutcome.Clean(), """{"kind":"clean"}""");
 
     [Fact]
     public void Rebased_RoundTripsWithItsHeadSha() =>
@@ -65,6 +70,44 @@ public sealed class JsonRoundTrip
         // Act
         string json = JsonSerializer.Serialize(completed, OutboxSerializerOptions.Default);
         BranchRebaseCompleted? read = JsonSerializer.Deserialize<BranchRebaseCompleted>(json, OutboxSerializerOptions.Default);
+
+        // Assert
+        read.ShouldBe(completed);
+    }
+
+    [Fact]
+    public void ACheckCompletion_RoundTripsWithItsCheckKeyThroughTheOutboxSerializer()
+    {
+        // Arrange
+        BranchRebaseCompleted completed = new(
+            MonitoredRepositoryId.From(Guid.Parse("8d1f6c38-2b7a-4f3e-9a51-0c6d2e4b7a19")),
+            42,
+            default,
+            new BranchRebaseOutcome.Clean(),
+            CheckKey: "pr-head:default-head");
+
+        // Act
+        string json = JsonSerializer.Serialize(completed, OutboxSerializerOptions.Default);
+        BranchRebaseCompleted? read = JsonSerializer.Deserialize<BranchRebaseCompleted>(json, OutboxSerializerOptions.Default);
+
+        // Assert
+        read.ShouldBe(completed);
+    }
+
+    [Fact]
+    public void AQueuedPayloadWrittenWithoutACheckKey_ReadsAsARebaseCompletion()
+    {
+        // Arrange — the payload as the outbox stored it before the event had a CheckKey.
+        BranchRebaseCompleted completed = new(
+            MonitoredRepositoryId.From(Guid.Parse("8d1f6c38-2b7a-4f3e-9a51-0c6d2e4b7a19")),
+            42,
+            new DateTimeOffset(2026, 11, 30, 9, 28, 32, TimeSpan.Zero),
+            new BranchRebaseOutcome.Conflict());
+        JsonObject payload = JsonSerializer.SerializeToNode(completed, OutboxSerializerOptions.Default)!.AsObject();
+        payload.Remove(nameof(BranchRebaseCompleted.CheckKey)).ShouldBeTrue();
+
+        // Act
+        BranchRebaseCompleted? read = payload.Deserialize<BranchRebaseCompleted>(OutboxSerializerOptions.Default);
 
         // Assert
         read.ShouldBe(completed);

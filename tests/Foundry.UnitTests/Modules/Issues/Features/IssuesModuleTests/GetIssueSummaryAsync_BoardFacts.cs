@@ -42,9 +42,13 @@ public sealed class GetIssueSummaryAsync_BoardFacts : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new StubMergeQueueQueries(),
+            new NullReviewConflictQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
     }
 
@@ -154,6 +158,27 @@ public sealed class GetIssueSummaryAsync_BoardFacts : IAsyncDisposable
 
         // Assert
         summary.PullRequestMerged.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhenInReview_CarriesWhetherFoundryMarkedThePullRequestReady(bool marked)
+    {
+        // Arrange
+        ReviewIssue review = new IssueBuilder().Review();
+        if (marked)
+        {
+            review.RecordPullRequestMarkedReady(review.PullRequestUrl);
+        }
+
+        await SeedAsync(review);
+
+        // Act
+        IssueSummary summary = await SummaryOfAsync(review);
+
+        // Assert
+        summary.PullRequestMarkedReady.ShouldBe(marked);
     }
 
     public static TheoryData<string> BlockedStates => ["blocked", "triage_blocked", "revision_blocked", "continuation_blocked"];

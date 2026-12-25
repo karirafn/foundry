@@ -12,6 +12,7 @@ using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
+using Foundry.Modules.Workers.Features.Publisher.Restore;
 using Foundry.Shared.Infrastructure.Docker;
 
 using Microsoft.Extensions.Logging;
@@ -21,7 +22,6 @@ namespace Foundry.Modules.Workers.Infrastructure;
 internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<DockerPublisher> logger)
     : IPublisher, IPackageProxyProbe
 {
-    private const string WorkerRunLabelKey = "foundry.worker-run-id";
     private const string ManagedLabelKey = "foundry.managed";
 
     /// <summary>Bounds a Prepare that hangs (a stalled provider), so the dispatch fails rather than waiting forever.</summary>
@@ -40,7 +40,7 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
 
         try
         {
-            await CreateHandOffVolumeAsync(request.RunId, cancellationToken);
+            await CreateHandOffVolumeAsync(request.HandOff, cancellationToken);
             containerId = await runtime.CreateAndStartAsync(DockerWorkerOrchestrator.ToCreateParameters(spec), cancellationToken);
 
             long? exitCode = await WaitWithinTimeoutAsync(containerId, PrepareTimeout, cancellationToken);
@@ -79,7 +79,7 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
 
         try
         {
-            await CreateHandOffVolumeAsync(request.RunId, cancellationToken);
+            await CreateHandOffVolumeAsync(HandOffVolume.ForRun(request.RunId), cancellationToken);
             containerId = await runtime.CreateAndStartAsync(
                 DockerWorkerOrchestrator.ToCreateParameters(spec),
                 cancellationToken,
@@ -94,7 +94,7 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
             }
 
             string? log = await runtime.GetAllLogsAsync(containerId, cancellationToken);
-            return AuditOutputParser.Parse(exitCode.Value, log, request.Source?.Commit);
+            return AuditOutputParser.Parse(exitCode.Value, log, request.Source?.Commit, request.Target is not null);
         }
         catch (DockerApiException ex)
         {
@@ -221,6 +221,43 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
         }
     }
 
+    public async Task<RestoreOutcome> RestoreAsync(RestoreRequest request, CancellationToken cancellationToken)
+    {
+        WorkerContainerSpec spec = PublisherContainerSpec.ForRestore(request);
+        string? containerId = null;
+
+        try
+        {
+            containerId = await runtime.CreateAndStartAsync(
+                DockerWorkerOrchestrator.ToCreateParameters(spec),
+                cancellationToken,
+                spec.Files);
+
+            long? exitCode = await WaitWithinTimeoutAsync(containerId, PublishTimeout, cancellationToken);
+
+            if (exitCode is null)
+            {
+                return new RestoreOutcome.Failed(
+                    $"The Publisher did not restore the files within {PublishTimeout.TotalMinutes:0} minutes.");
+            }
+
+            string? log = await runtime.GetAllLogsAsync(containerId, cancellationToken);
+            return RestoreOutputParser.Parse(exitCode.Value, log);
+        }
+        catch (DockerApiException ex)
+        {
+            return new RestoreOutcome.Failed(
+                $"The Publisher could not run: {DockerWorkerOrchestrator.RedactDockerError(ex.Message)}");
+        }
+        finally
+        {
+            if (containerId is not null)
+            {
+                await TryRemoveAsync(containerId);
+            }
+        }
+    }
+
     public async Task<PackageProxyProbeOutcome> ProbeAsync(Uri proxyUrl, string extraHostEntry, CancellationToken cancellationToken)
     {
         WorkerContainerSpec spec = PublisherContainerSpec.ForProxyProbe(proxyUrl, extraHostEntry);
@@ -272,15 +309,15 @@ internal sealed class DockerPublisher(IDockerContainerRuntime runtime, ILogger<D
 
     // Same per-run pattern as the rootless daemon's data-root volume: labelled with the run ID so the orphan sweep
     // removes it once the run is neither starting nor active.
-    private Task CreateHandOffVolumeAsync(WorkerRunId runId, CancellationToken cancellationToken) =>
+    private Task CreateHandOffVolumeAsync(HandOffVolume handOff, CancellationToken cancellationToken) =>
         runtime.CreateVolumeAsync(
             new VolumesCreateParameters
             {
-                Name = WorkerVolumeNames.HandOffVolumeName(runId),
+                Name = handOff.Name,
                 Labels = new Dictionary<string, string>
                 {
                     [ManagedLabelKey] = "true",
-                    [WorkerRunLabelKey] = runId.Value.ToString(),
+                    [handOff.OwnerLabelKey] = handOff.OwnerId.ToString(),
                 },
             },
             cancellationToken);

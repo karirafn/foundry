@@ -21,6 +21,11 @@
 #                          transitively; the capture directory was replaced by __REPO_ROOT__.
 #   restore-problem.json — the clean solution with a project entry whose .csproj is missing;
 #                          dotnet exited 1 and printed only a top-level "problems" array.
+#   dcproj.json          — captured 2026-12-21 the same way with SDK 10.0.405: app/app.csproj
+#                          (net10.0, Newtonsoft.Json 12.0.1) beside docker-compose.dcproj
+#                          (Sdk Microsoft.Docker.Sdk); dotnet exited 1 with an error problem for
+#                          the .dcproj, which is listed in projects[] without frameworks; the
+#                          capture directory was replaced by __REPO_ROOT__.
 #
 # The npm-* fixtures are real `npm audit --package-lock-only --json` output, captured
 # 2026-11-30 inside the worker image (npm 12.0.2 through its Corepack shim) against
@@ -86,6 +91,8 @@ case "$1" in
         case "$fixture" in
             malformed) echo "Unable to read a package reference" ;;
             empty) ;;
+            dcproj) sed "s#__REPO_ROOT__#$root#g" "$SCAN_FIXTURES/dcproj.json"; exit 1 ;;
+            csproj-problem) sed -e "s#__REPO_ROOT__#$root#g" -e 's#docker-compose.dcproj#docker-compose.csproj#g' "$SCAN_FIXTURES/dcproj.json"; exit 1 ;;
             restore-problem) cat "$SCAN_FIXTURES/restore-problem.json"; exit 1 ;;
             *) sed "s#__REPO_ROOT__#$root#g" "$SCAN_FIXTURES/$fixture.json" ;;
         esac
@@ -290,6 +297,39 @@ FOUNDRY_SCAN_STATUS npm head not_applicable" ]
     [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base failed tool_error
 FOUNDRY_SCAN_STATUS npm base not_applicable
 FOUNDRY_SCAN_STATUS dotnet head scanned
+FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+}
+
+@test "scan: a non-zero exit explained only by a project without frameworks that is not a .NET project reports scanned" {
+    make_scan_bundle clean -- dcproj
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base scanned
+FOUNDRY_SCAN_STATUS npm base not_applicable
+$(finding head Newtonsoft.Json 12.0.1 High "$NEWTONSOFT_ADVISORY" app/app.csproj)
+FOUNDRY_SCAN_STATUS dotnet head scanned
+FOUNDRY_SCAN_STATUS npm head not_applicable" ]
+}
+
+@test "scan: a skipped project is logged on stderr by its path relative to the clone root" {
+    make_scan_bundle clean -- dcproj
+
+    run --separate-stderr bash "$SCAN"
+
+    [[ "$stderr" == *"Scan: head skipped docker-compose.dcproj because dotnet cannot list its packages"* ]]
+}
+
+@test "scan: a non-zero exit whose problem names a .csproj fails the commit as tool_error" {
+    make_scan_bundle clean -- csproj-problem
+
+    run --separate-stderr bash "$SCAN"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "FOUNDRY_SCAN_STATUS dotnet base scanned
+FOUNDRY_SCAN_STATUS npm base not_applicable
+FOUNDRY_SCAN_STATUS dotnet head failed tool_error
 FOUNDRY_SCAN_STATUS npm head not_applicable" ]
 }
 

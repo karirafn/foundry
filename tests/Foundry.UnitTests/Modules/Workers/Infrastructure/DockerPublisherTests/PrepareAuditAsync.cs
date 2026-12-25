@@ -32,12 +32,9 @@ public sealed class PrepareAuditAsync
         Encoding.UTF8.GetByteCount(packetJson).ShouldBeGreaterThan(IDockerContainerRuntime.MaxArgStringBytes);
         AuditPrepareRequest request = new(
             WorkerRunId.New(),
-            packetJson,
-            "[]",
-            "[{\"name\":\"owner/repo\"}]",
-            "{\"accepted\":3}",
-            FrictionJson: null,
+            new AuditInputFiles.Retrospective(packetJson, "[]", "[{\"name\":\"owner/repo\"}]", "{\"accepted\":3}", FrictionJson: null),
             Source: null,
+            Target: null,
             new WorkerResourceLimitsSnapshot(MemoryLimitMb: 2048, CpuLimit: 1.5, PidsLimit: 512));
         FakeDockerContainerRuntime runtime = new FakeDockerContainerRuntime()
             .WithContainerId("publisher-1")
@@ -50,7 +47,7 @@ public sealed class PrepareAuditAsync
         // Assert
         IReadOnlyList<ContainerFile> files = runtime.LastCreateAndStartFiles.ShouldNotBeNull();
         outcome.ShouldSatisfyAllConditions(
-            () => outcome.ShouldBe(new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: false)),
+            () => outcome.ShouldBe(new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: false, Target: null)),
             () => (runtime.LastCreateAndStartParameters.ShouldNotBeNull().Env ?? [])
                 .ShouldNotContain(entry => entry.StartsWith("AUDIT_", StringComparison.Ordinal)),
             () => files.Select(f => f.Path).ShouldBe(
@@ -65,5 +62,31 @@ public sealed class PrepareAuditAsync
             () => files.OfType<ContainerFile.Regular>()
                 .Single(f => f.Path == "/handoff/in/audit/packet.json")
                 .Content.ShouldBe(packetJson));
+    }
+
+    [Fact]
+    public async Task WhenATargetIsRequested_ReadsTheTargetLinesTheContainerPrinted()
+    {
+        // Arrange
+        AuditPrepareRequest request = new(
+            WorkerRunId.New(),
+            new AuditInputFiles.Retrospective("{}", "[]", "[]", TrackRecordJson: null, FrictionJson: null),
+            Source: null,
+            new AuditTargetRequest(new Uri("https://github.com/owner/app.git"), "target-token"),
+            new WorkerResourceLimitsSnapshot(MemoryLimitMb: 2048, CpuLimit: 1.5, PidsLimit: 512));
+        FakeDockerContainerRuntime runtime = new FakeDockerContainerRuntime()
+            .WithContainerId("publisher-1")
+            .WithWaitExitCode(0)
+            .WithGetAllLogsResult(
+                "2026-12-15T10:00:00.000000000Z FOUNDRY_TARGET_PATH src/App.cs\n"
+                + "2026-12-15T10:00:00.000000000Z FOUNDRY_TARGET_READY\n"
+                + "2026-12-15T10:00:00.000000000Z FOUNDRY_AUDIT_READY\n");
+
+        // Act
+        AuditPrepareOutcome outcome = await BuildSut(runtime).PrepareAuditAsync(request, CancellationToken.None);
+
+        // Assert
+        outcome.ShouldBeOfType<AuditPrepareOutcome.Prepared>().Target
+            .ShouldBeOfType<AuditTarget.Bundled>().Paths.ShouldBe(["src/App.cs"]);
     }
 }

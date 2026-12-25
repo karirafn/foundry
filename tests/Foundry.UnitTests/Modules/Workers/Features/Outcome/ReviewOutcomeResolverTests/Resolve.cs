@@ -36,7 +36,7 @@ public sealed class Resolve
 
     private static ReviewOutcomeResolver CreateSut(IWorkerRoleCatalogStore? store = null) =>
         new(
-            new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()),
+            new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System),
             store ?? StubWorkerRoleCatalogStore.With(principles: Principles));
 
     private static ActiveRun CreateReviewRun(bool withFacts = true)

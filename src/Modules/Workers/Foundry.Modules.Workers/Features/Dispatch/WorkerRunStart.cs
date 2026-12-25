@@ -24,6 +24,7 @@ using Foundry.Modules.Workers.Features.Publisher;
 using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Roles;
+using Foundry.Modules.Workers.Features.Vetting;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
 using Foundry.Shared.Infrastructure.Docker;
@@ -48,18 +49,20 @@ internal sealed class WorkerRunStart(
     ICredentialQueries credentialQueries,
     IPostExitProviderQueries postExitProviderQueries,
     IFailingJobLogQueries failingJobLogQueries,
-    IReviewImageQueries reviewImageQueries,
+    IIssueImageQueries reviewImageQueries,
     IWorkerRoleCatalogStore roleCatalog,
     IRepositoryDispatchQueries repositoryDispatchQueries,
     IIssueContentQueries issueContentQueries,
     IIssueRunFactQueries issueRunFactQueries,
     IRetrospectiveInputQueries retrospectiveInputQueries,
+    IVettingInputQueries vettingInputQueries,
     IPostmortemSuggestionQueries postmortemSuggestionQueries,
     ITrackerContextQueries trackerContextQueries,
     ISystemNotificationBroadcaster broadcaster,
     IWorkerHostEntryResolver hostEntryResolver,
     IDependencyScanner dependencyScanner,
     IPipelineResultQueries pipelineResultQueries,
+    IChecksRunQueries checksRunQueries,
     ILogger<WorkerRunStart> logger)
 {
     private const string NuGetConfigVariable = "FOUNDRY_NUGET_CONFIG";
@@ -84,6 +87,12 @@ internal sealed class WorkerRunStart(
         if (startingRun?.AuditId is { } auditId && startingRun.Claim is null)
         {
             await StartWithoutIssueAsync(startingRun, auditId, sourceToken, cancellationToken);
+            return;
+        }
+
+        if (startingRun is { SuggestionId: { } suggestionId, VettingId: { } vettingId, Claim: null })
+        {
+            await StartVettingAsync(startingRun, suggestionId, vettingId, cancellationToken);
             return;
         }
 
@@ -189,7 +198,7 @@ internal sealed class WorkerRunStart(
         long prepareStartedAt = Stopwatch.GetTimestamp();
         PrepareOutcome prepareOutcome = await publisher.PrepareAsync(
             new PrepareRequest(
-                startingRun.Id,
+                HandOffVolume.ForRun(startingRun.Id),
                 claimed.CloneUrl,
                 gitPat,
                 RunBranchToPrepare(claimed, restricted),
@@ -264,7 +273,9 @@ internal sealed class WorkerRunStart(
             runModel,
             sourceToken,
             postmortemInput: null,
-            await ReadCommentImagesAsync(claimed, cancellationToken),
+            await ReadIssueImagesAsync(SpecSubject.Of(claimed), issueContent, trackerContext, cancellationToken),
+            prepared.Base.DefaultBranchHead,
+            checksRunByFoundry: dispatchInfo!.BranchRulesUnavailableOnPlan,
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -391,7 +402,7 @@ internal sealed class WorkerRunStart(
         long prepareStartedAt = Stopwatch.GetTimestamp();
         PrepareOutcome prepareOutcome = await publisher.PrepareAsync(
             new PrepareRequest(
-                startingRun.Id,
+                HandOffVolume.ForRun(startingRun.Id),
                 finished.CloneUrl,
                 gitPat,
                 null,
@@ -418,7 +429,9 @@ internal sealed class WorkerRunStart(
             runModel,
             sourceToken,
             input.Text,
-            CommentImages.None,
+            await ReadIssueImagesAsync(SpecSubject.Of(finished), issueContent, trackerContext, cancellationToken),
+            prepared.Base.DefaultBranchHead,
+            checksRunByFoundry: false,
             cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
@@ -453,7 +466,7 @@ internal sealed class WorkerRunStart(
     {
         if (await retrospectiveInputQueries.GetRetrospectiveInputAsync(auditId, cancellationToken) is not { } input)
         {
-            await FailRetrospectiveAsync(startingRun, new FailureReason.ContainerError($"Audit {auditId} is not open."), cancellationToken);
+            await FailWithoutIssueAsync(startingRun, new FailureReason.ContainerError($"Audit {auditId} is not open."), cancellationToken);
             return;
         }
 
@@ -461,7 +474,7 @@ internal sealed class WorkerRunStart(
 
         if (auditSource is AuditSource.Failed sourceFailure)
         {
-            await FailRetrospectiveAsync(startingRun, new FailureReason.ContainerError(sourceFailure.Error.Message), cancellationToken);
+            await FailWithoutIssueAsync(startingRun, new FailureReason.ContainerError(sourceFailure.Error.Message), cancellationToken);
             return;
         }
 
@@ -473,19 +486,21 @@ internal sealed class WorkerRunStart(
         AuditPrepareOutcome outcome = await publisher.PrepareAuditAsync(
             new AuditPrepareRequest(
                 startingRun.Id,
-                input.PacketJson,
-                input.SuggestionsJson,
-                input.RepositoriesJson,
-                input.TrackRecordJson,
-                input.FrictionJson,
+                new AuditInputFiles.Retrospective(
+                    input.PacketJson,
+                    input.SuggestionsJson,
+                    input.RepositoriesJson,
+                    input.TrackRecordJson,
+                    input.FrictionJson),
                 sourceRequest,
+                Target: null,
                 limits),
             cancellationToken);
         startingRun.RecordPrepareDuration(Stopwatch.GetElapsedTime(prepareStartedAt));
 
         if (outcome is AuditPrepareOutcome.Failed failed)
         {
-            await FailRetrospectiveAsync(startingRun, failed.Reason, cancellationToken);
+            await FailWithoutIssueAsync(startingRun, failed.Reason, cancellationToken);
             return;
         }
 
@@ -495,11 +510,11 @@ internal sealed class WorkerRunStart(
             unavailableReason = SourceUnavailableReasons.CommitNotOnRemote;
         }
 
-        Result<WorkerContainerSpec> specResult = await BuildRetrospectiveSpecAsync(startingRun, prepared.Source, limits, cancellationToken);
+        Result<WorkerContainerSpec> specResult = await BuildWithoutIssueSpecAsync(startingRun, prepared.Source, limits, cancellationToken);
 
         if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
         {
-            await FailRetrospectiveAsync(
+            await FailWithoutIssueAsync(
                 startingRun,
                 new FailureReason.ContainerError(((Result<WorkerContainerSpec>.Failure)specResult).Error.Message),
                 cancellationToken);
@@ -515,7 +530,7 @@ internal sealed class WorkerRunStart(
 
         if (startResult is not Result<ContainerId>.Success started)
         {
-            await FailRetrospectiveAsync(
+            await FailWithoutIssueAsync(
                 startingRun,
                 new FailureReason.ContainerError(((Result<ContainerId>.Failure)startResult).Error.Message),
                 cancellationToken);
@@ -534,6 +549,161 @@ internal sealed class WorkerRunStart(
             startingRun.Id,
             auditId,
             prepared.Source?.Commit ?? unavailableReason);
+    }
+
+    /// <summary>
+    /// Starts a vetting run (ADR 0144): reads the suggestion's current version and the dismissals, has the Publisher write
+    /// them to the Hand-off volume with Foundry's source at the running commit and, when the suggestion targets a
+    /// repository, that repository's default branch, and starts the restricted container. A source or target that cannot
+    /// be read leaves the run without it, and the reason is recorded.
+    /// </summary>
+    private async Task StartVettingAsync(
+        StartingRun startingRun,
+        Guid suggestionId,
+        Guid vettingId,
+        CancellationToken cancellationToken)
+    {
+        if (await vettingInputQueries.GetVettingInputAsync(suggestionId, vettingId, cancellationToken) is not { } input)
+        {
+            await FailWithoutIssueAsync(
+                startingRun,
+                new FailureReason.ContainerError($"Suggestion {suggestionId} no longer awaits vetting request {vettingId}."),
+                cancellationToken);
+            return;
+        }
+
+        if (VettingSuggestionDocument.EvidenceIds(input.SuggestionJson) is not { } evidenceIds)
+        {
+            await FailWithoutIssueAsync(
+                startingRun,
+                new FailureReason.ContainerError($"The vetting input of suggestion {suggestionId} is not a suggestion document."),
+                cancellationToken);
+            return;
+        }
+
+        RetrospectiveSource foundrySource = await settingsQueries.GetFoundryRepositoryIdAsync(cancellationToken) switch
+        {
+            FoundryRepositorySetting.Monitored monitored => new RetrospectiveSource.Repository(monitored.RepositoryId),
+            FoundryRepositorySetting.RepositoryRemoved => new RetrospectiveSource.Unavailable(SourceUnavailableReasons.RepositoryRemoved),
+            _ => new RetrospectiveSource.Unavailable(SourceUnavailableReasons.RepositoryUnset),
+        };
+        AuditSource auditSource = await ResolveAuditSourceAsync(startingRun, foundrySource, cancellationToken);
+
+        if (auditSource is AuditSource.Failed sourceFailure)
+        {
+            await FailWithoutIssueAsync(startingRun, new FailureReason.ContainerError(sourceFailure.Error.Message), cancellationToken);
+            return;
+        }
+
+        AuditSourceRequest? sourceRequest = (auditSource as AuditSource.Readable)?.Request;
+        string? sourceUnavailableReason = (auditSource as AuditSource.Unavailable)?.Reason;
+        (AuditTargetRequest? targetRequest, string? targetUnavailableReason) =
+            await ResolveVettingTargetAsync(input.TargetRepositoryId, cancellationToken);
+        WorkerResourceLimitsSnapshot limits = await settingsQueries.GetWorkerResourceLimitsAsync(cancellationToken);
+
+        long prepareStartedAt = Stopwatch.GetTimestamp();
+        AuditPrepareOutcome outcome = await publisher.PrepareAuditAsync(
+            new AuditPrepareRequest(
+                startingRun.Id,
+                new AuditInputFiles.Vetting(input.SuggestionJson, input.DismissalsJson),
+                sourceRequest,
+                targetRequest,
+                limits),
+            cancellationToken);
+        startingRun.RecordPrepareDuration(Stopwatch.GetElapsedTime(prepareStartedAt));
+
+        if (outcome is AuditPrepareOutcome.Failed failed)
+        {
+            await FailWithoutIssueAsync(startingRun, failed.Reason, cancellationToken);
+            return;
+        }
+
+        AuditPrepareOutcome.Prepared prepared = (AuditPrepareOutcome.Prepared)outcome;
+        if (prepared.CommitNotOnRemote)
+        {
+            sourceUnavailableReason = SourceUnavailableReasons.CommitNotOnRemote;
+        }
+
+        if (prepared.Target is AuditTarget.Unavailable unavailableTarget)
+        {
+            targetUnavailableReason = unavailableTarget.Reason;
+        }
+
+        Result<WorkerContainerSpec> specResult = await BuildWithoutIssueSpecAsync(startingRun, prepared.Source, limits, cancellationToken);
+
+        if (specResult is not Result<WorkerContainerSpec>.Success { Value: { } spec })
+        {
+            await FailWithoutIssueAsync(
+                startingRun,
+                new FailureReason.ContainerError(((Result<WorkerContainerSpec>.Failure)specResult).Error.Message),
+                cancellationToken);
+            return;
+        }
+
+        if (prepared.Source is { } source)
+        {
+            startingRun.RecordSuppliedSource(source);
+        }
+
+        startingRun.RecordSuppliedEvidenceIds(evidenceIds);
+
+        if (targetUnavailableReason is not null)
+        {
+            startingRun.RecordTargetUnavailable(targetUnavailableReason);
+            logger.LogInformation(
+                "Worker run {WorkerRunId} vets suggestion {SuggestionId} without its target repository: {Reason}.",
+                startingRun.Id,
+                suggestionId,
+                targetUnavailableReason);
+        }
+
+        Result<ContainerId> startResult = await orchestrator.StartAsync(spec, cancellationToken);
+
+        if (startResult is not Result<ContainerId>.Success started)
+        {
+            await FailWithoutIssueAsync(
+                startingRun,
+                new FailureReason.ContainerError(((Result<ContainerId>.Failure)startResult).Error.Message),
+                cancellationToken);
+            return;
+        }
+
+        ActiveRun activeRun = startingRun.Activate(started.Value, branchName: null, sourceRequest is null ? null : RepositoryOf(foundrySource));
+        await dbContext.TransitionAsync(startingRun, activeRun, domainEventDispatcher, cancellationToken);
+
+        logger.LogInformation(
+            "Worker run {WorkerRunId} started vetting suggestion {SuggestionId} round {Round} (source: {Source}).",
+            startingRun.Id,
+            suggestionId,
+            input.Round,
+            prepared.Source?.Commit ?? sourceUnavailableReason);
+    }
+
+    /// <summary>
+    /// The repository whose default branch a vetting run reads beside the source, or the reason it reads none: the
+    /// repository was removed, or its account has no Git PAT. A suggestion that targets Foundry requests no target.
+    /// </summary>
+    private async Task<(AuditTargetRequest? Request, string? UnavailableReason)> ResolveVettingTargetAsync(
+        Guid? targetRepositoryId,
+        CancellationToken cancellationToken)
+    {
+        if (targetRepositoryId is not { } repositoryId)
+        {
+            return (null, null);
+        }
+
+        RepositoryDispatchInfo? dispatchInfo = await repositoryDispatchQueries.GetDispatchInfoAsync(
+            MonitoredRepositoryId.From(repositoryId),
+            cancellationToken);
+
+        if (dispatchInfo is null)
+        {
+            return (null, VettingTargetUnavailableReasons.RepositoryRemoved);
+        }
+
+        return GitPatOf(dispatchInfo) is { } gitPat
+            ? (new AuditTargetRequest(dispatchInfo.CloneUrl, gitPat), null)
+            : (null, VettingTargetUnavailableReasons.NoGitPat);
     }
 
     private static MonitoredRepositoryId? RepositoryOf(RetrospectiveSource source) =>
@@ -582,15 +752,15 @@ internal sealed class WorkerRunStart(
             : new AuditSource.Failed(EmptyGitPatError);
     }
 
-    private async Task FailRetrospectiveAsync(StartingRun startingRun, FailureReason reason, CancellationToken cancellationToken)
+    private async Task FailWithoutIssueAsync(StartingRun startingRun, FailureReason reason, CancellationToken cancellationToken)
     {
         FailedRun failedRun = startingRun.Fail(reason);
         await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
 
         logger.LogWarning(
-            "Worker run {WorkerRunId} for audit {AuditId} failed to start: {Error}",
+            "Worker run {WorkerRunId} with no issue ({Role}) failed to start: {Error}",
             startingRun.Id,
-            startingRun.AuditId,
+            startingRun.Role.Name,
             reason.Summary);
     }
 
@@ -598,7 +768,7 @@ internal sealed class WorkerRunStart(
     /// The container spec of a run with no issue: the role's prompts as written (no issue to render), the audit folder as
     /// its only extra directory, and the source commit when the Publisher bundled one.
     /// </summary>
-    private async Task<Result<WorkerContainerSpec>> BuildRetrospectiveSpecAsync(
+    private async Task<Result<WorkerContainerSpec>> BuildWithoutIssueSpecAsync(
         StartingRun startingRun,
         RetrospectiveSourceFacts? source,
         WorkerResourceLimitsSnapshot limits,
@@ -614,7 +784,6 @@ internal sealed class WorkerRunStart(
         ClaudeCodeSettingsSnapshot claudeCode = await settingsQueries.GetClaudeCodeSettingsAsync(cancellationToken);
         Dictionary<string, string> envVars = new()
         {
-            ["SYSTEM_PROMPT"] = SystemPromptBuilder.BuildWithoutIssue(role.SystemPromptTemplate),
             ["WORKER_PROMPT"] = role.TaskPromptTemplate,
             ["WORKER_ROLE"] = role.Role.Name,
             ["WORKER_CAPABILITY"] = role.Capability.ToName(),
@@ -668,6 +837,7 @@ internal sealed class WorkerRunStart(
             CpuLimit = limits.CpuLimit,
             PidsLimit = limits.PidsLimit,
             VolumeMounts = volumeMounts,
+            Files = SystemPromptInput.Files(SystemPromptBuilder.BuildWithoutIssue(role.SystemPromptTemplate)),
         }));
     }
 
@@ -787,7 +957,11 @@ internal sealed class WorkerRunStart(
         Error error,
         CancellationToken cancellationToken)
     {
-        FailedRun failedRun = startingRun.Fail(new FailureReason.ProviderError(error.Message));
+        // No host pause: its probe runs git ls-remote, which can succeed while the provider's API is failing.
+        FailureReason reason = error.Kind is ErrorKind.Transient
+            ? new FailureReason.ProviderUnreachable(error.Message)
+            : new FailureReason.ProviderError(error.Message);
+        FailedRun failedRun = startingRun.Fail(reason);
         await dbContext.TransitionAsync(startingRun, failedRun, domainEventDispatcher, cancellationToken);
 
         logger.LogWarning(
@@ -814,58 +988,79 @@ internal sealed class WorkerRunStart(
             error.Message);
     }
 
-    // Images are downloaded at dispatch and never stored, so a review run downloads those of the log's Requested rounds
-    // again. A revision reads its own comments first, so they come first under the per-run cap. A download that fails is
-    // named beside its comment; it never stops the run.
-    private async Task<CommentImages> ReadCommentImagesAsync(ClaimedIssueDispatch claimed, CancellationToken cancellationToken)
+    // Images are downloaded at dispatch and never stored, so every run downloads those of the texts it renders again.
+    // A download that fails is named beside its text; it never stops the run.
+    private async Task<IssueImages> ReadIssueImagesAsync(
+        SpecSubject subject,
+        IssueContent issueContent,
+        TrackerContext trackerContext,
+        CancellationToken cancellationToken)
     {
-        IEnumerable<ReviewComment> requested = (claimed.Clarifications ?? [])
-            .OfType<Clarification.Requested>()
-            .SelectMany(round => round.Comments);
-
-        (IEnumerable<ReviewComment> comments, string directory) = claimed.Context switch
+        (IReadOnlyList<ReviewComment> trigger, string directory) = subject.Claim?.Context switch
         {
             DispatchContext.Revision { Trigger: RevisionTrigger.ReviewFeedback feedback } =>
-                (feedback.Comments.Concat(requested), CommentImages.RevisionDirectory),
-            DispatchContext.Revision => (requested, CommentImages.RevisionDirectory),
-            DispatchContext.Review => (requested, CommentImages.ReviewDirectory),
-            _ => ([], CommentImages.RevisionDirectory),
+                (feedback.Comments, IssueImages.RevisionDirectory),
+            DispatchContext.Review => ([], IssueImages.ReviewDirectory),
+            _ => ([], IssueImages.RevisionDirectory),
         };
 
-        IReadOnlyList<string> links = CommentImages.LinksIn(comments);
+        IReadOnlyList<string> links = IssueImages.LinksIn(
+            IssueImageTexts(trigger, issueContent, subject.Clarifications, trackerContext));
         if (links.Count == 0)
         {
-            return CommentImages.None;
+            return IssueImages.None;
         }
 
-        Result<IReadOnlyList<ReviewImageDownload>> result;
+        Result<IReadOnlyList<IssueImageDownload>> result;
         try
         {
-            result = await reviewImageQueries.DownloadReviewImagesAsync(claimed.MonitoredRepositoryId, links, cancellationToken);
+            result = await reviewImageQueries.DownloadIssueImagesAsync(subject.MonitoredRepositoryId, links, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(
                 ex,
-                "Downloading the review comment images for issue #{IssueNumber} threw; the prompt names them as not fetched.",
-                claimed.IssueNumber);
-            return CommentImages.Unfetched(links, "the provider could not be reached");
+                "Downloading the issue images for issue #{IssueNumber} threw; the prompt names them as not fetched.",
+                subject.IssueNumber);
+            return IssueImages.Unfetched(links, "the provider could not be reached");
         }
 
         switch (result)
         {
-            case Result<IReadOnlyList<ReviewImageDownload>>.Failure failure:
+            case Result<IReadOnlyList<IssueImageDownload>>.Failure failure:
                 logger.LogWarning(
-                    "Could not download the review comment images for issue #{IssueNumber}; the prompt names them as not fetched: {Error}",
-                    claimed.IssueNumber,
+                    "Could not download the issue images for issue #{IssueNumber}; the prompt names them as not fetched: {Error}",
+                    subject.IssueNumber,
                     failure.Error.Message);
-                return CommentImages.Unfetched(links, failure.Error.Message);
-            case Result<IReadOnlyList<ReviewImageDownload>>.Success success:
-                return CommentImages.From(success.Value, directory);
+                return IssueImages.Unfetched(links, failure.Error.Message);
+            case Result<IReadOnlyList<IssueImageDownload>>.Success success:
+                return IssueImages.From(success.Value, directory);
             default:
                 throw new UnreachableException();
         }
     }
+
+    // The per-run download cap keeps the first uploads in this order, so the texts a run acts on come first: the
+    // revision's own review feedback, the issue body, the clarification inputs and the thread newest first, then the
+    // Referenced Issue bodies as the prompt renders them, cut at their cap.
+    private static IEnumerable<string> IssueImageTexts(
+        IReadOnlyList<ReviewComment> trigger,
+        IssueContent issueContent,
+        IReadOnlyList<Clarification> clarifications,
+        TrackerContext trackerContext) =>
+        trigger.Select(comment => comment.Body)
+            .Append(issueContent.Body)
+            .Concat(clarifications.Reverse().SelectMany(ClarificationInputTexts))
+            .Concat(issueContent.Comments.Reverse().Select(comment => comment.Body))
+            .Concat(trackerContext.ReferencedIssues.Select(
+                referenced => SystemPromptBuilder.CapReferencedIssueBody(referenced.Body)));
+
+    private static IEnumerable<string> ClarificationInputTexts(Clarification round) => round switch
+    {
+        Clarification.Asked { Input: { } input } => input.Parts.OfType<InputPart.Comments>().Select(part => part.Text),
+        Clarification.Requested requested => requested.Comments.Select(comment => comment.Body),
+        _ => [],
+    };
 
     // Logs are read at dispatch rather than stored with the trigger, so log text never reaches the database. A log
     // that cannot be read leaves its check listed without one: a missing log never blocks a revision. The pipeline's
@@ -879,9 +1074,39 @@ internal sealed class WorkerRunStart(
             return ([], new CiTestReport.NotApplicable());
         }
 
+        if (failedChecks.FailingChecks.Any(check => check.Name == ChecksScript.Path))
+        {
+            return (await ReadChecksRunLogAsync(claimed, failedChecks, cancellationToken), new CiTestReport.NotApplicable());
+        }
+
         IReadOnlyList<FailingJobLog> logs = await ReadFailingJobLogsAsync(claimed, failedChecks, cancellationToken);
         CiTestReport testReport = await ReadFailingTestReportAsync(claimed, failedChecks, cancellationToken);
         return ([.. logs.Select(log => log.WithTestsFrom(testReport))], testReport);
+    }
+
+    // A verdict of Foundry's own Checks Run (ADR 0146) has no CI job: its log is the stored tail of the run of the head
+    // the verdict was read on. A run that cannot be found leaves the check listed without a log.
+    private async Task<IReadOnlyList<FailingJobLog>> ReadChecksRunLogAsync(
+        ClaimedIssueDispatch claimed,
+        RevisionTrigger.FailedChecks failedChecks,
+        CancellationToken cancellationToken)
+    {
+        if (failedChecks.HeadSha is not { } headSha)
+        {
+            return [];
+        }
+
+        ChecksRunSnapshot? run = await checksRunQueries.FindAsync(claimed.MonitoredRepositoryId, headSha, cancellationToken);
+        if (run?.State is not ChecksRunState.Finished finished)
+        {
+            logger.LogWarning(
+                "No finished checks run of {HeadSha} for issue #{IssueNumber}; listing its checks without a log.",
+                headSha,
+                claimed.IssueNumber);
+            return [];
+        }
+
+        return [new FailingJobLog(ChecksScript.Path, finished.LogTail, Encoding.UTF8.GetByteCount(finished.LogTail), [], [])];
     }
 
     // A report that cannot be read is logged and the revision proceeds on the log-scanned tests. A failure to reach
@@ -1180,6 +1405,67 @@ internal sealed class WorkerRunStart(
         return latest;
     }
 
+    // A revision run may replace the pull request description, so it is shown what the issue's newest run with a stored
+    // draft wrote. A draft that fails validation shows nothing, as the publisher would not have used it either. The draft
+    // is a JSON column, so the issue's runs are filtered in memory.
+    private async Task<PullRequestDescription?> ReadPreviousDescriptionAsync(
+        ClaimedIssueDispatch? claimed,
+        CancellationToken cancellationToken)
+    {
+        if (claimed?.Context is not DispatchContext.Revision)
+        {
+            return null;
+        }
+
+        List<WorkerRun> runs = await dbContext.Set<WorkerRun>()
+            .AsNoTracking()
+            .Where(run => run.IssueId == claimed.IssueId)
+            .ToListAsync(cancellationToken);
+
+        RunPullRequestDescription? draft = runs
+            .OrderByDescending(run => run.CreatedAt)
+            .Select(StoredDescriptionDraft)
+            .FirstOrDefault(stored => stored is not null);
+
+        return PullRequestDescription.TryCreate(draft);
+    }
+
+    // The issue keeps only the paths the gate reverted since the last person-started round; why each was reverted is on
+    // the newest of the issue's runs whose publish reverted it. RevertedFiles is a JSON column, so the runs are filtered
+    // in memory.
+    private async Task<IReadOnlyList<RevertedFile>> ReadGateRevertedFilesAsync(
+        ClaimedIssueDispatch? claimed,
+        CancellationToken cancellationToken)
+    {
+        if (claimed?.Context is not DispatchContext.Revision || claimed.GateRevertedPaths is not { Count: > 0 } paths)
+        {
+            return [];
+        }
+
+        List<WorkerRun> runs = await dbContext.Set<WorkerRun>()
+            .AsNoTracking()
+            .Where(run => run.IssueId == claimed.IssueId)
+            .ToListAsync(cancellationToken);
+        List<WorkerRun> newestFirst = [.. runs.OrderByDescending(run => run.CreatedAt)];
+
+        return
+        [
+            .. paths
+                .Select(path => newestFirst
+                    .SelectMany(run => run.RevertedFiles)
+                    .FirstOrDefault(file => string.Equals(file.Path, path, StringComparison.Ordinal)))
+                .OfType<RevertedFile>(),
+        ];
+    }
+
+    private static RunPullRequestDescription? StoredDescriptionDraft(WorkerRun run) => run switch
+    {
+        UnpublishedRun unpublished => unpublished.PullRequestDescriptionDraft,
+        CompletedRun completed => completed.PullRequestDescriptionDraft,
+        FailedRun failed => failed.PullRequestDescriptionDraft,
+        _ => null,
+    };
+
     // A Continuation or Revision resumes the branch's earlier work, so its branch goes into the base bundle. A Fresh
     // run creates its branch from the default branch, and a restricted run gets no branch at all.
     private static BranchName? RunBranchToPrepare(ClaimedIssueDispatch claimed, bool restricted) =>
@@ -1195,7 +1481,9 @@ internal sealed class WorkerRunStart(
         RunModel runModel,
         RunSourceToken sourceToken,
         string? postmortemInput,
-        CommentImages commentImages,
+        IssueImages commentImages,
+        CommitSha defaultBranchHead,
+        bool checksRunByFoundry,
         CancellationToken cancellationToken)
     {
         if (catalog?.Content is not { } content || content.Find(startingRun.Role) is not { } role)
@@ -1216,6 +1504,12 @@ internal sealed class WorkerRunStart(
         PipelineInput? revisionPipeline = await ReadRevisionPipelineAsync(startingRun, subject.Claim, cancellationToken);
 
         bool restricted = role.Capability == WorkerCapability.Restricted;
+        PullRequestDescription? previousDescription = restricted
+            ? null
+            : await ReadPreviousDescriptionAsync(subject.Claim, cancellationToken);
+        IReadOnlyList<RevertedFile> revertedFiles = restricted
+            ? []
+            : await ReadGateRevertedFilesAsync(subject.Claim, cancellationToken);
 
         // Nested Docker is an operator switch (ADR 0110) that only a profile able to run commands can use (ADR 0098).
         bool nestedDocker = role.Capability.UsesDocker()
@@ -1244,6 +1538,7 @@ internal sealed class WorkerRunStart(
                 issueContent,
                 timeoutMinutes,
                 toolchain,
+                defaultBranchHead,
                 failingJobLogs,
                 subject.Clarifications,
                 trackerContext: trackerContext,
@@ -1251,7 +1546,10 @@ internal sealed class WorkerRunStart(
                 screenshots: screenshots,
                 testReport: testReport,
                 commentImages: commentImages,
-                pipeline: revisionPipeline);
+                pipeline: revisionPipeline,
+                previousDescription: previousDescription,
+                revertedFiles: revertedFiles,
+                checksRunByFoundry: checksRunByFoundry);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {
@@ -1296,7 +1594,6 @@ internal sealed class WorkerRunStart(
         {
             ["CLONE_URL"] = subject.CloneUrl.ToString(),
             ["ISSUE_NUMBER"] = subject.IssueNumber.ToString(CultureInfo.InvariantCulture),
-            ["SYSTEM_PROMPT"] = systemPrompt,
             ["WORKER_PROMPT"] = workerPrompt,
             ["WORKER_ROLE"] = role.Role.Name,
             ["WORKER_CAPABILITY"] = role.Capability.ToName(),
@@ -1378,7 +1675,7 @@ internal sealed class WorkerRunStart(
             CpuLimit = limits.CpuLimit,
             PidsLimit = limits.PidsLimit,
             VolumeMounts = volumeMounts,
-            Files = [.. commentImages.Files, .. PipelineFilesOf(reviewPrompt, revisionPipeline)],
+            Files = [.. SystemPromptInput.Files(systemPrompt), .. commentImages.Files, .. PipelineFilesOf(reviewPrompt, revisionPipeline)],
             // The worker reaches the Package Source Proxy at host.docker.internal. Docker Desktop maps that name to its own
             // Windows-host address (192.168.65.254 and an IPv6 twin), not to the WSL2 distro Foundry may run in, so the
             // resolver picks the entry per dispatch instead of always using host-gateway.

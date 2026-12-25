@@ -51,9 +51,13 @@ public sealed class GetIssueSummaryAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             _mergeQueue,
+            new NullReviewConflictQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
     }
 
@@ -534,7 +538,7 @@ public sealed class GetIssueSummaryAsync : IAsyncDisposable
             .MarkChecksPending(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow);
         await _dbContext.TransitionAsync(inProgress, checksPending, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
 
-        ReviewIssue review = checksPending.ToReview(new ChecksOutcome.Passed(), "0a1b2c3d", DateTimeOffset.UtcNow);
+        ReviewIssue review = checksPending.ToReviewMarkedReady(new ChecksOutcome.Passed(), "0a1b2c3d", DateTimeOffset.UtcNow);
         await _dbContext.TransitionAsync(checksPending, review, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();
 
@@ -584,7 +588,7 @@ public sealed class GetIssueSummaryAsync : IAsyncDisposable
         // Arrange
         ReviewIssue review = new IssueBuilder()
             .MergePending()
-            .ToReview(new MergeOutcome.Skipped("head_moved"), DateTimeOffset.UtcNow);
+            .ToReviewMarkedReady(new MergeOutcome.Skipped("head_moved"), DateTimeOffset.UtcNow);
         _dbContext.Set<Issue>().Add(review);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();

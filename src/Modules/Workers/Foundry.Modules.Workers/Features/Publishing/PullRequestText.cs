@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
+using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Shared.Markdown;
 
 namespace Foundry.Modules.Workers.Features.Publishing;
@@ -48,7 +49,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         FalsePositiveConfirmation? confirmation = null,
         IReadOnlyList<Screenshot>? screenshots = null,
         ScreenshotRequirement? screenshotRequirement = null,
-        IReadOnlyList<Screenshot.Attached>? shownImages = null)
+        IReadOnlyList<Screenshot.Attached>? shownImages = null,
+        string? pullRequestUrl = null)
     {
         ArgumentNullException.ThrowIfNull(issueTitle);
         ArgumentNullException.ThrowIfNull(commitSubjects);
@@ -65,7 +67,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
                 confirmation,
                 screenshots ?? [],
                 screenshotRequirement ?? ScreenshotRequirement.None,
-                shownImages ?? [.. (screenshots ?? []).OfType<Screenshot.Attached>()])
+                shownImages ?? [.. (screenshots ?? []).OfType<Screenshot.Attached>()],
+                pullRequestUrl)
             + "\n\nCloses #" + issueNumber.ToString(CultureInfo.InvariantCulture);
 
         return new PullRequestText(title, body);
@@ -84,7 +87,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<SecretFinding> genericFindings,
         FalsePositiveConfirmation? confirmation = null,
         IReadOnlyList<Screenshot>? screenshots = null,
-        ScreenshotRequirement? screenshotRequirement = null)
+        ScreenshotRequirement? screenshotRequirement = null,
+        string? pullRequestUrl = null)
     {
         ArgumentNullException.ThrowIfNull(commitSubjects);
         ArgumentNullException.ThrowIfNull(revertedFiles);
@@ -99,7 +103,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
             confirmation,
             screenshots ?? [],
             screenshotRequirement ?? ScreenshotRequirement.None,
-            [.. (screenshots ?? []).OfType<Screenshot.Attached>()]);
+            [.. (screenshots ?? []).OfType<Screenshot.Attached>()],
+            pullRequestUrl);
     }
 
     // One alert leads with everything a reviewer must check; the diff gate's lists sit collapsed below, as their alert
@@ -114,7 +119,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         FalsePositiveConfirmation? confirmation,
         IReadOnlyList<Screenshot> screenshots,
         ScreenshotRequirement screenshotRequirement,
-        IReadOnlyList<Screenshot.Attached> shownImages)
+        IReadOnlyList<Screenshot.Attached> shownImages,
+        string? pullRequestUrl)
     {
         List<string> blocks = [];
 
@@ -150,7 +156,7 @@ internal sealed partial record PullRequestText(string Title, string Body)
         {
             blocks.Add(Details(
                 $"Reverted files ({revertedFiles.Count.ToString(CultureInfo.InvariantCulture)})",
-                string.Join('\n', revertedFiles.Select(RevertedFileItem))));
+                string.Join('\n', revertedFiles.Select(file => RevertedFileItem(file, pullRequestUrl)))));
         }
 
         if (genericFindings.Count > 0)
@@ -317,8 +323,21 @@ internal sealed partial record PullRequestText(string Title, string Body)
         return subjects.Length == 0 ? NoChangesListedSentence : BulletList("**Changes**", subjects);
     }
 
-    private static string RevertedFileItem(RevertedFile file) =>
-        $"- {ModelMarkdown.CodeSpan(file.Path)}: {ReasonOf(file.Reason)} ({FileSize(file.SizeBytes)})";
+    // The pull request opened by a run has no URL yet, so its body names the bytes by sha256 alone; the link to the file
+    // at the run commit follows once the URL exists.
+    private static string RevertedFileItem(RevertedFile file, string? pullRequestUrl)
+    {
+        string item = $"- {ModelMarkdown.CodeSpan(file.Path)}: {ReasonOf(file.Reason)} ({FileSize(file.SizeBytes)})";
+        if (file.Identity is not { } identity)
+        {
+            return item;
+        }
+
+        item += $", sha256 {ModelMarkdown.CodeSpan(identity.Sha256)}";
+        return ProviderUrls.FileUrl(pullRequestUrl, identity.Commit, file.Path) is { } url
+            ? $"{item}, [view file]({url})"
+            : item;
+    }
 
     // The pull request is the lasting record that a person, not the scanner, let these findings through. It names where
     // and which rule only, because a finding never holds a matched value.

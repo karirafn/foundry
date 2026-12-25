@@ -142,6 +142,13 @@ assert_passes() {
     [[ "$stderr" == *"grep -q '^EXIT=' run.log"* ]]
 }
 
+@test "the block message says to stop a started process by its saved PID, never by command-line text" {
+    run_probe_hook 'pkill -f dotnet'
+    [ "$status" -eq 2 ]
+    [[ "$stderr" == *'To stop a process you started, kill it by its saved PID: cmd & echo $! > run.pid, then kill "$(cat run.pid)".'* ]]
+    [[ "$stderr" == *"Never select processes to stop by command-line text (ps | grep | kill, pkill -f)."* ]]
+}
+
 # --- passing shapes ---------------------------------------------------------------
 
 @test "passes pgrep without full matching" {

@@ -2,12 +2,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   InputSignal,
-  OutputEmitterRef,
   Signal,
   WritableSignal,
   computed,
   input,
-  output,
   signal,
 } from '@angular/core';
 import { LifecycleBarComponent } from '../../../shared/components/lifecycle-bar/lifecycle-bar';
@@ -16,7 +14,7 @@ import { AuditRowComponent } from '../audit-row/audit-row';
 import { BoardBandComponent } from '../board-band/board-band';
 import { BoardRowComponent } from '../board-row/board-row';
 import { AuditView, ItemView } from '../board-state.service';
-import { AuditQueueItem, CardOpened, QueueItem, rowMarker } from '../board.model';
+import { AuditQueueItem, QueueItem, rowMarker } from '../board.model';
 
 /** Rows shown before Show all. */
 export const PIPELINE_PREVIEW = 10;
@@ -48,7 +46,6 @@ export class QueueGroupComponent {
   readonly now: InputSignal<number> = input.required<number>();
   /** The last queue-order reconcile failed, so positions may be out of date. */
   readonly orderStale: InputSignal<boolean> = input<boolean>(false);
-  readonly open: OutputEmitterRef<CardOpened> = output<CardOpened>();
 
   protected readonly preview = PIPELINE_PREVIEW;
   // Not persisted: the full list is a look, not a setting.

@@ -59,7 +59,7 @@ public sealed class WhenRequested : IAsyncDisposable
         second.ShouldSatisfyAllConditions(
             () => second.GetProperty("title").GetString().ShouldBe("Low benefit"),
             () => second.GetProperty("state").GetString().ShouldBe("open"),
-            () => second.GetProperty("stateReason").GetString().ShouldBe("raised by postmortem"),
+            () => second.GetProperty("stateReason").GetString().ShouldBe("upheld by vetting: The premise holds."),
             () => second.GetProperty("targetRepositoryId").GetGuid().ShouldBe(repository.Id.Value),
             () => second.GetProperty("targetName").GetString().ShouldBe("owner/target"),
             () => second.GetProperty("type").GetString().ShouldBe("feature"),
@@ -312,7 +312,10 @@ public sealed class WhenRequested : IAsyncDisposable
         return repository;
     }
 
-    /// <summary>Raises one open suggestion through intake, citing one entry of the target repository when there is one.</summary>
+    /// <summary>
+    /// Raises one suggestion through intake, citing one entry of the target repository when there is one, and opens it
+    /// with a <c>holds</c> verdict.
+    /// </summary>
     private async Task<Guid> SeedSuggestionAsync(string title, int benefit = 4, Guid? target = null, Guid? workerRunId = null)
     {
         MonitoredRepositoryId? repositoryId = target is { } id ? MonitoredRepositoryId.From(id) : null;
@@ -347,6 +350,7 @@ public sealed class WhenRequested : IAsyncDisposable
                 new Dictionary<Guid, DateTimeOffset>(),
                 RaisedAt));
         Suggestion suggestion = result.Raised.ShouldHaveSingleItem();
+        SuggestionVetting.Uphold(suggestion, RaisedAt);
 
         using IServiceScope scope = _factory.Services.CreateScope();
         DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();

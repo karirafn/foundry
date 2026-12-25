@@ -130,4 +130,55 @@ public sealed class ProbeAdministrationWriteAsync
         result.ShouldBeOfType<Result<WritePermissionProbeResult>.Failure>().Error.Code.ShouldBe("GitHub.InvalidBaseUrl");
         handler.AllRequests.ShouldBeEmpty();
     }
+
+    // Captured 2026-12-21 from POST rulesets with {} on a private repository of a GitHub Free personal account.
+    private const string PlanLimitBody =
+        """{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}""";
+
+    [Fact]
+    public async Task WhenGitHubAnswersThePlanLimit403_ReturnsGranted()
+    {
+        // Arrange
+        GitHubHttpClient sut = CreateSut(new FakeHandler(HttpStatusCode.Forbidden, PlanLimitBody));
+
+        // Act
+        Result<WritePermissionProbeResult> result = await ProbeAsync(sut);
+
+        // Assert
+        result.ShouldBeOfType<Result<WritePermissionProbeResult>.Success>()
+            .Value.ShouldBeOfType<WritePermissionProbeResult.Granted>();
+    }
+
+    [Fact]
+    public async Task WhenGitHubAnswersARateLimited403WithThePlanLimitMessage_ReturnsRateLimitExhaustedFailure()
+    {
+        // Arrange
+        FakeHandler handler = new(HttpStatusCode.Forbidden, PlanLimitBody);
+        handler.ResponseHeaders["X-RateLimit-Remaining"] = "0";
+        GitHubHttpClient sut = CreateSut(handler);
+
+        // Act
+        Result<WritePermissionProbeResult> result = await ProbeAsync(sut);
+
+        // Assert
+        result.ShouldBeOfType<Result<WritePermissionProbeResult>.Failure>()
+            .Error.Code.ShouldBe("GitHub.RateLimitExhausted");
+    }
+
+    [Fact]
+    public async Task WhenGitHubAnswersA403WithAnotherMessage_ReturnsMissingAdministration()
+    {
+        // Arrange
+        GitHubHttpClient sut = CreateSut(new FakeHandler(
+            HttpStatusCode.Forbidden,
+            """{"message":"Resource not accessible by personal access token"}"""));
+
+        // Act
+        Result<WritePermissionProbeResult> result = await ProbeAsync(sut);
+
+        // Assert
+        result.ShouldBeOfType<Result<WritePermissionProbeResult>.Success>()
+            .Value.ShouldBeOfType<WritePermissionProbeResult.Missing>()
+            .Permissions.ShouldBe([WritePermission.Administration]);
+    }
 }

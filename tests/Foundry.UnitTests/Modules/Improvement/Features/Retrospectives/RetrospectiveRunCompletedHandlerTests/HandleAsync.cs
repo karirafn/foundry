@@ -34,6 +34,7 @@ public sealed class HandleAsync : RetrospectiveDatabase
             dbContext,
             new StubWorkerRunQueries(),
             new RecordingSuggestionBroadcaster().UpdatesFor(dbContext),
+            new CapturingIntegrationEventDispatcher(),
             new FixedTimeProvider(CompletedAt),
             NullLogger<VerdictIntake>.Instance);
         RetrospectiveRunCompletedHandler sut = new(
@@ -48,9 +49,9 @@ public sealed class HandleAsync : RetrospectiveDatabase
     public async Task WhenTheVerdictIsTakenIn_CompletesTheAuditWithTheCounts()
     {
         // Arrange
-        Suggestion cited = Raise(Entry("e0"));
-        Suggestion withdrawn = Raise(Entry("e0"));
-        Suggestion merged = Raise(Entry("e0"));
+        Suggestion cited = RaiseOpen(Entry("e0"));
+        Suggestion withdrawn = RaiseOpen(Entry("e0"));
+        Suggestion merged = RaiseOpen(Entry("e0"));
         merged.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, OpenedAt.AddDays(-3)).ShouldBeTrue();
         merged.MarkMerged(OpenedAt.AddDays(-2), pullRequestUrl: null).ShouldBeTrue();
         await StoreAsync(cited, withdrawn, merged);
@@ -132,7 +133,7 @@ public sealed class HandleAsync : RetrospectiveDatabase
     public async Task WhenSuggestionsAreRaised_TheyKeepTheirTargetFilesAndRevert()
     {
         // Arrange
-        Suggestion merged = Raise(Entry("e0"));
+        Suggestion merged = RaiseOpen(Entry("e0"));
         merged.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, OpenedAt.AddDays(-3)).ShouldBeTrue();
         merged.MarkMerged(OpenedAt.AddDays(-2), pullRequestUrl: null).ShouldBeTrue();
         await StoreAsync(merged);
@@ -167,7 +168,7 @@ public sealed class HandleAsync : RetrospectiveDatabase
     public async Task WhenACitedSuggestionWasNotInTheAuditsInput_DropsTheCitation()
     {
         // Arrange
-        Suggestion notGiven = Raise(Entry("e0"));
+        Suggestion notGiven = RaiseOpen(Entry("e0"));
         await StoreAsync(notGiven);
         Audit audit = await OpenAuditAsync([E1]);
 

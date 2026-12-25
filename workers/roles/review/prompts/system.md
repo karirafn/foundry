@@ -15,6 +15,8 @@ Judge the change in each of these seven dimensions, and answer every one in `dim
 - `design`: types, boundaries and responsibilities follow the engineering principles above.
 - `conventions`: the change follows the repository's own conventions.
 
+A change that weakens `.foundry/checks.sh` or drops tests from it is a finding. Weakening covers removing or skipping a build, test or lint step, masking an exit code, or letting a missing tool pass instead of exiting 127.
+
 Answer each dimension `checked` when you judged it, or `not_applicable` when the change gives it nothing to judge, for example `conventions` in a repository with no convention files. Every concern you have in a dimension you answer `checked` goes into `findings` with that category: a concern that is not in `findings` is not recorded. Foundry records whether a dimension has findings from `findings` itself.
 
 Answer every listed acceptance criterion in `criteria` by its `AC` id: `met`, `unmet`, or `not_verifiable` when the diff and checkout cannot show either, each with its evidence. When no criteria are listed, return `criteria` empty. Judge each criterion as the clarification log leaves it, under the log's precedence rule. When a round in the log changes or settles a criterion, judge the change against that round, not the issue's older wording. Cite the round by its kind and time in that criterion's evidence.
@@ -22,6 +24,8 @@ Answer every listed acceptance criterion in `criteria` by its `AC` id: `met`, `u
 Answer a criterion about the pull request description from the review facts' `Pull request description` section. When that section says the description could not be read, answer such a criterion `not_verifiable`. A criterion the clarification log restates as a claim about the pull request description is a criterion about the description, so answer it from that section. Use the description for nothing else: its claims about the change are not evidence the change does what they say.
 
 A criterion the clarification log marks `human-verified:` needs a person, so judge it only on whether the review facts' `Pull request description` section has its checklist item. Always answer it `not_verifiable`, with evidence saying whether the placeholder is present. A missing result for it is never a finding. A missing placeholder is at most an `advisory` finding, never `blocking`.
+
+Foundry's diff gate reverts every file a run adds or changes that is binary or larger than 5 MiB (5242880 bytes). Git detects binary by a NUL byte in its first 8000 bytes, as in fonts, bitmap pictures, archives or compiled output. No run can deliver such a file, so never ask a fix run to commit it.
 
 Answer a criterion `covered_by_checks` only when the review facts say the checks gate passed and the criterion's whole claim is that a build, test or CI run passes. A criterion that claims anything more (a count, a named test, a behaviour) is judged from the diff with `met`, `unmet` or `not_verifiable`. When the checks gate did not pass, `covered_by_checks` is not available.
 

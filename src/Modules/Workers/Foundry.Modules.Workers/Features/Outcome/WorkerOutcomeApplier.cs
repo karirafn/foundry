@@ -9,6 +9,7 @@ using Foundry.Modules.Workers.Features.DispatchPauses;
 using Foundry.Modules.Workers.Features.HostPauses;
 using Foundry.Modules.Workers.Features.Orchestration;
 using Foundry.Modules.Workers.Features.Verdicts;
+using Foundry.Modules.Workers.Features.Vetting;
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure;
 
@@ -19,6 +20,7 @@ using ReviewRunCompletedEvent = Foundry.Modules.Workers.Contracts.ReviewRunCompl
 using PostmortemRunCompletedEvent = Foundry.Modules.Workers.Contracts.PostmortemRunCompleted;
 using RetrospectiveFriction = Foundry.Modules.Workers.Contracts.RetrospectiveFriction;
 using RetrospectiveRunCompletedEvent = Foundry.Modules.Workers.Contracts.RetrospectiveRunCompleted;
+using SuggestionVettingCompletedEvent = Foundry.Modules.Improvement.Contracts.Events.SuggestionVettingCompleted;
 using TriageRunCompletedEvent = Foundry.Modules.Workers.Contracts.TriageRunCompleted;
 using WorkerRunCompletedEvent = Foundry.Modules.Workers.Contracts.WorkerRunCompleted;
 
@@ -377,6 +379,38 @@ internal sealed class WorkerOutcomeApplier(
                 break;
             }
 
+            case WorkerOutcome.VettingCompleted vetting:
+            {
+                // A vetting run belongs to no issue: it publishes its verdict for the suggestion instead of
+                // WorkerRunCompleted, and its request is done in the same save.
+                CompletedRun vettingRun = activeRun.Complete(
+                    0,
+                    branchName: null,
+                    pullRequestUrl: null,
+                    vetting.Summary,
+                    verdict,
+                    vetting.ContainerOutput);
+                await VettingRequests.RemoveForRunAsync(dbContext, activeRun.Id, cancellationToken);
+                await TryDispatchAsync(
+                    [new SuggestionVettingCompletedEvent(
+                        activeRun.SuggestionId ?? throw new InvalidOperationException($"Vetting run {activeRun.Id} has no suggestion."),
+                        activeRun.VettingId ?? throw new InvalidOperationException($"Vetting run {activeRun.Id} has no vetting request."),
+                        activeRun.Id.Value,
+                        vetting.Verdict.Verdict,
+                        vetting.Verdict.Reason,
+                        vetting.Verdict.Reworked,
+                        timeProvider.GetUtcNow())],
+                    activeRun.Id,
+                    cancellationToken);
+                await dbContext.TransitionAsync(activeRun, vettingRun, alongside, domainEventDispatcher, cancellationToken);
+                logger.LogInformation(
+                    "Worker run {WorkerRunId} vetted suggestion {SuggestionId}: {Verdict}.",
+                    activeRun.Id,
+                    activeRun.SuggestionId,
+                    vetting.Verdict.Verdict);
+                break;
+            }
+
             case WorkerOutcome.ContinuableFailure continuable:
             {
                 FailedRun continuableFailed = activeRun.Fail(
@@ -436,7 +470,8 @@ internal sealed class WorkerOutcomeApplier(
                 pullRequestUrl,
                 unpublished.Divergence?.SideBranch.Value,
                 unpublished.PublishedBranchCommitCount ?? 0,
-                unpublished.Divergence?.Reason)
+                unpublished.Divergence?.Reason,
+                [.. unpublished.RevertedFiles.Select(file => file.Path)])
             : null;
 
     private static TriageResult ToTriageResult(TriageVerdict verdict) => verdict switch

@@ -977,6 +977,48 @@
         }
       }
     },
+    "/api/issues/{id}/timeline": {
+      "get": {
+        "tags": [
+          "Issues"
+        ],
+        "summary": "Gets an issue's Timeline: its history folded into rounds and entries, with time per bucket",
+        "operationId": "GetIssueTimeline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueTimeline"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/issues/{id}/retry": {
       "post": {
         "tags": [
@@ -1260,6 +1302,143 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/issues/{id}/run-checks-again": {
+      "post": {
+        "tags": [
+          "Issues"
+        ],
+        "summary": "Runs Foundry's checks of a review issue's verified head again after they could not run",
+        "operationId": "RunChecksAgain",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/issues/{id}/allow-reverted-files": {
+      "post": {
+        "tags": [
+          "Issues"
+        ],
+        "summary": "Asks Foundry to restore files the Diff gate reverted on a review issue",
+        "operationId": "AllowRevertedFiles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowRevertedFilesRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4052,6 +4231,30 @@
           }
         }
       },
+      "AllowRevertedFilesRequestBody": {
+        "required": [
+          "paths",
+          "headSha"
+        ],
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "headSha": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ApplyBranchRulesResponse": {
         "required": [
           "repository",
@@ -4426,6 +4629,109 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ChecksRunDetails": {
+        "required": [
+          "commit",
+          "state",
+          "startedAt",
+          "result",
+          "exitCode",
+          "fault",
+          "durationSeconds",
+          "logTail",
+          "wait"
+        ],
+        "type": "object",
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "exitCode": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "fault": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "durationSeconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "logTail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "wait": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChecksRunWaitDetails"
+              }
+            ]
+          }
+        }
+      },
+      "ChecksRunWaitDetails": {
+        "required": [
+          "reason",
+          "repositorySlug",
+          "issueNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "repositorySlug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issueNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -5998,7 +6304,11 @@
           "runKind",
           "implementDemand",
           "demandReason",
-          "demandEscalated"
+          "demandEscalated",
+          "summary",
+          "revertedFileOffers",
+          "revertedFileRestore",
+          "checksRun"
         ],
         "type": "object",
         "properties": {
@@ -6092,6 +6402,35 @@
           },
           "demandEscalated": {
             "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/IssueSummary"
+          },
+          "revertedFileOffers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevertedFileOfferDetails"
+            }
+          },
+          "revertedFileRestore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevertedFileRestoreDetails"
+              }
+            ]
+          },
+          "checksRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChecksRunDetails"
+              }
+            ]
           }
         }
       },
@@ -6426,6 +6765,21 @@
               "string"
             ],
             "format": "int32"
+          },
+          "conflictWaitsFor": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "verifiedHeadSha": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -6668,6 +7022,60 @@
           "awaitsPostmortem": {
             "type": "boolean",
             "default": false
+          },
+          "conflictWaitsFor": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pullRequestMarkedReady": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "IssueTimeline": {
+        "required": [
+          "rounds",
+          "recordedSince",
+          "timeBuckets",
+          "focusRunId"
+        ],
+        "type": "object",
+        "properties": {
+          "rounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineRound"
+            }
+          },
+          "recordedSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "timeBuckets": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TimelineTimeBuckets"
+              }
+            ]
+          },
+          "focusRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -7253,6 +7661,7 @@
           "DockerImage",
           "BrowserRenderingImage",
           "ScreenshotsRequired",
+          "ChecksRunByFoundry",
           "Fresh",
           "Continuation",
           "Revision",
@@ -7629,6 +8038,17 @@
           "reviewPullRequests": {
             "type": "boolean",
             "default": true
+          },
+          "branchRulesUnavailableOnPlan": {
+            "type": "boolean",
+            "default": false
+          },
+          "branchRulesWriteRefusedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -7800,6 +8220,148 @@
               {
                 "$ref": "#/components/schemas/AuditSnapshot"
               }
+            ]
+          }
+        }
+      },
+      "RevertedFileOfferDetails": {
+        "required": [
+          "path",
+          "reason",
+          "sizeBytes",
+          "sha256",
+          "fileUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "fileUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RevertedFileRestoreDetails": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsPending"
+          },
+          {
+            "$ref": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsRefused"
+          },
+          {
+            "$ref": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsFailed"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "status",
+          "mapping": {
+            "pending": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsPending",
+            "refused": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsRefused",
+            "failed": "#/components/schemas/RevertedFileRestoreDetailsRevertedFileRestoreDetailsFailed"
+          }
+        }
+      },
+      "RevertedFileRestoreDetailsRevertedFileRestoreDetailsFailed": {
+        "required": [
+          "reasons"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "failed"
+            ],
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevertedFileRestoreReasonDetails"
+            }
+          }
+        }
+      },
+      "RevertedFileRestoreDetailsRevertedFileRestoreDetailsPending": {
+        "required": [
+          "requestedAt",
+          "files"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "files": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RevertedFileRestoreDetailsRevertedFileRestoreDetailsRefused": {
+        "required": [
+          "reasons"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "refused"
+            ],
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevertedFileRestoreReasonDetails"
+            }
+          }
+        }
+      },
+      "RevertedFileRestoreReasonDetails": {
+        "required": [
+          "reason",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -8271,6 +8833,7 @@
           "title",
           "state",
           "stateReason",
+          "stateWorkerRunId",
           "stateChangedAt",
           "targetRepositoryId",
           "targetName",
@@ -8283,7 +8846,8 @@
           "createdAt",
           "summary",
           "origin",
-          "vettingFailure"
+          "vettingFailure",
+          "versions"
         ],
         "type": "object",
         "properties": {
@@ -8299,6 +8863,13 @@
           },
           "stateReason": {
             "type": "string"
+          },
+          "stateWorkerRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "stateChangedAt": {
             "type": "string",
@@ -8357,6 +8928,56 @@
               "null",
               "string"
             ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestionVersionSummary"
+            }
+          }
+        }
+      },
+      "SuggestionVersionSummary": {
+        "required": [
+          "round",
+          "title",
+          "summary",
+          "vetterReason",
+          "vettingRunId",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "round": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "vetterReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "vettingRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -8423,6 +9044,488 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "TimelineEntry": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/TimelineEntryTimelineEntryRun"
+          },
+          {
+            "$ref": "#/components/schemas/TimelineEntryTimelineEntrySteps"
+          },
+          {
+            "$ref": "#/components/schemas/TimelineEntryTimelineEntryPerson"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "run": "#/components/schemas/TimelineEntryTimelineEntryRun",
+            "steps": "#/components/schemas/TimelineEntryTimelineEntrySteps",
+            "person": "#/components/schemas/TimelineEntryTimelineEntryPerson"
+          }
+        }
+      },
+      "TimelineEntryTimelineEntryPerson": {
+        "required": [
+          "at",
+          "action",
+          "actor",
+          "state",
+          "cause",
+          "question",
+          "feedback",
+          "decisions"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "person"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cause": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "question": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TimelineQuestionRound"
+              }
+            ]
+          },
+          "feedback": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClarificationFeedbackDetails"
+              }
+            ]
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClarificationDecisionDetails"
+            }
+          }
+        }
+      },
+      "TimelineEntryTimelineEntryRun": {
+        "required": [
+          "workerRunId",
+          "role",
+          "runKind",
+          "state",
+          "createdAt",
+          "startedAt",
+          "endedAt",
+          "durationMs",
+          "totalCostUsd",
+          "inputTokens",
+          "outputTokens",
+          "model",
+          "effort",
+          "failureCategory",
+          "hasStoredLog",
+          "carriedOver",
+          "carriedFromRunId",
+          "decisions"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "run"
+            ],
+            "type": "string"
+          },
+          "workerRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "runKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "durationMs": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "totalCostUsd": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "inputTokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "outputTokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effort": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failureCategory": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasStoredLog": {
+            "type": "boolean"
+          },
+          "carriedOver": {
+            "type": "boolean"
+          },
+          "carriedFromRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClarificationDecisionDetails"
+            }
+          }
+        }
+      },
+      "TimelineEntryTimelineEntrySteps": {
+        "required": [
+          "startedAt",
+          "endedAt",
+          "durationMs",
+          "bucket",
+          "loops"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "steps"
+            ],
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "durationMs": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "loops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineStepLoop"
+            }
+          }
+        }
+      },
+      "TimelineQuestionRound": {
+        "required": [
+          "questions",
+          "askedAt",
+          "answeredAt",
+          "input"
+        ],
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputQuestion"
+            }
+          },
+          "askedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "answeredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "input": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InputPartDetails"
+            }
+          }
+        }
+      },
+      "TimelineRound": {
+        "required": [
+          "number",
+          "cause",
+          "startedAt",
+          "endedAt",
+          "runCount",
+          "totalCostUsd",
+          "current",
+          "unrecorded",
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "cause": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "runCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalCostUsd": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "unrecorded": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEntry"
+            }
+          }
+        }
+      },
+      "TimelineStep": {
+        "required": [
+          "state",
+          "cause"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "cause": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TimelineStepLoop": {
+        "required": [
+          "steps",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineStep"
+            }
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "TimelineTimeBuckets": {
+        "required": [
+          "claudeWorking",
+          "foundryCode",
+          "waiting",
+          "you",
+          "downtimeExcludedMs"
+        ],
+        "type": "object",
+        "properties": {
+          "claudeWorking": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "foundryCode": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "waiting": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "you": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "downtimeExcludedMs": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -9905,6 +11008,51 @@
               "null",
               "string"
             ]
+          },
+          "publishedCommitSubjects": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "pullRequestSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effort": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -10052,7 +11200,9 @@
         "required": [
           "path",
           "reason",
-          "sizeBytes"
+          "sizeBytes",
+          "sha256",
+          "fileUrl"
         ],
         "type": "object",
         "properties": {
@@ -10069,6 +11219,18 @@
               "string"
             ],
             "format": "int64"
+          },
+          "sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fileUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

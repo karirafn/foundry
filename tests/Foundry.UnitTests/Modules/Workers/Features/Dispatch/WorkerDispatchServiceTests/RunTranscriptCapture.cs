@@ -411,7 +411,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
         run.ToolErrors.ShouldBeNull();
     }
 
-    private static ContainerOutputParser RealParser() => new(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+    private static ContainerOutputParser RealParser() => new(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
 
     private async Task<WorkerRun> LoadRunAsync()
     {

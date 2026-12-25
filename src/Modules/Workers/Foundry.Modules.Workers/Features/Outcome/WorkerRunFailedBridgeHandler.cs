@@ -1,6 +1,11 @@
+using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Workers.Domain.Events;
+using Foundry.Modules.Workers.Features.Vetting;
 using Foundry.Shared;
 
+using Microsoft.EntityFrameworkCore;
+
+using FailureCategory = Foundry.Modules.Workers.Contracts.FailureCategory;
 using PostmortemRunFailed = Foundry.Modules.Workers.Contracts.PostmortemRunFailed;
 using RetrospectiveRunFailed = Foundry.Modules.Workers.Contracts.RetrospectiveRunFailed;
 using WorkerRunFailedIntegration = Foundry.Modules.Workers.Contracts.WorkerRunFailed;
@@ -9,13 +14,46 @@ namespace Foundry.Modules.Workers.Features.Outcome;
 
 /// <summary>
 /// Reports a failed run to its issue. A run of a role that does not claim its issue (the postmortem) never moves it: it
-/// ends its postmortem record instead, and its failure is counted in the metrics. A run with no issue (the
-/// retrospective) ends its audit instead.
+/// ends its postmortem record instead, and its failure is counted in the metrics. A run with no issue ends what it ran
+/// for instead: a vetting run its vetting request, a retrospective its audit.
 /// </summary>
-internal sealed class WorkerRunFailedBridgeHandler(IIntegrationEventDispatcher integrationEventDispatcher, TimeProvider timeProvider)
+internal sealed class WorkerRunFailedBridgeHandler(
+    DbContext dbContext,
+    IIntegrationEventDispatcher integrationEventDispatcher,
+    TimeProvider timeProvider)
     : IDomainEventHandler<WorkerRunFailed>
 {
-    public Task HandleAsync(WorkerRunFailed @event, CancellationToken cancellationToken)
+    // A pause, a usage limit, or a host or Docker interruption: the run never had a fair try, so it spends no attempt.
+    private static readonly HashSet<string> HoldCategories = new(StringComparer.Ordinal)
+    {
+        FailureCategory.UsageLimitedToken,
+        FailureCategory.ProviderUnreachableToken,
+        FailureCategory.StartInterruptedToken,
+    };
+
+    public async Task HandleAsync(WorkerRunFailed @event, CancellationToken cancellationToken)
+    {
+        if (@event is { SuggestionId: { } suggestionId, VettingId: { } vettingId })
+        {
+            // Removed in the transition's trailing save, the one that harvests the failure event.
+            await VettingRequests.RemoveForRunAsync(dbContext, @event.WorkerRunId, cancellationToken);
+            await integrationEventDispatcher.DispatchAsync(
+                [new SuggestionVettingFailed(
+                    suggestionId,
+                    vettingId,
+                    @event.WorkerRunId.Value,
+                    @event.Category,
+                    @event.ReasonDescription,
+                    HoldCategories.Contains(@event.Category),
+                    timeProvider.GetUtcNow())],
+                cancellationToken);
+            return;
+        }
+
+        await DispatchAsync(@event, cancellationToken);
+    }
+
+    private Task DispatchAsync(WorkerRunFailed @event, CancellationToken cancellationToken)
     {
         if (@event.AuditId is { } auditId)
         {

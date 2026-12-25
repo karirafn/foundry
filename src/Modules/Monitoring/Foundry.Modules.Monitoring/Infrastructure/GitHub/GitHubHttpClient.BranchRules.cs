@@ -111,6 +111,24 @@ internal sealed partial class GitHubHttpClient
         return request;
     }
 
+    private const string PlanLimitMessagePrefix = "Upgrade to GitHub";
+
+    /// <summary>
+    /// Whether GitHub refused because the repository's plan offers no branch rules: a 403 that is not a rate limit,
+    /// whose JSON <c>message</c> starts with <see cref="PlanLimitMessagePrefix"/>. The prefix, not a plan name, is
+    /// matched because an organization's plan may be named differently. A reworded message reads as an ordinary 403.
+    /// </summary>
+    private static async Task<bool> IsPlanLimitAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.StatusCode != HttpStatusCode.Forbidden || IsRateLimited(response))
+        {
+            return false;
+        }
+
+        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+        return DeserializeErrorBody(body)?.Message?.StartsWith(PlanLimitMessagePrefix, StringComparison.Ordinal) == true;
+    }
+
     private static async Task<Error> ErrorFromRulesetFailureAsync(
         HttpResponseMessage response,
         RepositorySlug slug,

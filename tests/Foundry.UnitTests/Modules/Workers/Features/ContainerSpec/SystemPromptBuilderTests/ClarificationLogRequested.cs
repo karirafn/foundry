@@ -39,7 +39,7 @@ public sealed class ClarificationLogRequested
             context,
             Issue,
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
             clarifications: log).ShouldBeOfType<Result<string>.Success>().Value;
 
     private static string BuildRestricted(params Clarification[] log) =>

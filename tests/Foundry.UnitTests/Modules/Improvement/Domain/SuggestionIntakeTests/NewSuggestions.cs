@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
@@ -18,7 +19,7 @@ public sealed class NewSuggestions
     private static readonly MetricEntry E3 = Entry("e3");
 
     [Fact]
-    public void WhenAProposalIsValid_RaisesAnOpenSuggestionWithOneSighting()
+    public void WhenAProposalIsValid_RaisesASuggestionInVettingWithOneSighting()
     {
         // Act
         IntakeResult result = TakeIn(ImprovementRole.Postmortem, Proposing(Proposal()), [E1]);
@@ -26,7 +27,7 @@ public sealed class NewSuggestions
         // Assert
         Suggestion raised = result.Raised.ShouldHaveSingleItem();
         raised.ShouldSatisfyAllConditions(
-            () => raised.State.ShouldBe(SuggestionState.Open),
+            () => raised.State.ShouldBe(SuggestionState.Vetting),
             () => raised.SightingCount.ShouldBe(1),
             () => raised.Title.Value.ShouldBe("Name the test command in the issue template"),
             () => result.Drops.ShouldBeEmpty());
@@ -74,9 +75,25 @@ public sealed class NewSuggestions
         SuggestionStateChange change = result.Raised.ShouldHaveSingleItem().StateHistory.ShouldHaveSingleItem();
         change.ShouldSatisfyAllConditions(
             () => change.From.ShouldBeNull(),
-            () => change.To.ShouldBe(SuggestionState.Open),
+            () => change.To.ShouldBe(SuggestionState.Vetting),
             () => change.ChangedAt.ShouldBe(RaisedAt),
-            () => change.Reason.ShouldBe("raised by retrospective"));
+            () => change.Reason.ShouldBe("raised by retrospective"),
+            () => change.WorkerRunId.ShouldBe(RoleRunId));
+    }
+
+    [Fact]
+    public void WhenRaised_RequestsVettingOfRoundZero()
+    {
+        // Act
+        IntakeResult result = TakeIn(ImprovementRole.Postmortem, Proposing(Proposal()), [E1]);
+
+        // Assert
+        Suggestion raised = result.Raised.ShouldHaveSingleItem();
+        SuggestionVettingRequested request = raised.IntegrationEvents.OfType<SuggestionVettingRequested>().ShouldHaveSingleItem();
+        request.ShouldSatisfyAllConditions(
+            () => request.SuggestionId.ShouldBe(raised.Id.Value),
+            () => request.VettingId.ShouldBe(raised.CurrentVettingId.ShouldNotBeNull()),
+            () => request.Round.ShouldBe(0));
     }
 
     [Fact]
@@ -240,7 +257,7 @@ public sealed class NewSuggestions
     public void WhenAPostmortemProposesOneAndCitesAGivenSuggestion_KeepsTheCitationAndDropsTheProposalAsOverLimit()
     {
         // Arrange
-        Suggestion cited = Raise(E1);
+        Suggestion cited = RaiseOpen(E1);
 
         // Act
         IntakeResult result = TakeIn(
@@ -279,7 +296,7 @@ public sealed class NewSuggestions
     public void WhenARetrospectiveProposesOneAndCitesAGivenSuggestion_RaisesTheProposal()
     {
         // Arrange
-        Suggestion cited = Raise(E1);
+        Suggestion cited = RaiseOpen(E1);
 
         // Act
         IntakeResult result = TakeIn(

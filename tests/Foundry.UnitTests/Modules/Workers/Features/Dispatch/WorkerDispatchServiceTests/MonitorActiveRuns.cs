@@ -61,7 +61,7 @@ public sealed class MonitorActiveRuns : WorkerDispatchServiceTestBase
         MonitoringStubWorkerOrchestrator orchestrator = new(status: null);
         DispatchAndPublishTicker sut = base.BuildService(
             orchestrator,
-            containerOutputParser: new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()));
+            containerOutputParser: new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System));
         await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
         SeedActiveRun("removed-container");
 

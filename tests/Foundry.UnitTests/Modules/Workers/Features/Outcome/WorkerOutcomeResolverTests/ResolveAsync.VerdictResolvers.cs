@@ -30,7 +30,7 @@ public sealed partial class ResolveAsync
         WorkerOutcome.Failure resolved = new(new FailureReason.ContainerError("from the role's resolver"), null, null);
         WorkerOutcomeResolver sut = new(
             new NoProviderCallsQueries(),
-            new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()),
+            new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System),
             [new FixedVerdictOutcomeResolver(WorkerRole.Triage, resolved)],
             prRetryDelay: TimeSpan.Zero);
 
@@ -72,7 +72,7 @@ public sealed partial class ResolveAsync
         // Arrange
         WorkerOutcomeResolver sut = new(
             new NoProviderCallsQueries(),
-            new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()),
+            new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System),
             verdictOutcomeResolvers: [],
             prRetryDelay: TimeSpan.Zero);
 

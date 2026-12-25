@@ -23,6 +23,13 @@ public interface IIssueQueries
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The repository's issues whose draft pull request Foundry is marking ready before they enter review (ADR 0120).
+    /// </summary>
+    Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+        MonitoredRepositoryId repositoryId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The repository's issues in the review step (ADR 0113): queued for, running, or waiting to retry a review. The
     /// review pass reads only whether their issue or pull request closed.
     /// </summary>

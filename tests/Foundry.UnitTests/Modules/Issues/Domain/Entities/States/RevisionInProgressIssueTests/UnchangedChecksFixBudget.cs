@@ -49,6 +49,8 @@ public sealed class UnchangedChecksFixBudget
             .ShouldBeOfType<ChecksPendingIssue>();
         ChecksOutcome.StillFailing stillFailing = new(Failing);
 
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
+
         // Act
         Issue next = checksPending.ResolveVerdict(stillFailing, autoMerge: true, reviewPullRequests: false, Head, DateTimeOffset.UtcNow);
 

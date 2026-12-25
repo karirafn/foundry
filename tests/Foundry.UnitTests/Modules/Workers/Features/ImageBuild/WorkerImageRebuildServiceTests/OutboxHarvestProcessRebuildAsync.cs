@@ -292,6 +292,13 @@ public sealed class OutboxHarvestProcessRebuildAsync : IAsyncDisposable
         File.WriteAllText(Path.Combine(retrospective, ".claude-plugin", "plugin.json"), """{"name":"retrospective","description":"Audits Foundry."}""");
         File.WriteAllText(Path.Combine(retrospective, "prompts", "system.md"), "You are auditing Foundry.");
         File.WriteAllText(Path.Combine(retrospective, "prompts", "task.md"), "Audit Foundry.");
+
+        string vetting = Path.Combine(workersDir, "roles", "vetting");
+        Directory.CreateDirectory(Path.Combine(vetting, ".claude-plugin"));
+        Directory.CreateDirectory(Path.Combine(vetting, "prompts"));
+        File.WriteAllText(Path.Combine(vetting, ".claude-plugin", "plugin.json"), """{"name":"vetting","description":"Vets a suggestion."}""");
+        File.WriteAllText(Path.Combine(vetting, "prompts", "system.md"), "You are vetting a suggestion.");
+        File.WriteAllText(Path.Combine(vetting, "prompts", "task.md"), "Vet the suggestion.");
     }
 
     private sealed class ImageBuildToggle

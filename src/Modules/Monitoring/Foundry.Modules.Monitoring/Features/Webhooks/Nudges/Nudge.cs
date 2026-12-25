@@ -29,6 +29,9 @@ internal enum NudgePass
     /// <summary>The merge step for one issue: merge its pull request after its checks passed (ADR 0105).</summary>
     Merge,
 
+    /// <summary>The mark-ready step for one issue: mark its draft pull request ready before review (ADR 0120).</summary>
+    MarkReady,
+
     /// <summary>The awaiting-input step for one issue: post its questions, or read replies (ADR 0096).</summary>
     AwaitingInput,
 
@@ -37,6 +40,12 @@ internal enum NudgePass
 
     /// <summary>The spec-rewrite step for one issue: a rewritten spec sends the issue back to triage (ADR 0125).</summary>
     SpecRewrite,
+
+    /// <summary>
+    /// The review conflict check for a whole repository: checks its pull requests waiting in review for a conflict
+    /// with the default branch, and sends the first conflicting one to a fix.
+    /// </summary>
+    ReviewConflict,
 }
 
 /// <summary>

@@ -149,7 +149,28 @@ internal sealed class StubIssueQueries(
             runKind,
             ImplementDemand: null,
             DemandReason: null,
-            DemandEscalated: false)));
+            DemandEscalated: false,
+            new IssueSummary(
+                issueId.Value,
+                issueNumber,
+                title,
+                "in_progress",
+                "owner/repo",
+                DateTimeOffset.UnixEpoch,
+                $"https://github.com/owner/repo/issues/{issueNumber}",
+                FailureClassification: null,
+                RepositoryEligibilityStatus: null,
+                RunStats: null,
+                Stage: IssueSummary.ImplementStage,
+                NeedsAction: false,
+                AwaitsDispatch: false,
+                RepositoryId: Guid.Empty,
+                WaitsOnBlockers: false,
+                EnteredStateAt: DateTimeOffset.UnixEpoch,
+                RunKind: runKind),
+            RevertedFileOffers: [],
+            RevertedFileRestore: null,
+            ChecksRun: null)));
 
     public Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
@@ -169,6 +190,11 @@ internal sealed class StubIssueQueries(
     public Task<IReadOnlyList<QueuedRevisionIssueInfo>> GetQueuedRevisionIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
 
         Task.FromResult<IReadOnlyList<QueuedRevisionIssueInfo>>([]);
+
+    public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+        MonitoredRepositoryId repositoryId,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<MarkReadyPendingIssueInfo>>([]);
 
     public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

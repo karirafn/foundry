@@ -13,6 +13,9 @@ using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.PullRequestWatch;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
+using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Commands;
+using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Shared;
 
 using Microsoft.EntityFrameworkCore;
@@ -28,8 +31,11 @@ internal sealed class RepositoryPoller(
     IDomainEventDispatcher domainEventDispatcher,
     IIntegrationEventDispatcher integrationEventDispatcher,
     IRepositoryEligibilityEvaluator eligibilityEvaluator,
+    BranchRuleEnforcer branchRuleEnforcer,
     WebhookNudgeQueue nudgeQueue,
     PostedCommentRegistry postedCommentRegistry,
+    IChecksRunQueries checksRunQueries,
+    IChecksRunner checksRunner,
     ILogger<RepositoryPoller> logger)
 {
     /// <summary>
@@ -274,6 +280,9 @@ internal sealed class RepositoryPoller(
             // Verdict is current: Granted, or Unknown or Denied within its cooldown — use the cheap path.
             await eligibilityEvaluator.EvaluateBranchRulesAndStoreAsync(repository, cancellationToken);
         }
+
+        // The poll's one branch-rules write (ADR 0084): only when owed because the plan started offering rules.
+        await branchRuleEnforcer.WriteOwedRulesAsync(repository, now, cancellationToken);
     }
 
     private async Task<Result<bool>> RunListingCoreAsync(
@@ -590,13 +599,15 @@ internal sealed class RepositoryPoller(
             }
             else if (feedbackSuccess.Value.HeldBackUntil is null
                 && !reviewIssue.ChecksPassed
-                && await HaveChecksPassedOnRerunAsync(provider, repository.Slug, reviewIssue.PullRequestUrl, cancellationToken))
+                && await HaveChecksPassedOnRerunAsync(provider, repository, reviewIssue.PullRequestUrl, open.Head, cancellationToken))
             {
                 // A rerun of the same commits can turn a non-passed verdict green (ADR 0108). Only green counts:
                 // the gate confirms and routes it, and a red rerun on unchanged code starts no fix run.
                 repository.RecordIntegrationEvent(
                     new ProviderPullRequestChecksPassed(repository.Id, reviewIssue.IssueNumber));
-                changed = true;
+
+                // No provider delivery announces a Foundry Checks Run's verdict, so it is no missed webhook change.
+                changed |= !repository.BranchRulesUnavailableOnPlan;
             }
         }
 
@@ -762,6 +773,13 @@ internal sealed class RepositoryPoller(
                 continue;
             }
 
+            // Read at each pass, so a plan or visibility change takes effect on the next poll (ADR 0146).
+            if (repository.BranchRulesUnavailableOnPlan)
+            {
+                await ResolveFoundryChecksAsync(repository, checksPendingIssue, open, now, cancellationToken);
+                continue;
+            }
+
             // PR is still open — read the checks verdict and apply the gate decision.
             Result<Checks> checksResult = await provider.GetChecksAsync(
                 repository.Slug,
@@ -869,6 +887,104 @@ internal sealed class RepositoryPoller(
     }
 
     /// <summary>
+    /// Gates a checks-pending issue of a repository whose plan offers no branch rules on Foundry's own Checks Run of the
+    /// pull request's head (ADR 0146); the provider's checks are never read. A head without a run gets one requested. A
+    /// queued or running run keeps the issue waiting with no upper bound, since the run ends by its own deadline. No
+    /// provider delivery announces a run's verdict, so none counts as a missed webhook change.
+    /// </summary>
+    private async Task ResolveFoundryChecksAsync(
+        MonitoredRepository repository,
+        ChecksPendingIssueInfo checksPendingIssue,
+        PullRequestWayOut.Open open,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        string headSha = open.Head.Value;
+        ChecksRunSnapshot? run = await checksRunQueries.FindAsync(repository.Id, headSha, cancellationToken);
+
+        if (run is null)
+        {
+            await RequestChecksRunAsync(repository, checksPendingIssue, headSha, now, cancellationToken);
+            return;
+        }
+
+        if (run.State is not ChecksRunState.Finished finished)
+        {
+            return;
+        }
+
+        (string outcome, IReadOnlyList<FailingCheck> failingChecks) = FoundryChecksVerdict(finished.Result);
+
+        repository.RecordIntegrationEvent(new ChecksVerdictResolved(
+            repository.Id,
+            checksPendingIssue.IssueNumber,
+            outcome,
+            failingChecks,
+            headSha,
+            repository.MergeWhenChecksPass,
+            repository.ReviewPullRequests));
+    }
+
+    /// <summary>
+    /// Requests the Checks Run of <paramref name="headSha"/>. A branch the runner refuses can never be checked, so once
+    /// the upper bound has passed the issue leaves the gate <c>unfinished</c> for a person rather than wait forever.
+    /// </summary>
+    private async Task RequestChecksRunAsync(
+        MonitoredRepository repository,
+        ChecksPendingIssueInfo checksPendingIssue,
+        string headSha,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await checksRunner.RequestAsync(
+                repository.Id,
+                checksPendingIssue.IssueNumber,
+                checksPendingIssue.BranchName,
+                headSha,
+                cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Foundry cannot run the checks of repository {RepositoryId} issue {IssueNumber} on branch {BranchName}.",
+                repository.Id,
+                checksPendingIssue.IssueNumber,
+                checksPendingIssue.BranchName);
+
+            if (now - checksPendingIssue.EnteredChecksPendingAt >= ChecksPendingUpperBound)
+            {
+                repository.RecordIntegrationEvent(new ChecksVerdictResolved(
+                    repository.Id,
+                    checksPendingIssue.IssueNumber,
+                    "unfinished",
+                    [],
+                    headSha,
+                    repository.MergeWhenChecksPass,
+                    repository.ReviewPullRequests));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Maps a finished Checks Run to a <see cref="ChecksVerdictResolved"/> outcome. A missing Checks Script resolves
+    /// <c>none_detected</c> at once: unlike CI, no check can still register later.
+    /// </summary>
+    private static (string Outcome, IReadOnlyList<FailingCheck> FailingChecks) FoundryChecksVerdict(ChecksRunResult result) =>
+        result switch
+        {
+            ChecksRunResult.Passed => ("passed", []),
+            ChecksRunResult.Failed => ("still_failing", [new FailingCheck(ChecksScript.Path, "failure", null)]),
+            ChecksRunResult.CouldNotRun => (
+                "infrastructure_failed",
+                [new FailingCheck(ChecksScript.Path, "could_not_run", null, IsInfrastructureFailure: true)]),
+            ChecksRunResult.NoChecksScript => ("none_detected", []),
+            _ => throw new UnreachableException($"Unhandled checks run result: {result.GetType().Name}"),
+        };
+
+    /// <summary>
     /// The checks verdict no longer describes the pull request when the provider reports a head other than the
     /// stored one, or when none was stored (rows that predate the Verified Head).
     /// </summary>
@@ -903,15 +1019,24 @@ internal sealed class RepositoryPoller(
     }
 
     /// <summary>
-    /// Reads a review issue's checks on its unchanged head. A failed read counts as not green: the next pass asks again.
+    /// Reads a review issue's checks on its unchanged head: Foundry's own Checks Run of the head when the repository's
+    /// plan offers no branch rules (ADR 0146), the provider's checks otherwise. A failed read counts as not green: the
+    /// next pass asks again.
     /// </summary>
-    private static async Task<bool> HaveChecksPassedOnRerunAsync(
+    private async Task<bool> HaveChecksPassedOnRerunAsync(
         IIssueProvider provider,
-        RepositorySlug slug,
+        MonitoredRepository repository,
         string pullRequestUrl,
+        CommitSha head,
         CancellationToken cancellationToken)
     {
-        Result<Checks> checksResult = await provider.GetChecksAsync(slug, pullRequestUrl, cancellationToken);
+        if (repository.BranchRulesUnavailableOnPlan)
+        {
+            ChecksRunSnapshot? run = await checksRunQueries.FindAsync(repository.Id, head.Value, cancellationToken);
+            return run?.State is ChecksRunState.Finished { Result: ChecksRunResult.Passed };
+        }
+
+        Result<Checks> checksResult = await provider.GetChecksAsync(repository.Slug, pullRequestUrl, cancellationToken);
         return checksResult is Result<Checks>.Success { Value: Checks.Green };
     }
 

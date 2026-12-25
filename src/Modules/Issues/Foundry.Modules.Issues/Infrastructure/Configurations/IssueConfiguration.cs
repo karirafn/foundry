@@ -86,6 +86,9 @@ public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
                 "ck_issues_merge_pending_fields",
                 "state <> 'merge_pending' OR (worker_run_id IS NOT NULL AND branch_name IS NOT NULL AND pull_request_url IS NOT NULL AND merge_head_sha IS NOT NULL AND entered_merge_pending_at IS NOT NULL AND feedback_cutoff_at IS NOT NULL)");
             t.HasCheckConstraint(
+                "ck_issues_mark_ready_pending_fields",
+                "state <> 'mark_ready_pending' OR (worker_run_id IS NOT NULL AND branch_name IS NOT NULL AND pull_request_url IS NOT NULL AND feedback_cutoff_at IS NOT NULL)");
+            t.HasCheckConstraint(
                 "ck_issues_review_queued_fields",
                 "state <> 'review_queued' OR (worker_run_id IS NOT NULL AND branch_name IS NOT NULL AND pull_request_url IS NOT NULL AND feedback_cutoff_at IS NOT NULL AND checks_outcome IS NOT NULL AND reviewed_commit IS NOT NULL AND review_auto_merge IS NOT NULL)");
             t.HasCheckConstraint(
@@ -214,6 +217,13 @@ public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
             .IsRequired()
             .HasDefaultValue(0)
             .HasColumnName("review_fix_attempts");
+
+        builder.Property(i => i.GateRevertedPaths)
+            .HasConversion(labelsConverter, labelsComparer)
+            .HasMaxLength(int.MaxValue)
+            .HasColumnType("TEXT")
+            .HasDefaultValueSql("'[]'")
+            .HasColumnName("gate_reverted_paths");
 
         builder.Property(i => i.ChecksFixAttempts)
             .IsRequired()
@@ -347,6 +357,7 @@ public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
             .HasValue<ChecksPendingIssue>("checks_pending")
             .HasValue<RebasePendingIssue>("rebase_pending")
             .HasValue<MergePendingIssue>("merge_pending")
+            .HasValue<MarkReadyPendingIssue>("mark_ready_pending")
             .HasValue<AwaitingInputIssue>("awaiting_input")
             .HasValue<TriageQueuedIssue>("triage_queued")
             .HasValue<TriageInProgressIssue>("triage_in_progress")

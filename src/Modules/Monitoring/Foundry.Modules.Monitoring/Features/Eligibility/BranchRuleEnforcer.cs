@@ -1,6 +1,7 @@
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
+using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Providers;
 using Foundry.Shared;
 
@@ -10,8 +11,9 @@ namespace Foundry.Modules.Monitoring.Features.Eligibility;
 
 /// <summary>
 /// Evaluates a newly added repository and, when the operator asked for it, writes Foundry's
-/// default-branch rules with the account token (ADR 0084, ADR 0115). Runs on operator action
-/// only — polling stays read-only toward the provider.
+/// default-branch rules with the account token (ADR 0084, ADR 0115). Runs on operator action, with one
+/// exception the poll drives: <see cref="WriteOwedRulesAsync"/>, the one write owed when the plan starts
+/// offering branch rules.
 /// </summary>
 /// <remarks>
 /// The write is attempted only when the full evaluation is <see cref="RepositoryEligibility.Ineligible"/>
@@ -23,6 +25,7 @@ namespace Foundry.Modules.Monitoring.Features.Eligibility;
 internal sealed class BranchRuleEnforcer(
     IRepositoryEligibilityEvaluator eligibilityEvaluator,
     IIssueProviderFactory providerFactory,
+    ICredentialResolver credentialResolver,
     ILogger<BranchRuleEnforcer> logger)
 {
     private const string BranchProtectionRulePrefix = "branch-protection:";
@@ -45,6 +48,12 @@ internal sealed class BranchRuleEnforcer(
         if (!applyBranchRules)
         {
             return new BranchRulesOutcome(BranchRulesOutcome.NotRequestedKind, SettingsUrl: settingsUrl);
+        }
+
+        // Checked before the eligibility: a plan-limited repository is Eligible, yet no rules are in place.
+        if (repository.BranchRulesUnavailableOnPlan)
+        {
+            return Skipped(BranchRulesOutcome.PlanLimitReason, settingsUrl);
         }
 
         // Package source violations (ADR 0112) are independent of the branch rules: the rules are judged without them.
@@ -104,6 +113,71 @@ internal sealed class BranchRuleEnforcer(
             repository.EligibilityStatus);
 
         return Failed(BranchRulesOutcome.ProviderErrorReason, NotEffectiveDetail, settingsUrl);
+    }
+
+    /// <summary>
+    /// Makes the one automatic write a repository owes once its plan starts offering branch rules (ADR 0084), when
+    /// it is due and the stored eligibility is Ineligible only through <c>branch-protection:*</c> violations, package
+    /// source violations aside. Any other blocker keeps the write owed for a later poll. A permission refusal drops
+    /// it; any other failure, or a write whose re-read still misses rules, keeps it owed for the next attempt.
+    /// </summary>
+    public async Task WriteOwedRulesAsync(
+        MonitoredRepository repository,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (!repository.IsDueForBranchRulesWrite(now))
+        {
+            return;
+        }
+
+        if (repository.Eligibility is not RepositoryEligibility.Ineligible ineligible
+            || BranchRelated(ineligible.Violations) is not { Count: > 0 } branchRelated
+            || !AreAllBranchProtection(branchRelated))
+        {
+            return;
+        }
+
+        Credential? account = await credentialResolver.ResolveAsync(repository.Host, repository.Slug, cancellationToken);
+        if (account?.ReadableTokenValue is not { } accountToken)
+        {
+            return;
+        }
+
+        Result writeResult = await WriteRulesAsync(repository.Slug, account, accountToken, cancellationToken);
+
+        if (writeResult is Result.Failure failure)
+        {
+            if (failure.Error.Code == BranchRuleWriteErrors.InsufficientPermissionCode)
+            {
+                repository.RecordBranchRulesWriteRefused(now);
+            }
+            else
+            {
+                repository.RecordBranchRulesWriteFailed(now);
+            }
+
+            logger.LogWarning(
+                "Writing the branch rules owed to repository {Slug} failed ({ErrorCode}).",
+                repository.Slug,
+                failure.Error.Code);
+            return;
+        }
+
+        // The re-read records what the provider now enforces; sufficient rules clear the owed write.
+        await eligibilityEvaluator.EvaluateBranchRulesAndStoreAsync(repository, cancellationToken);
+
+        if (repository.BranchRulesWriteOwed)
+        {
+            repository.RecordBranchRulesWriteFailed(now);
+            logger.LogWarning(
+                "Branch rules owed to repository {Slug} were written but the re-read is still {EligibilityStatus}.",
+                repository.Slug,
+                repository.EligibilityStatus);
+            return;
+        }
+
+        logger.LogInformation("Wrote the branch rules owed to repository {Slug}.", repository.Slug);
     }
 
     private async Task<Result> WriteRulesAsync(

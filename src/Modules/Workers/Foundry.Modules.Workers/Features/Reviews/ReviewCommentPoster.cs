@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Commands;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
@@ -24,6 +25,7 @@ namespace Foundry.Modules.Workers.Features.Reviews;
 internal sealed class ReviewCommentPoster(
     DbContext dbContext,
     IRunPublishingCommands runPublishingCommands,
+    IChecksRunQueries checksRunQueries,
     ILogger<ReviewCommentPoster> logger) : IIntegrationEventHandler<ReviewRunCompleted>
 {
     public async Task HandleAsync(ReviewRunCompleted @event, CancellationToken cancellationToken)
@@ -49,10 +51,15 @@ internal sealed class ReviewCommentPoster(
         (IReadOnlyCollection<ReviewFinding> postedInline, IReadOnlyList<string> inlineFailures) =
             await PostInlineAsync(repositoryId, verdict, facts, cancellationToken);
 
+        ChecksRunSnapshot? checksRun = await checksRunQueries.FindAsync(repositoryId, verdict.ReviewedCommit, cancellationToken);
+        string? foundryChecksPassedCommit = checksRun?.State is ChecksRunState.Finished { Result: ChecksRunResult.Passed }
+            ? verdict.ReviewedCommit
+            : null;
+
         Result posted = await runPublishingCommands.PostRunSummaryAsync(
             repositoryId,
             facts.PullRequestUrl.Value,
-            ReviewVerdictComment.Compose(verdict, postedInline, facts.DependencyScan),
+            ReviewVerdictComment.Compose(verdict, postedInline, facts.DependencyScan, foundryChecksPassedCommit),
             cancellationToken);
 
         List<string> failures = [.. inlineFailures.Select(reason => $"Inline: {reason}")];

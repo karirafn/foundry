@@ -28,6 +28,8 @@ public sealed class TriageInProgressIssue : Issue
 
     public override string? TransitionCause => null;
 
+    public override TimeBucket TimeBucket => TimeBucket.ClaudeWorking;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Triage;
 
     public override RunKind? RunKind => ValueObjects.RunKind.Triage;

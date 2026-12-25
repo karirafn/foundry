@@ -89,6 +89,7 @@ public sealed class HandleAsync : IAsyncDisposable
         BranchRuleEnforcer enforcer = new(
             resolvedEvaluator,
             resolvedFactory,
+            new FixedCredentialResolver(null),
             NullLogger<BranchRuleEnforcer>.Instance);
 
         OptedInBranchRuleApplier branchRuleApplier = new(

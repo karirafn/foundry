@@ -26,7 +26,7 @@ public sealed class SpecChangedRendering
             context,
             Issue,
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false)).ShouldBeOfType<Result<string>.Success>().Value;
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead).ShouldBeOfType<Result<string>.Success>().Value;
 
     [Fact]
     public void WhenTheRevisionTriggerIsSpecChanged_TellsTheWorkerTheDescriptionWasRewrittenSinceTheLastTriage()

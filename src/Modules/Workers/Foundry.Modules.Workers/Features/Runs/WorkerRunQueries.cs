@@ -61,6 +61,87 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
                 });
     }
 
+    public async Task<IReadOnlyList<IssueRunSummary>> GetRunsForIssueAsync(
+        Guid issueId,
+        CancellationToken cancellationToken)
+    {
+        IssueId id = IssueId.From(issueId);
+
+        // Whole entities rather than a projection: EF cannot project the ResultSummary owned by CompletedRun and
+        // FailedRun from the base TPH set.
+        List<WorkerRun> runs = await db.Set<WorkerRun>()
+            .AsNoTracking()
+            .Where(r => r.IssueId == id)
+            .ToListAsync(cancellationToken);
+
+        if (runs.Count == 0)
+        {
+            return [];
+        }
+
+        List<WorkerRunId> runIds = [.. runs.Select(r => r.Id)];
+        HashSet<WorkerRunId> withTranscript = [.. await db.Set<WorkerRunTranscript>()
+            .AsNoTracking()
+            .Where(t => runIds.Contains(t.Id))
+            .Select(t => t.Id)
+            .ToListAsync(cancellationToken)];
+
+        // SQLite cannot ORDER BY a DateTimeOffset, so the runs are ordered in memory.
+        return [.. runs
+            .OrderBy(r => r.CreatedAt)
+            .ThenBy(r => r.Id.Value)
+            .Select(r => SummaryOf(r, withTranscript.Contains(r.Id)))];
+    }
+
+    private static IssueRunSummary SummaryOf(WorkerRun run, bool hasTranscript)
+    {
+        RunResultSummary? result = run switch
+        {
+            CompletedRun completed => completed.ResultSummary,
+            FailedRun failed => failed.ResultSummary,
+            _ => null,
+        };
+
+        return new IssueRunSummary(
+            WorkerRunId: run.Id,
+            Role: run.Role.Name,
+            Kind: run.Kind?.Name,
+            State: StateOf(run),
+            CreatedAt: run.CreatedAt,
+            StartedAt: StartedAtOf(run),
+            EndedAt: EndedAtOf(run),
+            DurationMs: result?.DurationMs,
+            TotalCostUsd: result?.TotalCostUsd,
+            InputTokens: result?.Tokens.BillableInputTokens,
+            OutputTokens: result?.OutputTokens,
+            Model: NullIfEmpty(run.Model),
+            Effort: NullIfEmpty(run.Effort),
+            FailureCategory: run is FailedRun failedRun ? failedRun.Reason.CategoryToken : null,
+            // The same rule GetWorkerRunLogAsync serves a log by: a stored transcript, else kept container output.
+            HasStoredLog: hasTranscript || !string.IsNullOrEmpty(ContainerOutputOf(run)),
+            CarriedFromRunId: run.ReviewVerdict?.CarriedFrom?.RunId);
+    }
+
+    private static string StateOf(WorkerRun run) => run switch
+    {
+        StartingRun => "starting",
+        ActiveRun => "running",
+        PublishingRun => "publishing",
+        PublishFailedRun => "publish_failed",
+        PublishBlockedRun => "publish_blocked",
+        CompletedRun => "completed",
+        FailedRun => "failed",
+        _ => throw new UnreachableException($"Unknown {nameof(WorkerRun)} subtype: {run.GetType().Name}"),
+    };
+
+    private static string? ContainerOutputOf(WorkerRun run) => run switch
+    {
+        CompletedRun completed => completed.ContainerOutput,
+        FailedRun failed => failed.ContainerOutput,
+        UnpublishedRun unpublished => unpublished.ContainerOutput,
+        _ => null,
+    };
+
     public async Task<Result<WorkerRunDetail>> GetWorkerRunDetailAsync(
         Guid workerRunId,
         CancellationToken cancellationToken)
@@ -105,13 +186,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
             return new WorkerRunLogResult.TranscriptAvailable(transcript);
         }
 
-        string? containerOutput = run switch
-        {
-            CompletedRun completed => completed.ContainerOutput,
-            FailedRun failed => failed.ContainerOutput,
-            UnpublishedRun unpublished => unpublished.ContainerOutput,
-            _ => null,
-        };
+        string? containerOutput = ContainerOutputOf(run);
 
         return string.IsNullOrEmpty(containerOutput)
             ? new WorkerRunLogResult.NoLog()
@@ -139,7 +214,8 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
 
         return detail with
         {
-            RevertedFiles = [.. run.RevertedFiles.Select(RevertedFileOf)],
+            RevertedFiles = [.. run.RevertedFiles.Select(file =>
+                RevertedFileOf(file, run is CompletedRun completed ? completed.PullRequestUrl?.Value : null))],
             FalsePositivesConfirmedAt = run.FalsePositivesConfirmedAt,
             ConfirmedFindings = [.. run.ConfirmedFindings.Select(finding =>
                 new WorkerRunConfirmedFinding(finding.Path, finding.Line, finding.RuleId))],
@@ -162,8 +238,57 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
                 : null,
             Kind = run.Kind?.Name,
             FoundryCommit = run.FoundryCommit,
+            PublishedCommitSubjects = PublishedCommitSubjectsOf(run),
+            PullRequestSummary = PullRequestSummary.TryCreate(PullRequestSummaryOf(run))?.Value,
+            Model = NullIfEmpty(run.Model),
+            Effort = NullIfEmpty(run.Effort),
+            CreatedAt = run.CreatedAt,
+            StartedAt = StartedAtOf(run),
+            EndedAt = EndedAtOf(run),
         };
     }
+
+    private static DateTimeOffset? StartedAtOf(WorkerRun run) => run switch
+    {
+        ActiveRun active => active.StartedAt,
+        UnpublishedRun unpublished => unpublished.StartedAt,
+        CompletedRun completed => completed.StartedAt,
+        FailedRun failed => failed.StartedAt,
+        _ => null,
+    };
+
+    // An unpublished run's container has ended; publishing it is Foundry's work, not the run's.
+    private static DateTimeOffset? EndedAtOf(WorkerRun run) => run switch
+    {
+        UnpublishedRun unpublished => unpublished.ExitedAt,
+        CompletedRun completed => completed.CompletedAt,
+        FailedRun failed => failed.FailedAt,
+        _ => null,
+    };
+
+    // A terminal run recorded before terminal runs kept the subjects materializes a NULL column as null.
+    private static IReadOnlyList<string>? PublishedCommitSubjectsOf(WorkerRun run)
+    {
+        IReadOnlyList<string>? subjects = run switch
+        {
+            UnpublishedRun unpublished => unpublished.PublishedCommitSubjects,
+            CompletedRun completed => completed.PublishedCommitSubjects,
+            FailedRun failed => failed.PublishedCommitSubjects,
+            _ => null,
+        };
+
+        return subjects is { Count: > 0 } ? subjects : null;
+    }
+
+    private static string? PullRequestSummaryOf(WorkerRun run) => run switch
+    {
+        UnpublishedRun unpublished => unpublished.PullRequestSummary,
+        CompletedRun completed => completed.PullRequestSummary,
+        FailedRun failed => failed.PullRequestSummary,
+        _ => null,
+    };
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     private static WorkerRunDependencyScan DependencyScanOf(DependencyScanFacts scan, RecordedReviewVerdict? verdict) =>
         new(
@@ -204,7 +329,7 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
         };
     }
 
-    private static WorkerRunRevertedFile RevertedFileOf(RevertedFile file) =>
+    private static WorkerRunRevertedFile RevertedFileOf(RevertedFile file, string? pullRequestUrl) =>
         new(
             file.Path,
             file.Reason switch
@@ -213,7 +338,9 @@ internal sealed class WorkerRunQueries(DbContext db) : IWorkerRunQueries
                 RevertedFileReason.Binary => "binary",
                 _ => throw new UnreachableException($"Unknown {nameof(RevertedFileReason)}: {file.Reason}"),
             },
-            file.SizeBytes);
+            file.SizeBytes,
+            file.Sha256,
+            file.Identity is { } identity ? ProviderUrls.FileUrl(pullRequestUrl, identity.Commit, file.Path) : null);
 
     private static WorkerRunDetail MapUnpublished(UnpublishedRun run, string state, WorkerRunPublishRetryDetail? publishRetry)
     {

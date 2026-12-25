@@ -67,7 +67,7 @@ public sealed class TrackerContextShedding
             context ?? new DispatchContext.Fresh("feat/42-fix-the-bug"),
             issue,
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
             failingJobLogs: failingJobLogs,
             clarifications: clarifications,
             trackerContext: trackerContext)

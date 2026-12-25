@@ -45,9 +45,13 @@ public sealed class GetReviewIssuesAsync : IAsyncDisposable
             new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
             new NullGlobalSettingsQueries(),
             new NullMergeQueueQueries(),
+            new NullReviewConflictQueries(),
             new NullRepositoryLifecycleSettingsQueries(),
             new StubPostmortemStatusQueries(),
             new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
             TimeProvider.System);
     }
 
@@ -84,8 +88,15 @@ public sealed class GetReviewIssuesAsync : IAsyncDisposable
         ChecksPendingIssue checksPending = rebasePending.MarkChecksPending(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow);
         await _dbContext.TransitionAsync(rebasePending, checksPending, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
 
-        ReviewIssue review = checksPending.ToReview(checksOutcome ?? new ChecksOutcome.Passed(), "0a1b2c3d", DateTimeOffset.UtcNow);
-        await _dbContext.TransitionAsync(checksPending, review, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
+        MarkReadyPendingIssue markReadyPending = (MarkReadyPendingIssue)checksPending.ToReview(
+            checksOutcome ?? new ChecksOutcome.Passed(),
+            "0a1b2c3d",
+            DateTimeOffset.UtcNow);
+        await _dbContext.TransitionAsync(checksPending, markReadyPending, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
+
+        // The mark-ready step failed open, so the pull request reaches review unmarked (ADR 0120).
+        ReviewIssue review = markReadyPending.ResolveMarkReady(marked: false, DateTimeOffset.UtcNow);
+        await _dbContext.TransitionAsync(markReadyPending, review, new NullDomainEventDispatcher(), TestContext.Current.CancellationToken);
 
         return review;
     }

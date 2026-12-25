@@ -15,18 +15,29 @@
   } @else {
     <span class="board-row__repo" [id]="idBase() + '-repo'"></span>
   }
-  <button
-    #button
-    type="button"
-    class="board-row__title"
-    aria-haspopup="dialog"
-    [attr.aria-label]="label()"
-    [attr.aria-describedby]="describedBy()"
-    [attr.title]="tooltip()"
-    (click)="open.emit(button)"
-  >
-    {{ text() }}
-  </button>
+  @if (issue(); as issue) {
+    <a
+      class="board-row__title"
+      [routerLink]="['/issues', issue.id]"
+      [state]="originState()"
+      [attr.aria-label]="label()"
+      [attr.aria-describedby]="describedBy()"
+      [attr.title]="tooltip()"
+    >
+      {{ text() }}
+    </a>
+  } @else {
+    <button
+      type="button"
+      class="board-row__title"
+      [attr.aria-label]="label()"
+      [attr.aria-describedby]="describedBy()"
+      [attr.title]="tooltip()"
+      (click)="pressed.emit()"
+    >
+      {{ text() }}
+    </button>
+  }
   <span class="board-row__bar"><ng-content select="[rowBar]" /></span>
   <span class="board-row__marker" [id]="idBase() + '-marker'">
     @if (phase() !== 'live') {
@@ -38,5 +49,15 @@
   <span class="board-row__why" [id]="idBase() + '-why'"
     ><ng-content select="[rowExplanation]"
   /></span>
+  @if (conflict(); as conflict) {
+    <span class="board-row__conflict" role="note" [id]="idBase() + '-conflict'" [attr.aria-label]="conflict.text"
+      >Conflicts with the default branch — fix waits for
+      @if (conflict.holderUrl; as holderUrl) {
+        <a [href]="holderUrl" target="_blank" rel="noopener noreferrer">#{{ conflict.holder }}</a>
+      } @else {
+        #{{ conflict.holder }}
+      }
+    </span>
+  }
   <ng-content select="[rowAction]" />
 </div>

@@ -177,6 +177,17 @@ describe('SuggestionSheetComponent', () => {
     expect(button(dismissed.el, 'Dismiss')).toBeUndefined();
   });
 
+  it('offers no Create issue while the suggestion is in vetting', async () => {
+    // Act
+    const vetting = await setup(buildDetail({ state: 'vetting' }));
+    vetting.host.summary.set(buildItem({ state: 'vetting' }));
+    await vetting.fixture.whenStable();
+
+    // Assert
+    expect(text(vetting.el)).toContain('Vetting');
+    expect(button(vetting.el, 'Create issue')).toBeUndefined();
+  });
+
   it('previews the issue, posts the edited draft, then shows the filing status', async () => {
     // Arrange
     const { fixture, http, el } = await setup();

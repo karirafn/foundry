@@ -10,16 +10,19 @@ using Foundry.Shared.Infrastructure.Docker;
 namespace Foundry.Modules.Workers.Features.Publisher.Audit;
 
 /// <summary>
-/// Reads an audit-mode Publisher run's exit: a final <c>FOUNDRY_AUDIT_READY</c> line on success, preceded by one
-/// <c>FOUNDRY_SOURCE_PATH</c> line per file and <c>FOUNDRY_SOURCE_READY</c> when the source was bundled, or
-/// <c>FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote</c> when the commit is not on the remote. A failure is read as
-/// Prepare's is.
+/// Reads an audit-mode Publisher run's exit: a final <c>FOUNDRY_AUDIT_READY</c> line on success. Before it, when a
+/// source was asked for, one <c>FOUNDRY_SOURCE_PATH</c> line per file and <c>FOUNDRY_SOURCE_READY</c>, or
+/// <c>FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote</c> when the commit is not on the remote; then, when a target was
+/// asked for, one <c>FOUNDRY_TARGET_PATH</c> line per file and <c>FOUNDRY_TARGET_READY</c>, or
+/// <c>FOUNDRY_TARGET_UNAVAILABLE &lt;reason&gt;</c>. A failure is read as Prepare's is.
 /// </summary>
 internal static partial class AuditOutputParser
 {
     public const string MissingReadyMessage = "The Publisher finished without reporting the audit input ready.";
 
-    public static AuditPrepareOutcome Parse(long exitCode, string? log, CommitSha? requestedCommit)
+    private const string TargetPrefix = "TARGET_";
+
+    public static AuditPrepareOutcome Parse(long exitCode, string? log, CommitSha? requestedCommit, bool targetRequested)
     {
         string text = log ?? string.Empty;
 
@@ -38,44 +41,87 @@ internal static partial class AuditOutputParser
 
         if (lines.Count == 0 || lines[^1] != "AUDIT_READY")
         {
-            return new AuditPrepareOutcome.Failed(new FailureReason.ContainerError(MissingReadyMessage));
+            return MissingReady();
+        }
+
+        // The target block follows the source block, so the first TARGET_ line splits the two.
+        List<string> body = lines[..^1];
+        int targetStart = body.FindIndex(line => line.StartsWith(TargetPrefix, StringComparison.Ordinal));
+        List<string> sourceLines = targetStart < 0 ? body : body[..targetStart];
+        List<string> targetLines = targetStart < 0 ? [] : body[targetStart..];
+
+        AuditTarget? target = null;
+        if (targetRequested)
+        {
+            if (ParseTarget(targetLines) is not { } parsedTarget)
+            {
+                return MissingReady();
+            }
+
+            target = parsedTarget;
+        }
+        else if (targetLines.Count > 0)
+        {
+            return MissingReady();
         }
 
         if (requestedCommit is not { } commit)
         {
-            return lines.Count == 1
-                ? new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: false)
-                : new AuditPrepareOutcome.Failed(new FailureReason.ContainerError(MissingReadyMessage));
+            return sourceLines.Count == 0
+                ? new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: false, target)
+                : MissingReady();
         }
 
-        if (lines is ["SOURCE_UNAVAILABLE commit_not_on_remote", "AUDIT_READY"])
+        if (sourceLines is ["SOURCE_UNAVAILABLE commit_not_on_remote"])
         {
-            return new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: true);
+            return new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: true, target);
         }
 
-        if (lines.Count < 2 || lines[^2] != "SOURCE_READY")
+        return ReadyPaths(sourceLines, "SOURCE_PATH ", "SOURCE_READY") is { } paths
+            ? new AuditPrepareOutcome.Prepared(RetrospectiveSourceFacts.From(commit, paths), CommitNotOnRemote: false, target)
+            : MissingReady();
+    }
+
+    private static AuditTarget? ParseTarget(List<string> lines)
+    {
+        const string unavailablePrefix = "TARGET_UNAVAILABLE ";
+        if (lines is [{ } only] && only.StartsWith(unavailablePrefix, StringComparison.Ordinal)
+            && only.Length > unavailablePrefix.Length)
         {
-            return new AuditPrepareOutcome.Failed(new FailureReason.ContainerError(MissingReadyMessage));
+            return new AuditTarget.Unavailable(only[unavailablePrefix.Length..]);
         }
 
-        const string pathPrefix = "SOURCE_PATH ";
+        return ReadyPaths(lines, "TARGET_PATH ", "TARGET_READY") is { } paths ? new AuditTarget.Bundled(paths) : null;
+    }
+
+    // A block of "<pathPrefix><path>" lines closed by <readyLine>; null when any line is out of place or a path is empty.
+    private static List<string>? ReadyPaths(List<string> lines, string pathPrefix, string readyLine)
+    {
+        if (lines.Count == 0 || lines[^1] != readyLine)
+        {
+            return null;
+        }
+
         List<string> paths = [];
-        foreach (string line in lines[..^2])
+        foreach (string line in lines[..^1])
         {
             if (!line.StartsWith(pathPrefix, StringComparison.Ordinal) || line.Length == pathPrefix.Length)
             {
-                return new AuditPrepareOutcome.Failed(new FailureReason.ContainerError(MissingReadyMessage));
+                return null;
             }
 
             paths.Add(line[pathPrefix.Length..]);
         }
 
-        return new AuditPrepareOutcome.Prepared(RetrospectiveSourceFacts.From(commit, paths), CommitNotOnRemote: false);
+        return paths;
     }
+
+    private static AuditPrepareOutcome.Failed MissingReady() =>
+        new(new FailureReason.ContainerError(MissingReadyMessage));
 
     // Anchored to the start of a line (after the optional Docker timestamp), like Prepare's lines.
     [GeneratedRegex(
-        @"^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}) )?FOUNDRY_(?<body>(?:AUDIT_READY|SOURCE_[A-Z]+(?: [^\r\n]*)?))\r?$",
+        @"^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}) )?FOUNDRY_(?<body>(?:AUDIT_READY|(?:SOURCE|TARGET)_[A-Z]+(?: [^\r\n]*)?))\r?$",
         RegexOptions.ExplicitCapture | RegexOptions.Multiline,
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex LinePattern();

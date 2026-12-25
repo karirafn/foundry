@@ -345,6 +345,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gets an issue's Timeline: its history folded into rounds and entries, with time per bucket */
+        get: operations["GetIssueTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/{id}/retry": {
         parameters: {
             query?: never;
@@ -424,6 +441,40 @@ export interface paths {
         put?: never;
         /** Queues a checks fix for a review issue whose checks still fail */
         post: operations["FixChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{id}/run-checks-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runs Foundry's checks of a review issue's verified head again after they could not run */
+        post: operations["RunChecksAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{id}/allow-reverted-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks Foundry to restore files the Diff gate reverted on a review issue */
+        post: operations["AllowRevertedFiles"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1330,6 +1381,10 @@ export interface components {
             previousStatus: string;
             newStatus: string;
         };
+        AllowRevertedFilesRequestBody: {
+            paths: null | string[];
+            headSha: null | string;
+        };
         ApplyBranchRulesResponse: {
             repository: components["schemas"]["RepositorySummary"];
             branchRules: components["schemas"]["BranchRulesOutcome"];
@@ -1412,6 +1467,26 @@ export interface components {
         CheckCreditsNowResponse: {
             inFlight: boolean;
             outcome: null | string;
+        };
+        ChecksRunDetails: {
+            commit: string;
+            state: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            result: null | string;
+            /** Format: int32 */
+            exitCode: null | number | string;
+            fault: null | string;
+            /** Format: int32 */
+            durationSeconds: null | number | string;
+            logTail: null | string;
+            wait: null | components["schemas"]["ChecksRunWaitDetails"];
+        };
+        ChecksRunWaitDetails: {
+            reason: string;
+            repositorySlug: null | string;
+            /** Format: int32 */
+            issueNumber: null | number | string;
         };
         ClarificationDecisionDetails: {
             question: string;
@@ -1792,6 +1867,10 @@ export interface components {
             implementDemand: null | components["schemas"]["ImplementDemand"];
             demandReason: null | string;
             demandEscalated: boolean;
+            summary: components["schemas"]["IssueSummary"];
+            revertedFileOffers: components["schemas"]["RevertedFileOfferDetails"][];
+            revertedFileRestore: null | components["schemas"]["RevertedFileRestoreDetails"];
+            checksRun: null | components["schemas"]["ChecksRunDetails"];
         };
         IssueFilingResponse: {
             status: string;
@@ -1855,6 +1934,9 @@ export interface components {
             beforeReadyRounds?: null | number | string;
             /** Format: int32 */
             beforeReadyRoundLimit?: null | number | string;
+            /** Format: int32 */
+            conflictWaitsFor?: null | number | string;
+            verifiedHeadSha?: null | string;
         };
         IssueSummary: {
             /** Format: uuid */
@@ -1908,6 +1990,18 @@ export interface components {
             blockedBy?: null | (number | string)[];
             /** @default false */
             awaitsPostmortem: boolean;
+            /** Format: int32 */
+            conflictWaitsFor?: null | number | string;
+            /** @default false */
+            pullRequestMarkedReady: boolean;
+        };
+        IssueTimeline: {
+            rounds: components["schemas"]["TimelineRound"][];
+            /** Format: date-time */
+            recordedSince: null | string;
+            timeBuckets: null | components["schemas"]["TimelineTimeBuckets"];
+            /** Format: uuid */
+            focusRunId: null | string;
         };
         LanguageRuleEntry: {
             name: string;
@@ -2047,7 +2141,7 @@ export interface components {
             instance?: null | string;
         };
         /** @enum {unknown} */
-        PromptSectionCondition: "Always" | "DotnetImage" | "DockerImage" | "BrowserRenderingImage" | "ScreenshotsRequired" | "Fresh" | "Continuation" | "Revision" | "RebaseConflict" | "Clarifications";
+        PromptSectionCondition: "Always" | "DotnetImage" | "DockerImage" | "BrowserRenderingImage" | "ScreenshotsRequired" | "ChecksRunByFoundry" | "Fresh" | "Continuation" | "Revision" | "RebaseConflict" | "Clarifications";
         PromptSectionDescriptor: {
             key: string;
             title: string;
@@ -2133,6 +2227,10 @@ export interface components {
             mergeWhenChecksPass: boolean;
             /** @default true */
             reviewPullRequests: boolean;
+            /** @default false */
+            branchRulesUnavailableOnPlan: boolean;
+            /** Format: date-time */
+            branchRulesWriteRefusedAt?: null | string;
         };
         RepositoryWebhookInfo: {
             status: string;
@@ -2178,6 +2276,37 @@ export interface components {
             issuesFinishedSince: number | string;
             waitingForQuietQueue: boolean;
             lastAudit: null | components["schemas"]["AuditSnapshot"];
+        };
+        RevertedFileOfferDetails: {
+            path: string;
+            reason: string;
+            /** Format: int64 */
+            sizeBytes: number | string;
+            sha256: string;
+            fileUrl: null | string;
+        };
+        RevertedFileRestoreDetails: components["schemas"]["RevertedFileRestoreDetailsRevertedFileRestoreDetailsPending"] | components["schemas"]["RevertedFileRestoreDetailsRevertedFileRestoreDetailsRefused"] | components["schemas"]["RevertedFileRestoreDetailsRevertedFileRestoreDetailsFailed"];
+        RevertedFileRestoreDetailsRevertedFileRestoreDetailsFailed: {
+            /** @enum {string} */
+            status?: "failed";
+            reasons: components["schemas"]["RevertedFileRestoreReasonDetails"][];
+        };
+        RevertedFileRestoreDetailsRevertedFileRestoreDetailsPending: {
+            /** @enum {string} */
+            status?: "pending";
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: int32 */
+            files: number | string;
+        };
+        RevertedFileRestoreDetailsRevertedFileRestoreDetailsRefused: {
+            /** @enum {string} */
+            status?: "refused";
+            reasons: components["schemas"]["RevertedFileRestoreReasonDetails"][];
+        };
+        RevertedFileRestoreReasonDetails: {
+            reason: string;
+            path: null | string;
         };
         ReviewCarry: {
             /** Format: uuid */
@@ -2295,6 +2424,8 @@ export interface components {
             title: string;
             state: string;
             stateReason: string;
+            /** Format: uuid */
+            stateWorkerRunId: null | string;
             /** Format: date-time */
             stateChangedAt: string;
             /** Format: uuid */
@@ -2313,6 +2444,18 @@ export interface components {
             summary: string;
             origin: components["schemas"]["SuggestionOrigin"];
             vettingFailure: null | string;
+            versions: components["schemas"]["SuggestionVersionSummary"][];
+        };
+        SuggestionVersionSummary: {
+            /** Format: int32 */
+            round: number | string;
+            title: string;
+            summary: string;
+            vetterReason: null | string;
+            /** Format: uuid */
+            vettingRunId: null | string;
+            /** Format: date-time */
+            createdAt: string;
         };
         SystemStatus: {
             dockerAvailable: boolean;
@@ -2327,6 +2470,108 @@ export interface components {
         };
         TakeoverValidationResponse: {
             invalidNamespaces: string[];
+        };
+        TimelineEntry: components["schemas"]["TimelineEntryTimelineEntryRun"] | components["schemas"]["TimelineEntryTimelineEntrySteps"] | components["schemas"]["TimelineEntryTimelineEntryPerson"];
+        TimelineEntryTimelineEntryPerson: {
+            /** @enum {string} */
+            kind?: "person";
+            /** Format: date-time */
+            at: string;
+            action: string;
+            actor: null | string;
+            state: null | string;
+            cause: null | string;
+            question: null | components["schemas"]["TimelineQuestionRound"];
+            feedback: null | components["schemas"]["ClarificationFeedbackDetails"];
+            decisions: components["schemas"]["ClarificationDecisionDetails"][];
+        };
+        TimelineEntryTimelineEntryRun: {
+            /** @enum {string} */
+            kind?: "run";
+            /** Format: uuid */
+            workerRunId: string;
+            role: string;
+            runKind: null | string;
+            state: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            endedAt: null | string;
+            /** Format: int64 */
+            durationMs: null | number | string;
+            /** Format: double */
+            totalCostUsd: null | number | string;
+            /** Format: int64 */
+            inputTokens: null | number | string;
+            /** Format: int32 */
+            outputTokens: null | number | string;
+            model: null | string;
+            effort: null | string;
+            failureCategory: null | string;
+            hasStoredLog: boolean;
+            carriedOver: boolean;
+            /** Format: uuid */
+            carriedFromRunId: null | string;
+            decisions: components["schemas"]["ClarificationDecisionDetails"][];
+        };
+        TimelineEntryTimelineEntrySteps: {
+            /** @enum {string} */
+            kind?: "steps";
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: null | string;
+            /** Format: int64 */
+            durationMs: null | number | string;
+            bucket: null | string;
+            loops: components["schemas"]["TimelineStepLoop"][];
+        };
+        TimelineQuestionRound: {
+            questions: components["schemas"]["InputQuestion"][];
+            /** Format: date-time */
+            askedAt: string;
+            /** Format: date-time */
+            answeredAt: null | string;
+            input: null | components["schemas"]["InputPartDetails"][];
+        };
+        TimelineRound: {
+            /** Format: int32 */
+            number: null | number | string;
+            cause: null | string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: null | string;
+            /** Format: int32 */
+            runCount: number | string;
+            /** Format: double */
+            totalCostUsd: number | string;
+            current: boolean;
+            unrecorded: boolean;
+            entries: components["schemas"]["TimelineEntry"][];
+        };
+        TimelineStep: {
+            state: string;
+            cause: null | string;
+        };
+        TimelineStepLoop: {
+            steps: components["schemas"]["TimelineStep"][];
+            /** Format: int32 */
+            count: number | string;
+        };
+        TimelineTimeBuckets: {
+            /** Format: int64 */
+            claudeWorking: number | string;
+            /** Format: int64 */
+            foundryCode: number | string;
+            /** Format: int64 */
+            waiting: number | string;
+            /** Format: int64 */
+            you: number | string;
+            /** Format: int64 */
+            downtimeExcludedMs: number | string;
         };
         TokenExpirySummary: {
             status: string;
@@ -2645,6 +2890,16 @@ export interface components {
             dependencyScan?: null | components["schemas"]["WorkerRunDependencyScan"];
             kind?: null | string;
             foundryCommit?: null | string;
+            publishedCommitSubjects?: null | string[];
+            pullRequestSummary?: null | string;
+            model?: null | string;
+            effort?: null | string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            startedAt?: null | string;
+            /** Format: date-time */
+            endedAt?: null | string;
         };
         WorkerRunFrictionItem: {
             category: string;
@@ -2681,6 +2936,8 @@ export interface components {
             reason: string;
             /** Format: int64 */
             sizeBytes: number | string;
+            sha256: null | string;
+            fileUrl: null | string;
         };
         WorkerRunReviewCriterion: {
             id: string;
@@ -3445,6 +3702,37 @@ export interface operations {
             };
         };
     };
+    GetIssueTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTimeline"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     RetryIssue: {
         parameters: {
             query?: never;
@@ -3668,6 +3956,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RunChecksAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AllowRevertedFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowRevertedFilesRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */

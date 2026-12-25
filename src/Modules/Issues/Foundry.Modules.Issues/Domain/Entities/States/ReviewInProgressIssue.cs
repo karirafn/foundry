@@ -30,6 +30,8 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
 
     public override string? TransitionCause => ChecksOutcome.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.ClaudeWorking;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Review;
 
     public override RunKind? RunKind => ValueObjects.RunKind.Review;
@@ -90,10 +92,11 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
     /// with <see cref="AutoMerge"/> on and no person's feedback → <see cref="MergePendingIssue"/>, pinned to
     /// <see cref="ReviewedCommit"/>. A pull request without checks never merges itself (ADR 0105).</item>
     /// <item><b>Fix:</b> <see cref="ReviewVerdictOutcome.ChangesRequested"/> while the round has review fix runs left
-    /// (<see cref="Issue.ReviewMaxFixRuns"/>) → a <see cref="RevisionTrigger.ReviewFindings"/> revision addressing
+    /// (<see cref="Issue.ReviewMaxFixRuns"/>) and the Diff gate reverted no file since the last person-started round
+    /// (<see cref="Issue.GateRevertedPaths"/>) → a <see cref="RevisionTrigger.ReviewFindings"/> revision addressing
     /// <paramref name="findings"/>.</item>
-    /// <item><b>Person:</b> <see cref="ReviewVerdictOutcome.ChangesRequested"/> with the round's fix runs spent →
-    /// <see cref="ReviewIssue"/>.</item>
+    /// <item><b>Person:</b> <see cref="ReviewVerdictOutcome.ChangesRequested"/> with the round's fix runs spent, or after
+    /// the Diff gate reverted a file no run can restore → <see cref="ReviewIssue"/>.</item>
     /// <item><b>Before ready:</b> any other approval → <see cref="RebasePendingIssue"/> with
     /// <see cref="RebasePendingReason.BeforeReady"/>, so a person receives it up to date (ADR 0128).</item>
     /// </list>
@@ -115,7 +118,9 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
 
         RecordLatestReview(new LatestReview(WorkerRunId, outcome, patchId));
 
-        if (outcome is ReviewVerdictOutcome.ChangesRequested && ReviewFixAttempts < ReviewMaxFixRuns)
+        if (outcome is ReviewVerdictOutcome.ChangesRequested
+            && ReviewFixAttempts < ReviewMaxFixRuns
+            && GateRevertedPaths.Count == 0)
         {
             RevisionQueuedIssue revisionQueued = RevisionQueuedIssue.FromReviewInProgress(this, findings, transitionedAt);
             AddDomainEvent(new Events.IssueRevisionQueued(Id, MonitoredRepositoryId));
@@ -181,8 +186,15 @@ public sealed class ReviewInProgressIssue : Issue, IReviewStepState
         return rebasePending;
     }
 
-    private ReviewIssue ToReview(DateTimeOffset transitionedAt)
+    private Issue ToReview(DateTimeOffset transitionedAt)
     {
+        if (!IsPullRequestMarkedReady)
+        {
+            MarkReadyPendingIssue pending = MarkReadyPendingIssue.FromReviewInProgress(this, transitionedAt);
+            AddDomainEvent(new Events.IssueMarkReadyPending(Id, MonitoredRepositoryId, IssueNumber));
+            return pending;
+        }
+
         ReviewIssue review = ReviewIssue.FromReviewInProgress(this, transitionedAt);
         AddDomainEvent(new Events.IssueInReview(Id, MonitoredRepositoryId, IssueNumber));
         return review;

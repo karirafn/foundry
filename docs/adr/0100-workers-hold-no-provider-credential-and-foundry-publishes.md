@@ -47,3 +47,4 @@ No worker container spec contains a provider credential, for any role. A model-f
 - 2026-11-30 — Publishes are held while the repository cannot publish (#942)
 - 2026-12-04 — Publish also reads the verdict's listed screenshot files, as data (ADR 0136)
 - 2026-12-04 — Publish copies attached screenshots to a per-issue volume the review run mounts read-only (#1496)
+- 2026-12-17 — A person can allow a reverted file, restored from branch history by the Publisher ([ADR 0145](0145-a-person-can-allow-a-file-the-diff-gate-reverted.md))

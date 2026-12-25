@@ -23,6 +23,8 @@ public sealed class ContinuableFailedIssue : Issue, IAutoRetryableFailedState
 
     public override string? TransitionCause => FailureCategory.Value;
 
+    public override TimeBucket TimeBucket => TimeBucket.You;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Implement;
 
     public override RunKind? RunKind => null;
@@ -125,6 +127,23 @@ public sealed class ContinuableFailedIssue : Issue, IAutoRetryableFailedState
 
     internal static ContinuableFailedIssue FromMergePending(
         MergePendingIssue source,
+        string failureReason,
+        FailureCategoryVO failureCategory,
+        DateTimeOffset failedAt)
+    {
+        ContinuableFailedIssue failed = new(source.Id, failedAt);
+        failed.CopySharedPropertiesFrom(source);
+        failed.WorkerRunId = source.WorkerRunId;
+        failed.BranchName = source.BranchName;
+        failed.PullRequestUrl = source.PullRequestUrl;
+        failed.FailureReason = failureReason;
+        failed.FailureCategory = failureCategory;
+        failed.FailedAt = failedAt;
+        return failed;
+    }
+
+    internal static ContinuableFailedIssue FromMarkReadyPending(
+        MarkReadyPendingIssue source,
         string failureReason,
         FailureCategoryVO failureCategory,
         DateTimeOffset failedAt)

@@ -468,6 +468,34 @@ public sealed class TickAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenAgentKilledBackoffHasElapsedUnderItsCap_TransitionsToQueued()
+    {
+        // Arrange
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        // Act
+        Issue? persisted = await TickAndReloadAsync(
+            FailedWith(FailureCategory.AgentKilled, now.AddMinutes(-1.5)), streak: 1, now);
+
+        // Assert
+        persisted.ShouldBeOfType<FreshQueuedIssue>();
+    }
+
+    [Fact]
+    public async Task WhenAgentKilledTwiceInARow_StaysFailed()
+    {
+        // Arrange
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        // Act
+        Issue? persisted = await TickAndReloadAsync(
+            FailedWith(FailureCategory.AgentKilled, now.AddMinutes(-1.5)), streak: 2, now);
+
+        // Assert
+        persisted.ShouldBeOfType<FailedIssue>();
+    }
+
+    [Fact]
     public async Task WhenProviderUnreachableFailedOneMinuteAgo_ItWaitsForItsTwoMinuteBackoff()
     {
         // Arrange
@@ -663,6 +691,11 @@ public sealed class TickAsync : IAsyncDisposable
             Guid workerRunId,
             CancellationToken cancellationToken)
             => Task.FromResult(Result<WorkerRunDetail>.Fail(new Error("Test.NotFound", "Not found")));
+
+        public Task<IReadOnlyList<IssueRunSummary>> GetRunsForIssueAsync(
+            Guid issueId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<IssueRunSummary>>([]);
 
         public Task<WorkerRunLogResult> GetWorkerRunLogAsync(
             Guid workerRunId,

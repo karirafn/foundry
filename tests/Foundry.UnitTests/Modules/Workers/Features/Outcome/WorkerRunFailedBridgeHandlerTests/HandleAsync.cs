@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
@@ -6,6 +7,10 @@ using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Outcome;
 using Foundry.Shared;
+using Foundry.WebApi.Persistence;
+
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 using DomainWorkerRunFailed = Foundry.Modules.Workers.Domain.Events.WorkerRunFailed;
 using IntegrationWorkerRunFailed = Foundry.Modules.Workers.Contracts.WorkerRunFailed;
@@ -16,8 +21,87 @@ using Xunit;
 
 namespace Foundry.UnitTests.Modules.Workers.Features.Outcome.WorkerRunFailedBridgeHandlerTests;
 
-public sealed class HandleAsync
+public sealed class HandleAsync : IAsyncDisposable
 {
+    private readonly SqliteConnection _connection;
+    private readonly FoundryDbContext _dbContext;
+
+    public HandleAsync()
+    {
+        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection.Open();
+        _dbContext = new FoundryDbContext(new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite(_connection).Options);
+        _dbContext.Database.EnsureCreated();
+    }
+
+    async ValueTask IAsyncDisposable.DisposeAsync()
+    {
+        await _dbContext.DisposeAsync();
+        await _connection.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("usage_limited", true)]
+    [InlineData("provider_unreachable", true)]
+    [InlineData("start_interrupted", true)]
+    [InlineData("verdict_invalid", false)]
+    [InlineData("container_error", false)]
+    public async Task WhenAVettingRunFails_PublishesTheVettingFailureWithWhetherItIsAHold(string category, bool isHold)
+    {
+        // Arrange
+        CapturingIntegrationEventDispatcher dispatcher = new();
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, TimeProvider.System);
+        WorkerRunId workerRunId = WorkerRunId.New();
+        Guid suggestionId = Guid.NewGuid();
+        Guid vettingId = Guid.NewGuid();
+        DomainWorkerRunFailed domainEvent = new(
+            workerRunId,
+            IssueId: null,
+            ReasonDescription: "It failed.",
+            Category: category,
+            BranchName: null,
+            ClaimsIssue: false,
+            SuggestionId: suggestionId,
+            VettingId: vettingId);
+
+        // Act
+        await sut.HandleAsync(domainEvent, CancellationToken.None);
+
+        // Assert
+        SuggestionVettingFailed failed = dispatcher.Captured.ShouldHaveSingleItem().ShouldBeOfType<SuggestionVettingFailed>();
+        failed.ShouldSatisfyAllConditions(
+            () => failed.SuggestionId.ShouldBe(suggestionId),
+            () => failed.VettingId.ShouldBe(vettingId),
+            () => failed.WorkerRunId.ShouldBe(workerRunId.Value),
+            () => failed.Category.ShouldBe(category),
+            () => failed.Reason.ShouldBe("It failed."),
+            () => failed.IsHold.ShouldBe(isHold));
+    }
+
+    [Fact]
+    public async Task WhenAVettingRunFails_EndsTheRequestItServedInTheSameSave()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        PendingVetting served = PendingVetting.Request(Guid.NewGuid(), 0, Guid.NewGuid(), DateTimeOffset.UtcNow);
+        served.Start(workerRunId);
+        PendingVetting other = PendingVetting.Request(Guid.NewGuid(), 0, Guid.NewGuid(), DateTimeOffset.UtcNow);
+        _dbContext.Set<PendingVetting>().AddRange(served, other);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, new CapturingIntegrationEventDispatcher(), TimeProvider.System);
+
+        // Act
+        await sut.HandleAsync(
+            new DomainWorkerRunFailed(workerRunId, null, "It failed.", "non_zero_exit", null, false, SuggestionId: served.SuggestionId, VettingId: served.VettingId),
+            CancellationToken.None);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        (await _dbContext.Set<PendingVetting>().SingleAsync(TestContext.Current.CancellationToken)).SuggestionId.ShouldBe(other.SuggestionId);
+    }
+
     private sealed class CapturingIntegrationEventDispatcher : IIntegrationEventDispatcher
     {
         private readonly List<IIntegrationEvent> _captured = [];
@@ -36,7 +120,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -56,7 +140,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, TimeProvider.System);
         WorkerRunId workerRunId = WorkerRunId.New();
         DomainWorkerRunFailed domainEvent = new(
             workerRunId,
@@ -80,7 +164,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, TimeProvider.System);
         IssueId issueId = IssueId.New();
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
@@ -104,7 +188,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -127,7 +211,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -150,7 +234,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -173,7 +257,7 @@ public sealed class HandleAsync
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, TimeProvider.System);
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, TimeProvider.System);
         DomainWorkerRunFailed domainEvent = new(
             WorkerRunId.New(),
             IssueId.New(),
@@ -198,7 +282,7 @@ public sealed class HandleAsync
         DateTimeOffset now = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
         IssueId issueId = IssueId.New();
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, new FixedTimeProvider(now));
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, new FixedTimeProvider(now));
         StartingRun starting = StartingRun.BeginForFinishedIssue(
             new FinishedIssueDispatch(
                 issueId,
@@ -235,7 +319,7 @@ public sealed class HandleAsync
         Guid auditId = Guid.NewGuid();
         DateTimeOffset now = new(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
         CapturingIntegrationEventDispatcher dispatcher = new();
-        WorkerRunFailedBridgeHandler sut = new(dispatcher, new FixedTimeProvider(now));
+        WorkerRunFailedBridgeHandler sut = new(_dbContext, dispatcher, new FixedTimeProvider(now));
         StartingRun starting = StartingRun.BeginWithoutIssue(
             auditId,
             WorkerRunId.New(),

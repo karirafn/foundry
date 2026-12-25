@@ -25,9 +25,13 @@ internal static class IssueDependencyApplierFactory
                 new InFlightWorkerCountQuery(db, new NullWorkerRunQueries()),
                 new NullGlobalSettingsQueries(),
                 new NullMergeQueueQueries(),
+                new NullReviewConflictQueries(),
                 new NullRepositoryLifecycleSettingsQueries(),
                 new StubPostmortemStatusQueries(),
                 new StubPendingPostmortemQueries(),
+                new StubRevertedFileRestoreQueries(),
+                new NullChecksRunQueries(),
+                new NullChecksRunQueries(),
                 TimeProvider.System),
             dispatcher, TimeProvider.System);
 }

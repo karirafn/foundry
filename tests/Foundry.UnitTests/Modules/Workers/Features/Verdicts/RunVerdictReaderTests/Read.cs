@@ -16,7 +16,7 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Verdicts.RunVerdictReaderTe
 public sealed class Read
 {
     private readonly RunVerdictReader _sut = new(
-        new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()),
+        new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System),
         [new ImplementVerdictParser()]);
 
     private static string Log(string resultLine) => string.Join(

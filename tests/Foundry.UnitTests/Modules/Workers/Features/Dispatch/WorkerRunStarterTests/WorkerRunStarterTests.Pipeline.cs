@@ -62,7 +62,7 @@ public sealed partial class HandleAsync
             () => pipeline.Requests.ShouldHaveSingleItem().HeadCommit.ShouldBe(ReviewedCommitSha),
             () => read.Url.ShouldBe(SuppliedPipelineUrl),
             () => read.Jobs.Select(job => (job.Name, job.Status)).ShouldBe([("build", "success"), ("test", "success")]),
-            () => spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldContain("Pipeline: " + SuppliedPipelineUrl),
+            () => spec.SystemPrompt().ShouldContain("Pipeline: " + SuppliedPipelineUrl),
             () => spec.Files.Select(file => file.Path).ShouldContain("/handoff/in/review/pipeline/pipeline.json"),
             () => spec.Files.Select(file => file.Path).ShouldContain("/handoff/in/review/pipeline/2-test.log"));
     }
@@ -120,7 +120,7 @@ public sealed partial class HandleAsync
             .Single(file => file.Path == "/handoff/in/pipeline/pipeline.json").Content;
         spec.ShouldSatisfyAllConditions(
             () => pipeline.Requests.ShouldHaveSingleItem().HeadCommit.ShouldBeNull(),
-            () => spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldContain("## CI pipeline\n\nPipeline: " + SuppliedPipelineUrl),
+            () => spec.SystemPrompt().ShouldContain("## CI pipeline\n\nPipeline: " + SuppliedPipelineUrl),
             () => manifest.ShouldContain(SuppliedPipelineUrl));
     }
 

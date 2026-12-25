@@ -37,7 +37,7 @@ public sealed class StartOwnership
         await using StarterTestHost host = new(publisher: publisher, timeProvider: _clock);
         publisher.Prepare = (request, _) =>
         {
-            ownedDuringPrepare = host.Ownership.IsOwned(request.RunId);
+            ownedDuringPrepare = host.Ownership.IsOwned(WorkerRunId.From(request.HandOff.OwnerId));
             return Task.CompletedTask;
         };
         await host.ClaimAsync(StarterTestHost.BuildEvent(), TestContext.Current.CancellationToken);
@@ -183,5 +183,10 @@ public sealed class StartOwnership
 
         public Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken) =>
             Task.FromResult<RebaseOutcome>(new RebaseOutcome.UpToDate());
+
+        public Task<Foundry.Modules.Workers.Features.Publisher.Restore.RestoreOutcome> RestoreAsync(
+            Foundry.Modules.Workers.Features.Publisher.Restore.RestoreRequest request,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }

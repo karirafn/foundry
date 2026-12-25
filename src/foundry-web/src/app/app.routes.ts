@@ -1,17 +1,18 @@
 import { Routes } from '@angular/router';
 import { setupGuard } from './features/setup/setup.guard';
+import { issueQueryGuard } from './features/issue-page/issue-query.guard';
 
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    canActivate: [setupGuard],
+    canActivate: [issueQueryGuard, setupGuard],
     loadChildren: () =>
       import('./features/board/board.routes').then((m) => m.BOARD_ROUTES),
   },
   {
     path: 'issues',
-    canActivate: [setupGuard],
+    canActivate: [issueQueryGuard, setupGuard],
     loadChildren: () =>
       import('./features/issues/issue.routes').then((m) => m.ISSUE_ROUTES),
   },

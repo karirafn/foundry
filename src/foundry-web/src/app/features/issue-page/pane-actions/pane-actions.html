@@ -1,0 +1,252 @@
+@let d = detail();
+@if (actions().length > 0) {
+  <div class="pane-actions">
+    @for (action of actions(); track action; let first = $first) {
+      @switch (action) {
+        @case ('stop_worker') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="!canCancel()"
+            [attr.aria-label]="'Stop worker for issue #' + d.issueNumber"
+            [attr.aria-describedby]="cancelHint() ? hintId : null"
+            (click)="perform('stop_worker')"
+          >{{ cancelling() ? 'Stopping…' : 'Stop worker' }}</button>
+          @if (cancelHint(); as hint) {
+            <span class="pane-actions__hint" [id]="hintId">{{ hint }}</span>
+          }
+        }
+        @case ('retry_publish') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Retry publishing for issue #' + d.issueNumber"
+            (click)="perform('retry_publish')"
+          >{{ pendingAction() === 'retry_publish' ? 'Retrying publish…' : 'Retry publish' }}</button>
+        }
+        @case ('discard_run') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Discard run for issue #' + d.issueNumber"
+            (click)="perform('discard_run')"
+          >{{ pendingAction() === 'discard_run' ? 'Discarding…' : 'Discard run' }}</button>
+        }
+        @case ('confirm_false_positives') {
+          <!-- Disabled until the blocked run has loaded: the dialog lists its findings and echoes its block time. -->
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy() || run()?.publishBlockedAt == null"
+            [attr.aria-label]="'Confirm all findings as false positives and publish issue #' + d.issueNumber"
+            (click)="openConfirmFalsePositives()"
+          >{{ pendingAction() === 'confirm_false_positives' ? 'Confirming…' : 'Confirm all as false positives and publish' }}</button>
+        }
+        @case ('allow_reverted_files') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Allow reverted files for issue #' + d.issueNumber"
+            (click)="openAllowReverted()"
+          >{{ pendingAction() === 'allow_reverted_files' ? 'Allowing…' : 'Allow reverted files…' }}</button>
+        }
+        @case ('retry_issue') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Retry issue #' + d.issueNumber"
+            (click)="perform('retry_issue')"
+          >{{ pendingAction() === 'retry_issue' ? 'Retrying issue…' : 'Retry issue' }}</button>
+        }
+        @case ('retry_fresh') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Retry issue #' + d.issueNumber + ' from a fresh branch'"
+            (click)="perform('retry_fresh')"
+          >Retry fresh</button>
+        }
+        @case ('retry_triage') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Retry triage for issue #' + d.issueNumber"
+            (click)="perform('retry_triage')"
+          >{{ pendingAction() === 'retry_triage' ? 'Retrying triage…' : 'Retry triage' }}</button>
+        }
+        @case ('skip_triage') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Skip triage for issue #' + d.issueNumber"
+            (click)="perform('skip_triage')"
+          >{{ pendingAction() === 'skip_triage' ? 'Skipping triage…' : 'Skip triage' }}</button>
+        }
+        @case ('retriage') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Re-triage issue #' + d.issueNumber"
+            (click)="perform('retriage')"
+          >{{ pendingAction() === 'retriage' ? 'Re-triaging…' : 'Re-triage' }}</button>
+        }
+        @case ('retry_review') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Retry review for issue #' + d.issueNumber"
+            (click)="perform('retry_review')"
+          >{{ pendingAction() === 'retry_review' ? 'Retrying review…' : 'Retry review' }}</button>
+        }
+        @case ('fix_checks') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Fix checks for issue #' + d.issueNumber"
+            (click)="perform('fix_checks')"
+          >{{ pendingAction() === 'fix_checks' ? 'Fixing…' : 'Fix checks' }}</button>
+        }
+        @case ('run_checks_again') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Run checks again for issue #' + d.issueNumber"
+            (click)="perform('run_checks_again')"
+          >{{ pendingAction() === 'run_checks_again' ? 'Running checks…' : 'Run checks again' }}</button>
+        }
+        @case ('retry_post') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Retry posting the questions for issue #' + d.issueNumber"
+            (click)="perform('retry_post')"
+          >{{ pendingAction() === 'retry_post' ? 'Retrying post…' : 'Retry post' }}</button>
+        }
+        @case ('continue_without_answer') {
+          <button
+            type="button"
+            [class]="buttonClass(action, first)"
+            [disabled]="busy()"
+            [attr.aria-label]="'Continue issue #' + d.issueNumber + ' without an answer'"
+            (click)="perform('continue_without_answer')"
+          >{{ pendingAction() === 'continue_without_answer' ? 'Continuing…' : 'Continue without answer' }}</button>
+        }
+      }
+    }
+  </div>
+}
+
+<span class="pane-actions__error" role="alert">{{ error() ?? '' }}</span>
+
+<!-- The other actions confirm through IssueActionsService; this dialog's body lists the findings. -->
+@if (offers('confirm_false_positives')) {
+  @let copy = confirmFalsePositivesCopy();
+  <fd-confirm-dialog
+    [open]="confirmFalsePositivesOpen()"
+    [title]="copy.title"
+    [message]="copy.message"
+    [confirmLabel]="copy.confirmLabel"
+    [cancelLabel]="copy.cancelLabel"
+    [destructive]="copy.destructive"
+    [confirmDisabled]="!falsePositivesAcknowledged()"
+    (confirmed)="confirmFalsePositives()"
+    (dismissed)="confirmFalsePositivesOpen.set(false)"
+  >
+    <div
+      class="pane-actions__findings-scroll"
+      tabindex="0"
+      [attr.aria-labelledby]="'confirm-findings-' + d.issueNumber"
+    >
+      <fd-secret-findings [findings]="run()?.secretFindings ?? []" [headingId]="'confirm-findings-' + d.issueNumber" />
+    </div>
+    <p class="pane-actions__dialog-line">This confirms only these findings. If the push turns up others, it is blocked again.</p>
+    <div class="pane-actions__checkbox-row">
+      <input
+        type="checkbox"
+        [id]="'confirm-false-positives-ack-' + d.issueNumber"
+        [checked]="falsePositivesAcknowledged()"
+        (change)="falsePositivesAcknowledged.set($any($event.target).checked)"
+      />
+      <label [for]="'confirm-false-positives-ack-' + d.issueNumber">I checked every finding, and none is a real credential.</label>
+    </div>
+  </fd-confirm-dialog>
+}
+
+@if (offers('allow_reverted_files')) {
+  <fd-confirm-dialog
+    [open]="allowRevertedOpen()"
+    title="Allow reverted files"
+    [message]="'Foundry commits the ticked files to ' + (d.stateDetails?.branchName ?? 'the issue branch') + ' exactly as the run made them. Checks and review then run again.'"
+    [confirmLabel]="allowConfirmLabel()"
+    cancelLabel="Cancel"
+    [destructive]="false"
+    [confirmDisabled]="allowCount() === 0 || !allowAcknowledged()"
+    (confirmed)="confirmAllowReverted()"
+    (dismissed)="allowRevertedOpen.set(false)"
+  >
+    <ul class="pane-actions__offers" role="list">
+      @for (offer of offerRows(); track offer.path) {
+        <li class="pane-actions__offer">
+          <input
+            type="checkbox"
+            [id]="'allow-reverted-' + d.issueNumber + '-' + $index"
+            [checked]="allowTicked().has(offer.path)"
+            [attr.aria-label]="'Allow ' + offer.path"
+            (change)="toggleAllowFile(offer.path, $any($event.target).checked)"
+          />
+          <div class="pane-actions__offer-body">
+            <code class="pane-actions__offer-path">{{ offer.path }}</code>
+            <span class="pane-actions__offer-meta">
+              <span class="badge badge--reverted-binary">{{ offer.reason }}</span>
+              {{ offer.size }}
+              @if (offer.fileUrl | safeHref; as href) {
+                · <a [href]="href" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Open ' + offer.path + ' on ' + providerName()">Open on {{ providerName() }}</a>
+              }
+            </span>
+            <span class="pane-actions__offer-sha">sha256 {{ offer.sha256 }}</span>
+          </div>
+        </li>
+      }
+    </ul>
+    <p class="pane-actions__dialog-line">Files you leave unticked stay reverted.</p>
+    <div class="pane-actions__checkbox-row">
+      <input
+        type="checkbox"
+        [id]="'allow-reverted-ack-' + d.issueNumber"
+        [checked]="allowAcknowledged()"
+        (change)="allowAcknowledged.set($any($event.target).checked)"
+      />
+      <label [for]="'allow-reverted-ack-' + d.issueNumber">I checked these files' contents, and they are the files this issue needs.</label>
+    </div>
+  </fd-confirm-dialog>
+}
+
+<!-- Outside the action rows: a successful action reloads the detail into a state without its
+     button, and the announcement must survive that. -->
+<span class="pane-actions__success pane-actions__success--retry sr-only" aria-live="polite" aria-atomic="true">{{
+  retrySuccess() ?? ''
+}}</span>
+<span class="pane-actions__success pane-actions__success--triage sr-only" aria-live="polite" aria-atomic="true">{{
+  issueActionSuccess() ?? ''
+}}</span>
+<span class="pane-actions__success pane-actions__success--publish-retry sr-only" aria-live="polite" aria-atomic="true">{{
+  publishRetrySuccess() ?? ''
+}}</span>
+<span class="pane-actions__success pane-actions__success--discard sr-only" aria-live="polite" aria-atomic="true">{{
+  discardSuccess() ?? ''
+}}</span>
+<span class="pane-actions__success pane-actions__success--confirm-false-positives sr-only" aria-live="polite" aria-atomic="true">{{
+  confirmFalsePositivesSuccess() ?? ''
+}}</span>

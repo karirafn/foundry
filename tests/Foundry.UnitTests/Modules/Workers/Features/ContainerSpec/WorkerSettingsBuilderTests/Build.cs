@@ -62,6 +62,7 @@ public sealed class Build
             "Bash(git push * :*)",
             "Bash(git merge:*)",
             "Bash(git pull:*)",
+            "Bash(git fetch:*)",
         ]);
     }
 
@@ -136,10 +137,11 @@ public sealed class Build
         // Assert
         string[] rules = DenyRules(json);
 
-        rules.Length.ShouldBe(14);
+        rules.Length.ShouldBe(15);
         rules[11].ShouldBe("Bash(git pull:*)");
-        rules[12].ShouldBe("Bash(rm -rf:*)");
-        rules[13].ShouldBe("Bash(curl:*)");
+        rules[12].ShouldBe("Bash(git fetch:*)");
+        rules[13].ShouldBe("Bash(rm -rf:*)");
+        rules[14].ShouldBe("Bash(curl:*)");
     }
 
     [Fact]
@@ -206,6 +208,22 @@ public sealed class Build
             () => rules.ShouldContain("Bash(git pull:*)"));
     }
 
+    // ADR 0100: no worker holds a provider credential, so a fetch cannot succeed.
+    [Theory]
+    [InlineData("")]
+    [InlineData("Bash(rm -rf:*)")]
+    public void WhenCalled_DenyListContainsFetchRule(string additionalDenyRules)
+    {
+        // Arrange
+        RunInput snapshot = Snapshot(additionalDenyRules: additionalDenyRules);
+
+        // Act
+        string json = WorkerSettingsBuilder.Build(snapshot.ClaudeCode, snapshot.Model, snapshot.Effort);
+
+        // Assert
+        DenyRules(json).ShouldContain("Bash(git fetch:*)");
+    }
+
     [Fact]
     public void WhenModelAndRulesAllSet_ProducesCorrectJson()
     {
@@ -224,10 +242,10 @@ public sealed class Build
 
         string[] rules = DenyRules(json);
 
-        rules.Length.ShouldBe(13);
+        rules.Length.ShouldBe(14);
         rules.ShouldContain("Bash(git push --force:*)");
         rules.ShouldContain("Bash(npx -y:*)");
-        rules[12].ShouldBe("Bash(rm -rf:*)");
+        rules[13].ShouldBe("Bash(rm -rf:*)");
     }
 
     [Theory]

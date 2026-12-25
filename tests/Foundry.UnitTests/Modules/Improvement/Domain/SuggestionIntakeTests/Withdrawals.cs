@@ -34,7 +34,7 @@ public sealed class Withdrawals
     public void WhenARetrospectiveWithdrawsAnOpenSuggestionAsResolved_MovesItToWithdrawnWithThatReason()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         // Act
         IntakeResult result = Withdraw(ImprovementRole.Retrospective, Resolved(suggestion, "e1"), suggestion);
@@ -54,8 +54,8 @@ public sealed class Withdrawals
     public void WhenARetrospectiveWithdrawsAnOpenSuggestionAsSuperseded_RecordsTheSupersedingSuggestion()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
-        Suggestion successor = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
+        Suggestion successor = RaiseOpen(E1);
 
         // Act
         Withdraw(
@@ -73,7 +73,7 @@ public sealed class Withdrawals
     public void WhenAResolvedWithdrawalCitesNoEntry_RejectsIt()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         // Act
         IntakeResult result = Withdraw(ImprovementRole.Retrospective, Resolved(suggestion), suggestion);
@@ -88,7 +88,7 @@ public sealed class Withdrawals
     public void WhenASupersededWithdrawalNamesAnUnknownSuggestion_RejectsIt()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         // Act
         IntakeResult result = Withdraw(
@@ -105,7 +105,7 @@ public sealed class Withdrawals
     public void WhenTheSuggestionIsDismissed_RejectsTheWithdrawal()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         suggestion.Dismiss(Text("Not now"), RaisedAt.AddDays(1));
 
         // Act
@@ -121,7 +121,7 @@ public sealed class Withdrawals
     public void WhenTheSuggestionHasAnIssue_RejectsTheWithdrawal()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1));
 
         // Act
@@ -136,7 +136,7 @@ public sealed class Withdrawals
     public void WhenAPostmortemWithdraws_RejectsIt()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         // Act
         IntakeResult result = Withdraw(ImprovementRole.Postmortem, Resolved(suggestion, "e1"), suggestion);
@@ -151,8 +151,8 @@ public sealed class Withdrawals
     public void WhenAFilingRequestIsPending_RejectsTheWithdrawalNamingTheFilingStateAndTakesInTheOthers()
     {
         // Arrange
-        Suggestion pending = Raise(E1);
-        Suggestion other = Raise(E1);
+        Suggestion pending = RaiseOpen(E1);
+        Suggestion other = RaiseOpen(E1);
         IssueText issueText = IssueText.Create("Name the test command", "Body").ShouldBeOfType<Result<IssueText>.Success>().Value;
         pending.RequestIssue(issueText, MonitoredRepositoryId.New(), WithdrawnAt.AddMinutes(-1));
 
@@ -176,7 +176,7 @@ public sealed class Withdrawals
     public void WhenARetrospectiveWithdrawsAnOpenSuggestionAsImplemented_MovesItToWithdrawnWithTheNoteAsReason()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         // Act
         IntakeResult result = Withdraw(
@@ -200,7 +200,7 @@ public sealed class Withdrawals
     public void WhenAnImplementedWithdrawalHasNoNote_DropsItAsSchemaInvalid(string? note)
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         // Act
         IntakeResult result = Withdraw(ImprovementRole.Retrospective, Implemented(suggestion, note), suggestion);
@@ -215,7 +215,7 @@ public sealed class Withdrawals
     public void WhenAnImplementedWithdrawalNamesADismissedSuggestion_RejectsIt()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         suggestion.Dismiss(Text("Not now"), RaisedAt.AddDays(1));
 
         // Act
@@ -231,7 +231,7 @@ public sealed class Withdrawals
     public void WhenAFilingRequestIsPending_RejectsAnImplementedWithdrawal()
     {
         // Arrange
-        Suggestion pending = Raise(E1);
+        Suggestion pending = RaiseOpen(E1);
         IssueText issueText = IssueText.Create("Name the test command", "Body").ShouldBeOfType<Result<IssueText>.Success>().Value;
         pending.RequestIssue(issueText, MonitoredRepositoryId.New(), WithdrawnAt.AddMinutes(-1));
 

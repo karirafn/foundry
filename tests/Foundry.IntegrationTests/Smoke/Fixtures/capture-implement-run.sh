@@ -23,17 +23,18 @@ schema="$(jq -ce --argjson shared "$defs_json" '
 # An empty scratch directory, so no repository content can reach the transcript.
 scratch_dir="$(mktemp -d)"
 raw_file="$(mktemp)"
-trap 'rm -rf "$scratch_dir" "$raw_file"' EXIT
+system_prompt_file="$(mktemp)"
+trap 'rm -rf "$scratch_dir" "$raw_file" "$system_prompt_file"' EXIT
 
 worker_prompt="This is a fixture capture run: there is no repository and no issue to work on. Do not use any tools other than the one that reports your verdict. Reply with one short sentence, then report the outcome done with a pull request summary and body describing this capture run."
-system_prompt="You are a Foundry worker in a fixture capture run."
+printf '%s' "You are a Foundry worker in a fixture capture run." > "$system_prompt_file"
 
 # The same output flags as workers/entrypoint.sh's first claude invocation. The role plugins and the
 # C# LSP plugin are omitted: they add tools, not output format.
 (
     cd "$scratch_dir"
     claude -p "$worker_prompt" \
-        --append-system-prompt "$system_prompt" \
+        --append-system-prompt-file "$system_prompt_file" \
         --dangerously-skip-permissions \
         --output-format stream-json \
         --verbose \

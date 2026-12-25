@@ -33,11 +33,11 @@ import {
   IssueFiling,
   OUTCOME_LABELS,
   ROLE_LABELS,
-  STATE_LABELS,
   SuggestionDetail,
   SuggestionListItem,
   TYPE_LABELS,
   formatFigure,
+  stateLabel,
 } from '../suggestion.model';
 import { SuggestionService } from '../suggestion.service';
 
@@ -80,7 +80,7 @@ export class SuggestionSheetComponent {
   private readonly _injector = inject(Injector);
 
   protected readonly titleId = SUGGESTION_SHEET_TITLE_ID;
-  protected readonly stateLabels = STATE_LABELS;
+  protected readonly stateLabel = stateLabel;
   protected readonly typeLabels = TYPE_LABELS;
   protected readonly confidenceLabels = CONFIDENCE_LABELS;
   protected readonly roleLabels = ROLE_LABELS;

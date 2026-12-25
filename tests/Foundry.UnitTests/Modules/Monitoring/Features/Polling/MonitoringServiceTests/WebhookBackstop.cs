@@ -4,11 +4,13 @@ using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.CredentialResolution;
 using Foundry.Modules.Monitoring.Features.Eligibility;
+using Foundry.Modules.Monitoring.Features.MarkReady;
 using Foundry.Modules.Monitoring.Features.Providers;
 using Foundry.Modules.Monitoring.Features.Providers.Checks;
 using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.Polling;
+using Foundry.Modules.Monitoring.Features.ReviewConflict;
 using Foundry.Modules.Monitoring.Features.Webhooks;
 using Foundry.Modules.Monitoring.Features.Webhooks.Delivery;
 using Foundry.Modules.Monitoring.Features.Webhooks.Ingress;
@@ -16,8 +18,10 @@ using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Modules.Monitoring.Features.Webhooks.Registration;
 using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Settings.Contracts.Queries;
+using Foundry.Modules.Workers.Contracts.Commands;
 using Foundry.Shared;
 using Foundry.Testing;
+using Foundry.UnitTests.Modules.Monitoring.Features.ReviewConflict;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -271,6 +275,50 @@ public sealed class WebhookBackstop : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ScheduledPoll_RunsTheReviewConflictCheckAsTheBackstopForALostPushDelivery()
+    {
+        // Arrange
+        await SeedRepoAsync(active: false, lastPolledAt: Now.AddMinutes(-5));
+        CountingIssueProvider provider = new([]) { DefaultBranchHead = Result<BranchHead>.Ok(new BranchHead.Present(ConflictDefaultHead)) };
+        RecordingCheckRebaser conflictChecks = new();
+        MonitoringService service = BuildService(BuildServiceProvider(
+            provider,
+            ingressConfigured: false,
+            reviewIssues: [ConflictReviewIssue],
+            conflictChecks: conflictChecks));
+
+        // Act
+        await service.ExecuteTickAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        conflictChecks.Checks.ShouldHaveSingleItem().CheckKey.ShouldBe($"{ConflictReviewIssue.VerifiedHeadSha}:{ConflictDefaultHead}");
+    }
+
+    [Fact]
+    public async Task WhenReviewConflictNudgeIsDue_RunsOnlyTheReviewConflictCheck()
+    {
+        // Arrange
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-1));
+        CountingIssueProvider provider = new([]) { DefaultBranchHead = Result<BranchHead>.Ok(new BranchHead.Present(ConflictDefaultHead)) };
+        RecordingCheckRebaser conflictChecks = new();
+        MonitoringService service = BuildService(BuildServiceProvider(
+            provider,
+            ingressConfigured: true,
+            reviewIssues: [ConflictReviewIssue],
+            conflictChecks: conflictChecks));
+        service.Scheduler.Add(new Nudge(new NudgeKey(repoId, NudgePass.ReviewConflict)), Now);
+
+        // Act
+        await service.ExecuteNudgesAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        conflictChecks.Checks.ShouldHaveSingleItem().IssueNumber.ShouldBe(ConflictReviewIssue.IssueNumber);
+        provider.GetDefaultBranchHeadCallCount.ShouldBe(1);
+        provider.TotalCalls.ShouldBe(0);
+        (await LoadAsync(repoId)).LastPolledAt.ShouldBe(Now.AddMinutes(-1));
+    }
+
+    [Fact]
     public async Task WhenListingNudgeIsDue_RunsOnlyListingPassWithoutStampingPollTime()
     {
         // Arrange
@@ -286,6 +334,96 @@ public sealed class WebhookBackstop : IAsyncDisposable
         provider.GetIssuesCallCount.ShouldBe(1);
         provider.TotalCalls.ShouldBe(1);
         (await LoadAsync(repoId)).LastPolledAt.ShouldBe(Now.AddMinutes(-1));
+    }
+
+    [Fact]
+    public async Task WhenIssueClosesAfterItsPullRequestMerged_TheClosureNudgesCompleteItWithoutAScheduledPoll()
+    {
+        // Arrange — review issue 20 on pull request 21; the provider closes the issue asynchronously after the merge.
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-1));
+        CountingIssueProvider provider = new([]) { PullRequest = new PullRequestState.Merged() };
+        RecordingIntegrationEventDispatcher events = new();
+        ReviewIssueInfo review = new(20, "https://github.com/owner/repo/pull/21", Now.AddHours(-1), null, ChecksPassed: true, IsPullRequestMarkedReady: false, BranchName: "feat/branch", EnteredReviewAt: DateTimeOffset.UnixEpoch, RebaseConflictAttempts: 0, RebaseConflictAttemptLimit: 2);
+        MonitoringService service = BuildService(BuildServiceProvider(
+            provider,
+            ingressConfigured: true,
+            reviewIssues: [review],
+            integrationEvents: events));
+        WebhookTrackingContext tracked = new(new HashSet<int> { 20 }, [review], []);
+
+        // Act — the merge delivery arrives while the issue is still open.
+        await RunDeliveryAsync(service, repoId, tracked, "pull_request", """{"pull_request":{"number":21,"head":{"ref":"feat/20-thing"}}}""", Now);
+        events.Events.ShouldBeEmpty();
+
+        // The issue closes and its close delivery arrives.
+        provider.IssueClosed = true;
+        await RunDeliveryAsync(service, repoId, tracked, "issues", """{"action":"closed","issue":{"number":20,"labels":[]}}""", Now.AddMinutes(1));
+
+        // Assert
+        events.Events.OfType<ProviderIssueClosed>().ShouldHaveSingleItem()
+            .ShouldBe(new ProviderIssueClosed(repoId, 20, PullRequestMerged: true));
+        (await LoadMissedChangesAsync()).ShouldBeEmpty();
+        (await LoadAsync(repoId)).WebhookStatus.ShouldBe(WebhookStatus.Active);
+    }
+
+    [Fact]
+    public async Task WhenMarkReadyNudgeIsDue_RunsTheMarkReadyStepForTheIssue()
+    {
+        // Arrange — the pull request already reads non-draft.
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-1));
+        CountingIssueProvider provider = new([]);
+        RecordingIntegrationEventDispatcher events = new();
+        MonitoringService service = BuildService(BuildServiceProvider(
+            provider,
+            ingressConfigured: true,
+            integrationEvents: events,
+            markReadyPending: [new MarkReadyPendingIssueInfo(20, "https://github.com/owner/repo/pull/21", Now, false)]));
+        service.Scheduler.Add(new Nudge(new NudgeKey(repoId, NudgePass.MarkReady, 20)), Now);
+
+        // Act
+        await service.ExecuteNudgesAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        provider.GetPullRequestStateCallCount.ShouldBe(1);
+        events.Events.ShouldHaveSingleItem().ShouldBe(new MarkReadyResolved(repoId, 20, Marked: true));
+        (await LoadAsync(repoId)).LastPolledAt.ShouldBe(Now.AddMinutes(-1));
+    }
+
+    [Fact]
+    public async Task WhenAScheduledPollRuns_TheMarkReadyStepRunsAsTheBackstop()
+    {
+        // Arrange
+        MonitoredRepositoryId repoId = await SeedRepoAsync(active: true, lastPolledAt: Now.AddMinutes(-5));
+        CountingIssueProvider provider = new([]);
+        RecordingIntegrationEventDispatcher events = new();
+        MonitoringService service = BuildService(BuildServiceProvider(
+            provider,
+            ingressConfigured: false,
+            integrationEvents: events,
+            markReadyPending: [new MarkReadyPendingIssueInfo(20, "https://github.com/owner/repo/pull/21", Now, false)]));
+
+        // Act
+        await service.ExecuteTickAsync(Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        events.Events.OfType<MarkReadyResolved>().ShouldHaveSingleItem().ShouldBe(new MarkReadyResolved(repoId, 20, Marked: true));
+    }
+
+    private static async Task RunDeliveryAsync(
+        MonitoringService service,
+        MonitoredRepositoryId repoId,
+        WebhookTrackingContext tracked,
+        string eventName,
+        string json,
+        DateTimeOffset now)
+    {
+        using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
+        foreach (NudgeKey key in GitHubWebhookEventMapper.Map(eventName, document.RootElement, repoId, tracked))
+        {
+            service.Scheduler.Add(new Nudge(key), now);
+        }
+
+        await service.ExecuteNudgesAsync(now, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -690,6 +828,20 @@ public sealed class WebhookBackstop : IAsyncDisposable
         return repo.Id;
     }
 
+    private const string ConflictDefaultHead = "d000000000000000000000000000000000000001";
+
+    private static readonly ReviewIssueInfo ConflictReviewIssue = new(
+        30,
+        "https://github.com/owner/repo/pull/31",
+        Now.AddHours(-1),
+        "a000000000000000000000000000000000000030",
+        ChecksPassed: true,
+        IsPullRequestMarkedReady: true,
+        BranchName: "feat/30-thing",
+        EnteredReviewAt: Now.AddHours(-1),
+        RebaseConflictAttempts: 0,
+        RebaseConflictAttemptLimit: 2);
+
     private static RepositoryEligibility BranchRulesViolated() =>
         new RepositoryEligibility.Ineligible([EligibilityViolation.AllowForcePushes()]);
 
@@ -793,7 +945,11 @@ public sealed class WebhookBackstop : IAsyncDisposable
         RepositoryEligibility? eligibilityAfterEvaluation = null,
         IReadOnlySet<int>? dispatchCandidates = null,
         bool registerWebhooks = false,
-        FixedProviderFactory? factory = null)
+        FixedProviderFactory? factory = null,
+        IReadOnlyList<ReviewIssueInfo>? reviewIssues = null,
+        IIntegrationEventDispatcher? integrationEvents = null,
+        RecordingCheckRebaser? conflictChecks = null,
+        IReadOnlyList<MarkReadyPendingIssueInfo>? markReadyPending = null)
     {
         SqliteConnection connection = _connection;
         ServiceCollection services = new();
@@ -802,9 +958,12 @@ public sealed class WebhookBackstop : IAsyncDisposable
             new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite(connection).Options));
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<FoundryDbContext>());
         services.AddLogging();
-        services.AddScoped<IIssueQueries>(_ => new StubIssueQueries(dispatchCandidates ?? new HashSet<int>()));
+        services.AddScoped<IIssueQueries>(_ => new StubIssueQueries(
+            dispatchCandidates ?? new HashSet<int>(),
+            reviewIssues ?? [],
+            markReadyPending ?? []));
         services.AddScoped<IDomainEventDispatcher, NullDomainEventDispatcher>();
-        services.AddScoped<IIntegrationEventDispatcher, NullIntegrationEventDispatcher>();
+        services.AddScoped<IIntegrationEventDispatcher>(_ => integrationEvents ?? new NullIntegrationEventDispatcher());
         services.AddScoped<IRepositoryEligibilityEvaluator>(_ => new FixedRepositoryEligibilityEvaluator(eligibilityAfterEvaluation));
         services.AddScoped<IIssueProviderFactory>(_ => factory ?? new FixedProviderFactory(provider));
 
@@ -814,6 +973,10 @@ public sealed class WebhookBackstop : IAsyncDisposable
         services.AddScoped<ICredentialResolver>(_ => new StubCredentialResolverWithFixedCredential(credential));
         services.AddSingleton(new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance));
         services.AddScoped<PostedCommentRegistry>();
+        services.AddScoped<BranchRuleEnforcer>();
+        services.AddSingleton<Foundry.UnitTests.Fakes.Workers.FakeChecksRuns>();
+        services.AddSingleton<Foundry.Modules.Workers.Contracts.Queries.IChecksRunQueries>(sp => sp.GetRequiredService<Foundry.UnitTests.Fakes.Workers.FakeChecksRuns>());
+        services.AddSingleton<Foundry.Modules.Workers.Contracts.Commands.IChecksRunner>(sp => sp.GetRequiredService<Foundry.UnitTests.Fakes.Workers.FakeChecksRuns>());
         services.AddScoped<RepositoryPoller>();
         services.AddScoped<IGlobalSettingsQueries>(_ => new StubSettingsQueries(30));
 
@@ -826,6 +989,22 @@ public sealed class WebhookBackstop : IAsyncDisposable
         {
             services.AddSingleton(TimeProvider.System);
             services.AddScoped<WebhookRegistrar>();
+        }
+
+        if (markReadyPending is not null)
+        {
+            services.AddScoped<MarkReadyStep>();
+        }
+
+        if (conflictChecks is not null)
+        {
+            StubReviewCycleQueries reviewCycle = new();
+            reviewCycle.IssueNumbers.UnionWith((reviewIssues ?? []).Select(i => i.IssueNumber));
+            services.AddSingleton<IReviewCycleQueries>(reviewCycle);
+            services.AddSingleton<IBranchRebaser>(conflictChecks);
+            services.AddSingleton<IIntegrationEventProcessor>(new RecordingProcessor());
+            services.AddScoped<ReviewConflictQueueStore>();
+            services.AddScoped<ReviewConflictCheckStep>();
         }
 
         return services.BuildServiceProvider();
@@ -906,7 +1085,10 @@ public sealed class WebhookBackstop : IAsyncDisposable
             => Task.FromResult<IReadOnlyList<string>>([]);
     }
 
-    private sealed class StubIssueQueries(IReadOnlySet<int> dispatchCandidates) : IIssueQueries
+    private sealed class StubIssueQueries(
+        IReadOnlySet<int> dispatchCandidates,
+        IReadOnlyList<ReviewIssueInfo> reviewIssues,
+        IReadOnlyList<MarkReadyPendingIssueInfo> markReadyPending) : IIssueQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -942,11 +1124,16 @@ public sealed class WebhookBackstop : IAsyncDisposable
 
             Task.FromResult<IReadOnlyList<QueuedRevisionIssueInfo>>([]);
 
+        public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken)
+            => Task.FromResult(markReadyPending);
+
         public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
         {
-            return Task.FromResult<IReadOnlyList<ReviewIssueInfo>>([]);
+            return Task.FromResult(reviewIssues);
         }
 
         public Task<IReadOnlyList<MergePendingIssueInfo>> GetMergePendingIssuesAsync(
@@ -1027,6 +1214,17 @@ public sealed class WebhookBackstop : IAsyncDisposable
     {
         public Task DispatchAsync(IEnumerable<IDomainEvent> events, CancellationToken cancellationToken)
         {
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingIntegrationEventDispatcher : IIntegrationEventDispatcher
+    {
+        public List<IIntegrationEvent> Events { get; } = [];
+
+        public Task DispatchAsync(IEnumerable<IIntegrationEvent> events, CancellationToken cancellationToken)
+        {
+            Events.AddRange(events);
             return Task.CompletedTask;
         }
     }
