@@ -6,10 +6,11 @@ namespace Foundry.Modules.Workers.Features.DependencyScan;
 /// <summary>
 /// Reads <c>scan.sh</c>'s stdout into the scan's facts. Each line may carry the timestamp prefix Docker adds to
 /// logs read with timestamps. Each tool prints one status line per commit,
-/// <c>FOUNDRY_SCAN_STATUS &lt;tool&gt; &lt;base|head&gt; &lt;scanned|not_applicable|failed&gt; [&lt;reason&gt;]</c>, and one
-/// line per vulnerability, <c>FOUNDRY_SCAN_FINDING &lt;tool&gt; &lt;base|head&gt;</c> followed by the tab-separated package
-/// id, resolved version, severity, advisory URL and project. A line that does not parse, a finding of a commit that
-/// did not scan, or a missing or repeated status line fails its tool as malformed output: no line is skipped.
+/// <c>FOUNDRY_SCAN_STATUS &lt;tool&gt; &lt;base|head&gt; &lt;scanned|not_applicable|failed&gt; [&lt;reason&gt;]</c>, except that
+/// a tool scanned at head with no findings prints no base status, and one line per vulnerability,
+/// <c>FOUNDRY_SCAN_FINDING &lt;tool&gt; &lt;base|head&gt;</c> followed by the tab-separated package id, resolved version,
+/// severity, advisory URL and project. A line that does not parse, a finding of a commit that did not scan, or a
+/// missing or repeated status line fails its tool as malformed output: no line is skipped.
 /// </summary>
 internal static class DependencyScanOutputParser
 {
@@ -188,6 +189,15 @@ internal static class DependencyScanOutputParser
 
         public ToolScanReport ToReport(DependencyScanTool tool)
         {
+            if (!Malformed
+                && _baseStatus is null
+                && _baseFindings.Count == 0
+                && _headStatus is ScanStatus.ScannedStatus
+                && _headFindings.Count == 0)
+            {
+                return ToolScanReport.ScannedClean(tool);
+            }
+
             if (Malformed
                 || _baseStatus is null
                 || _headStatus is null

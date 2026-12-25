@@ -109,6 +109,30 @@ public sealed class Parse
         DotnetStatus(scan).ShouldBe(ScanStatus.NotApplicable);
     }
 
+    [Fact]
+    public void WhenTheHeadScansCleanAndTheBaseIsNotReported_TheToolScannedWithNoFindings()
+    {
+        // Act
+        DependencyScanFacts scan = DependencyScanOutputParser.Parse("FOUNDRY_SCAN_STATUS dotnet head scanned\n");
+
+        // Assert
+        scan.ShouldSatisfyAllConditions(
+            () => DotnetStatus(scan).ShouldBe(ScanStatus.Scanned),
+            () => scan.Introduced.ShouldBeEmpty(),
+            () => scan.PreExistingCount.ShouldBe(0));
+    }
+
+    [Theory]
+    [InlineData("FOUNDRY_SCAN_FINDING dotnet head\tNewtonsoft.Json\t12.0.1\tHigh\thttps://a\tsrc/A.csproj\nFOUNDRY_SCAN_STATUS dotnet head scanned")]
+    [InlineData("FOUNDRY_SCAN_FINDING dotnet base\tNewtonsoft.Json\t12.0.1\tHigh\thttps://a\tsrc/A.csproj\nFOUNDRY_SCAN_STATUS dotnet head scanned")]
+    [InlineData("FOUNDRY_SCAN_STATUS dotnet head not_applicable")]
+    [InlineData("FOUNDRY_SCAN_STATUS dotnet head failed restore")]
+    public void WhenTheBaseIsNotReportedAndTheHeadDidNotScanClean_TheToolFailedWithMalformedOutput(string log)
+    {
+        // Act / Assert
+        DotnetStatus(DependencyScanOutputParser.Parse(log)).ShouldBe(ScanStatus.Failed(ScanFailureReason.MalformedOutput));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
