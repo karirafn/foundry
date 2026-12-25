@@ -237,6 +237,10 @@ jobs:
             || { echo "FAIL: DISABLE_AUTOUPDATER and CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC must both be 1"; exit 1; }
           echo "PASS: auto-updater and nonessential traffic disabled"
 
+          docker run --rm foundry-worker:ci bash -c '[ "$BASH_DEFAULT_TIMEOUT_MS" = "1200000" ] && [ "$BASH_MAX_TIMEOUT_MS" = "2700000" ]' \
+            || { echo "FAIL: BASH_DEFAULT_TIMEOUT_MS must be 1200000 and BASH_MAX_TIMEOUT_MS 2700000"; exit 1; }
+          echo "PASS: Bash command timeouts raised"
+
       - name: Image contract check — playwright-core matches workers/package.json and drives the image's Chromium
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
         # Renders the way the prompt tells workers to: an ES module importing playwright-core by absolute path from
