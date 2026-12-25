@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Foundry.Shared.Infrastructure.Outbox;
+using Foundry.WebApi.Access;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.AspNetCore.DataProtection;
@@ -38,6 +39,10 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
     // Set only by the composed-host mode, which keeps every hosted service running.
     private readonly FileInfo? _databaseFile;
 
+    // Per factory, so no host writes data/access-key into the repository; a test that restarts a host passes its own.
+    private DirectoryInfo _accessKeyDirectory = Directory.CreateTempSubdirectory("foundry-access-key-");
+    private bool _ownsAccessKeyDirectory = true;
+
     private DirectoryInfo? _persistentKeysDirectory;
     private string? _legacyApplicationName;
 
@@ -59,16 +64,35 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
 
     public SqliteConnection Connection => _connection;
 
+    /// <summary>The file the host reads its Access Key from.</summary>
+    public FileInfo AccessKeyFile => new(Path.Combine(_accessKeyDirectory.FullName, "access-key"));
+
     private bool KeepsHostedServices => _databaseFile is not null;
 
+    /// <summary>
+    /// A host whose Data Protection key ring, and Access Key when <paramref name="accessKeyDirectory"/> is given, live in
+    /// directories the test owns, so a second host started on the same directories sees the same keys.
+    /// </summary>
     public static FoundryWebAppFactory WithPersistentDataProtection(
         DirectoryInfo keysDirectory,
-        string? legacyApplicationName = null) =>
-        new()
+        string? legacyApplicationName = null,
+        DirectoryInfo? accessKeyDirectory = null)
+    {
+        FoundryWebAppFactory factory = new()
         {
             _persistentKeysDirectory = keysDirectory,
             _legacyApplicationName = legacyApplicationName,
         };
+
+        if (accessKeyDirectory is not null)
+        {
+            factory._accessKeyDirectory.Delete(recursive: true);
+            factory._accessKeyDirectory = accessKeyDirectory;
+            factory._ownsAccessKeyDirectory = false;
+        }
+
+        return factory;
+    }
 
     public static FoundryWebAppFactory WithOverrides(Action<IServiceCollection> serviceOverrides) =>
         new(OpenMigratedDatabase(InMemoryDataSource), serviceOverrides, databaseFile: null);
@@ -164,6 +188,9 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
                 dataProtection.PersistKeysToFileSystem(_persistentKeysDirectory);
             }
 
+            services.RemoveAll<AccessKeyStore>();
+            services.AddSingleton(sp => new AccessKeyStore(AccessKeyFile, sp.GetRequiredService<ILogger<AccessKeyStore>>()));
+
             _serviceOverrides?.Invoke(services);
         });
 
@@ -185,13 +212,19 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
         {
             await _connection.DisposeAsync();
             await base.DisposeAsync();
-            return;
+        }
+        else
+        {
+            // The host stops first so no hosted service still writes to the file when it is deleted.
+            await base.DisposeAsync();
+            await _connection.DisposeAsync();
+            SqliteConnection.ClearAllPools();
+            _databaseFile.Delete();
         }
 
-        // The host stops first so no hosted service still writes to the file when it is deleted.
-        await base.DisposeAsync();
-        await _connection.DisposeAsync();
-        SqliteConnection.ClearAllPools();
-        _databaseFile.Delete();
+        if (_ownsAccessKeyDirectory)
+        {
+            _accessKeyDirectory.Delete(recursive: true);
+        }
     }
 }

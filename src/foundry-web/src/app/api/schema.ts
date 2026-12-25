@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchanges the access key for an operator session cookie */
+        post: operations["StartOperatorSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/{issueId}/diagnosis": {
         parameters: {
             query?: never;
@@ -2406,6 +2423,9 @@ export interface components {
             /** Format: uuid */
             sessionId: string;
         };
+        StartOperatorSessionRequest: {
+            accessKey: null | string;
+        };
         SubmitLoginCodeRequest: {
             code: string;
         };
@@ -2976,6 +2996,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    StartOperatorSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["StartOperatorSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetIssueDiagnosis: {
         parameters: {
             query?: never;
