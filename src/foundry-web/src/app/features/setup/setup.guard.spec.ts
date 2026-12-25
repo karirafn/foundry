@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { setupGuard } from './setup.guard';
-import { routes } from '../../app.routes';
+import { routes, shellRoutes } from '../../app.routes';
 import { AccountSummary } from '../settings/accounts/account.model';
 
 const MOCK_ACCOUNT: AccountSummary = {
@@ -155,7 +155,7 @@ describe('app routes', () => {
   // Cycle 5: setupGuard protects the settings route
   it('should apply setupGuard to the settings route', () => {
     // Arrange
-    const settingsRoute = routes.find((r) => r.path === 'settings');
+    const settingsRoute = shellRoutes.find((r) => r.path === 'settings');
 
     // Act
     // (no action — inspecting static route configuration)
@@ -167,7 +167,7 @@ describe('app routes', () => {
 
   it('should open the board at the root instead of redirecting', async () => {
     // Arrange
-    const rootRoute = routes.find((r) => r.path === '');
+    const rootRoute = shellRoutes.find((r) => r.path === '');
 
     // Act
     const children = (await rootRoute?.loadChildren?.()) as { path?: string; title?: string }[];
@@ -181,7 +181,7 @@ describe('app routes', () => {
 
   it('lazy-loads the Statistics page at /statistics behind setupGuard', async () => {
     // Arrange
-    const route = routes.find((r) => r.path === 'statistics');
+    const route = shellRoutes.find((r) => r.path === 'statistics');
 
     // Act
     const children = (await route?.loadChildren?.()) as { title?: string; loadComponent?: () => Promise<unknown> }[];
@@ -190,5 +190,16 @@ describe('app routes', () => {
     expect(route?.canActivate).toContain(setupGuard);
     expect(children[0].title).toBe('Statistics');
     expect(await children[0].loadComponent?.()).toBeDefined();
+  });
+});
+
+describe('sign-in route', () => {
+  it('sits outside the shell and the setup guard, so a fresh install signs in first', () => {
+    // Act
+    const signInRoute = routes.find((r) => r.path === 'sign-in');
+
+    // Assert
+    expect(signInRoute?.canActivate).toBeUndefined();
+    expect(shellRoutes.find((r) => r.path === 'sign-in')).toBeUndefined();
   });
 });

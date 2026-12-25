@@ -310,7 +310,7 @@ public sealed class OwedBranchRulesWritePollAsync : IAsyncDisposable
             => Task.CompletedTask;
     }
 
-    private sealed class NoIssueQueries : IIssueQueries
+    private sealed class NoIssueQueries : IIssuePollQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
@@ -356,30 +356,6 @@ public sealed class OwedBranchRulesWritePollAsync : IAsyncDisposable
             throw new NotSupportedException();
 
         public Task<IReadOnlySet<int>> GetDispatchCandidateIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(MonitoredRepositoryId? repositoryId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<IssueSummary?> GetIssueSummaryAsync(IssueId issueId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Result<IssueDetail>> GetIssueDetailAsync(IssueId issueId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId, IReadOnlyCollection<string>? states, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string> states,
-            string? cursor,
-            int limit,
-            CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<IssueStateCounts> GetIssueStateCountsAsync(MonitoredRepositoryId? repositoryId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
 }

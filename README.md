@@ -76,6 +76,26 @@ The worker image tag and build toggle live in **Global Settings** (database), co
 With building enabled (the default), the WebApi builds the worker Docker image at startup; the first run is slower due to the Docker image build, and subsequent runs use the Docker layer cache.
 With building disabled, Foundry inspects the configured tag on the Docker host at startup — if the image exists, the build state becomes `Idle`; if it is absent, the state becomes `Failed` and dispatch is blocked until the image is made available and the operator retries.
 
+### Signing in
+
+Every API endpoint and hub requires an operator session; only signing in, the health endpoints and the ingress ports (webhooks and the Package Source Proxy, which check their own callers) answer without one ([ADR 0147](docs/adr/0147-the-operator-signs-in-with-a-host-generated-access-key.md)). On first start Foundry generates an access key and writes it to `data/access-key` in the WebApi folder — `src/Foundry.WebApi/data/access-key` under the AppHost — and logs that file's full path at startup. The key itself is never logged.
+
+Open the dashboard: it shows the sign-in page. Paste the contents of the key file into **Access key** and choose **Sign in**. The browser keeps the session for 30 days, renewed while you use it; each new browser signs in once. On a fresh install you sign in first, then the setup wizard starts. Replacing or deleting the key file and restarting Foundry signs every browser out.
+
+### Dashboard address
+
+The WebApi's main port answers only requests addressed to the dashboard's own hosts and origins, so a web page open in your browser cannot call Foundry. A request whose `Host` is not `localhost`, `127.0.0.1`, `[::1]` or the host of an allowed origin gets 400; a request whose `Origin` header is neither its own address nor an allowed origin gets 403, and so does `Origin: null`. Requests without an `Origin` header (curl, scripts) are served. The webhook and package source proxy ports are not affected.
+
+The allowed origins are `http://localhost:4200` and `http://127.0.0.1:4200`, where `dotnet run --project src/Foundry.AppHost` serves the dashboard. Only when you open the dashboard under another address — another port, a host name, or a LAN address — list that origin under `Access:AllowedOrigins` on the WebApi, as `scheme://host[:port]` without a path:
+
+```bash
+dotnet user-secrets --project src/Foundry.WebApi set "Access:AllowedOrigins:0" "https://foundry.lan:8443"
+# or, in the shell that starts the AppHost:
+export Access__AllowedOrigins__0=https://foundry.lan:8443
+```
+
+An entry that is not such an origin fails startup with a message naming the key and the entry.
+
 ## Webhooks
 
 GitHub and GitLab webhooks make Foundry react within seconds and let repositories with a healthy webhook drop to a slower **backstop** poll (15 minutes by default). Webhook deliveries only *nudge* the existing poll passes — they never change state directly (ADR 0085). Webhook ingress is required and verified (ADR 0116).
@@ -88,7 +108,7 @@ GitHub and GitLab webhooks make Foundry react within seconds and let repositorie
 
    An occupied port fails startup. **Settings → Dispatch → Webhooks** shows the port Foundry listens on.
 
-2. **Expose that port publicly** through a tunnel or reverse proxy that terminates TLS, and forward only that port. The WebApi itself is unauthenticated, so never expose the main port. For example:
+2. **Expose that port publicly** through a tunnel or reverse proxy that terminates TLS, and forward only that port. Never expose the main port: it serves the dashboard's API, and the access key is then all that stands between the internet and your accounts and workers. For example:
 
    ```bash
    # Cloudflare Tunnel
@@ -117,10 +137,11 @@ A repository polls at the backstop interval only while its webhook is **Active**
 
 ## Moving an install
 
-Stored secrets (account tokens, webhook secrets, the Claude API key) are encrypted with ASP.NET Core Data Protection under the fixed application name `Foundry`, so they survive moving the install to another folder or operating system. To move an install, copy both of these to the same relative places in the new checkout:
+Stored secrets (account tokens, webhook secrets, the Claude API key) are encrypted with ASP.NET Core Data Protection under the fixed application name `Foundry`, so they survive moving the install to another folder or operating system. To move an install, copy all of these to the same relative places in the new checkout:
 
 - the database directory `data/` at the repository root (the AppHost default, `../../data` relative to `src/Foundry.AppHost`);
-- the key ring `src/Foundry.WebApi/data/dp-keys` (relative to the WebApi working directory, which is `src/Foundry.WebApi` under the AppHost).
+- the key ring `src/Foundry.WebApi/data/dp-keys` (relative to the WebApi working directory, which is `src/Foundry.WebApi` under the AppHost);
+- the access key `src/Foundry.WebApi/data/access-key` (under the WebApi content root, which is `src/Foundry.WebApi` under the AppHost). Without it the new install generates a new key, which signs every browser out.
 
 An in-place upgrade needs nothing further.
 

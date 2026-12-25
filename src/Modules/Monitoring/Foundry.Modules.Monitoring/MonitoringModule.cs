@@ -171,9 +171,7 @@ public static class MonitoringModule
         services.AddScoped<RebaseStep>();
         services.AddScoped<MergeStep>();
         services.AddScoped<MarkReadyStep>();
-        services.AddScoped<IMergeQueueQueries>(sp => new MergeQueueQueries(
-            sp.GetRequiredService<DbContext>(),
-            () => sp.GetRequiredService<IIssueQueries>()));
+        services.AddScoped<IMergeQueueQueries, MergeQueueQueries>();
         services.AddScoped<AwaitingInputStep>();
         services.AddScoped<TriageFailedEditStep>();
         services.AddScoped<SpecRewriteStep>();

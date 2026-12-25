@@ -64,7 +64,8 @@ internal sealed class ClaimedRunPipeline
         IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
         IIssueImageQueries? reviewImageQueries = null,
         IPipelineResultQueries? pipelineResultQueries = null,
-        IVettingInputQueries? vettingInputQueries = null)
+        IVettingInputQueries? vettingInputQueries = null,
+        ILogger<RunEvidenceReader>? evidenceLogger = null)
     {
         _dbContext = dbContext;
         _settingsQueries = settingsQueries;
@@ -91,12 +92,14 @@ internal sealed class ClaimedRunPipeline
         services.AddSingleton(dependencyScanner ?? new FakeDependencyScanner());
         services.AddSingleton(pipelineResultQueries ?? new StubPipelineResultQueries());
         services.AddSingleton(logger);
+        services.AddSingleton(evidenceLogger ?? NullLogger<RunEvidenceReader>.Instance);
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddSingleton(retrospectiveInputQueries ?? new NullRetrospectiveInputQueries());
         services.AddSingleton(vettingInputQueries ?? new StubVettingInputQueries());
         services.AddSingleton(postmortemSuggestionQueries ?? new StubPostmortemSuggestionQueries());
         services.AddScoped<IChecksRunQueries, ChecksRunQueries>();
         services.AddScoped<WorkerRunStart>();
+        services.AddScoped<RunEvidenceReader>();
         _services = services.BuildServiceProvider();
     }
 

@@ -172,60 +172,6 @@ internal sealed class StubIssueQueries(
             RevertedFileRestore: null,
             ChecksRun: null)));
 
-    public Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
-
-    public Task<IReadOnlyDictionary<int, IssueSnapshot>> GetIssueSnapshotsAsync(
-        MonitoredRepositoryId repositoryId,
-        IReadOnlySet<int> issueNumbers,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
-
-    public Task<IReadOnlyList<DependencyEdge>> GetDependencyGraphAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
-
-    public Task<IReadOnlyList<ReviewStepIssueInfo>> GetReviewStepIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ReviewStepIssueInfo>>([]);
-
-
-    public Task<IReadOnlyList<QueuedRevisionIssueInfo>> GetQueuedRevisionIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-
-        Task.FromResult<IReadOnlyList<QueuedRevisionIssueInfo>>([]);
-
-    public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
-        MonitoredRepositoryId repositoryId,
-        CancellationToken cancellationToken)
-        => Task.FromResult<IReadOnlyList<MarkReadyPendingIssueInfo>>([]);
-
-    public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
-
-    public Task<IReadOnlyList<ChecksPendingIssueInfo>> GetChecksPendingIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
-
-    public Task<IReadOnlyList<MergePendingIssueInfo>> GetMergePendingIssuesAsync(
-        MonitoredRepositoryId repositoryId,
-        CancellationToken cancellationToken)
-        => Task.FromResult<IReadOnlyList<MergePendingIssueInfo>>([]);
-
-    public Task<IReadOnlyList<MergeQueueIssueInfo>> GetMergeQueueIssuesAsync(
-        MonitoredRepositoryId repositoryId,
-        CancellationToken cancellationToken)
-        => Task.FromResult<IReadOnlyList<MergeQueueIssueInfo>>([]);
-
-    public Task<IReadOnlyList<RebasePendingIssueInfo>> GetRebasePendingIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
-
-    public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
-
-    public Task<IReadOnlySet<int>> GetUnpublishedRunIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-    public Task<IReadOnlySet<int>> GetUntrackableIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
-
-    public Task<IReadOnlySet<int>> GetDispatchCandidateIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
 
     public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(MonitoredRepositoryId? repositoryId, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

@@ -95,6 +95,17 @@ public sealed class AddIssuesModule : IAsyncDisposable
     }
 
     [Fact]
+    public void WhenServicesRegistered_IIssuePollQueriesResolvable()
+    {
+        // Arrange & Act
+        using IServiceScope scope = _serviceProvider.CreateScope();
+
+        // Assert
+        IIssuePollQueries queries = scope.ServiceProvider.GetRequiredService<IIssuePollQueries>();
+        queries.ShouldBeOfType<IssuePollQueries>();
+    }
+
+    [Fact]
     public void WhenServicesRegistered_IIssueMetricsQueriesResolvable()
     {
         // Arrange & Act

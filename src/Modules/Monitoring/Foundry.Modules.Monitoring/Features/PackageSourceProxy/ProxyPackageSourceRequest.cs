@@ -377,6 +377,7 @@ internal static class ProxyPackageSourceRequest
                     Guid sourceId,
                     Handler handler,
                     CancellationToken cancellationToken) => handler.HandleAsync(context, sourceId, cancellationToken))
+                .AllowAnonymous()
                 .ExcludeFromDescription();
         }
     }

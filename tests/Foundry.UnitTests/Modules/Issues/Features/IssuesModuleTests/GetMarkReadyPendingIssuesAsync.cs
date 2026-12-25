@@ -22,7 +22,7 @@ public sealed class GetMarkReadyPendingIssuesAsync : IAsyncDisposable
 
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
-    private readonly IIssueQueries _sut;
+    private readonly IIssuePollQueries _sut;
     private readonly MonitoredRepositoryId _repositoryId = MonitoredRepositoryId.New();
 
     public GetMarkReadyPendingIssuesAsync()
@@ -36,22 +36,7 @@ public sealed class GetMarkReadyPendingIssuesAsync : IAsyncDisposable
 
         _dbContext = new FoundryDbContext(options);
         _dbContext.Database.EnsureCreated();
-        _sut = new IssueQueries(
-            _dbContext,
-            new NullRepositorySlugQueries(),
-            new NullRepositoryEligibilityQuery(),
-            new NullWorkerRunQueries(),
-            new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
-            new NullGlobalSettingsQueries(),
-            new NullMergeQueueQueries(),
-            new NullReviewConflictQueries(),
-            new NullRepositoryLifecycleSettingsQueries(),
-            new StubPostmortemStatusQueries(),
-            new StubPendingPostmortemQueries(),
-            new StubRevertedFileRestoreQueries(),
-            new NullChecksRunQueries(),
-            new NullChecksRunQueries(),
-            TimeProvider.System);
+        _sut = new IssuePollQueries(_dbContext, new NullGlobalSettingsQueries());
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()

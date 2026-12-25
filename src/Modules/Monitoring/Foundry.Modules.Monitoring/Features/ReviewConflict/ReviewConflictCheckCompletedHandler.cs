@@ -21,7 +21,7 @@ namespace Foundry.Modules.Monitoring.Features.ReviewConflict;
 [IntegrationEventHandlerIdentity("Monitoring.ReviewConflictCheckCompleted")]
 internal sealed class ReviewConflictCheckCompletedHandler(
     DbContext dbContext,
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     ReviewConflictQueueStore store,
     IIntegrationEventDispatcher integrationEventDispatcher,
     WebhookNudgeQueue nudgeQueue,
@@ -58,7 +58,7 @@ internal sealed class ReviewConflictCheckCompletedHandler(
 
         MonitoredRepository? repository = await dbContext.Set<MonitoredRepository>()
             .FirstOrDefaultAsync(r => r.Id == @event.RepositoryId, cancellationToken);
-        IReadOnlyList<ReviewIssueInfo> reviewIssues = await issueQueries.GetReviewIssuesAsync(
+        IReadOnlyList<ReviewIssueInfo> reviewIssues = await issuePollQueries.GetReviewIssuesAsync(
             @event.RepositoryId,
             cancellationToken);
         ReviewIssueInfo? issue = reviewIssues.FirstOrDefault(i => i.IssueNumber == @event.IssueNumber);

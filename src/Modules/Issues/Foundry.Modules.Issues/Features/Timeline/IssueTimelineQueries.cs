@@ -37,7 +37,7 @@ internal sealed class IssueTimelineQueries(
             log,
             runs,
             issue.Clarifications,
-            part => IssueQueries.BuildInputPartDetails(issue.Url, part),
+            part => ClarificationMapping.BuildInputPartDetails(issue.Url, part),
             FocusRunId(issue),
             downtime);
     }
@@ -45,7 +45,7 @@ internal sealed class IssueTimelineQueries(
     // The run the issue detail's state details point at; in review that is the review run rather than the implement run.
     private static Guid? FocusRunId(Issue issue)
     {
-        Guid? stateRunId = IssueQueries.BuildStateDetails(issue, transientRetry: null)?.WorkerRunId;
+        Guid? stateRunId = IssueStateDetailsMapping.BuildStateDetails(issue, transientRetry: null)?.WorkerRunId;
         return issue is ReviewIssue && issue.LatestReview is { } latestReview ? latestReview.RunId.Value : stateRunId;
     }
 }

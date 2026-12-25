@@ -1,5 +1,6 @@
 using System.Text;
 
+using Foundry.IntegrationTests.Access;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
@@ -18,7 +19,8 @@ namespace Foundry.IntegrationTests.Modules.Monitoring.Endpoints.WebhookTests;
 /// <summary>
 /// Shared arrange/act helpers for webhook ingress tests. Requests are sent through
 /// <see cref="TestServer.SendAsync(Action{HttpContext}, CancellationToken)"/> so each test controls the
-/// connection's local port — the signal the two-way port guard uses (ADR 0085).
+/// connection's local port — the signal the two-way port guard uses (ADR 0085). Main-port requests carry an Operator
+/// Session, as the dashboard's do; ingress-port requests carry none, as deliveries do.
 /// </summary>
 internal static class WebhookTestHost
 {
@@ -40,8 +42,14 @@ internal static class WebhookTestHost
         string? body = null,
         IReadOnlyDictionary<string, string>? headers = null)
     {
+        string? sessionCookie = localPort == MainPort ? await OperatorSessionCookie.SignInAsync(factory) : null;
         return await factory.Server.SendAsync(context =>
         {
+            if (sessionCookie is not null)
+            {
+                context.Request.Headers.Cookie = sessionCookie;
+            }
+
             context.Request.Method = method;
             context.Request.Path = path;
             context.Request.Scheme = "http";
