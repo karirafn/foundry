@@ -24,9 +24,11 @@ using Foundry.Shared.Infrastructure.DataProtection;
 using Foundry.Shared.Infrastructure.Http.Ingress;
 using Foundry.Shared.Infrastructure.Outbox;
 using Foundry.WebApi;
+using Foundry.WebApi.Access;
 using Foundry.WebApi.Hubs;
 using Foundry.WebApi.Persistence;
 
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.EntityFrameworkCore;
@@ -179,17 +181,17 @@ builder.Services.AddSingleton<IAgentActivityBroadcaster, SignalRAgentActivityBro
 // Must be registered AFTER AddCredentialsModule — the last AddSingleton wins for GetRequiredService.
 builder.Services.AddSingleton<IUsageSnapshotBroadcaster, SignalRUsageSnapshotBroadcaster>();
 
-builder.Services.AddCors(options =>
-{
+builder.Services.AddDashboardOrigins();
+builder.Services.AddCors();
+builder.Services.AddOptions<CorsOptions>().Configure<DashboardOrigins>((options, dashboardOrigins) =>
     options.AddPolicy(AngularDevServerPolicy, policy =>
     {
         policy
-            .WithOrigins("http://localhost:4200")
+            .WithOrigins([.. dashboardOrigins.Origins])
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
-    });
-});
+    }));
 
 WebApplication app = builder.Build();
 
@@ -198,6 +200,7 @@ GlobalExceptionLogging.Install(app.Services.GetRequiredService<ILoggerFactory>()
 // Ingress port guard (ADR 0085): first in the pipeline so each ingress port (the public webhook port) exposes
 // nothing but its own path prefix, and no other port serves that prefix.
 app.UseIngressPortGuard();
+app.UseDashboardAccessGuard();
 app.UseExceptionHandler();
 
 if (!isDocGeneration)
