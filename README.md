@@ -76,6 +76,12 @@ The worker image tag and build toggle live in **Global Settings** (database), co
 With building enabled (the default), the WebApi builds the worker Docker image at startup; the first run is slower due to the Docker image build, and subsequent runs use the Docker layer cache.
 With building disabled, Foundry inspects the configured tag on the Docker host at startup — if the image exists, the build state becomes `Idle`; if it is absent, the state becomes `Failed` and dispatch is blocked until the image is made available and the operator retries.
 
+### Signing in
+
+Every API endpoint and hub requires an operator session; only signing in, the health endpoints and the ingress ports (webhooks and the Package Source Proxy, which check their own callers) answer without one ([ADR 0147](docs/adr/0147-the-operator-signs-in-with-a-host-generated-access-key.md)). On first start Foundry generates an access key and writes it to `data/access-key` in the WebApi folder — `src/Foundry.WebApi/data/access-key` under the AppHost — and logs that file's full path at startup. The key itself is never logged.
+
+Open the dashboard: it shows the sign-in page. Paste the contents of the key file into **Access key** and choose **Sign in**. The browser keeps the session for 30 days, renewed while you use it; each new browser signs in once. On a fresh install you sign in first, then the setup wizard starts. Replacing or deleting the key file and restarting Foundry signs every browser out.
+
 ### Dashboard address
 
 The WebApi's main port answers only requests addressed to the dashboard's own hosts and origins, so a web page open in your browser cannot call Foundry. A request whose `Host` is not `localhost`, `127.0.0.1`, `[::1]` or the host of an allowed origin gets 400; a request whose `Origin` header is neither its own address nor an allowed origin gets 403, and so does `Origin: null`. Requests without an `Origin` header (curl, scripts) are served. The webhook and package source proxy ports are not affected.
@@ -102,7 +108,7 @@ GitHub and GitLab webhooks make Foundry react within seconds and let repositorie
 
    An occupied port fails startup. **Settings → Dispatch → Webhooks** shows the port Foundry listens on.
 
-2. **Expose that port publicly** through a tunnel or reverse proxy that terminates TLS, and forward only that port. The WebApi itself is unauthenticated, so never expose the main port. For example:
+2. **Expose that port publicly** through a tunnel or reverse proxy that terminates TLS, and forward only that port. Never expose the main port: it serves the dashboard's API, and the access key is then all that stands between the internet and your accounts and workers. For example:
 
    ```bash
    # Cloudflare Tunnel

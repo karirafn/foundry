@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -8,6 +9,7 @@ using Foundry.WebApi.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -68,6 +70,46 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
     public FileInfo AccessKeyFile => new(Path.Combine(_accessKeyDirectory.FullName, "access-key"));
 
     private bool KeepsHostedServices => _databaseFile is not null;
+
+    /// <summary>
+    /// A client without an Operator Session, for requests that must succeed or fail as a caller who never signed in.
+    /// <see cref="CreateClient()"/> signs its clients in.
+    /// </summary>
+    public HttpClient CreateAnonymousClient()
+    {
+#pragma warning disable CA2000 // The client disposes the handler with itself.
+        CookieContainerHandler cookies = new() { InnerHandler = Server.CreateHandler() };
+#pragma warning restore CA2000
+        return new HttpClient(cookies) { BaseAddress = ClientOptions.BaseAddress };
+    }
+
+    /// <summary>
+    /// A client signed in with the host's Access Key, so a test reaches the API as the operator does. Its cookie
+    /// container keeps the session for later requests; <see cref="CreateAnonymousClient"/> opts out.
+    /// </summary>
+    public new HttpClient CreateClient() => CreateClient(ClientOptions);
+
+    /// <inheritdoc cref="CreateClient()"/>
+    public new HttpClient CreateClient(WebApplicationFactoryClientOptions options)
+    {
+        HttpClient client = base.CreateClient(options);
+
+        // Callers create clients in constructors, so sign-in cannot be awaited. TestServer handles the request on the
+        // thread pool, so blocking here cannot deadlock on the caller's synchronization context.
+        SignInAsync(client).GetAwaiter().GetResult();
+
+        return client;
+    }
+
+    private async Task SignInAsync(HttpClient client)
+    {
+        string accessKey = (await File.ReadAllTextAsync(AccessKeyFile.FullName)).Trim();
+        using HttpResponseMessage response = await client.PostAsJsonAsync(new Uri("/api/session", UriKind.Relative), new { accessKey });
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"The test client could not sign in: POST /api/session answered {(int)response.StatusCode}.");
+        }
+    }
 
     /// <summary>
     /// A host whose Data Protection key ring, and Access Key when <paramref name="accessKeyDirectory"/> is given, live in

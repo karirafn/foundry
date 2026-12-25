@@ -26,6 +26,7 @@ internal static class OperatorSessionEndpoints
                 await OperatorSession.SignInAsync(context, accessKey);
                 return TypedResults.NoContent();
             })
+            .AllowAnonymous()
             .WithName("StartOperatorSession")
             .WithTags("Session")
             .WithSummary("Exchanges the access key for an operator session cookie")
