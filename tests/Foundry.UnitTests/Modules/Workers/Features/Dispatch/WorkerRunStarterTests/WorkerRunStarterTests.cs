@@ -95,7 +95,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
         IIssueImageQueries? reviewImageQueries = null,
         IPipelineResultQueries? pipelineResultQueries = null,
-        IVettingInputQueries? vettingInputQueries = null)
+        IVettingInputQueries? vettingInputQueries = null,
+        ILogger<RunEvidenceReader>? evidenceLogger = null)
     {
         return new ClaimedRunPipeline(
             _dbContext,
@@ -119,7 +120,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             postmortemSuggestionQueries,
             reviewImageQueries,
             pipelineResultQueries,
-            vettingInputQueries);
+            vettingInputQueries,
+            evidenceLogger);
     }
 
     private static IssueClaimed BuildEvent(

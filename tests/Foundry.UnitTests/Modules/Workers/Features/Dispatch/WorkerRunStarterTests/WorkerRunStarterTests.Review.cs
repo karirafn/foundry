@@ -78,7 +78,7 @@ public sealed partial class HandleAsync
         FakePublisher? publisher = null,
         string issueBody = ReviewIssueBody,
         StubIssueContentQueries? issueContentQueries = null,
-        ILogger<WorkerRunStart>? logger = null,
+        ILogger<RunEvidenceReader>? evidenceLogger = null,
         FakeDependencyScanner? dependencyScanner = null,
         StubIssueImageQueries? reviewImageQueries = null)
     {
@@ -87,7 +87,7 @@ public sealed partial class HandleAsync
             publisher: publisher ?? new FakePublisher(reviewPacket: ReviewPacket),
             roleCatalog: new StubWorkerRoleCatalogStore(CatalogWithRestricted(WorkerRole.Review)),
             issueContentQueries: issueContentQueries ?? ReviewContentQueries(issueBody: issueBody),
-            logger: logger,
+            evidenceLogger: evidenceLogger,
             dependencyScanner: dependencyScanner,
             reviewImageQueries: reviewImageQueries);
     }
@@ -238,11 +238,11 @@ public sealed partial class HandleAsync
     {
         // Arrange
         StubWorkerOrchestrator orchestrator = new(succeeds: true);
-        CapturingLogger<WorkerRunStart> logger = new();
+        CapturingLogger<RunEvidenceReader> logger = new();
         ClaimedRunPipeline sut = BuildReviewHandler(
             orchestrator: orchestrator,
             issueContentQueries: ReviewContentQueries(Result<string>.Fail(new Error("GitHub.Unexpected", "boom"))),
-            logger: logger);
+            evidenceLogger: logger);
         WorkerRunId runId = WorkerRunId.New();
 
         // Act
