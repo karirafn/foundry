@@ -614,6 +614,10 @@ jobs:
         if: github.event_name == 'push' || steps.changes.outputs.docs == 'true'
         run: bash scripts/check-ci-path-filters.sh
 
+      - name: Run dependency-PR update BATS suite
+        if: github.event_name == 'push' || steps.changes.outputs.docs == 'true'
+        run: bats scripts/tests/update-dependency-pr.bats
+
   login-integration:
     runs-on: ubuntu-latest
     steps:

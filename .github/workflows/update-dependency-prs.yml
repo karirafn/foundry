@@ -1,0 +1,30 @@
+name: Update Dependabot pull requests
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: update-dependency-prs
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    # The token can write to the repository, so it lives in an environment that
+    # admits only main instead of in repository secrets (ADR 0100). A branch
+    # updated with GITHUB_TOKEN would leave its checks waiting for approval.
+    environment: dependency-updates
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Update the oldest stuck Dependabot pull request
+        run: bash scripts/update-dependency-pr.sh
+        env:
+          GH_TOKEN: ${{ secrets.DEPENDENCY_UPDATE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
