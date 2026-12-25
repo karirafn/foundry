@@ -2,6 +2,7 @@ using System.Security.Claims;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -50,7 +51,11 @@ internal static class OperatorSession
                 options.Events.OnRedirectToAccessDenied = context => Refuse(context, StatusCodes.Status403Forbidden);
                 options.Events.OnValidatePrincipal = ValidatePrincipalAsync;
             });
-        services.AddAuthorization();
+
+        // Every endpoint and hub requires the session unless it opts out with AllowAnonymous, so a new route is private
+        // by default. The opt-outs are listed in one integration test.
+        services.AddAuthorizationBuilder()
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder(Scheme).RequireAuthenticatedUser().Build());
 
         return services;
     }

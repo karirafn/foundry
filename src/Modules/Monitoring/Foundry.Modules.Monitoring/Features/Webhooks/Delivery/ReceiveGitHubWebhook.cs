@@ -117,6 +117,7 @@ internal static class ReceiveGitHubWebhook
                     HttpRequest request,
                     Handler handler,
                     CancellationToken cancellationToken) => handler.HandleAsync(hookId, request, cancellationToken))
+                .AllowAnonymous()
                 .ExcludeFromDescription();
         }
     }

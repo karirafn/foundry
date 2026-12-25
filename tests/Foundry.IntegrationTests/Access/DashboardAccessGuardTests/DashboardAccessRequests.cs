@@ -12,7 +12,8 @@ namespace Foundry.IntegrationTests.Access.DashboardAccessGuardTests;
 
 /// <summary>
 /// Sends requests through <see cref="TestServer.SendAsync(Action{HttpContext}, CancellationToken)"/> so each test
-/// controls the <c>Host</c> and <c>Origin</c> headers and the connection's local port.
+/// controls the <c>Host</c> and <c>Origin</c> headers and the connection's local port. Each main-port request carries an
+/// Operator Session, so a request the guard lets through reaches the endpoint; ingress-port requests carry none.
 /// </summary>
 internal static class DashboardAccessRequests
 {
@@ -41,9 +42,11 @@ internal static class DashboardAccessRequests
         string host,
         string? origin)
     {
+        string sessionCookie = await OperatorSessionCookie.SignInAsync(factory);
         WebSocketClient client = factory.Server.CreateWebSocketClient();
         client.ConfigureRequest = request =>
         {
+            request.Headers.Cookie = sessionCookie;
             if (origin is not null)
             {
                 request.Headers.Origin = origin;
@@ -68,8 +71,14 @@ internal static class DashboardAccessRequests
         int localPort,
         string query = "")
     {
+        string? sessionCookie = localPort == 0 ? await OperatorSessionCookie.SignInAsync(factory) : null;
         return await factory.Server.SendAsync(context =>
         {
+            if (sessionCookie is not null)
+            {
+                context.Request.Headers.Cookie = sessionCookie;
+            }
+
             context.Request.Method = method;
             context.Request.Path = path;
             context.Request.QueryString = new QueryString(query.Length == 0 ? null : query);

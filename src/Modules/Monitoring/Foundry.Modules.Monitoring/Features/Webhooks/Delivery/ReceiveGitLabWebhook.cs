@@ -115,6 +115,7 @@ internal static class ReceiveGitLabWebhook
                     HttpRequest request,
                     Handler handler,
                     CancellationToken cancellationToken) => handler.HandleAsync(hookId, request, cancellationToken))
+                .AllowAnonymous()
                 .ExcludeFromDescription();
         }
     }
