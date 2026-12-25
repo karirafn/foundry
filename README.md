@@ -76,6 +76,20 @@ The worker image tag and build toggle live in **Global Settings** (database), co
 With building enabled (the default), the WebApi builds the worker Docker image at startup; the first run is slower due to the Docker image build, and subsequent runs use the Docker layer cache.
 With building disabled, Foundry inspects the configured tag on the Docker host at startup — if the image exists, the build state becomes `Idle`; if it is absent, the state becomes `Failed` and dispatch is blocked until the image is made available and the operator retries.
 
+### Dashboard address
+
+The WebApi's main port answers only requests addressed to the dashboard's own hosts and origins, so a web page open in your browser cannot call Foundry. A request whose `Host` is not `localhost`, `127.0.0.1`, `[::1]` or the host of an allowed origin gets 400; a request whose `Origin` header is neither its own address nor an allowed origin gets 403, and so does `Origin: null`. Requests without an `Origin` header (curl, scripts) are served. The webhook and package source proxy ports are not affected.
+
+The allowed origins are `http://localhost:4200` and `http://127.0.0.1:4200`, where `dotnet run --project src/Foundry.AppHost` serves the dashboard. Only when you open the dashboard under another address — another port, a host name, or a LAN address — list that origin under `Access:AllowedOrigins` on the WebApi, as `scheme://host[:port]` without a path:
+
+```bash
+dotnet user-secrets --project src/Foundry.WebApi set "Access:AllowedOrigins:0" "https://foundry.lan:8443"
+# or, in the shell that starts the AppHost:
+export Access__AllowedOrigins__0=https://foundry.lan:8443
+```
+
+An entry that is not such an origin fails startup with a message naming the key and the entry.
+
 ## Webhooks
 
 GitHub and GitLab webhooks make Foundry react within seconds and let repositories with a healthy webhook drop to a slower **backstop** poll (15 minutes by default). Webhook deliveries only *nudge* the existing poll passes — they never change state directly (ADR 0085). Webhook ingress is required and verified (ADR 0116).
