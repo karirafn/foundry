@@ -131,10 +131,11 @@ A repository polls at the backstop interval only while its webhook is **Active**
 
 ## Moving an install
 
-Stored secrets (account tokens, webhook secrets, the Claude API key) are encrypted with ASP.NET Core Data Protection under the fixed application name `Foundry`, so they survive moving the install to another folder or operating system. To move an install, copy both of these to the same relative places in the new checkout:
+Stored secrets (account tokens, webhook secrets, the Claude API key) are encrypted with ASP.NET Core Data Protection under the fixed application name `Foundry`, so they survive moving the install to another folder or operating system. To move an install, copy all of these to the same relative places in the new checkout:
 
 - the database directory `data/` at the repository root (the AppHost default, `../../data` relative to `src/Foundry.AppHost`);
-- the key ring `src/Foundry.WebApi/data/dp-keys` (relative to the WebApi working directory, which is `src/Foundry.WebApi` under the AppHost).
+- the key ring `src/Foundry.WebApi/data/dp-keys` (relative to the WebApi working directory, which is `src/Foundry.WebApi` under the AppHost);
+- the access key `src/Foundry.WebApi/data/access-key` (under the WebApi content root, which is `src/Foundry.WebApi` under the AppHost). Without it the new install generates a new key, which signs every browser out.
 
 An in-place upgrade needs nothing further.
 
