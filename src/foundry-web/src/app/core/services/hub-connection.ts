@@ -97,7 +97,7 @@ export class SharedHubConnection {
    */
   constructor(
     private readonly _transport: HubTransport,
-    private readonly _onSessionRefused: () => void = () => undefined
+    private readonly _onSessionRefused: () => void
   ) {
     _transport.onclose(() => this._onDropped());
   }
