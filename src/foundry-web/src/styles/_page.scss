@@ -13,13 +13,22 @@
 }
 
 /// Title and subtitle on the left, actions on the right aligned with the top.
+/// The title block shrinks and wraps its text, so the actions keep their size beside it on a phone.
 @mixin page-header {
   align-items: flex-start;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--fd-spacing-md) var(--fd-spacing-xl);
+  gap: var(--fd-spacing-md);
   justify-content: space-between;
   margin-block-end: var(--fd-spacing-xl);
+
+  > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  > :not(:first-child) {
+    flex-shrink: 0;
+  }
 }
 
 @mixin page-heading {

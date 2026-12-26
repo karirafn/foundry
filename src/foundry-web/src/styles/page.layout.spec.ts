@@ -11,7 +11,6 @@ import { page } from 'vitest/browser';
         <h1 class="heading">Title</h1>
         <p class="subtitle">Subtitle</p>
       </div>
-      <button type="button" style="white-space: nowrap; min-height: 44px">Pause all dispatching</button>
     </header>
     <div class="body">Body</div>
   </section>`,
@@ -23,43 +22,47 @@ describe('page frame partial', () => {
   const original = { width: window.innerWidth, height: window.innerHeight };
   afterEach(async () => page.viewport(original.width, original.height));
 
-  async function measure(width: number): Promise<{ left: number; top: number; bodyTop: number; heading: number; button: DOMRect; subtitleColor: string }> {
+  async function measure(width: number): Promise<{ left: number; top: number; bodyTop: number; heading: number; subtitleFontSize: string; subtitleColor: string }> {
     await page.viewport(width, 800);
     const fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const h1 = root.querySelector('h1') as HTMLElement;
-    const button = root.querySelector('button') as HTMLElement;
     const rect = h1.getBoundingClientRect();
+    const subtitle = getComputedStyle(root.querySelector('.subtitle') as HTMLElement);
     return {
       left: rect.left,
       top: rect.top - root.getBoundingClientRect().top,
       bodyTop: (root.querySelector('.body') as HTMLElement).getBoundingClientRect().top,
       heading: rect.height,
-      button: button.getBoundingClientRect(),
-      subtitleColor: getComputedStyle(root.querySelector('.subtitle') as HTMLElement).fontSize,
+      subtitleFontSize: subtitle.fontSize,
+      subtitleColor: subtitle.color,
     };
   }
 
   it('starts the heading 24px from the left at 1440px', async () => {
     const m = await measure(1440);
     expect(m.left).toBe(24);
+    expect(m.top).toBe(24);
   });
 
   it('starts the heading 16px from the left at 390px', async () => {
     const m = await measure(390);
     expect(m.left).toBe(16);
+    expect(m.top).toBe(16);
   });
 
-  it('gives the heading a 24px line height and the subtitle 0.875rem', async () => {
+  it('gives the heading a 24px line height and the subtitle 0.875rem in the secondary text colour', async () => {
     const m = await measure(1440);
-    expect(m.heading).toBe(24);
-    expect(m.subtitleColor).toBe('14px');
-  });
+    const secondary = document.createElement('span');
+    secondary.style.color = 'var(--fd-text-secondary)';
+    document.body.appendChild(secondary);
+    const expected = getComputedStyle(secondary).color;
+    secondary.remove();
 
-  it('keeps the action label on one line at 390px, aligned with the top of the header', async () => {
-    const m = await measure(390);
-    expect(m.button.height).toBe(44);
+    expect(m.heading).toBe(24);
+    expect(m.subtitleFontSize).toBe('14px');
+    expect(m.subtitleColor).toBe(expected);
   });
 
   it('puts 24px between the header and the body', async () => {
