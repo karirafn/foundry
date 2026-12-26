@@ -26,6 +26,10 @@ cd src/foundry-web
 npm ci
 npx ng serve
 
+# Frontend with no backend, for screenshots: serves fixtures for every /api call.
+# Scenario URLs and a Playwright screenshot example: src/foundry-web/README.md, "Mock mode and screenshots".
+npx ng serve --configuration mock
+
 # Frontend layout specs (*.layout.spec.ts) run in headless Chromium, not jsdom.
 # Locally run `npx playwright install chromium` once first; inside a worker the
 # image's Chromium is used through CHROME_BIN. A layout spec not named

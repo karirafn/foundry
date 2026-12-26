@@ -10,6 +10,7 @@ import { SettingsTitleStrategy } from './core/services/settings-title-strategy';
 import { ContentViewportScroller } from './core/services/content-viewport-scroller';
 import { sessionInterceptor } from './core/http/session.interceptor';
 import { BROWSER_LOCATION, SIGN_IN_PATH } from './core/services/sign-in-redirect.service';
+import { MOCK_PROVIDERS } from './core/mock/mock-providers';
 
 /**
  * Loads what every dashboard page reads before the first render. Must run in an injection context. Without a session
@@ -35,5 +36,7 @@ export const appConfig: ApplicationConfig = {
     { provide: ViewportScroller, useClass: ContentViewportScroller },
     { provide: TitleStrategy, useClass: SettingsTitleStrategy },
     provideAppInitializer(loadOperatorData),
+    // Last, so the mock build configuration's providers replace the HTTP backend and the hub transport.
+    ...MOCK_PROVIDERS,
   ]
 };
