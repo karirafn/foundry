@@ -440,20 +440,31 @@ export class RepositoryFormComponent implements OnInit {
     return `repo-option-${index}`;
   });
 
+  private readonly _updateRequest: Signal<UpdateRepositoryRequest> = computed(() => {
+    const minutes = this._pollIntervalMinutes();
+    const workers = this._maxConcurrentWorkers();
+    return {
+      pollIntervalSeconds: minutes === '' ? null : minutes * SECONDS_PER_MINUTE,
+      isActive: this._isActive(),
+      maxConcurrentWorkers: workers === '' ? DEFAULT_MAX_CONCURRENT_WORKERS : Math.trunc(workers),
+      rebaseAfterRun: this._rebaseAfterRun(),
+      mergeWhenChecksPass: this._mergeWhenChecksPass(),
+      reviewPullRequests: this._reviewPullRequests(),
+    };
+  });
+
   private readonly _isEditDirty: Signal<boolean> = computed(() => {
     const saved = this.repository();
     if (saved === null) {
       return false;
     }
-    const minutes = this._pollIntervalMinutes();
-    const workers = this._maxConcurrentWorkers();
-    return (minutes === '' ? null : minutes * SECONDS_PER_MINUTE) !== saved.pollIntervalSeconds
-      || (workers === '' ? DEFAULT_MAX_CONCURRENT_WORKERS : Math.trunc(workers))
-        !== saved.maxConcurrentWorkers
-      || this._isActive() !== saved.isActive
-      || this._rebaseAfterRun() !== saved.rebaseAfterRun
-      || this._mergeWhenChecksPass() !== saved.mergeWhenChecksPass
-      || this._reviewPullRequests() !== saved.reviewPullRequests;
+    const request = this._updateRequest();
+    return request.pollIntervalSeconds !== saved.pollIntervalSeconds
+      || request.maxConcurrentWorkers !== saved.maxConcurrentWorkers
+      || request.isActive !== saved.isActive
+      || request.rebaseAfterRun !== saved.rebaseAfterRun
+      || request.mergeWhenChecksPass !== saved.mergeWhenChecksPass
+      || request.reviewPullRequests !== saved.reviewPullRequests;
   });
 
   protected readonly _canSave: Signal<boolean> = computed(() => {
@@ -590,32 +601,20 @@ export class RepositoryFormComponent implements OnInit {
   }
 
   onSave(): void {
-    const minutes = this._pollIntervalMinutes();
-    const pollIntervalSeconds = minutes === '' ? null : minutes * SECONDS_PER_MINUTE;
-    const workers = this._maxConcurrentWorkers();
-    const maxConcurrentWorkers = workers === '' ? DEFAULT_MAX_CONCURRENT_WORKERS : Math.trunc(workers);
-
+    const request = this._updateRequest();
     if (this._isEditMode()) {
-      const request: UpdateRepositoryRequest = {
-        pollIntervalSeconds,
-        isActive: this._isActive(),
-        maxConcurrentWorkers,
-        rebaseAfterRun: this._rebaseAfterRun(),
-        mergeWhenChecksPass: this._mergeWhenChecksPass(),
-        reviewPullRequests: this._reviewPullRequests(),
-      };
       this.save.emit(request);
-    } else {
-      const request: CreateRepositoryRequest = {
-        slug: this._repoSlug(),
-        pollIntervalSeconds,
-        maxConcurrentWorkers,
-        applyBranchRules: this._applyBranchRules(),
-        rebaseAfterRun: this._rebaseAfterRun(),
-        mergeWhenChecksPass: this._mergeWhenChecksPass(),
-        reviewPullRequests: this._reviewPullRequests(),
-      };
-      this.save.emit(request);
+      return;
     }
+    const create: CreateRepositoryRequest = {
+      slug: this._repoSlug(),
+      pollIntervalSeconds: request.pollIntervalSeconds,
+      maxConcurrentWorkers: request.maxConcurrentWorkers,
+      applyBranchRules: this._applyBranchRules(),
+      rebaseAfterRun: request.rebaseAfterRun,
+      mergeWhenChecksPass: request.mergeWhenChecksPass,
+      reviewPullRequests: request.reviewPullRequests,
+    };
+    this.save.emit(create);
   }
 }

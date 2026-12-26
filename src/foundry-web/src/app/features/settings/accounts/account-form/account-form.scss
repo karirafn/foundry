@@ -15,7 +15,6 @@ $text-warning: token.$token-status-warning;
     align-self: flex-start;
   }
 
-
   &__heading {
     color: var(--fd-text-primary);
     font-size: 1rem;
@@ -49,7 +48,6 @@ $text-warning: token.$token-status-warning;
     @include field-control;
     color: var(--fd-text-primary);
     font-family: var(--fd-font-mono);
-    font-size: 0.875rem;
     width: 100%;
 
     &::placeholder {
@@ -95,7 +93,6 @@ $text-warning: token.$token-status-warning;
     @include action-button-icon;
     flex-shrink: 0;
   }
-
 
   &__token-on-file {
     align-items: center;

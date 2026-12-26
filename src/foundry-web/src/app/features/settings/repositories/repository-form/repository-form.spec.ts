@@ -681,12 +681,15 @@ describe('RepositoryFormComponent', () => {
     expect(saveButton(el).disabled).toBe(false);
   });
 
-  it('should enable save button when the review pull requests setting is toggled', () => {
+  it.each([
+    'repository-review-pull-requests',
+    'repository-rebase-after-run',
+    'repository-merge-when-checks-pass',
+    'repository-active',
+  ])('should enable save button when the #%s checkbox is toggled', id => {
     const { el, fixture } = setup({ repository: MOCK_REPOSITORY });
 
-    const checkboxes = Array.from(el.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
-    const toggle = checkboxes[checkboxes.length - 1];
-    toggle.click();
+    (el.querySelector(`#${id}`) as HTMLInputElement).click();
     fixture.detectChanges();
 
     expect(saveButton(el).disabled).toBe(false);

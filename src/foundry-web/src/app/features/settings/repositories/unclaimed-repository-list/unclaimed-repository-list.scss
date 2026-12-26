@@ -38,6 +38,11 @@
   &__icon-btn {
     @include action-button;
     @include action-button-icon;
+
+    svg {
+      height: 15px;
+      width: 15px;
+    }
   }
 
   &__problem {
