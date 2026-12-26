@@ -9,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { SpinnerComponent } from '../../../shared/components/spinner/spinner';
 import { FormsModule } from '@angular/forms';
 import { SettingsService } from '../../../core/services/settings.service';
 import { ImageBuildStatus, WorkerImageFlags } from '../../../core/models/settings.model';
@@ -22,7 +23,7 @@ const ERROR_IMAGE_TAG_LATEST = "Pin a specific tag — ':latest' is not allowed 
 @Component({
   selector: 'fd-settings-worker-image',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, WorkerImageToolchainComponent],
+  imports: [FormsModule, SpinnerComponent, WorkerImageToolchainComponent],
   providers: [DatePipe],
   template: `
     <div class="general-settings">
@@ -93,7 +94,7 @@ const ERROR_IMAGE_TAG_LATEST = "Pin a specific tag — ':latest' is not allowed 
 
           <div class="general-settings__image-feedback">
             <span class="sr-only general-settings__image-failure-alert" role="alert" aria-live="assertive">{{ imageFailureAlertText() }}</span>
-            <div class="general-settings__image-status" role="status" aria-live="polite">@if (settingsService.imageBuildStatus() === 'Building') {<span class="general-settings__image-spinner" aria-hidden="true"></span>}{{ _imageBuildingText() }}</div>
+            <div class="general-settings__image-status" role="status" aria-live="polite">@if (settingsService.imageBuildStatus() === 'Building') {<fd-spinner />}{{ _imageBuildingText() }}</div>
             <div class="general-settings__image-status" role="status" aria-live="polite">{{ _imageFailedText() }}</div>
             <div id="image-flags-error" role="alert" class="general-settings__save-error">{{ settingsService.saveImageFlagsError() ?? '' }}</div>
             <div role="status" class="general-settings__save-success">{{ settingsService.saveImageFlagsSuccess() ? 'Worker image settings saved — building now…' : '' }}</div>

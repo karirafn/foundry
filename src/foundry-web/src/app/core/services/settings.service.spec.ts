@@ -244,7 +244,7 @@ describe('SettingsService', () => {
     httpMock.match('/api/credentials'); // consume the cancelled request so httpMock.verify() passes
 
     // Assert
-    expect(service.loadError()).toBe('Failed to load settings');
+    expect(service.loadError()).toBe("Couldn't load settings.");
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/settings' }));
   });
 

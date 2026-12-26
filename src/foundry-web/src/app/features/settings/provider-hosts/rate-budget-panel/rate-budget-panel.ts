@@ -1,11 +1,12 @@
 import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
 import { DatePipe, LowerCasePipe } from '@angular/common';
 import { RateBudgetService } from '../../../../core/services/rate-budget.service';
+import { SkeletonComponent } from '../../../../shared/components/skeleton/skeleton';
 
 @Component({
   selector: 'fd-rate-budget-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, LowerCasePipe],
+  imports: [DatePipe, LowerCasePipe, SkeletonComponent],
   template: `
     <div role="status" aria-live="polite">
       @if (rateBudgetService.snapshot(); as snapshot) {
@@ -63,7 +64,7 @@ import { RateBudgetService } from '../../../../core/services/rate-budget.service
         </table>
         </div>
       } @else {
-        <p class="rbd__loading">Loading…</p>
+        <fd-skeleton label="Loading rate budget…" [count]="2" />
       }
     </div>
   `,

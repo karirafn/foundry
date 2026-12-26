@@ -10,45 +10,14 @@
 }
 
 .package-source-list {
-  &__error {
+  &__empty-link {
+    @include action-button(nowrap);
+
     align-items: center;
-    color: var(--fd-text-error);
-    display: flex;
-    gap: var(--fd-spacing-sm);
+    display: inline-flex;
+    text-decoration: none;
   }
 
-  &__error,
-  &__empty {
-    font-size: 0.875rem;
-  }
-
-  &__loading {
-    display: flex;
-    justify-content: center;
-    padding: var(--fd-spacing-xl);
-  }
-
-  &__empty {
-    color: var(--fd-text-secondary);
-    display: grid;
-    gap: var(--fd-spacing-sm);
-    justify-items: center;
-    padding: var(--fd-spacing-2xl);
-    text-align: center;
-  }
-
-  &__empty-heading {
-    color: var(--fd-text-primary);
-    font-size: 1rem;
-    font-weight: 600;
-  }
-
-  &__empty-heading,
-  &__empty-description {
-    margin: 0;
-  }
-
-  &__empty-link,
   &__repo-link {
     @extend %focus-ring;
 

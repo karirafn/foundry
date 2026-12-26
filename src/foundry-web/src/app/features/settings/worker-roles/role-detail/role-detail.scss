@@ -64,16 +64,9 @@ code {
     }
   }
 
-  &__back-link--button {
+  &__back-link--button,
+  &__back-link--inline {
     align-self: center;
-  }
-
-  &__loading {
-    align-items: center;
-    display: flex;
-    gap: var(--fd-spacing-sm);
-    justify-content: center;
-    padding: var(--fd-spacing-2xl);
   }
 
   &__callout {
@@ -108,7 +101,6 @@ code {
     gap: var(--fd-spacing-md);
   }
 
-  &__load-error,
   &__not-found {
     align-items: center;
     display: flex;
@@ -116,16 +108,6 @@ code {
     gap: var(--fd-spacing-md);
     padding: var(--fd-spacing-2xl);
     text-align: center;
-  }
-
-  &__load-error &__actions {
-    justify-content: center;
-  }
-
-  &__load-error-message {
-    color: var(--fd-text-error);
-    font-size: 0.875rem;
-    margin: 0;
   }
 
   &__not-found-heading {
@@ -142,7 +124,6 @@ code {
     overflow-wrap: anywhere;
   }
 
-  &__load-error-message,
   &__not-found-heading,
   &__heading {
     &:focus-visible {

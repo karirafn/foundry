@@ -26,7 +26,7 @@ import { SystemSignalRService } from './system-signalr.service';
 import { LoadOutcome } from '../models/load-outcome';
 
 const RELOAD_RETRY_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000];
-const LOAD_SETTINGS_ERROR = 'Failed to load settings';
+const LOAD_SETTINGS_ERROR = "Couldn't load settings.";
 const SAVE_SETTINGS_ERROR = 'Failed to save settings';
 const SAVE_LIMITS_ERROR = 'Failed to save worker limits';
 const SAVE_DISPATCH_ERROR = 'Failed to save dispatch settings';

@@ -6,50 +6,6 @@
 }
 
 .account-list {
-  &__empty {
-    align-items: center;
-    display: flex;
-    flex-direction: column;
-    gap: var(--fd-spacing-sm);
-    padding: var(--fd-spacing-2xl);
-    text-align: center;
-  }
-
-  &__empty-heading {
-    color: var(--fd-text-primary);
-    font-size: 1rem;
-    font-weight: 600;
-    margin: 0;
-  }
-
-  &__empty-description {
-    color: var(--fd-text-secondary);
-    font-size: 0.875rem;
-    margin: 0;
-  }
-
-  &__error {
-    align-items: center;
-    background: var(--fd-bg-error-subtle);
-    border: 1px solid var(--fd-state-failed);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-error);
-    display: flex;
-    font-size: 0.875rem;
-    gap: var(--fd-spacing-md);
-    justify-content: space-between;
-    margin-block-end: var(--fd-spacing-md);
-    padding: var(--fd-spacing-sm) var(--fd-spacing-md);
-  }
-
-  &__error-message {
-    flex: 1;
-  }
-
-  &__loading {
-    min-height: 2rem;
-  }
-
   &__list {
     @include settings-list-container;
   }
@@ -158,9 +114,7 @@
     @include settings-list-actions;
   }
 
-  // Retry shares the secondary button look, emitted once for both selectors.
-  &__btn,
-  &__retry-btn {
+  &__btn {
     @include settings-list-button;
   }
 

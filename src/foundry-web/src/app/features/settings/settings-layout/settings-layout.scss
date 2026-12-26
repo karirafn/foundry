@@ -16,66 +16,6 @@
     @include page-subtitle;
   }
 
-  &__load-error {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--fd-spacing-md);
-    padding: var(--fd-spacing-2xl);
-    text-align: center;
-  }
-
-  &__load-error-message {
-    color: var(--fd-text-error);
-    font-size: 1rem;
-  }
-
-  &__retry-btn {
-    align-items: center;
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-primary);
-    cursor: pointer;
-    display: inline-flex;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-      border-color: var(--fd-text-secondary);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
-  }
-
-  &__loading {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--fd-spacing-2xl);
-    gap: var(--fd-spacing-sm);
-    color: var(--fd-text-secondary);
-    font-size: 0.875rem;
-  }
-
-  &__loading-spinner {
-    display: inline-block;
-    width: 20px;
-    height: 20px;
-    border: 2px solid var(--fd-border-default);
-    border-top-color: var(--fd-text-link);
-    border-radius: 50%;
-    animation: fd-settings-spin 0.75s linear infinite;
-
-    @media (prefers-reduced-motion: reduce) {
-      animation: none;
-    }
-  }
-
   &__body {
     display: flex;
     gap: var(--fd-spacing-xl);
@@ -160,11 +100,5 @@
       margin-inline: var(--fd-spacing-xs);
       align-self: stretch;
     }
-  }
-}
-
-@keyframes fd-settings-spin {
-  to {
-    transform: rotate(360deg);
   }
 }

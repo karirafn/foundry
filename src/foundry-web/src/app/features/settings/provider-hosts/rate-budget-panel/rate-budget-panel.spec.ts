@@ -223,7 +223,7 @@ describe('RateBudgetPanelComponent', () => {
     expect(unknownBadges.length).toBe(2);
   });
 
-  it('should render a loading message before the snapshot arrives', () => {
+  it('should render a two-row skeleton before the snapshot arrives', () => {
     // Arrange
     const { fixture, http } = setup();
     fixture.detectChanges();
@@ -232,7 +232,8 @@ describe('RateBudgetPanelComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
 
     // Assert
-    expect(el.querySelector('.rbd__loading')).not.toBeNull();
+    expect(el.querySelector('fd-skeleton .sr-only')?.textContent).toBe('Loading rate budget…');
+    expect(el.querySelectorAll('fd-skeleton .skeleton__item').length).toBe(2);
 
     // Cleanup
     http.expectOne('/api/rate-budget').flush(SNAPSHOT_ALL_READINGS);

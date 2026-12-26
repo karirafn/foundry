@@ -213,7 +213,7 @@ describe('SettingsAccountsComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const errorEl = el.querySelector('.account-list__error');
+    const errorEl = el.querySelector('fd-load-error [role="alert"]');
     expect(errorEl).toBeTruthy();
     expect(consoleError).toHaveBeenCalledWith(
       expect.objectContaining({ status: 401, url: '/api/accounts' })

@@ -22,41 +22,6 @@
     margin: 0;
   }
 
-  &__loading {
-    align-items: center;
-    color: var(--fd-text-secondary);
-    display: flex;
-    font-size: 0.875rem;
-    gap: var(--fd-spacing-sm);
-  }
-
-  &__load-error {
-    align-items: center;
-    color: var(--fd-text-error);
-    display: flex;
-    font-size: 0.875rem;
-    gap: var(--fd-spacing-md);
-  }
-
-  &__retry-btn {
-    background: transparent;
-    border: 1px solid var(--fd-text-error);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-error);
-    cursor: pointer;
-    font-size: 0.75rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
-
-    &:hover {
-      background: color-mix(in srgb, var(--fd-text-error) 10%, transparent);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
-  }
-
   &__filter-wrapper {
     display: flex;
     flex-direction: column;

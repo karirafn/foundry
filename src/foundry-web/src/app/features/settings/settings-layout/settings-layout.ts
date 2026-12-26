@@ -12,6 +12,8 @@ import {
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, skip } from 'rxjs/operators';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { SettingsService } from '../../../core/services/settings.service';
 
 // h1 and h2 are the page's primary heading; h3+ are sub-section headings within the loaded page.
@@ -20,7 +22,7 @@ const HEADING_SELECTOR = 'h1, h2';
 @Component({
   selector: 'fd-settings-layout',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, LoadErrorComponent, SkeletonComponent],
   template: `
     <div class="settings-layout">
       <header class="settings-layout__header">
@@ -30,21 +32,12 @@ const HEADING_SELECTOR = 'h1, h2';
         </div>
       </header>
 
-      @if (settingsService.loadError()) {
-        <div class="settings-layout__load-error" role="alert">
-          <span class="settings-layout__load-error-message">{{ settingsService.loadError() }}</span>
-          <button
-            class="settings-layout__retry-btn"
-            type="button"
-            (click)="settingsService.loadSettings()"
-          >Retry</button>
-        </div>
+      @if (settingsService.loadError(); as loadError) {
+        <fd-load-error [message]="loadError" (retry)="settingsService.loadSettings()" />
       }
 
       @if (settingsService.loading()) {
-        <div class="settings-layout__loading" role="status" aria-label="Loading settings">
-          <span class="settings-layout__loading-spinner" aria-hidden="true"></span>
-        </div>
+        <fd-skeleton label="Loading settings…" [count]="5" />
       }
 
       @if (!settingsService.loading() && !settingsService.loadError()) {

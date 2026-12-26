@@ -636,10 +636,10 @@ describe('SettingsRepositoriesComponent', () => {
       const el = fixture.nativeElement as HTMLElement;
 
       // Act
-      el.querySelector<HTMLButtonElement>('.unclaimed-repository-list__retry-btn')?.click();
+      el.querySelector<HTMLButtonElement>('.load-error__retry')?.click();
 
       // Assert
-      expect(unclaimedSection(el)?.querySelector('.unclaimed-repository-list__error-message')?.textContent?.trim())
+      expect(unclaimedSection(el)?.querySelector('.load-error__message')?.textContent?.trim())
         .toBe('Database unavailable.');
       httpMock.expectOne(UNCLAIMED_URL).flush([]);
       expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: UNCLAIMED_URL }));

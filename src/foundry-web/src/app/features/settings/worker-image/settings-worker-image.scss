@@ -47,18 +47,6 @@
 
   @include settings-form-image-status;
 
-  &__image-spinner {
-    animation: gs-spin 1s linear infinite;
-    border: 2px solid var(--fd-border-default);
-    border-radius: 50%;
-    border-top-color: var(--fd-text-link);
-    flex-shrink: 0;
-    height: 14px;
-    width: 14px;
-  }
-
-  @keyframes gs-spin { to { transform: rotate(360deg); } }
-
   &__image-log {
     background: var(--fd-bg-error-subtle);
     border: 1px solid var(--fd-state-failed);
