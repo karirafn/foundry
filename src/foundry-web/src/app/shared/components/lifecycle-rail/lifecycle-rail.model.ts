@@ -297,7 +297,13 @@ export function railView(
  * phase and `elapsed` ("Running · 12m"); a queued node reads "Queued", with its wait's elapsed time.
  * A null `elapsed` (start unknown) leaves the time out.
  */
-export function stepStatusText(step: RailStepView, elapsed: string | null): string {
+export function stepStatusText(
+  step: Pick<RailStepView, 'step' | 'status' | 'phase' | 'queued'>,
+  elapsed: string | null,
+): string {
+  if (step.step === 'done' && step.status === 'current' && !step.queued) {
+    return STATUS_TEXT.done;
+  }
   if (step.status === 'off' && !step.queued) {
     const because = stepCopy(step.step).offBecause;
     return because === undefined ? STATUS_TEXT.off : `Off: ${because}`;

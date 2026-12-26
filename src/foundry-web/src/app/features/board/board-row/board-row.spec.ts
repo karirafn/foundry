@@ -178,3 +178,30 @@ describe('BoardRowComponent conflict wait badge on a live update', () => {
     expect([shownBefore, badge(el)]).toEqual([true, null]);
   });
 });
+
+describe('BoardRowComponent bar link', () => {
+  it('wraps the projected bar in a link to the issue, hidden from assistive technology and Tab', () => {
+    // Act
+    const el = render(issue());
+
+    // Assert
+    const link = el.querySelector<HTMLAnchorElement>('a.board-row__bar-link')!;
+    expect([
+      link.getAttribute('href'),
+      link.getAttribute('tabindex'),
+      link.getAttribute('aria-hidden'),
+    ]).toEqual(['/issues/issue-1', '-1', 'true']);
+  });
+
+  it('has no bar link on a row with no issue', () => {
+    // Act
+    const el = render(issue());
+    const fixture = TestBed.createComponent(BoardRowComponent);
+    fixture.detectChanges();
+
+    // Assert
+    expect(el.querySelector('.board-row__bar-link')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.board-row__bar-link')).toBeNull();
+    expect(fixture.nativeElement.querySelector('span.board-row__bar')).not.toBeNull();
+  });
+});

@@ -197,4 +197,35 @@ describe('board row grid', () => {
       badge.top >= why.bottom,
     ]).toEqual([true, true, true, true]);
   });
+
+  it('gives each bar step the full height of line 1, touching its neighbours', async () => {
+    // Arrange
+    await page.viewport(1280, 800);
+
+    // Act
+    const el = render();
+
+    // Assert
+    const steps = Array.from(el.querySelectorAll<HTMLElement>('#plain-needs .bar__step')).map((s) =>
+      s.getBoundingClientRect(),
+    );
+    expect(steps.every((r) => r.height >= 32)).toBe(true);
+    expect(steps.slice(1).every((r, i) => Math.abs(r.left - steps[i].right) <= 0.5)).toBe(true);
+  });
+
+  it('keeps the drawn first and last segments at the bar link\'s edges', async () => {
+    // Arrange
+    await page.viewport(1280, 800);
+
+    // Act
+    const el = render();
+
+    // Assert
+    const link = el.querySelector<HTMLElement>('#plain-needs .board-row__bar-link')!.getBoundingClientRect();
+    const segs = el.querySelectorAll<HTMLElement>('#plain-needs .bar__segment');
+    expect(Math.abs(segs[0].getBoundingClientRect().left - link.left)).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(segs[segs.length - 1].getBoundingClientRect().right - link.right),
+    ).toBeLessThanOrEqual(0.5);
+  });
 });

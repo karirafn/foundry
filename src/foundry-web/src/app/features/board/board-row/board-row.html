@@ -38,7 +38,20 @@
       {{ text() }}
     </button>
   }
-  <span class="board-row__bar"><ng-content select="[rowBar]" /></span>
+  <ng-template #bar><ng-content select="[rowBar]" /></ng-template>
+  @if (issue(); as issue) {
+    <a
+      class="board-row__bar board-row__bar-link"
+      [routerLink]="['/issues', issue.id]"
+      [state]="originState()"
+      tabindex="-1"
+      aria-hidden="true"
+    >
+      <ng-container [ngTemplateOutlet]="bar" />
+    </a>
+  } @else {
+    <span class="board-row__bar"><ng-container [ngTemplateOutlet]="bar" /></span>
+  }
   <span class="board-row__marker" [id]="idBase() + '-marker'">
     @if (phase() !== 'live') {
       <span class="board-row__completed">Completed</span>

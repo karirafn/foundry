@@ -8,6 +8,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { IssueSummary } from '../../issues/issue.model';
 import { IssueOrigin, IssueOriginState } from '../../issue-page/issue-origin';
@@ -17,13 +18,15 @@ import { siblingIssueUrl } from '../../../shared/utils/provider.util';
 
 /**
  * The board's issue row, one five-track grid for every band: a projected `[rowLead]`, the repository
- * and number, the title as the row's one link to the issue's page (a button on the audit's row), a projected `[rowBar]` and `[rowMarker]`. A track a
+ * and number, the title as the row's link to the issue's page (a button on the audit's row), a projected `[rowBar]` and `[rowMarker]`.
+ * The bar sits in a second link to the same page, so a click on a segment opens it; that link is
+ * skipped by Tab and hidden from assistive technology, leaving the title the one link they see. A track a
  * band has nothing for stays empty. An optional second line carries `[rowExplanation]` under the
  * title and a projected `fd-row-action` (button under the marker, error under the bar).
  */
 @Component({
   selector: 'fd-board-row',
-  imports: [IssueRefComponent, RouterLink],
+  imports: [IssueRefComponent, NgTemplateOutlet, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[attr.data-issue-id]': 'issue()?.id ?? null',

@@ -588,7 +588,7 @@ describe('BoardPageComponent', () => {
       expect(text(row.querySelector('fd-issue-ref .issue-ref__number'))).toBe('#3');
       expect(text(row.querySelector('.board-row__marker'))).toBe('Implementing · 12m');
       expect(row.querySelector('fd-lifecycle-bar')).not.toBeNull();
-      expect(row.querySelectorAll('a')).toHaveLength(1);
+      expect(row.querySelectorAll('a:not([aria-hidden="true"])')).toHaveLength(1);
     });
 
     it('reads In progress in the marker of a row with no lifecycle', async () => {
