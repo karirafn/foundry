@@ -9,6 +9,7 @@ import { RateBudgetService } from '../../../../core/services/rate-budget.service
   template: `
     <div role="status" aria-live="polite">
       @if (rateBudgetService.snapshot(); as snapshot) {
+        <div class="rbd__scroll" tabindex="0" role="region" aria-label="Provider rate budget">
         <table class="rbd__table" aria-label="Provider rate budget headroom">
           <thead>
             <tr>
@@ -60,6 +61,7 @@ import { RateBudgetService } from '../../../../core/services/rate-budget.service
             }
           </tbody>
         </table>
+        </div>
       } @else {
         <p class="rbd__loading">Loading…</p>
       }

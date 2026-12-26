@@ -141,6 +141,11 @@
     height: 48px;
   }
 
+  .app-header__logo {
+    align-items: center;
+    display: inline-flex;
+  }
+
   .app-header__nav {
     align-self: auto;
     box-shadow: inset 0 1px 0 var(--fd-border-muted);

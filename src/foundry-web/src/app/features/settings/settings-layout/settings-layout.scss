@@ -137,7 +137,13 @@
       flex-direction: row;
       width: auto;
       overflow-x: auto;
+      position: relative;
       gap: var(--fd-spacing-sm);
+    }
+
+    &__nav-link {
+      flex-shrink: 0;
+      white-space: nowrap;
     }
 
     &__nav-link--active {
