@@ -16,6 +16,10 @@
     font-weight: 600;
     color: var(--fd-text-primary);
     margin: 0;
+
+    &:focus-visible {
+      @include focus-ring;
+    }
   }
 
   &__subtitle {
@@ -91,6 +95,10 @@
     font-weight: 600;
     color: var(--fd-text-primary);
     margin: 0;
+
+    &:focus-visible {
+      @include focus-ring;
+    }
   }
 
   &__not-found-description {

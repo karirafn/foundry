@@ -27,6 +27,11 @@
     font-weight: 600;
     color: var(--fd-text-primary);
     margin: 0;
+
+    &:focus-visible {
+      @include focus-ring;
+      border-radius: var(--fd-radius-sm);
+    }
   }
 
   &__status {

@@ -10,7 +10,7 @@ import { formatHistoryMarker } from './history-marker.format';
 const SKELETON_COUNT = 4;
 const EMPTY_MESSAGE = 'No resolved issues yet. Completed issues appear here.';
 
-/** Resolved history: completed issues, newest first, each as the board's row. */
+/** History: completed issues, newest first, each as the board's row. */
 @Component({
   selector: 'fd-history-page',
   imports: [

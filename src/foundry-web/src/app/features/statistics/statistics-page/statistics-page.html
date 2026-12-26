@@ -1,7 +1,9 @@
 <section class="statistics-page" aria-labelledby="statistics-heading">
   <header class="statistics-page__header">
-    <h1 id="statistics-heading" class="statistics-page__heading">Statistics</h1>
-    <p class="statistics-page__lead">How Foundry is doing across every repository.</p>
+    <div class="statistics-page__intro">
+      <h1 id="statistics-heading" class="statistics-page__heading">Statistics</h1>
+      <p class="statistics-page__lead">How Foundry is doing across every repository.</p>
+    </div>
   </header>
 
   <fd-range-filter class="statistics-page__filter" [value]="range()" [caption]="caption()" (changed)="select($event)" />

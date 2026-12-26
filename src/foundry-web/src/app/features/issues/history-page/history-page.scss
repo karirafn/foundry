@@ -1,30 +1,20 @@
 @use '../../../../styles/controls' as *;
+@use '../../../../styles/page' as *;
 
 .history-page {
-  margin: 0 auto;
-  max-width: 1440px;
-  padding: var(--fd-spacing-xl);
+  @include page-frame;
 }
 
 .history-page__heading {
-  color: var(--fd-text-primary);
-  font-size: 1.25rem;
-  font-weight: 600;
-  margin: 0;
-
-  &:focus-visible {
-    @include focus-ring;
-  }
+  @include page-heading;
 }
 
 .history-page__lead {
-  color: var(--fd-text-secondary);
-  font-size: 0.875rem;
-  margin: var(--fd-spacing-xs) 0 0;
+  @include page-subtitle;
 }
 
 .history-page__header {
-  margin-block-end: var(--fd-spacing-xl);
+  @include page-header;
 }
 
 // --fd-text-secondary (#8b949e) is 6.14:1 on the page background — WCAG AA.

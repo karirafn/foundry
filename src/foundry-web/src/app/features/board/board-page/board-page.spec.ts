@@ -263,16 +263,20 @@ describe('BoardPageComponent', () => {
     expect(el.querySelector('h1#board-heading')?.textContent).toBe('Board');
   });
 
-  it('holds only the heading and the dispatch toggle in its header', async () => {
+  it('holds only the title block and the dispatch toggle in its header', async () => {
     // Act
     const { el } = await setup();
 
     // Assert
     const header = el.querySelector('.board-page__header')!;
     expect([...header.children].map((c) => c.tagName.toLowerCase())).toEqual([
-      'h1',
+      'div',
       'fd-dispatch-controls',
     ]);
+    expect(text(header.querySelector('h1'))).toBe('Board');
+    expect(text(header.querySelector('.board-page__lead'))).toBe(
+      'What Foundry is working on, and what needs you.',
+    );
     expect(text(header.querySelector('fd-dispatch-controls'))).toBe('Pause all');
   });
 

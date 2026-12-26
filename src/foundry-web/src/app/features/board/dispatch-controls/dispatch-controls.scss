@@ -22,6 +22,7 @@
   gap: var(--fd-spacing-xs);
   min-height: 44px;
   padding: var(--fd-spacing-xs) var(--fd-spacing-md);
+  white-space: nowrap;
 
   &:hover:not(:disabled) {
     background: var(--fd-bg-card-hover);

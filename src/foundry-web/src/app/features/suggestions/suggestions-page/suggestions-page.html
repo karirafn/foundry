@@ -1,10 +1,12 @@
 <section class="suggestions-page" aria-labelledby="suggestions-heading">
   <header class="suggestions-page__header">
-    <h1 id="suggestions-heading" class="suggestions-page__heading" tabindex="-1">Suggestions</h1>
-    <p class="suggestions-page__lead">
-      Improvements the audit and post-mortems raised for Foundry and the monitored repositories,
-      highest ranked first.
-    </p>
+    <div class="suggestions-page__intro">
+      <h1 id="suggestions-heading" class="suggestions-page__heading" tabindex="-1">Suggestions</h1>
+      <p class="suggestions-page__lead">
+        Improvements the audit and post-mortems raised for Foundry and the monitored repositories,
+        highest ranked first.
+      </p>
+    </div>
   </header>
 
   <fd-audit-strip />
@@ -137,18 +139,20 @@
       <button class="suggestions-page__button" type="button" (click)="loadMore()">Retry</button>
     </div>
   } @else if (hasMore() && !loading()) {
-    <button
-      type="button"
-      class="suggestions-page__button suggestions-page__load-more"
-      [disabled]="loadingMore()"
-      (click)="loadMore()"
-    >
-      @if (loadingMore()) {
-        <span class="sr-only">Loading more suggestions…</span>
-      } @else {
-        Load more
-      }
-    </button>
+    <div class="suggestions-page__load-more-row">
+      <button
+        type="button"
+        class="suggestions-page__button suggestions-page__load-more"
+        [disabled]="loadingMore()"
+        (click)="loadMore()"
+      >
+        @if (loadingMore()) {
+          <span class="sr-only">Loading more suggestions…</span>
+        } @else {
+          Load more
+        }
+      </button>
+    </div>
   }
 
   <!-- Always mounted so a change of text is announced. -->
