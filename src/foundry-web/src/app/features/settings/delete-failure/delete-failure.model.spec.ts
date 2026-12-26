@@ -74,7 +74,7 @@ describe('deleteFailureFrom', () => {
     expect(failure).toEqual({ kind: 'failed', message: 'Not found.' });
   });
 
-  it('should return failed with the response message when there is no detail', () => {
+  it('should return failed with a readable sentence when there is no detail', () => {
     // Arrange
     const err = new HttpErrorResponse({ status: 500, statusText: 'Server Error', url: '/api/x' });
 
@@ -82,7 +82,15 @@ describe('deleteFailureFrom', () => {
     const failure = deleteFailureFrom(err);
 
     // Assert
-    expect(failure).toEqual({ kind: 'failed', message: err.message });
+    expect(failure).toEqual({ kind: 'failed', message: 'The request failed. Try again.' });
+  });
+
+  it('should return the same sentence when the browser is offline', () => {
+    // Act
+    const failure = deleteFailureFrom(new HttpErrorResponse({ status: 0, url: '/api/x' }));
+
+    // Assert
+    expect(failure).toEqual({ kind: 'failed', message: 'The request failed. Try again.' });
   });
 
   it('should return failed with the timeout message for a timeout', () => {

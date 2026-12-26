@@ -1451,3 +1451,81 @@ describe('RepositoryService live eligibility updates', () => {
     expect(statusOf(REPO_ID)).toBe('ineligible');
   });
 });
+
+describe('RepositoryService failures without a detail', () => {
+  const NO_BODY = { status: 500, statusText: 'Internal Server Error' };
+  const ACCOUNT_URL = `/api/accounts/${ACCOUNT_ID}/repositories`;
+  let service: RepositoryService;
+  let httpMock: HttpTestingController;
+
+  function expectReadable(text: string | null, expected: string): void {
+    expect(text).toBe(expected);
+    expect(text).not.toContain('Http failure');
+    expect(text).not.toContain('/api/');
+  }
+
+  beforeEach(() => {
+    const setup = setupService();
+    service = setup.service;
+    httpMock = setup.httpMock;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => httpMock.verify());
+
+  it('should show a sentence when loading one account\'s repositories fails', () => {
+    service.loadRepositories(ACCOUNT_ID);
+    httpMock.expectOne(ACCOUNT_URL).flush(null, NO_BODY);
+
+    expectReadable(service.loadError(), "Couldn't load repositories.");
+  });
+
+  it('should show the same sentence when the browser is offline', () => {
+    service.loadRepositories(ACCOUNT_ID);
+    httpMock.expectOne(ACCOUNT_URL).error(new ProgressEvent('error'));
+
+    expectReadable(service.loadError(), "Couldn't load repositories.");
+  });
+
+  it('should show a sentence when loading all repositories fails', () => {
+    service.loadAllRepositories([ACCOUNT_ID]);
+    httpMock.expectOne(ACCOUNT_URL).flush(null, NO_BODY);
+
+    expectReadable(service.loadError(), "Couldn't load repositories.");
+  });
+
+  it('should show a sentence when loading the available repositories fails', () => {
+    service.loadAvailableRepositories(ACCOUNT_ID);
+    httpMock.expectOne(`${ACCOUNT_URL}/available-repositories`).flush(null, NO_BODY);
+
+    expectReadable(service.loadAvailableError(), "Couldn't load the available repositories.");
+  });
+
+  it('should show a sentence when adding a repository fails', () => {
+    service.createRepository(ACCOUNT_ID, { slug: 'x', pollIntervalSeconds: null, maxConcurrentWorkers: null }).subscribe({ error: () => {} });
+    httpMock.expectOne(ACCOUNT_URL).flush(null, NO_BODY);
+
+    expectReadable(service.saveError(), "Couldn't add the repository. Try again.");
+  });
+
+  it('should show a sentence when updating a repository fails', () => {
+    service.updateRepository(ACCOUNT_ID, REPO_ID, { pollIntervalSeconds: 600, isActive: true, maxConcurrentWorkers: 1 }).subscribe({ error: () => {} });
+    httpMock.expectOne(`${ACCOUNT_URL}/${REPO_ID}`).flush(null, NO_BODY);
+
+    expectReadable(service.saveError(), "Couldn't save the repository. Try again.");
+  });
+
+  it('should show a sentence when deleting a repository fails', () => {
+    service.deleteRepository(ACCOUNT_ID, REPO_ID).subscribe({ error: () => {} });
+    httpMock.expectOne(`${ACCOUNT_URL}/${REPO_ID}`).flush(null, NO_BODY);
+
+    expect(service.deleteFailure()).toEqual({ kind: 'failed', message: 'The request failed. Try again.' });
+  });
+
+  it('should show a sentence when loading unclaimed repositories fails', () => {
+    void service.loadUnclaimedRepositories();
+    httpMock.expectOne('/api/repositories/unclaimed').flush(null, NO_BODY);
+
+    expectReadable(service.unclaimedLoadError(), "Couldn't load unclaimed repositories.");
+  });
+});
