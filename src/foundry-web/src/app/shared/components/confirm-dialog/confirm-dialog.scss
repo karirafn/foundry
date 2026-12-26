@@ -26,7 +26,7 @@
     @include action-button;
   }
 
-  &__confirm:not(.confirm-dialog__confirm--destructive) {
+  &__confirm:not(.confirm-dialog__confirm--destructive):not(:disabled) {
     @include action-button-primary;
   }
 

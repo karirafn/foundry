@@ -32,11 +32,9 @@ const exceptions: readonly Exception[] = [
   { file: 'shared/components/account-chip/account-chip.scss', selector: '.account-chip', reason: 'chip that links to the account' },
   { file: 'shared/components/forge-overlay/forge-overlay.scss', selector: '.forge-overlay__retry-btn', reason: 'full-screen build overlay' },
   { file: 'shared/components/log-view/log-view.scss', selector: '.log-view &__toggle', reason: 'disclosure button' },
-  { file: 'shared/components/side-sheet/side-sheet.scss', selector: '.side-sheet__close', reason: 'close icon of the sheet, outside the set' },
   { file: 'shared/components/toast-host/toast-host.scss', selector: '.toast', reason: 'a toast that is itself a button' },
   { file: 'shared/components/toast-host/toast-host.scss', selector: '.toast__dismiss', reason: 'dismiss control flush with the toast edge' },
   { file: 'shared/components/usage-widget/usage-widget.scss', selector: '.usage-widget__trigger', reason: 'popover trigger' },
-  { file: 'shared/components/usage-widget/usage-widget.scss', selector: '.usage-popover__refresh-btn', reason: '24px compact control inside the usage popover' },
   { file: 'features/issue-page/pane-status/pane-lifecycle/pane-lifecycle.scss', selector: '.pane-lifecycle__toggle', reason: 'disclosure button' },
   { file: 'features/settings/accounts/account-list/account-list.scss', selector: '.account-list &__more-btn', reason: 'link-styled disclosure that expands a list inline' },
 ];
@@ -54,7 +52,8 @@ const usesActionButton = (statement: string): boolean => /^@include\s+action-but
 const parseBlocks = (scss: string): Block[] => {
   const text = scss
     .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^\s*\/\/.*$/gm, '')
+    // A `//` after a colon is a URL scheme, as in url(https://…), not a comment.
+    .replace(/(^|[^:])\/\/.*$/gm, '$1')
     .replace(/#\{[^}]*\}/g, '');
   const blocks: Block[] = [];
   let current: Block = { selector: '', statements: [], parent: null };
@@ -127,6 +126,17 @@ describe('component stylesheets', () => {
   it('catches a clickable rule with its own border that does not include action-button', () => {
     // Arrange
     const scss = `.card { &__go { cursor: pointer; border: 1px solid red; } &__ok { @include action-button; cursor: pointer; border: 0; } }`;
+
+    // Act
+    const violations = findViolations('card.scss', scss);
+
+    // Assert
+    expect(violations).toEqual([{ file: 'card.scss', selector: '.card &__go' }]);
+  });
+
+  it('catches a clickable rule whose previous declaration ends in a trailing comment', () => {
+    // Arrange
+    const scss = `.card {\n  &__go {\n    border: 1px solid red; // the card edge\n    cursor: pointer;\n    background: url('https://example.test/a.png');\n  }\n}`;
 
     // Act
     const violations = findViolations('card.scss', scss);
