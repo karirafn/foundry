@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, ElementRef, input, output, viewChild } from '@angular/core';
 
 @Component({
   selector: 'fd-load-error',
@@ -22,8 +22,9 @@ import { Component, input, output } from '@angular/core';
         <line x1="12" y1="8" x2="12" y2="12" />
         <line x1="12" y1="16" x2="12.01" y2="16" />
       </svg>
-      <span class="load-error__message">{{ message() }}</span>
+      <span #messageEl class="load-error__message" tabindex="-1">{{ message() }}</span>
       <button type="button" class="load-error__retry" (click)="retry.emit()">Retry</button>
+      <ng-content />
     </div>
   `,
   styleUrl: './load-error.scss',
@@ -31,4 +32,9 @@ import { Component, input, output } from '@angular/core';
 export class LoadErrorComponent {
   readonly message = input.required<string>();
   readonly retry = output<void>();
+  private readonly _messageEl = viewChild.required<ElementRef<HTMLElement>>('messageEl');
+
+  focus(): void {
+    this._messageEl().nativeElement.focus();
+  }
 }

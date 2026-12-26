@@ -367,7 +367,7 @@ describe('RepositoryPageComponent', () => {
 
       // Assert
       const el = fixture.nativeElement as HTMLElement;
-      const errorBlock = el.querySelector('.repository-page__load-error');
+      const errorBlock = el.querySelector('fd-load-error .load-error');
       expect(errorBlock).toBeTruthy();
       const form = el.querySelector('fd-repository-form');
       expect(form).toBeFalsy();
@@ -385,7 +385,7 @@ describe('RepositoryPageComponent', () => {
 
       // Assert
       const el = fixture.nativeElement as HTMLElement;
-      const errorBlock = el.querySelector('.repository-page__load-error');
+      const errorBlock = el.querySelector('fd-load-error .load-error');
       expect(errorBlock?.getAttribute('role')).toBe('alert');
     });
 
@@ -401,7 +401,7 @@ describe('RepositoryPageComponent', () => {
 
       // Assert — friendly copy is shown, not the raw service message
       const el = fixture.nativeElement as HTMLElement;
-      const message = el.querySelector('.repository-page__load-error-message');
+      const message = el.querySelector('.load-error__message');
       expect(message?.textContent?.trim()).toBe("Couldn't load repositories. Check your connection and try again.");
     });
 
@@ -417,7 +417,7 @@ describe('RepositoryPageComponent', () => {
 
       // Assert
       const el = fixture.nativeElement as HTMLElement;
-      const retryBtn = el.querySelector('.repository-page__retry-btn');
+      const retryBtn = el.querySelector('.load-error__retry');
       expect(retryBtn).toBeTruthy();
       expect(retryBtn?.tagName.toLowerCase()).toBe('button');
       expect(retryBtn?.textContent?.trim()).toBe('Retry');
@@ -435,7 +435,7 @@ describe('RepositoryPageComponent', () => {
 
       // Assert
       const el = fixture.nativeElement as HTMLElement;
-      const backLink = el.querySelector('.repository-page__load-error .repository-page__back-link');
+      const backLink = el.querySelector('fd-load-error .repository-page__back-link');
       expect(backLink).toBeTruthy();
       expect(backLink?.textContent?.trim()).toBe('Back to repositories');
     });
@@ -453,7 +453,7 @@ describe('RepositoryPageComponent', () => {
 
       // Act — click Retry
       const el = fixture.nativeElement as HTMLElement;
-      const retryBtn = el.querySelector<HTMLButtonElement>('.repository-page__retry-btn');
+      const retryBtn = el.querySelector<HTMLButtonElement>('.load-error__retry');
       retryBtn?.click();
       fixture.detectChanges();
 
@@ -519,7 +519,7 @@ describe('RepositoryPageComponent', () => {
 
       // Assert
       const el = fixture.nativeElement as HTMLElement;
-      const message = el.querySelector('.repository-page__load-error-message') as HTMLElement;
+      const message = el.querySelector('.load-error__message') as HTMLElement;
       expect(document.activeElement).toBe(message);
     });
   });
@@ -537,7 +537,7 @@ describe('RepositoryPageComponent', () => {
 
       // Assert
       const el = fixture.nativeElement as HTMLElement;
-      const loading = el.querySelector('.repository-page__loading');
+      const loading = el.querySelector('fd-skeleton');
       expect(loading).toBeTruthy();
       const form = el.querySelector('fd-repository-form');
       expect(form).toBeFalsy();
@@ -569,7 +569,7 @@ describe('RepositoryPageComponent', () => {
 
       // Assert — before flushing accounts, the page is in loading state (_loadAttempted=false)
       const el = fixture.nativeElement as HTMLElement;
-      const loading = el.querySelector('.repository-page__loading');
+      const loading = el.querySelector('fd-skeleton');
       expect(loading).toBeTruthy();
       const notFound = el.querySelector('.repository-page__not-found');
       expect(notFound).toBeFalsy();

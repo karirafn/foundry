@@ -1,6 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, InputSignal, OutputEmitterRef, Signal, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { EmptyStateComponent } from '../../../../shared/components/empty-state/empty-state';
+import { LoadErrorComponent } from '../../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../../shared/components/skeleton/skeleton';
 import { SpinnerComponent } from '../../../../shared/components/spinner/spinner';
 import { TooltipDirective } from '../../../../shared/directives/tooltip/tooltip.directive';
 import {
@@ -38,29 +41,24 @@ interface PackageSourceRowView {
 @Component({
   selector: 'fd-package-source-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, SpinnerComponent, TooltipDirective],
+  imports: [DatePipe, RouterLink, EmptyStateComponent, LoadErrorComponent, SkeletonComponent, SpinnerComponent, TooltipDirective],
   template: `
     @if (error()) {
-      <div class="package-source-list__error" role="alert">
-        <span class="package-source-list__error-message">Failed to load package sources</span>
-        <button class="package-source-list__btn package-source-list__retry-btn" type="button" (click)="retry.emit()">Retry</button>
-      </div>
+      <fd-load-error message="Couldn't load package sources." (retry)="retry.emit()" />
     }
 
     @if (loading()) {
-      <div class="package-source-list__loading" role="status">
-        <fd-spinner [size]="24" />
-        <span class="sr-only">Loading package sources</span>
-      </div>
+      <fd-skeleton label="Loading package sources…" [count]="3" />
     }
 
     @if (!loading() && !error() && sources().length === 0) {
-      <div class="package-source-list__empty" role="status">
-        <p class="package-source-list__empty-heading">No package sources detected</p>
-        <p class="package-source-list__empty-description">
-          None of your monitored repositories declares a NuGet source other than nuget.org in its root nuget.config.
-        </p>
-        <a class="package-source-list__empty-link" routerLink="/settings/repositories">Manage repositories</a>
+      <div role="status">
+        <fd-empty-state
+          title="No package sources detected"
+          detail="None of your monitored repositories declares a NuGet source other than nuget.org in its root nuget.config."
+        >
+          <a class="package-source-list__empty-link" routerLink="/settings/repositories">Manage repositories</a>
+        </fd-empty-state>
       </div>
     }
 

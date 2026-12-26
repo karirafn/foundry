@@ -18,7 +18,8 @@ import { extractErrorMessage } from '../../../core/http/extract-error-message';
 import { catchError, concatMap, finalize, map } from 'rxjs/operators';
 import { RepositoryService } from '../../settings/repositories/repository.service';
 import { AvailableRepository, CreateRepositoryResponse } from '../../settings/repositories/repository.model';
-import { SpinnerComponent } from '../../../shared/components/spinner/spinner';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { RepositoryAddProgressComponent } from '../../settings/repositories/repository-add-progress/repository-add-progress';
 import { RepositoryAddOutcomeComponent } from '../../settings/repositories/repository-add-outcome/repository-add-outcome';
 
@@ -37,7 +38,7 @@ interface AddRow {
 @Component({
   selector: 'fd-setup-repos-step',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SpinnerComponent, RepositoryAddProgressComponent, RepositoryAddOutcomeComponent],
+  imports: [LoadErrorComponent, SkeletonComponent, RepositoryAddProgressComponent, RepositoryAddOutcomeComponent],
   template: `
     <div class="setup-repos-step">
       <h2 class="setup-repos-step__title" tabindex="-1">Select Repositories</h2>
@@ -70,19 +71,9 @@ interface AddRow {
           }
         </ul>
       } @else if (_repositoryService.loadingAvailable()) {
-        <div class="setup-repos-step__loading" role="status">
-          <fd-spinner [size]="16" />
-          Loading repositories...
-        </div>
-      } @else if (_repositoryService.loadAvailableError()) {
-        <div class="setup-repos-step__load-error" role="alert">
-          {{ _repositoryService.loadAvailableError() }}
-          <button
-            class="setup-repos-step__retry-btn"
-            type="button"
-            (click)="onRetry()"
-          >Retry</button>
-        </div>
+        <fd-skeleton label="Loading available repositories…" [count]="3" />
+      } @else if (_repositoryService.loadAvailableError(); as loadError) {
+        <fd-load-error [message]="loadError" (retry)="onRetry()" />
       } @else {
         <div class="setup-repos-step__filter-wrapper">
           <input

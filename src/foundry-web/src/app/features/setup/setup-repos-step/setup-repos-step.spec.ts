@@ -119,29 +119,24 @@ describe('SetupReposStepComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.setup-repos-step__loading')).toBeTruthy();
+    expect(el.querySelector('fd-skeleton')).toBeTruthy();
 
     // Cleanup
     httpMock.expectOne(`/api/accounts/${ACCOUNT_ID}/repositories/available-repositories`).flush({ hasClaims: false, repositories: [] });
   });
 
-  // Cycle 2b: loading region uses fd-spinner at 16px (not hand-rolled span)
-  it('should render fd-spinner at 16px diameter inside the loading region', () => {
+  it('should render a three-row skeleton instead of a spinner while loading', () => {
     // Arrange
     const { fixture, httpMock } = setup();
 
-    // Act — detectChanges while HTTP is still in-flight (loading state)
+    // Act
     fixture.detectChanges();
 
-    // Assert — fd-spinner is rendered inside the loading region
+    // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const spinner = el.querySelector('.setup-repos-step__loading fd-spinner');
-    expect(spinner).toBeTruthy();
-    // The inner span carries the [size] binding — assert 16px
-    const innerSpan = (spinner as HTMLElement).querySelector('span.spinner') as HTMLElement;
-    expect(innerSpan).toBeTruthy();
-    expect(innerSpan.style.width).toBe('16px');
-    expect(innerSpan.style.height).toBe('16px');
+    expect(el.querySelector('fd-skeleton .sr-only')?.textContent).toBe('Loading available repositories…');
+    expect(el.querySelectorAll('fd-skeleton .skeleton__item').length).toBe(3);
+    expect(el.querySelector('fd-spinner')).toBeNull();
 
     // Cleanup
     httpMock.expectOne(`/api/accounts/${ACCOUNT_ID}/repositories/available-repositories`).flush({ hasClaims: false, repositories: [] });
@@ -391,8 +386,8 @@ describe('SetupReposStepComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.setup-repos-step__load-error')).toBeTruthy();
-    expect(el.querySelector('.setup-repos-step__load-error')?.textContent?.trim()).toBeTruthy();
+    expect(el.querySelector('fd-load-error [role="alert"]')).toBeTruthy();
+    expect(el.querySelector('.load-error__message')?.textContent?.trim()).toBeTruthy();
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: `/api/accounts/${ACCOUNT_ID}/repositories/available-repositories` }));
   });
 

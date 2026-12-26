@@ -34,13 +34,13 @@ const GRACE = { since: '2026-12-10T15:35:00Z', reason: 'probe timed out', blocks
 const CREDENTIAL = { username: 'ci-reader', updatedAt: '2026-11-16T09:00:00Z' };
 
 describe('PackageSourceListComponent', () => {
-  it('shows a spinner with a status label while loading', () => {
+  it('shows a three-row skeleton with a status label while loading', () => {
     const { el } = render({ loading: true });
 
-    const status = el.querySelector('.package-source-list__loading');
-    expect(status?.getAttribute('role')).toBe('status');
-    expect(status?.querySelector('fd-spinner')).not.toBeNull();
-    expect(text(status)).toBe('Loading package sources');
+    expect(el.querySelector('fd-skeleton [role="status"]')).not.toBeNull();
+    expect(text(el.querySelector('fd-skeleton .sr-only'))).toBe('Loading package sources…');
+    expect(el.querySelectorAll('fd-skeleton .skeleton__item').length).toBe(3);
+    expect(el.querySelector('fd-spinner')).toBeNull();
   });
 
   it('shows the load error with a Retry button that emits retry', () => {
@@ -49,7 +49,7 @@ describe('PackageSourceListComponent', () => {
     fixture.componentInstance.retry.subscribe(() => retried++);
 
     const alert = el.querySelector('[role="alert"]');
-    expect(text(alert)).toContain('Failed to load package sources');
+    expect(text(alert)).toContain("Couldn't load package sources.");
     alert?.querySelector<HTMLButtonElement>('button')?.click();
 
     expect(retried).toBe(1);
@@ -58,9 +58,9 @@ describe('PackageSourceListComponent', () => {
   it('shows the empty state with a link to repositories and no add button', () => {
     const { el } = render({ sources: [] });
 
-    const empty = el.querySelector('.package-source-list__empty');
-    expect(empty?.getAttribute('role')).toBe('status');
-    expect(text(empty?.querySelector('.package-source-list__empty-heading') ?? null)).toBe('No package sources detected');
+    const empty = el.querySelector('fd-empty-state');
+    expect(empty?.parentElement?.getAttribute('role')).toBe('status');
+    expect(text(empty?.querySelector('.empty-state__title') ?? null)).toBe('No package sources detected');
     expect(text(empty)).toContain(
       'None of your monitored repositories declares a NuGet source other than nuget.org in its root nuget.config.',
     );

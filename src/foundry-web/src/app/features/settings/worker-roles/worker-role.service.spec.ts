@@ -99,7 +99,7 @@ describe('WorkerRoleService', () => {
       .flush(null, { status: 500, statusText: 'Server Error' });
 
     // Assert
-    expect(svc.loadError()).toBe('Failed to load worker roles');
+    expect(svc.loadError()).toBe("Couldn't load worker roles.");
   });
 
   it('should ignore a stale response that resolves after a newer request', () => {

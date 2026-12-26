@@ -6,29 +6,6 @@
 }
 
 .repository-list {
-  &__empty {
-    align-items: center;
-    display: flex;
-    flex-direction: column;
-    gap: var(--fd-spacing-sm);
-    padding: var(--fd-spacing-2xl);
-    text-align: center;
-  }
-
-  &__empty-heading {
-    color: var(--fd-text-primary);
-    font-size: 1rem;
-    font-weight: 600;
-    margin: 0;
-  }
-
-  &__empty-description {
-    color: var(--fd-text-secondary);
-    font-size: 0.875rem;
-    margin: 0;
-  }
-
-  &__error,
   &__move-error {
     background: var(--fd-bg-error-subtle);
     border: 1px solid var(--fd-state-failed);
@@ -37,24 +14,6 @@
     font-size: 0.875rem;
     margin-block-end: var(--fd-spacing-md);
     padding: var(--fd-spacing-sm) var(--fd-spacing-md);
-  }
-
-  &__error {
-    align-items: center;
-    display: flex;
-    gap: var(--fd-spacing-md);
-    justify-content: space-between;
-  }
-
-  &__error-message {
-    flex: 1;
-  }
-
-  &__loading {
-    align-items: center;
-    display: flex;
-    justify-content: center;
-    padding: var(--fd-spacing-2xl);
   }
 
   &__reorder-hint {
@@ -292,8 +251,7 @@
     }
   }
 
-  &__btn,
-  &__retry-btn {
+  &__btn {
     @include settings-list-button;
   }
 

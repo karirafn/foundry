@@ -19,6 +19,9 @@ import { RepositoryAddProgressComponent } from '../repository-add-progress/repos
 import { RepositoryAddOutcomeComponent, isCannotPushViolation } from '../repository-add-outcome/repository-add-outcome';
 import { RepositoryService } from '../repository.service';
 import { ProviderIconComponent } from '../../../../shared/components/provider-icon/provider-icon';
+import { EmptyStateComponent } from '../../../../shared/components/empty-state/empty-state';
+import { LoadErrorComponent } from '../../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../../shared/components/skeleton/skeleton';
 import { SpinnerComponent } from '../../../../shared/components/spinner/spinner';
 import { TooltipDirective } from '../../../../shared/directives/tooltip/tooltip.directive';
 import { unreachableExplanation, rateLimitTooltip } from '../repository-eligibility-unreachable.util';
@@ -56,6 +59,9 @@ function problemToneOf(repo: RepositorySummary): RepositoryStatusTone {
     RouterLink,
     RepositoryAddProgressComponent,
     RepositoryAddOutcomeComponent,
+    EmptyStateComponent,
+    LoadErrorComponent,
+    SkeletonComponent,
     ProviderIconComponent,
     SpinnerComponent,
     TooltipDirective,
@@ -70,31 +76,19 @@ function problemToneOf(repo: RepositorySummary): RepositoryStatusTone {
       aria-atomic="true"
     >{{ _announcement() }}</span>
 
-    @if (error()) {
-      <div class="repository-list__error" role="alert">
-        <span class="repository-list__error-message">{{ error() }}</span>
-        <button
-          class="repository-list__retry-btn"
-          type="button"
-          (click)="retry.emit()"
-        >Retry</button>
-      </div>
+    @if (error(); as errorMessage) {
+      <fd-load-error [message]="errorMessage" (retry)="retry.emit()" />
     }
 
     @if (loading()) {
-      <div class="repository-list__loading" role="status" aria-label="Loading repositories">
-        <fd-spinner [size]="24" />
-        <span class="sr-only">Loading repositories</span>
-      </div>
+      <fd-skeleton label="Loading repositories…" [count]="3" />
     }
 
     @if (!loading() && !error() && repositories().length === 0) {
-      <div class="repository-list__empty">
-        <p class="repository-list__empty-heading">No repositories monitored</p>
-        <p class="repository-list__empty-description">
-          Add your first repository to start monitoring for issues.
-        </p>
-      </div>
+      <fd-empty-state
+        title="No repositories monitored"
+        detail="Add your first repository to start monitoring for issues."
+      />
     }
 
     @if (!loading() && !error() && repositories().length > 0) {

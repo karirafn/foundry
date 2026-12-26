@@ -5,24 +5,6 @@
 }
 
 .unclaimed-repository-list {
-  &__error {
-    align-items: center;
-    background: var(--fd-bg-error-subtle);
-    border: 1px solid var(--fd-state-failed);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-error);
-    display: flex;
-    font-size: 0.875rem;
-    gap: var(--fd-spacing-md);
-    margin-block-end: var(--fd-spacing-md);
-    padding: var(--fd-spacing-sm) var(--fd-spacing-md);
-  }
-
-  &__error-message {
-    flex: 1;
-  }
-
-  &__retry-btn,
   &__recheck-btn {
     @include settings-list-button;
   }
