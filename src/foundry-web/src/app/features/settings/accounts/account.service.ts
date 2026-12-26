@@ -4,11 +4,15 @@ import { TimeoutError, firstValueFrom } from 'rxjs';
 import { timeout } from 'rxjs/operators';
 import { extractErrorMessage } from '../../../core/http/extract-error-message';
 import { LoadOutcome } from '../../../core/models/load-outcome';
-import { DeleteFailure, deleteFailureFrom } from '../delete-failure/delete-failure.model';
+import { DELETE_FAILED_ERROR, DeleteFailure, deleteFailureFrom } from '../delete-failure/delete-failure.model';
 import { AccountSummary, AffectedRepository, CreateAccountConflictResponse, CreateAccountRequest, CredentialCreationResult, CredentialUpdateResult, NamespaceConflict, ProviderType, TakeoverValidationResponse, TokenRequirements, TokenValidationResult, UpdateAccountConflictResponse, UpdateAccountRequest, ValidateTokenRequest } from './account.model';
 import { ToastService } from '../../../core/services/toast.service';
 import { AccountPresenceService } from '../../../core/services/account-presence.service';
 
+const LOAD_ACCOUNTS_ERROR = "Couldn't load accounts.";
+const ADD_ACCOUNT_ERROR = "Couldn't add the account. Try again.";
+const UPDATE_ACCOUNT_ERROR = "Couldn't update the account. Try again.";
+const VALIDATE_TOKEN_ERROR = "Couldn't check the token. Try again.";
 const API_BASE = '/api/accounts';
 const PROVIDERS_API_BASE = '/api/providers';
 const TOAST_ALL_RETAINED = 'Token updated. All repositories retained their access.';
@@ -16,6 +20,13 @@ const TOAST_ALL_RETAINED = 'Token updated. All repositories retained their acces
 // an error even though the server may have applied the change. A subsequent retry reaches the
 // 409-conflict path, which is the recovery mechanism for this failure mode.
 const MUTATION_TIMEOUT_MS = 60_000;
+
+const FALLBACK_MESSAGES: ReadonlySet<string> = new Set([ADD_ACCOUNT_ERROR, UPDATE_ACCOUNT_ERROR, DELETE_FAILED_ERROR]);
+
+// A fallback sentence already says what failed, so a prefix would repeat it to a screen reader.
+function accountAnnouncement(verb: 'add' | 'update' | 'delete', message: string): string {
+  return FALLBACK_MESSAGES.has(message) ? message : `Could not ${verb} account: ${message}`;
+}
 
 @Injectable({ providedIn: 'root' })
 export class AccountService {
@@ -85,7 +96,7 @@ export class AccountService {
         },
         error: (err: HttpErrorResponse) => {
           console.error(err);
-          this._loadErrorSignal.set(extractErrorMessage(err) ?? err.message);
+          this._loadErrorSignal.set(extractErrorMessage(err) ?? LOAD_ACCOUNTS_ERROR);
           this._loadingSignal.set(false);
           resolve('failed');
         },
@@ -130,9 +141,9 @@ export class AccountService {
                 this._savingSignal.set(false);
                 return;
               }
-              const message = body?.message ?? extractErrorMessage(err) ?? err.message;
+              const message = body?.message ?? extractErrorMessage(err) ?? ADD_ACCOUNT_ERROR;
               this._saveErrorSignal.set(message);
-              this._srAnnouncementSignal.set(`Could not add account: ${message}`);
+              this._srAnnouncementSignal.set(accountAnnouncement('add', message));
               this._savingSignal.set(false);
               this._saveSuccessSignal.set(false);
               return;
@@ -141,15 +152,15 @@ export class AccountService {
               const body = err.error as TakeoverValidationResponse;
               const message = `Invalid namespaces for takeover: ${body.invalidNamespaces.join(', ')}.`;
               this._saveErrorSignal.set(message);
-              this._srAnnouncementSignal.set(`Could not add account: ${message}`);
+              this._srAnnouncementSignal.set(accountAnnouncement('add', message));
               this._savingSignal.set(false);
               this._saveSuccessSignal.set(false);
               return;
             }
           }
-          const message = extractErrorMessage(err) ?? err.message;
+          const message = extractErrorMessage(err) ?? ADD_ACCOUNT_ERROR;
           this._saveErrorSignal.set(message);
-          this._srAnnouncementSignal.set(`Could not add account: ${message}`);
+          this._srAnnouncementSignal.set(accountAnnouncement('add', message));
           this._savingSignal.set(false);
           this._saveSuccessSignal.set(false);
         },
@@ -186,16 +197,16 @@ export class AccountService {
           console.error(err);
           if (!(err instanceof TimeoutError) && err.status === 409) {
             const body = err.error as UpdateAccountConflictResponse;
-            const message = body?.message ?? extractErrorMessage(err) ?? err.message;
+            const message = body?.message ?? extractErrorMessage(err) ?? UPDATE_ACCOUNT_ERROR;
             this._saveErrorSignal.set(message);
-            this._srAnnouncementSignal.set(`Could not update account: ${message}`);
+            this._srAnnouncementSignal.set(accountAnnouncement('update', message));
             this._savingSignal.set(false);
             this._saveSuccessSignal.set(false);
             return;
           }
-          const message = extractErrorMessage(err) ?? err.message;
+          const message = extractErrorMessage(err) ?? UPDATE_ACCOUNT_ERROR;
           this._saveErrorSignal.set(message);
-          this._srAnnouncementSignal.set(`Could not update account: ${message}`);
+          this._srAnnouncementSignal.set(accountAnnouncement('update', message));
           this._savingSignal.set(false);
           this._saveSuccessSignal.set(false);
         },
@@ -226,7 +237,7 @@ export class AccountService {
           this._deleteFailureSignal.set(failure);
           // A refusal is announced once, by the page's alert region listing the blocking issues.
           this._srAnnouncementSignal.set(
-            failure.kind === 'refused' ? '' : `Could not delete account: ${failure.message}`
+            failure.kind === 'refused' ? '' : accountAnnouncement('delete', failure.message)
           );
           this._deletingAccountIdSignal.set(null);
         },
@@ -271,7 +282,7 @@ export class AccountService {
       },
       error: (err: HttpErrorResponse) => {
         console.error(err);
-        this._validationErrorSignal.set(extractErrorMessage(err) ?? err.message);
+        this._validationErrorSignal.set(extractErrorMessage(err) ?? VALIDATE_TOKEN_ERROR);
         this._validatingSignal.set(false);
       },
     });

@@ -3,6 +3,8 @@ import { TimeoutError } from 'rxjs';
 import { extractErrorMessage } from '../../../core/http/extract-error-message';
 import { IssueState } from '../../../shared/utils/issue-state';
 
+export const DELETE_FAILED_ERROR = 'The request failed. Try again.';
+
 export type BlockingIssueState = Extract<
   IssueState,
   'triage_in_progress' | 'in_progress' | 'revision_in_progress' | 'review_in_progress'
@@ -38,7 +40,7 @@ export function deleteFailureFrom(err: HttpErrorResponse | TimeoutError): Delete
     return { kind: 'refused', blockingIssues };
   }
 
-  return { kind: 'failed', message: extractErrorMessage(err) ?? err.message };
+  return { kind: 'failed', message: extractErrorMessage(err) ?? DELETE_FAILED_ERROR };
 }
 
 function parseBlockingIssues(body: unknown): [BlockingIssue, ...BlockingIssue[]] | null {
