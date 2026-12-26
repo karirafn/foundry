@@ -6,24 +6,11 @@
   gap: var(--fd-spacing-md);
 
   &__cancel-link {
+    @include action-button;
+    @include action-button-quiet;
     align-self: flex-start;
-    background: transparent;
-    border: none;
-    color: var(--fd-text-link);
-    cursor: pointer;
-    font-size: 0.875rem;
-    padding: 0;
-    text-decoration: none;
-
-    &:hover {
-      text-decoration: underline;
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-      border-radius: var(--fd-radius-sm);
-    }
   }
+
 
   &__heading {
     color: var(--fd-text-primary);
@@ -68,12 +55,10 @@
   }
 
   &__select {
-    @include input-control;
+    @include field-control;
     appearance: auto;
     color: var(--fd-text-primary);
     font-size: 0.875rem;
-    min-height: 40px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
     width: 100%;
 
     &:focus-visible {
@@ -82,11 +67,9 @@
   }
 
   &__input {
-    @include input-control;
+    @include field-control;
     color: var(--fd-text-primary);
     font-size: 0.875rem;
-    min-height: 40px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
     width: 100%;
 
     &--narrow {
@@ -244,25 +227,10 @@
   }
 
   &__picker-retry-btn {
-    background: transparent;
-    border: 1px solid var(--fd-state-failed);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-error);
-    cursor: pointer;
+    @include action-button;
     flex-shrink: 0;
-    font-size: 0.8125rem;
-    min-height: 32px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-sm);
-
-    &:hover {
-      background: rgba(218, 54, 51, 0.1);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--fd-state-failed);
-      outline-offset: 2px;
-    }
   }
+
 
   &__toggle {
     accent-color: var(--fd-text-link);
@@ -318,29 +286,13 @@
   }
 
   &__save-btn {
+    @include action-button;
+    @include action-button-primary;
+    align-items: center;
     align-self: flex-start;
-    background: transparent;
-    border: 1px solid var(--fd-text-link);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-link);
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 500;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-    transition: background 0.15s ease;
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.5;
-    }
-
-    &:not(:disabled):hover {
-      background: var(--fd-bg-card-hover);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
+    display: inline-flex;
+    gap: var(--fd-spacing-sm);
+    justify-content: center;
   }
+
 }

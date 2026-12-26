@@ -120,8 +120,8 @@ describe('RepositoryFormComponent', () => {
     }).compileComponents();
   });
 
-  // Cycle 1: add mode renders heading "Add Repository"
-  it('should render "Add Repository" heading in add mode', () => {
+  // Cycle 1: add mode renders heading "Add repository"
+  it('should render "Add repository" heading in add mode', () => {
     // Arrange
 
     // Act
@@ -129,11 +129,11 @@ describe('RepositoryFormComponent', () => {
 
     // Assert
     const heading = el.querySelector('.repository-form__heading');
-    expect(heading?.textContent?.trim()).toBe('Add Repository');
+    expect(heading?.textContent?.trim()).toBe('Add repository');
   });
 
-  // Cycle 2: edit mode renders heading "Edit Repository"
-  it('should render "Edit Repository" heading in edit mode', () => {
+  // Cycle 2: edit mode renders heading "Edit repository"
+  it('should render "Edit repository" heading in edit mode', () => {
     // Arrange
 
     // Act
@@ -141,7 +141,7 @@ describe('RepositoryFormComponent', () => {
 
     // Assert
     const heading = el.querySelector('.repository-form__heading');
-    expect(heading?.textContent?.trim()).toBe('Edit Repository');
+    expect(heading?.textContent?.trim()).toBe('Edit repository');
   });
 
   // Cycle 3: cancel link renders and emits cancel
@@ -619,15 +619,87 @@ describe('RepositoryFormComponent', () => {
     expect(btn.disabled).toBe(true);
   });
 
-  it('should enable save button in edit mode when no saving', () => {
-    // Arrange
+  function saveButton(el: HTMLElement): HTMLButtonElement {
+    return el.querySelector('.repository-form__save-btn') as HTMLButtonElement;
+  }
 
-    // Act
+  function typeInto(fixture: { detectChanges(): void }, el: HTMLElement, selector: string, value: string): void {
+    const input = el.querySelector(selector) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  it('should disable save button in edit mode while nothing differs from the saved repository', () => {
     const { el } = setup({ repository: MOCK_REPOSITORY, saving: false });
 
-    // Assert
-    const btn = el.querySelector('.repository-form__save-btn') as HTMLButtonElement;
-    expect(btn.disabled).toBe(false);
+    expect(saveButton(el).disabled).toBe(true);
+  });
+
+  it('should enable save button in edit mode once the poll interval differs', () => {
+    const { el, fixture } = setup({ repository: MOCK_REPOSITORY });
+
+    typeInto(fixture, el, '#repository-poll-interval', '10');
+
+    expect(saveButton(el).disabled).toBe(false);
+  });
+
+  it('should disable save button again when an edit is undone', () => {
+    const { el, fixture } = setup({ repository: MOCK_REPOSITORY });
+    typeInto(fixture, el, '#repository-poll-interval', '10');
+
+    typeInto(fixture, el, '#repository-poll-interval', '5');
+
+    expect(saveButton(el).disabled).toBe(true);
+  });
+
+  it('should enable save button when the worker limit differs', () => {
+    const { el, fixture } = setup({ repository: MOCK_REPOSITORY });
+
+    typeInto(fixture, el, '#repository-max-workers', '3');
+
+    expect(saveButton(el).disabled).toBe(false);
+  });
+
+  it('should keep save disabled when a null poll interval stays empty', () => {
+    const { el } = setup({ repository: { ...MOCK_REPOSITORY, pollIntervalSeconds: null } });
+
+    expect(saveButton(el).disabled).toBe(true);
+  });
+
+  it('should keep save disabled when the worker limit is emptied and the saved limit is the default', () => {
+    const { el, fixture } = setup({ repository: MOCK_REPOSITORY });
+    typeInto(fixture, el, '#repository-max-workers', '');
+
+    expect(saveButton(el).disabled).toBe(true);
+  });
+
+  it('should enable save button when the worker limit is emptied and the saved limit is not the default', () => {
+    const { el, fixture } = setup({ repository: { ...MOCK_REPOSITORY, maxConcurrentWorkers: 3 } });
+    typeInto(fixture, el, '#repository-max-workers', '');
+
+    expect(saveButton(el).disabled).toBe(false);
+  });
+
+  it('should enable save button when the review pull requests setting is toggled', () => {
+    const { el, fixture } = setup({ repository: MOCK_REPOSITORY });
+
+    const checkboxes = Array.from(el.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
+    const toggle = checkboxes[checkboxes.length - 1];
+    toggle.click();
+    fixture.detectChanges();
+
+    expect(saveButton(el).disabled).toBe(false);
+  });
+
+  it('should keep save enabled in edit mode after a failed save leaves the edits in place', () => {
+    const { el, fixture } = setup({ repository: MOCK_REPOSITORY });
+    typeInto(fixture, el, '#repository-poll-interval', '10');
+
+    fixture.componentRef.setInput('saveError', 'Could not save');
+    fixture.detectChanges();
+
+    expect(saveButton(el).disabled).toBe(false);
   });
 
   // Cycle 18: save emits CreateRepositoryRequest in add mode

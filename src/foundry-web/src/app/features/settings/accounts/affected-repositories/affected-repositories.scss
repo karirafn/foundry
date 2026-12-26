@@ -1,3 +1,4 @@
+@use '../../../../../styles/controls' as *;
 .affected-repositories {
   background: var(--fd-bg-card);
   border: 1px solid var(--fd-border-default);
@@ -26,27 +27,11 @@
   }
 
   &__dismiss {
+    @include action-button(nowrap);
+    @include action-button-quiet;
     align-self: flex-start;
-    background: transparent;
-    border: none;
-    color: var(--fd-text-link);
-    cursor: pointer;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding-inline: var(--fd-spacing-sm);
-    text-decoration: none;
-    white-space: nowrap;
-
-    &:hover {
-      text-decoration: underline;
-    }
-
-    &:focus-visible {
-      border-radius: var(--fd-radius-sm);
-      outline: 2px solid var(--fd-text-link);
-      outline-offset: 2px;
-    }
   }
+
 
   &__list {
     display: flex;

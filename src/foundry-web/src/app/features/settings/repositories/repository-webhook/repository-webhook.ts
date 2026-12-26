@@ -141,7 +141,7 @@ import {
                 class="repository-webhook__btn repository-webhook__btn--primary"
                 [disabled]="_marking()"
                 (click)="onMarkRegistered()"
-              >{{ _marking() ? 'Saving...' : "I've added the webhook" }}</button>
+              >{{ _marking() ? 'Saving…' : "I've added the webhook" }}</button>
             }
           }
         }

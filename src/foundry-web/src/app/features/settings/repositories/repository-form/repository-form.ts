@@ -56,7 +56,7 @@ const MAX_WORKER_LIMIT = 20;
       }
 
       <h2 class="repository-form__heading" #formHeading tabindex="-1">
-        {{ _isEditMode() ? 'Edit Repository' : 'Add Repository' }}
+        {{ _isEditMode() ? 'Edit repository' : 'Add repository' }}
       </h2>
 
       @if (outcome(); as result) {
@@ -440,6 +440,22 @@ export class RepositoryFormComponent implements OnInit {
     return `repo-option-${index}`;
   });
 
+  private readonly _isEditDirty: Signal<boolean> = computed(() => {
+    const saved = this.repository();
+    if (saved === null) {
+      return false;
+    }
+    const minutes = this._pollIntervalMinutes();
+    const workers = this._maxConcurrentWorkers();
+    return (minutes === '' ? null : minutes * SECONDS_PER_MINUTE) !== saved.pollIntervalSeconds
+      || (workers === '' ? DEFAULT_MAX_CONCURRENT_WORKERS : Math.trunc(workers))
+        !== saved.maxConcurrentWorkers
+      || this._isActive() !== saved.isActive
+      || this._rebaseAfterRun() !== saved.rebaseAfterRun
+      || this._mergeWhenChecksPass() !== saved.mergeWhenChecksPass
+      || this._reviewPullRequests() !== saved.reviewPullRequests;
+  });
+
   protected readonly _canSave: Signal<boolean> = computed(() => {
     if (this.saving()) {
       return false;
@@ -453,7 +469,7 @@ export class RepositoryFormComponent implements OnInit {
       return false;
     }
     if (this._isEditMode()) {
-      return true;
+      return this._isEditDirty();
     }
     return !!this._selectedAccountId() && !!this._repoSlug();
   });

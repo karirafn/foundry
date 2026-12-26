@@ -102,18 +102,8 @@
   }
 
   &__icon-btn {
-    @include settings-list-icon-button;
-  }
-
-  &__edit-btn {
-    @include settings-list-icon-button-tone(
-      var(--fd-text-link),
-      color-mix(in srgb, var(--fd-text-link) 10%, transparent)
-    );
-  }
-
-  &__delete-btn {
-    @include settings-list-icon-button-tone(var(--fd-text-error), var(--fd-bg-error-subtle));
+    @include action-button;
+    @include action-button-icon;
   }
 
   &__problem {
@@ -129,11 +119,11 @@
   }
 
   &__btn {
-    @include settings-list-button;
+    @include action-button(nowrap);
   }
 
   &__btn--primary {
-    @include settings-list-button-primary;
+    @include action-button-primary;
   }
 }
 

@@ -9,6 +9,19 @@
   border-radius: var(--fd-radius-sm);
 }
 
+// A text input, number input or select: 36px tall (44px under a coarse pointer). Callers whose value
+// is code, such as tokens and URLs, set the mono font family after including it.
+@mixin field-control {
+  @include input-control;
+  font-size: 0.875rem;
+  min-height: 36px;
+  padding: 0 var(--fd-spacing-md);
+
+  @media (any-pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
 // Tinted callout surface: a tinted background and a full border with a thicker leading edge.
 // Callers lay out the content and choose the text colours.
 @mixin tone-callout($bg, $border, $padding: var(--fd-spacing-xs) var(--fd-spacing-md)) {
