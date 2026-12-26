@@ -198,3 +198,8 @@ input[type='radio'] {
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+/* Spinner of the system banners; the system-banner mixins reference it by name. */
+@keyframes fd-banner-spin {
+  to { transform: rotate(360deg); }
+}
