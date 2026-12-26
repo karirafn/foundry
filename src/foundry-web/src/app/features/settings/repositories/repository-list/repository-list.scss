@@ -172,20 +172,12 @@
   }
 
   &__icon-btn {
-    @include settings-list-icon-button;
-  }
+    @include action-button;
+    @include action-button-icon;
 
-  &__delete-btn {
-    @include settings-list-icon-button-tone(var(--fd-text-error), var(--fd-bg-error-subtle));
-  }
-
-  &__move-btn {
-    @include settings-list-icon-button-tone(var(--fd-text-primary), var(--fd-border-muted));
-
-    color: var(--fd-text-secondary);
-
-    &:disabled {
-      opacity: 0.3;
+    svg {
+      height: 15px;
+      width: 15px;
     }
   }
 
@@ -252,11 +244,11 @@
   }
 
   &__btn {
-    @include settings-list-button;
+    @include action-button(nowrap);
   }
 
   &__btn--primary {
-    @include settings-list-button-primary;
+    @include action-button-primary;
   }
 }
 

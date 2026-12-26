@@ -1,3 +1,4 @@
+@use '../../../../../styles/controls' as *;
 @use '../../../../../styles/settings-list' as *;
 
 :host {
@@ -42,11 +43,11 @@
   }
 
   &__btn {
-    @include settings-list-button;
+    @include action-button(nowrap);
   }
 
   &__btn--primary {
-    @include settings-list-button-primary;
+    @include action-button-primary;
   }
 
   &__delete-error {

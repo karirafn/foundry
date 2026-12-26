@@ -86,27 +86,11 @@
   }
 
   &__btn {
+    @include action-button;
     align-self: flex-start;
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-primary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
-
-    &:focus-visible {
-      @include focus-ring;
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.6;
-    }
 
     &--primary {
-      border-color: var(--fd-text-link);
-      color: var(--fd-text-link);
+      @include action-button-primary;
     }
   }
 

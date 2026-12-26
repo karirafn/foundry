@@ -1,3 +1,4 @@
+@use '../../../../../styles/controls' as *;
 @use '../../../../../styles/settings-list' as *;
 
 :host {
@@ -6,7 +7,7 @@
 
 .unclaimed-repository-list {
   &__recheck-btn {
-    @include settings-list-button;
+    @include action-button(nowrap);
   }
 
   &__list {
@@ -35,11 +36,13 @@
   }
 
   &__icon-btn {
-    @include settings-list-icon-button;
-  }
+    @include action-button;
+    @include action-button-icon;
 
-  &__delete-btn {
-    @include settings-list-icon-button-tone(var(--fd-text-error), var(--fd-bg-error-subtle));
+    svg {
+      height: 15px;
+      width: 15px;
+    }
   }
 
   &__problem {

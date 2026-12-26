@@ -109,4 +109,21 @@ describe('unclaimed repository list layout', () => {
     expect(button.left).toBeGreaterThanOrEqual(problem.left);
     expect(button.right).toBeLessThanOrEqual(problem.right + 0.5);
   });
+
+  it('sizes the icon inside each icon button to 15px', async () => {
+    // Arrange
+    const host = await render(800);
+
+    // Act
+    const icons = Array.from(host.querySelectorAll<SVGElement>('.unclaimed-repository-list__icon-btn svg')).map(svg => {
+      const box = svg.getBoundingClientRect();
+      return [box.width, box.height];
+    });
+
+    // Assert
+    expect(icons.length).toBeGreaterThan(0);
+    for (const size of icons) {
+      expect(size).toEqual([15, 15]);
+    }
+  });
 });
