@@ -46,7 +46,7 @@ const HEADING_SELECTOR = 'h1, h2';
 
       @if (!settingsService.loading() && !settingsService.loadError()) {
         <div class="settings-layout__body">
-          <nav class="settings-layout__sidebar" aria-label="Settings navigation">
+          <nav #sidebar class="settings-layout__sidebar" aria-label="Settings navigation">
             <a
               class="settings-layout__nav-link"
               routerLink="dispatch"
@@ -135,6 +135,15 @@ export class SettingsLayoutComponent implements OnInit {
   private readonly _router = inject(Router);
   private readonly _injector = inject(Injector);
 
+  private _sidebar?: ElementRef<HTMLElement>;
+
+  // The nav exists only after settings load, so the first scroll waits for it to render.
+  @ViewChild('sidebar') private set sidebar(value: ElementRef<HTMLElement> | undefined) {
+    this._sidebar = value;
+    if (value) {
+      afterNextRender(() => this._scrollActiveLinkIntoView(), { injector: this._injector });
+    }
+  }
   @ViewChild('contentSection') private readonly _contentSection?: ElementRef<HTMLElement>;
 
   constructor() {
@@ -148,6 +157,7 @@ export class SettingsLayoutComponent implements OnInit {
         runInInjectionContext(this._injector, () => {
           afterNextRender(() => {
             this._moveFocusToContent();
+            this._scrollActiveLinkIntoView();
           });
         });
       });
@@ -155,6 +165,31 @@ export class SettingsLayoutComponent implements OnInit {
 
   ngOnInit(): void {
     this.settingsService.loadSettings();
+  }
+
+  private _scrollActiveLinkIntoView(): void {
+    const nav = this._sidebar?.nativeElement;
+    if (!nav || typeof nav.scrollTo !== 'function' || nav.scrollWidth <= nav.clientWidth) {
+      return;
+    }
+    // The router's own state is read because routerLinkActive updates after this callback runs.
+    const link = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a[href]')).find((a) =>
+      this._router.isActive(a.getAttribute('href')!, {
+        paths: 'subset',
+        queryParams: 'ignored',
+        fragment: 'ignored',
+        matrixParams: 'ignored',
+      }),
+    );
+    if (!link) {
+      return;
+    }
+    const reduceMotion =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    nav.scrollTo({
+      left: link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2,
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
   }
 
   private _moveFocusToContent(): void {
