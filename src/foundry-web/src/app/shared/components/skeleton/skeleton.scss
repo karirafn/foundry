@@ -1,0 +1,86 @@
+@use '../../../../styles/breakpoints' as *;
+
+:host {
+  display: block;
+}
+
+.skeleton {
+  animation: skeleton-fade 1.6s ease-in-out infinite;
+}
+
+.skeleton--list {
+  background: var(--fd-bg-card);
+  border: 1px solid var(--fd-border-default);
+  border-radius: var(--fd-radius-md);
+  overflow: hidden;
+
+  .skeleton__item {
+    align-items: center;
+    display: flex;
+    gap: var(--fd-spacing-md);
+    height: 44px;
+    padding: 0 var(--fd-spacing-md);
+
+    & + .skeleton__item {
+      border-top: 1px solid var(--fd-border-default);
+    }
+  }
+
+  .skeleton__bar {
+    background: var(--fd-progress-track);
+    border-radius: var(--fd-radius-sm);
+    height: 0.75rem;
+    width: 4rem;
+
+    &:nth-child(2) {
+      flex: 1;
+    }
+  }
+}
+
+.skeleton--tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-spacing-xl);
+}
+
+.skeleton__tiles {
+  display: grid;
+  gap: var(--fd-spacing-lg);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.skeleton__tile {
+  background: var(--fd-progress-track);
+  border-radius: var(--fd-radius-md);
+}
+
+.skeleton__tiles--small .skeleton__tile {
+  height: 6rem;
+}
+
+.skeleton__tiles--large .skeleton__tile {
+  height: 16rem;
+}
+
+@media (min-width: $compact-breakpoint) {
+  .skeleton__tiles--small {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .skeleton__tiles--large {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@keyframes skeleton-fade {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none !important;
+  }
+}

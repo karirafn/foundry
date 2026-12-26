@@ -10,10 +10,7 @@
     <fd-range-filter class="statistics-page__filter" [value]="range()" [caption]="caption()" (changed)="select($event)" />
 
     @if (failed()) {
-      <div class="statistics-page__error" role="alert">
-        <span>Statistics could not be loaded.</span>
-        <button type="button" class="statistics-page__retry" (click)="load()">Retry</button>
-      </div>
+      <fd-load-error message="Couldn't load statistics." (retry)="load()" />
     }
 
     @if (view(); as view) {
@@ -29,7 +26,7 @@
         <fd-reliability-section [cards]="view.reliability" />
       </div>
     } @else if (loading()) {
-      <p class="statistics-page__loading" role="status">Loading statistics…</p>
+      <fd-skeleton label="Loading statistics…" variant="tile" [count]="4" [largeCount]="3" />
     }
   </div>
 </section>

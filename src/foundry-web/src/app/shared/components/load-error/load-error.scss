@@ -1,0 +1,24 @@
+@use '../../../../styles/controls' as *;
+
+.load-error {
+  @include tone-callout(var(--fd-bg-error-subtle), var(--fd-state-failed), var(--fd-spacing-sm) var(--fd-spacing-md));
+  align-items: center;
+  display: flex;
+  gap: var(--fd-spacing-md);
+}
+
+.load-error__icon {
+  color: var(--fd-text-error);
+  flex: none;
+}
+
+.load-error__message {
+  color: var(--fd-text-primary);
+  flex: 1;
+  min-width: 0;
+}
+
+.load-error__retry {
+  @include action-button(nowrap);
+  flex: none;
+}

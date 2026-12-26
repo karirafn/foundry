@@ -59,81 +59,7 @@
 }
 
 .suggestions-page__skeletons {
-  display: flex;
   max-width: 72rem;
-  flex-direction: column;
-  gap: var(--fd-spacing-sm);
-}
-
-.suggestions-page__skeleton {
-  background: var(--fd-bg-card);
-  border: 1px solid var(--fd-border-default);
-  border-radius: var(--fd-radius-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--fd-spacing-sm);
-  padding: var(--fd-spacing-md) var(--fd-spacing-lg);
-}
-
-.suggestions-page__skeleton-line {
-  animation: fd-skeleton-shimmer 1.4s ease-in-out infinite;
-  background: linear-gradient(
-    90deg,
-    var(--fd-border-default) 0%,
-    var(--fd-bg-card-hover) 50%,
-    var(--fd-border-default) 100%
-  );
-  background-size: 200% 100%;
-  border-radius: var(--fd-radius-sm);
-  display: block;
-  height: 0.9375rem;
-  width: 70%;
-
-  &--short {
-    height: 0.75rem;
-    width: 40%;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-    background: var(--fd-border-default);
-  }
-}
-
-.suggestions-page__error {
-  align-items: center;
-  display: flex;
-  flex-direction: column;
-  gap: var(--fd-spacing-md);
-  padding: var(--fd-spacing-2xl);
-  text-align: center;
-}
-
-.suggestions-page__error-message {
-  color: var(--fd-text-error);
-  font-size: 1rem;
-}
-
-.suggestions-page__empty {
-  align-items: center;
-  display: flex;
-  flex-direction: column;
-  gap: var(--fd-spacing-sm);
-  padding: var(--fd-spacing-2xl) var(--fd-spacing-lg);
-  text-align: center;
-}
-
-.suggestions-page__empty-title {
-  color: var(--fd-text-primary);
-  font-size: 1rem;
-  font-weight: 600;
-  margin: 0;
-}
-
-.suggestions-page__empty-detail {
-  color: var(--fd-text-secondary);
-  font-size: 0.875rem;
-  margin: 0;
 }
 
 .suggestions-page__result {
@@ -184,14 +110,8 @@
 }
 
 .suggestions-page__load-more-error {
-  align-items: center;
-  color: var(--fd-text-error);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 0.875rem;
-  gap: var(--fd-spacing-sm);
-  justify-content: center;
   margin-top: var(--fd-spacing-md);
+  max-width: 72rem;
 }
 
 .suggestions-page__button {

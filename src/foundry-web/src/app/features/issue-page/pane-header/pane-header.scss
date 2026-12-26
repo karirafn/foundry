@@ -64,14 +64,8 @@
 }
 
 .pane-header__bar {
-  animation: fd-skeleton-shimmer 1.5s ease-in-out infinite;
-  background: linear-gradient(
-    90deg,
-    var(--fd-border-default) 0%,
-    var(--fd-bg-card-hover) 50%,
-    var(--fd-border-default) 100%
-  );
-  background-size: 200% 100%;
+  animation: skeleton-fade 1.6s ease-in-out infinite;
+  background: var(--fd-progress-track);
   border-radius: var(--fd-radius-sm);
   display: block;
   height: 1.125rem;
@@ -81,5 +75,17 @@
   &--short {
     height: 0.875rem;
     width: 4rem;
+  }
+}
+
+@keyframes skeleton-fade {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-header__bar {
+    animation: none !important;
   }
 }

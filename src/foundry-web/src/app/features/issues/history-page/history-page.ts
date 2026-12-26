@@ -1,4 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnInit, Signal, computed, inject, viewChild } from '@angular/core';
+import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { IssueService } from '../issue.service';
 import { DatePipe } from '@angular/common';
 import { BoardRowComponent } from '../../board/board-row/board-row';
@@ -7,8 +10,7 @@ import { postmortemLine, postmortemState } from '../../issue-page/pane-postmorte
 import { IssueSummary } from '../issue.model';
 import { formatHistoryMarker } from './history-marker.format';
 
-const SKELETON_COUNT = 4;
-const EMPTY_MESSAGE = 'No resolved issues yet. Completed issues appear here.';
+const EMPTY_MESSAGE = 'No completed issues yet. Issues appear here once Foundry finishes them.';
 
 /** History: completed issues, newest first, each as the board's row. */
 @Component({
@@ -17,6 +19,9 @@ const EMPTY_MESSAGE = 'No resolved issues yet. Completed issues appear here.';
     BoardRowComponent,
     LifecycleBarComponent,
     DatePipe,
+    EmptyStateComponent,
+    LoadErrorComponent,
+    SkeletonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './history-page.html',
@@ -25,9 +30,6 @@ const EMPTY_MESSAGE = 'No resolved issues yet. Completed issues appear here.';
 export class HistoryPageComponent implements OnInit {
   protected readonly issueService = inject(IssueService);
   private readonly _resolvedHeading = viewChild.required<ElementRef<HTMLHeadingElement>>('resolvedHeading');
-
-  protected readonly skeletonPlaceholders = Array.from({ length: SKELETON_COUNT }, (_, i) => i);
-  protected readonly emptyMessage = EMPTY_MESSAGE;
 
   // The count before the latest Load more, so the announcement can name how many it added.
   private _preLoadMoreCount = 0;

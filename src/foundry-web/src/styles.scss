@@ -193,12 +193,6 @@ input[type='radio'] {
   border: 0;
 }
 
-/* Global utility keyframe — shared by skeleton components (board page, history page, etc.) */
-@keyframes fd-skeleton-shimmer {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
 /* Spinner of the system banners; the system-banner mixins reference it by name. */
 @keyframes fd-banner-spin {
   to { transform: rotate(360deg); }

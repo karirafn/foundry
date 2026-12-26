@@ -61,21 +61,3 @@
     flex: 1;
   }
 }
-
-.statistics-page__loading {
-  color: var(--fd-text-secondary);
-  font-size: 0.875rem;
-  margin: 0;
-}
-
-.statistics-page__error {
-  @include tone-callout(var(--fd-bg-error-subtle), var(--fd-text-error), var(--fd-spacing-sm) var(--fd-spacing-md));
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--fd-spacing-md);
-}
-
-.statistics-page__retry {
-  @include action-button(nowrap);
-}

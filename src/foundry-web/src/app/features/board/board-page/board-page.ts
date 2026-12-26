@@ -11,6 +11,9 @@ import {
 } from '@angular/core';
 import { LoadOutcome, combineOutcomes } from '../../../core/models/load-outcome';
 import { SettingsService } from '../../../core/services/settings.service';
+import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { ConnectionGateComponent } from '../../../shared/components/connection-gate/connection-gate';
 import { DispatchCapacityService } from '../../../core/services/dispatch-capacity.service';
 import { RepositoryService } from '../../settings/repositories/repository.service';
@@ -36,6 +39,9 @@ const STALE_QUEUE_MESSAGE = 'Queue order may be out of date';
   imports: [
     ConnectionGateComponent,
     DispatchControlsComponent,
+    EmptyStateComponent,
+    LoadErrorComponent,
+    SkeletonComponent,
     NeedsGroupComponent,
     StartedGroupComponent,
     QueueGroupComponent,

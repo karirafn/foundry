@@ -10,21 +10,15 @@
       </header>
 
       @if (issueService.loadError()) {
-        <div class="board-page__error" role="alert">
-          <span>Couldn't load the board.</span>
-          <button type="button" class="board-page__retry" (click)="retryLoad()">Retry</button>
-        </div>
+        <fd-load-error [message]="issueService.loadError()!" (retry)="retryLoad()" />
       } @else if (empty()) {
-        <p class="board-page__empty">
-          Nothing is in flight. Add the <code>{{ triggerLabel }}</code> label to an issue to start
-          work.
-        </p>
+        <fd-empty-state title="Nothing in flight">
+          <p class="board-page__empty-detail">
+            Add the <code>{{ triggerLabel }}</code> label to an issue to start work.
+          </p>
+        </fd-empty-state>
       } @else if (loading()) {
-        <div class="board" role="status" aria-busy="true">
-          <span class="sr-only">Loading the board…</span>
-          <div class="board-page__skeleton" aria-hidden="true"></div>
-          <div class="board-page__skeleton" aria-hidden="true"></div>
-        </div>
+        <fd-skeleton label="Loading the board…" [count]="5" />
       } @else {
         @let groups = board.groups();
         <div class="board" [class.board--glided]="board.glided()">

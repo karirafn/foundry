@@ -384,6 +384,37 @@ describe('SuggestionSheetComponent', () => {
 
     // Assert
     expect(text(fixture.nativeElement)).toContain('This suggestion no longer exists.');
+    expect((fixture.nativeElement as HTMLElement).querySelector('fd-load-error')).toBeNull();
+  });
+
+  it('shows the load error with a Retry that loads the suggestion again', async () => {
+    // Arrange
+    const hub = new FakeSuggestionSignalR();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideFakeSuggestionSignalR(hub),
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(HostComponent);
+    const el = fixture.nativeElement as HTMLElement;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    fixture.detectChanges();
+    http.expectOne('/api/suggestions/s-1').flush('boom', { status: 500, statusText: 'Server Error' });
+    flushFiling(http, null);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Assert
+    expect(el.querySelector('fd-load-error [role="alert"]')?.textContent).toContain("Couldn't load the suggestion.");
+
+    // Act
+    el.querySelector<HTMLButtonElement>('fd-load-error button')!.click();
+
+    // Assert
+    http.expectOne('/api/suggestions/s-1');
   });
 
   it('loads the other suggestion when the sheet swaps to it', async () => {

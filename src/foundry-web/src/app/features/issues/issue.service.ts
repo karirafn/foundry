@@ -28,10 +28,10 @@ type GeneratedTokenTotal = components['schemas']['TokenTotal'];
 /** A detail as served: its own fields are read as served, its summary is mapped as a board summary is. */
 type ServedIssueDetail = Omit<IssueDetail, 'summary'> & { summary: GeneratedIssueSummary };
 
-const LOAD_ISSUES_ERROR = 'Failed to load issues';
-const LOAD_RESOLVED_ERROR = 'Failed to load resolved issues';
-const LOAD_MORE_RESOLVED_ERROR = 'Failed to load more resolved issues';
-const LOAD_DETAIL_ERROR = 'Failed to load issue details';
+const LOAD_ISSUES_ERROR = "Couldn't load the board.";
+const LOAD_RESOLVED_ERROR = "Couldn't load history.";
+const LOAD_MORE_RESOLVED_ERROR = "Couldn't load more issues.";
+const LOAD_DETAIL_ERROR = "Couldn't load the issue.";
 const RETRY_ERROR = 'Failed to retry issue.';
 const RETRY_FRESH_ERROR = 'Failed to retry issue from a fresh branch.';
 const RETRY_FRESH_BRANCH_ERROR = 'Could not delete the branch on the provider. The issue was not requeued.';

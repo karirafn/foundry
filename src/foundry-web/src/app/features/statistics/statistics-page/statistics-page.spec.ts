@@ -146,6 +146,20 @@ describe('StatisticsPageComponent', () => {
     expect(el.querySelector('.statistics-page__body--stale')).toBeNull();
   });
 
+  it('shows a labelled tile skeleton, not visible text, on the first load', () => {
+    // Arrange / Act
+    const { fixture, httpMock, el } = setup();
+    fixture.detectChanges();
+
+    // Assert
+    const status = el.querySelector('fd-skeleton [role="status"]')!;
+    expect(status.getAttribute('aria-busy')).toBe('true');
+    expect(status.querySelector('.sr-only')?.textContent).toBe('Loading statistics…');
+    expect(status.querySelectorAll('.skeleton__tiles--small .skeleton__tile').length).toBe(4);
+    expect(status.querySelectorAll('.skeleton__tiles--large .skeleton__tile').length).toBe(3);
+    expectSeries(httpMock).flush({ bucket: 'week', series: [] });
+  });
+
   it('offers a retry when the figures cannot be read', async () => {
     // Arrange
     const { fixture, httpMock, el } = setup();
@@ -153,10 +167,10 @@ describe('StatisticsPageComponent', () => {
     await fixture.whenStable();
 
     // Act
-    (el.querySelector('.statistics-page__retry') as HTMLButtonElement).click();
+    (el.querySelector('fd-load-error button') as HTMLButtonElement).click();
 
     // Assert
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load statistics.");
     expectSeries(httpMock).flush({ bucket: 'week', series: [] });
   });
 
