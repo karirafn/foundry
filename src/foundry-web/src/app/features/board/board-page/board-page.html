@@ -2,7 +2,10 @@
   <ng-template>
     <section class="board-page" aria-labelledby="board-heading">
       <header class="board-page__header">
-        <h1 #heading id="board-heading" class="board-page__heading" tabindex="-1">Board</h1>
+        <div class="board-page__intro">
+          <h1 #heading id="board-heading" class="board-page__heading" tabindex="-1">Board</h1>
+          <p class="board-page__lead">What Foundry is working on, and what needs you.</p>
+        </div>
         <fd-dispatch-controls />
       </header>
 

@@ -70,7 +70,7 @@ type ViewState = 'loading' | 'load-error' | 'not-found' | 'loaded';
         }
         @case ('not-found') {
           <div class="repository-page__not-found">
-            <h1 class="repository-page__not-found-heading" #notFoundHeading tabindex="-1">Repository not found</h1>
+            <h2 class="repository-page__not-found-heading" #notFoundHeading tabindex="-1">Repository not found</h2>
             <p class="repository-page__not-found-description">
               This repository is no longer monitored, or the link is out of date.
               It may have been removed from your settings.
@@ -82,11 +82,11 @@ type ViewState = 'loading' | 'load-error' | 'not-found' | 'loaded';
           </div>
         }
         @case ('loaded') {
-          <h1
+          <h2
             id="repository-page-heading"
             class="repository-page__heading"
             tabindex="-1"
-          >{{ _repository()!.slug }}</h1>
+          >{{ _repository()!.slug }}</h2>
           <p class="repository-page__subtitle">{{ _repository()!.accountName }}</p>
 
           <fd-repository-form

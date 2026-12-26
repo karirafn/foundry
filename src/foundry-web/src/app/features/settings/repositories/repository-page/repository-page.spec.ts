@@ -293,7 +293,7 @@ describe('RepositoryPageComponent', () => {
   });
 
   describe('not-found state', () => {
-    it('should render not-found heading as an h1 element', () => {
+    it('should render not-found heading as an h2 element', () => {
       // Arrange
       const { fixture, repositoryService, component, httpMock } = setup('00000000-0000-0000-0000-000000000999');
       fixture.detectChanges();
@@ -306,7 +306,7 @@ describe('RepositoryPageComponent', () => {
       // Assert
       const el = fixture.nativeElement as HTMLElement;
       const heading = el.querySelector('.repository-page__not-found-heading');
-      expect(heading?.tagName.toLowerCase()).toBe('h1');
+      expect(heading?.tagName.toLowerCase()).toBe('h2');
       expect(heading?.textContent?.trim()).toBe('Repository not found');
     });
 

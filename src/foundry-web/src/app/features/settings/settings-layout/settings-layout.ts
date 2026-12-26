@@ -24,7 +24,10 @@ const HEADING_SELECTOR = 'h1, h2';
   template: `
     <div class="settings-layout">
       <header class="settings-layout__header">
-        <h1 class="settings-layout__heading">Settings</h1>
+        <div>
+          <h1 class="settings-layout__heading">Settings</h1>
+          <p class="settings-layout__subtitle">How Foundry runs workers and connects to your providers.</p>
+        </div>
       </header>
 
       @if (settingsService.loadError()) {

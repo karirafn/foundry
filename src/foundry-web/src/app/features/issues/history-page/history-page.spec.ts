@@ -110,7 +110,7 @@ describe('HistoryPageComponent', () => {
   });
 
   describe('frame', () => {
-    it('is a section labelled by the Resolved history heading', async () => {
+    it('is a section labelled by the History heading', async () => {
       // Act
       const { el } = await openWith([]);
 
@@ -118,7 +118,7 @@ describe('HistoryPageComponent', () => {
       const root = el.querySelector('section.history-page')!;
       expect(root.getAttribute('aria-labelledby')).toBe('history-heading');
       const h1 = el.querySelector('h1#history-heading')!;
-      expect(h1.textContent?.trim()).toBe('Resolved history');
+      expect(h1.textContent?.trim()).toBe('History');
       expect(h1.getAttribute('tabindex')).toBe('-1');
       expect(el.querySelector('main')).toBeNull();
     });

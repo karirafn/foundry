@@ -1,19 +1,19 @@
 @use '../../../../styles/controls' as *;
+@use '../../../../styles/page' as *;
 
 .settings-layout {
-  max-width: 960px;
-  margin-inline: auto;
-  padding: var(--fd-spacing-lg);
+  @include page-frame;
 
   &__header {
-    margin-block-end: var(--fd-spacing-xl);
+    @include page-header;
   }
 
   &__heading {
-    font-size: 1.25rem;
-    font-weight: 600;
-    color: var(--fd-text-primary);
-    margin: 0;
+    @include page-heading;
+  }
+
+  &__subtitle {
+    @include page-subtitle;
   }
 
   &__load-error {
@@ -118,6 +118,7 @@
 
   &__content {
     flex: 1;
+    max-width: 800px;
     min-width: 0;
   }
 
