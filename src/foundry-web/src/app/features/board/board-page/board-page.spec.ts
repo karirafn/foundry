@@ -1224,4 +1224,37 @@ describe('BoardPageComponent', () => {
       expect(h.el.querySelector('fd-side-sheet, [role="dialog"]')).toBeNull();
     });
   });
+  describe('the started bar', () => {
+    it('counts Needs you and Started as started and Queue in the total', async () => {
+      const { el } = await loaded([
+        item('a', 1, { state: 'review', needsAction: true, stage: 'review' }),
+        item('b', 2),
+        item('c', 3),
+        item('d', 4, { awaitsDispatch: true, state: 'queued' }),
+      ]);
+
+      expect(text(el.querySelector('fd-started-bar .started-bar__text'))).toBe(
+        '3 of 4 started, 1 needs you',
+      );
+      expect(el.querySelector('.board-page__header fd-started-bar')).toBeNull();
+    });
+
+    it('is not shown for an audit row alone', async () => {
+      const { el } = await loaded([], '/', REQUESTED_AUDIT);
+
+      expect(el.querySelector('fd-started-bar')).toBeNull();
+    });
+
+    it('is not shown while the board holds no issues', async () => {
+      const { el } = await loaded([]);
+
+      expect(el.querySelector('fd-started-bar')).toBeNull();
+    });
+
+    it('does not count a requested audit', async () => {
+      const { el } = await loaded([item('a', 1)], '/', REQUESTED_AUDIT);
+
+      expect(text(el.querySelector('fd-started-bar .started-bar__text'))).toBe('1 of 1 started');
+    });
+  });
 });

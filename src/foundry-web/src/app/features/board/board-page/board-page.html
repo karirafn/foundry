@@ -21,6 +21,13 @@
         <fd-skeleton label="Loading the board…" [count]="5" />
       } @else {
         @let groups = board.groups();
+        @if (liveCounts().needs + liveCounts().started + liveCounts().queue > 0) {
+          <fd-started-bar
+            [needs]="liveCounts().needs"
+            [started]="liveCounts().started"
+            [queue]="liveCounts().queue"
+          />
+        }
         <div class="board" [class.board--glided]="board.glided()">
           @if (groups.alerts.length > 0 || groups.needs.length > 0) {
             <fd-needs-group
