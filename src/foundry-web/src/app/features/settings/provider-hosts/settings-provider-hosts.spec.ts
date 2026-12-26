@@ -15,8 +15,8 @@ describe('SettingsProviderHostsComponent', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
-  describe('Provider Hosts section', () => {
-    it('should render the "Provider Hosts" section title', () => {
+  describe('Provider hosts section', () => {
+    it('should render the "Provider hosts" section title', () => {
       // Arrange
       const { fixture, httpMock } = setupSettingsPage(SettingsProviderHostsComponent);
       fixture.detectChanges();
@@ -26,7 +26,7 @@ describe('SettingsProviderHostsComponent', () => {
       // Act
       const el = fixture.nativeElement as HTMLElement;
       const headings = Array.from(el.querySelectorAll('h2'));
-      const hostsHeading = headings.find(h => h.textContent?.trim() === 'Provider Hosts');
+      const hostsHeading = headings.find(h => h.textContent?.trim() === 'Provider hosts');
 
       // Assert
       expect(hostsHeading).toBeTruthy();
@@ -139,7 +139,7 @@ describe('SettingsProviderHostsComponent', () => {
       const hostsForm = el.querySelector('.general-settings__hosts-form') as HTMLElement;
       const saveBtn = hostsForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
       expect(saveBtn.disabled).toBe(true);
-      expect(saveBtn.textContent?.trim()).toBe('Saving...');
+      expect(saveBtn.textContent?.trim()).toBe('Saving…');
 
       httpMock.expectOne('/api/settings/allowed-provider-hosts').flush({ ...API_KEY_RESPONSE, allowedProviderHosts: ['git.example.com'] });
     });
@@ -247,8 +247,8 @@ describe('SettingsProviderHostsComponent', () => {
     });
   });
 
-  describe('Provider Rate Budget section', () => {
-    it('should render the "Provider Rate Budget" section title', () => {
+  describe('Provider rate budget section', () => {
+    it('should render the "Provider rate budget" section title', () => {
       // Arrange
       const { fixture, httpMock } = setupSettingsPage(SettingsProviderHostsComponent);
       fixture.detectChanges();
@@ -258,7 +258,7 @@ describe('SettingsProviderHostsComponent', () => {
       // Act
       const el = fixture.nativeElement as HTMLElement;
       const titles = Array.from(el.querySelectorAll('.general-settings__section-title'));
-      const rateBudgetTitle = titles.find((t) => t.textContent?.includes('Provider Rate Budget'));
+      const rateBudgetTitle = titles.find((t) => t.textContent?.includes('Provider rate budget'));
 
       // Assert
       expect(rateBudgetTitle).toBeTruthy();
@@ -340,6 +340,68 @@ describe('SettingsProviderHostsComponent', () => {
 
       // Assert — after save the textarea value matches saved, so not dirty
       expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    });
+  });
+  describe('Save and the saved list', () => {
+    function setupHosts() {
+      const { fixture, httpMock } = setupSettingsPage(SettingsProviderHostsComponent);
+      fixture.detectChanges();
+      flushSettings(httpMock, { ...API_KEY_RESPONSE, allowedProviderHosts: ['git.example.com'] });
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const saveBtn = (): HTMLButtonElement => el.querySelector('.general-settings__hosts-form .general-settings__save-btn') as HTMLButtonElement;
+      const field = (): HTMLTextAreaElement => el.querySelector('#allowedProviderHosts') as HTMLTextAreaElement;
+      const component = fixture.componentInstance as unknown as { _allowedHostsValue: { set: (v: string) => void } };
+      return { fixture, httpMock, saveBtn, field, component };
+    }
+
+    it('should disable Save until the list changes and again once the change is undone', () => {
+      const { fixture, saveBtn, component } = setupHosts();
+      expect(saveBtn().disabled).toBe(true);
+
+      component._allowedHostsValue.set('git.example.com\ngitlab.internal.corp');
+      fixture.detectChanges();
+      expect(saveBtn().disabled).toBe(false);
+
+      component._allowedHostsValue.set('git.example.com');
+      fixture.detectChanges();
+      expect(saveBtn().disabled).toBe(true);
+    });
+
+    it('should show the saved list in the field and disable Save after a list typed with commas is saved', async () => {
+      const { fixture, httpMock, saveBtn, field, component } = setupHosts();
+      component._allowedHostsValue.set('git.example.com, gitlab.internal.corp');
+      fixture.detectChanges();
+
+      saveBtn().click();
+      httpMock.expectOne('/api/settings/allowed-provider-hosts').flush({
+        ...API_KEY_RESPONSE,
+        allowedProviderHosts: ['git.example.com', 'gitlab.internal.corp'],
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(field().value).toBe('git.example.com\ngitlab.internal.corp');
+      expect(saveBtn().disabled).toBe(true);
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('should keep the typed text and leave Save enabled when the save fails', () => {
+      const { fixture, httpMock, saveBtn, component } = setupHosts();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      component._allowedHostsValue.set('bad host!');
+      fixture.detectChanges();
+
+      saveBtn().click();
+      httpMock.expectOne('/api/settings/allowed-provider-hosts').flush(
+        { type: 'tag:foundry,2026:problems/Settings.InvalidHost', title: 'Bad Request', status: 400, detail: 'invalid' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      fixture.detectChanges();
+
+      expect(saveBtn().disabled).toBe(false);
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
     });
   });
 });

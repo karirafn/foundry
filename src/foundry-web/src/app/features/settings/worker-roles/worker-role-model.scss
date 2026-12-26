@@ -31,15 +31,12 @@
   }
 
   &__select {
-    @include input-control;
+    @include field-control;
     appearance: auto;
     color: var(--fd-text-primary);
     flex: 1 1 18rem;
-    font-size: 0.875rem;
     max-inline-size: 32rem;
-    min-height: 40px;
     min-inline-size: 0;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
 
     &:focus-visible {
       @include focus-ring;
@@ -77,29 +74,15 @@
     max-inline-size: 12rem;
   }
 
-  &__save,
-  &__retry {
-    background: var(--fd-bg-card-hover);
-    border: 1px solid var(--fd-border-control);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-primary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    min-height: 40px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-
-    &:focus-visible {
-      @include focus-ring;
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.6;
-    }
+  &__save {
+    @include action-button;
+    @include action-button-primary;
+    align-self: flex-start;
+    margin-block-start: var(--fd-spacing-sm);
   }
 
   &__retry {
-    min-height: 32px;
+    @include action-button;
     margin-inline-start: auto;
   }
 

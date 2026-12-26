@@ -28,7 +28,7 @@ const ERROR_IMAGE_TAG_LATEST = "Pin a specific tag — ':latest' is not allowed 
   template: `
     <div class="general-settings">
       <section class="general-settings__section">
-        <h2 class="general-settings__section-title">Worker Image</h2>
+        <h2 class="general-settings__section-title">Worker image</h2>
         <p class="general-settings__section-description">
           Every worker image comes with the full toolchain: the .NET SDK, the Angular CLI, headless Chromium and the Docker
           engine. Saving the image tag or the build toggle rebuilds the image in the background; dispatch pauses until the
@@ -114,7 +114,7 @@ const ERROR_IMAGE_TAG_LATEST = "Pin a specific tag — ':latest' is not allowed 
               type="button"
               [disabled]="settingsService.savingImageFlags() || settingsService.imageBuildStatus() === 'Building' || !_isImageFlagsDirty() || _imageTagHasError()"
               (click)="saveImageFlags()"
-            >{{ settingsService.savingImageFlags() ? 'Saving...' : 'Save' }}</button>
+            >{{ settingsService.savingImageFlags() ? 'Saving…' : 'Save' }}</button>
 
             @if (settingsService.imageBuildStatus() === 'Failed') {
               <button
@@ -167,7 +167,7 @@ const ERROR_IMAGE_TAG_LATEST = "Pin a specific tag — ':latest' is not allowed 
               aria-label="Save nested Docker setting"
               [disabled]="settingsService.savingNestedDocker() || !_isNestedDockerDirty()"
               (click)="saveNestedDocker()"
-            >{{ settingsService.savingNestedDocker() ? 'Saving...' : 'Save' }}</button>
+            >{{ settingsService.savingNestedDocker() ? 'Saving…' : 'Save' }}</button>
           </div>
         </div>
       </section>

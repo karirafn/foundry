@@ -453,7 +453,7 @@ describe('WorkerRoleModelComponent', () => {
       expect(text(el.querySelector('.role-model__status'))).toBe('');
     });
 
-    it('should disable its selects and Save and read "Saving..." while its save is in flight', () => {
+    it('should disable its selects and Save and read "Saving…" while its save is in flight', () => {
       // Arrange
       const { fixture, httpMock, select, effort, saveButton } = setupDemand('routine');
       choose(fixture, select(), 'opus');
@@ -466,7 +466,7 @@ describe('WorkerRoleModelComponent', () => {
       expect(select().disabled).toBe(true);
       expect(effort().disabled).toBe(true);
       expect(saveButton().disabled).toBe(true);
-      expect(text(saveButton())).toBe('Saving...');
+      expect(text(saveButton())).toBe('Saving…');
       expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
       httpMock.expectOne(ROUTINE_URL).flush({ demand: 'routine', model: 'opus', effort: '' });
     });

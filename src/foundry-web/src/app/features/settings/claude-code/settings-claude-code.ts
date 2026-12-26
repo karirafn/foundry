@@ -32,7 +32,7 @@ import { UnsavedChanges } from '../guards/unsaved-changes.guard';
 import { denyRuleFormatValidator } from './settings-claude-code.validators';
 
 const SERVER_ERROR_KEY = 'server';
-const SAVING_TEXT = 'Saving Claude Code settings...';
+const SAVING_TEXT = 'Saving Claude Code settings…';
 const SAVED_TEXT = 'Claude Code settings saved';
 const QUOTED_RULE_PATTERN = /'(.*)'/s;
 const INVALID_DENY_RULE_CODE = 'Settings.InvalidDenyRule';
@@ -47,7 +47,7 @@ const RULE_FORMAT_TEXT =
   template: `
     <div class="general-settings">
       <section class="general-settings__section">
-        <h2 class="general-settings__section-title" #authHeading tabindex="-1">Worker Authentication</h2>
+        <h2 class="general-settings__section-title" #authHeading tabindex="-1">Worker authentication</h2>
         <p class="general-settings__section-description">
           Configure how worker containers authenticate with the AI provider.
         </p>
@@ -63,7 +63,7 @@ const RULE_FORMAT_TEXT =
                 [checked]="_selectedMode() === 'api_key'"
                 (change)="onModeChange('api_key')"
               />
-              <span class="general-settings__mode-label">API Key</span>
+              <span class="general-settings__mode-label">API key</span>
             </label>
             <label class="general-settings__mode-option">
               <input
@@ -81,7 +81,7 @@ const RULE_FORMAT_TEXT =
         @if (_selectedMode() === 'api_key') {
           <div class="general-settings__api-key-form">
             <div class="general-settings__field">
-              <label class="general-settings__field-label" for="apiKey">API Key</label>
+              <label class="general-settings__field-label" for="apiKey">API key</label>
               <div class="general-settings__api-key-wrapper">
                 <input
                   class="general-settings__api-key-input"
@@ -156,7 +156,7 @@ const RULE_FORMAT_TEXT =
               type="button"
               [disabled]="settingsService.saving() || !_apiKeyValue"
               (click)="saveApiKey()"
-            >{{ settingsService.saving() ? 'Saving...' : 'Save' }}</button>
+            >{{ settingsService.saving() ? 'Saving…' : 'Save' }}</button>
           </div>
         }
 
@@ -270,20 +270,20 @@ const RULE_FORMAT_TEXT =
 
               <button type="button" id="addRule" class="general-settings__scan-btn" (click)="_addRule()">Add rule</button>
             </div>
+
+            <div class="claude-code__actions">
+              <span class="general-settings__save-error" role="alert">{{ _summaryError() }}</span>
+              <span class="general-settings__save-success" role="status" aria-live="polite">{{ _statusText() }}</span>
+              <button
+                type="submit"
+                class="general-settings__save-btn"
+                [disabled]="settingsService.savingClaudeCode() || !_isDirty()"
+              >
+                {{ settingsService.savingClaudeCode() ? 'Saving…' : 'Save' }}
+              </button>
+            </div>
           </section>
         </fieldset>
-
-        <div class="claude-code__actions">
-          <span class="general-settings__save-error" role="alert">{{ _summaryError() }}</span>
-          <span class="general-settings__save-success" role="status" aria-live="polite">{{ _statusText() }}</span>
-          <button
-            type="submit"
-            class="general-settings__save-btn"
-            [disabled]="settingsService.savingClaudeCode() || !_isDirty()"
-          >
-            {{ settingsService.savingClaudeCode() ? 'Saving...' : 'Save' }}
-          </button>
-        </div>
       </form>
     </div>
   `,

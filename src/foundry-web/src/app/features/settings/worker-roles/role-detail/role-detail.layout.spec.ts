@@ -161,7 +161,7 @@ describe('role detail layout with demand settings', () => {
 
   it('sticks the two-setting rail beside the content once the viewport fits its worst case', async () => {
     // Arrange
-    await page.viewport(1280, 992);
+    await page.viewport(1280, 1100);
 
     // Act
     const host = await render(1000, true);
@@ -171,7 +171,7 @@ describe('role detail layout with demand settings', () => {
     expect(stickyRailFits(host)).toBe(true);
   });
 
-  it('puts the effort select and Save side by side under the model select in the desktop rail', async () => {
+  it('puts the effort select under the model select and Save last, at the bottom left, in the desktop rail', async () => {
     // Arrange
     await page.viewport(1280, 900);
 
@@ -182,12 +182,12 @@ describe('role detail layout with demand settings', () => {
     for (const setting of Array.from(host.querySelectorAll('fd-worker-role-model'))) {
       const { model, effort, save } = controls(setting);
       expect(effort.top).toBeGreaterThanOrEqual(model.bottom);
-      expect(Math.abs(save.bottom - effort.bottom)).toBeLessThanOrEqual(1);
-      expect(save.left).toBeGreaterThanOrEqual(effort.right);
+      expect(save.top).toBeGreaterThanOrEqual(effort.bottom);
+      expect(save.left).toBeCloseTo(model.left, 0);
     }
   });
 
-  it('gives the effort select and Save their own rows at 360px, at 40px, with no horizontal scroll', async () => {
+  it('gives the effort select and Save their own rows at 360px, with no horizontal scroll', async () => {
     // Arrange
     await page.viewport(360, 800);
 
@@ -199,9 +199,10 @@ describe('role detail layout with demand settings', () => {
       const { model, effort, save } = controls(setting);
       expect(effort.top).toBeGreaterThanOrEqual(model.bottom);
       expect(save.top).toBeGreaterThanOrEqual(effort.bottom);
-      for (const control of [model, effort, save]) {
-        expect(control.height).toBeGreaterThanOrEqual(40);
+      for (const control of [model, effort]) {
+        expect(control.height).toBeGreaterThanOrEqual(36);
       }
+      expect(save.height).toBeGreaterThanOrEqual(32);
     }
     expect(overflowing(host)).toEqual([]);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);

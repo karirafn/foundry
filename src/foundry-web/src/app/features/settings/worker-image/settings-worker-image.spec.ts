@@ -49,7 +49,7 @@ describe('SettingsWorkerImageComponent', () => {
     });
   });
 
-  describe('Worker Image section', () => {
+  describe('Worker image section', () => {
     it('should render the image tag input with id "imageTag"', () => {
       // Arrange
       const { fixture, httpMock } = setupSettingsPage(SettingsWorkerImageComponent);
@@ -82,7 +82,7 @@ describe('SettingsWorkerImageComponent', () => {
       expect(checkbox.type).toBe('checkbox');
     });
 
-    it('should render the "Worker Image" section title', () => {
+    it('should render the "Worker image" section title', () => {
       // Arrange
       const { fixture, httpMock } = setupSettingsPage(SettingsWorkerImageComponent);
       fixture.detectChanges();
@@ -92,7 +92,7 @@ describe('SettingsWorkerImageComponent', () => {
       // Act
       const el = fixture.nativeElement as HTMLElement;
       const headings = Array.from(el.querySelectorAll('h2'));
-      const imageHeading = headings.find(h => h.textContent?.trim() === 'Worker Image');
+      const imageHeading = headings.find(h => h.textContent?.trim() === 'Worker image');
 
       // Assert
       expect(imageHeading).toBeTruthy();

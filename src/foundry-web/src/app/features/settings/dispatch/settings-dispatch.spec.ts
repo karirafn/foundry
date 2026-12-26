@@ -16,10 +16,10 @@ describe('SettingsDispatchComponent', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Worker Limits section
+  // Worker limits section
   // ---------------------------------------------------------------------------
 
-  it('should render the "Worker Limits" heading', () => {
+  it('should render the "Worker limits" heading', () => {
     // Arrange
     const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
     fixture.detectChanges();
@@ -29,13 +29,13 @@ describe('SettingsDispatchComponent', () => {
     // Act
     const el = fixture.nativeElement as HTMLElement;
     const headings = Array.from(el.querySelectorAll('h2'));
-    const limitsHeading = headings.find(h => h.textContent?.trim() === 'Worker Limits');
+    const limitsHeading = headings.find(h => h.textContent?.trim() === 'Worker limits');
 
     // Assert
     expect(limitsHeading).toBeTruthy();
   });
 
-  it('should render the "Worker Limits" section with values from the service', () => {
+  it('should render the "Worker limits" section with values from the service', () => {
     // Arrange
     const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
     fixture.detectChanges();
@@ -65,6 +65,8 @@ describe('SettingsDispatchComponent', () => {
 
     // Act
     const el = fixture.nativeElement as HTMLElement;
+    (fixture.componentInstance as unknown as { _maxConcurrentValue: { set: (v: number) => void } })._maxConcurrentValue.set(4);
+    fixture.detectChanges();
     const saveBtn = Array.from(el.querySelectorAll('button')).find(
       btn => btn.textContent?.trim() === 'Save' && btn.closest('.general-settings__limits-form')
     ) as HTMLButtonElement;
@@ -73,7 +75,7 @@ describe('SettingsDispatchComponent', () => {
     // Assert
     const req = httpMock.expectOne('/api/settings/limits');
     expect(req.request.method).toBe('PUT');
-    expect(req.request.body).toEqual({ maxConcurrent: 3, timeoutMinutes: 60 });
+    expect(req.request.body).toEqual({ maxConcurrent: 4, timeoutMinutes: 60 });
     req.flush(API_KEY_RESPONSE);
   });
 
@@ -137,7 +139,7 @@ describe('SettingsDispatchComponent', () => {
     const limitsForm = el.querySelector('.general-settings__limits-form') as HTMLElement;
     const saveBtn = limitsForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(true);
-    expect(saveBtn.textContent?.trim()).toBe('Saving...');
+    expect(saveBtn.textContent?.trim()).toBe('Saving…');
 
     httpMock.expectOne('/api/settings/limits').flush(API_KEY_RESPONSE);
   });
@@ -162,10 +164,10 @@ describe('SettingsDispatchComponent', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Dispatch Settings section
+  // Dispatch settings section
   // ---------------------------------------------------------------------------
 
-  it('should render the "Dispatch Settings" section title', () => {
+  it('should render the "Dispatch settings" section title', () => {
     // Arrange
     const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
     fixture.detectChanges();
@@ -175,7 +177,7 @@ describe('SettingsDispatchComponent', () => {
     // Act
     const el = fixture.nativeElement as HTMLElement;
     const headings = Array.from(el.querySelectorAll('h2'));
-    const dispatchHeading = headings.find(h => h.textContent?.trim() === 'Dispatch Settings');
+    const dispatchHeading = headings.find(h => h.textContent?.trim() === 'Dispatch settings');
 
     // Assert
     expect(dispatchHeading).toBeTruthy();
@@ -207,6 +209,8 @@ describe('SettingsDispatchComponent', () => {
 
     // Act
     const el = fixture.nativeElement as HTMLElement;
+    (fixture.componentInstance as unknown as { _pollIntervalValue: { set: (v: number) => void } })._pollIntervalValue.set(45);
+    fixture.detectChanges();
     const dispatchForm = el.querySelector('.general-settings__dispatch-form') as HTMLElement;
     const saveBtn = dispatchForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
     saveBtn.click();
@@ -214,11 +218,11 @@ describe('SettingsDispatchComponent', () => {
     // Assert
     const req = httpMock.expectOne('/api/settings/dispatch');
     expect(req.request.method).toBe('PUT');
-    expect(req.request.body).toEqual({ autoResumeOnUsageReset: true, probeIntervalMinutes: 60, pollIntervalSeconds: 30 });
+    expect(req.request.body).toEqual({ autoResumeOnUsageReset: true, probeIntervalMinutes: 60, pollIntervalSeconds: 45 });
     req.flush(API_KEY_RESPONSE);
   });
 
-  it('should render a "Credit check interval (minutes)" label and number input in the Dispatch Settings form', () => {
+  it('should render a "Credit check interval (minutes)" label and number input in the Dispatch settings form', () => {
     // Arrange
     const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
     fixture.detectChanges();
@@ -359,13 +363,15 @@ describe('SettingsDispatchComponent', () => {
 
     // Act
     const el = fixture.nativeElement as HTMLElement;
+    (fixture.componentInstance as unknown as { _probeIntervalValue: { set: (v: number) => void } })._probeIntervalValue.set(50);
+    fixture.detectChanges();
     const dispatchForm = el.querySelector('.general-settings__dispatch-form') as HTMLElement;
     const saveBtn = dispatchForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
     saveBtn.click();
 
     // Assert
     const req = httpMock.expectOne('/api/settings/dispatch');
-    expect(req.request.body).toEqual({ autoResumeOnUsageReset: false, probeIntervalMinutes: 45, pollIntervalSeconds: 90 });
+    expect(req.request.body).toEqual({ autoResumeOnUsageReset: false, probeIntervalMinutes: 50, pollIntervalSeconds: 90 });
     req.flush(API_KEY_RESPONSE);
   });
 
@@ -385,7 +391,7 @@ describe('SettingsDispatchComponent', () => {
     const dispatchForm = el.querySelector('.general-settings__dispatch-form') as HTMLElement;
     const saveBtn = dispatchForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(true);
-    expect(saveBtn.textContent?.trim()).toBe('Saving...');
+    expect(saveBtn.textContent?.trim()).toBe('Saving…');
 
     httpMock.expectOne('/api/settings/dispatch').flush(API_KEY_RESPONSE);
   });
@@ -853,9 +859,11 @@ describe('SettingsDispatchComponent', () => {
   it('should show the server error when the save fails', () => {
     // Arrange
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { fixture, httpMock, el, saveBtn } = setupQuestions();
+    const { fixture, httpMock, el, saveBtn, component } = setupQuestions();
 
     // Act
+    component._reminderDelayValue.set(24);
+    fixture.detectChanges();
     saveBtn.click();
     httpMock.expectOne('/api/settings/awaiting-input').flush(
       { type: 'tag:foundry,2026:problems/Settings.InvalidAwaitingInputReminderDelay', detail: 'Bad delay from server' },
@@ -877,5 +885,78 @@ describe('SettingsDispatchComponent', () => {
 
     // Assert
     expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+  });
+  describe('Save is disabled until a value differs from the saved one', () => {
+    type Setters = {
+      _maxConcurrentValue: { set: (v: number) => void };
+      _autoResumeValue: { set: (v: boolean) => void };
+      _reminderDelayValue: { set: (v: number) => void };
+      _webhookUrlValue: { set: (v: string) => void };
+    };
+
+    function setupDirty() {
+      const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
+      fixture.detectChanges();
+      flushSettings(httpMock);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const saveIn = (title: string): HTMLButtonElement =>
+        Array.from(el.querySelectorAll('section'))
+          .find(section => section.querySelector('h2')?.textContent?.trim() === title)!
+          .querySelector('button.general-settings__save-btn') as HTMLButtonElement;
+      return { fixture, saveIn, setters: fixture.componentInstance as unknown as Setters };
+    }
+
+    it('should disable the Worker limits Save until a limit changes and again once it is undone', () => {
+      const { fixture, saveIn, setters } = setupDirty();
+      expect(saveIn('Worker limits').disabled).toBe(true);
+
+      setters._maxConcurrentValue.set(5);
+      fixture.detectChanges();
+      expect(saveIn('Worker limits').disabled).toBe(false);
+
+      setters._maxConcurrentValue.set(3);
+      fixture.detectChanges();
+      expect(saveIn('Worker limits').disabled).toBe(true);
+    });
+
+    it('should disable the Dispatch settings Save until a value changes and again once it is undone', () => {
+      const { fixture, saveIn, setters } = setupDirty();
+      expect(saveIn('Dispatch settings').disabled).toBe(true);
+
+      setters._autoResumeValue.set(false);
+      fixture.detectChanges();
+      expect(saveIn('Dispatch settings').disabled).toBe(false);
+
+      setters._autoResumeValue.set(true);
+      fixture.detectChanges();
+      expect(saveIn('Dispatch settings').disabled).toBe(true);
+    });
+
+    it('should disable the Webhooks Save until a value changes and again once it is undone', () => {
+      const { fixture, saveIn, setters } = setupDirty();
+      expect(saveIn('Webhooks').disabled).toBe(true);
+
+      setters._webhookUrlValue.set('https://new.example.com');
+      fixture.detectChanges();
+      expect(saveIn('Webhooks').disabled).toBe(false);
+
+      setters._webhookUrlValue.set('');
+      fixture.detectChanges();
+      expect(saveIn('Webhooks').disabled).toBe(true);
+    });
+
+    it('should disable the Questions Save until the reminder delay changes and again once it is undone', () => {
+      const { fixture, saveIn, setters } = setupDirty();
+      expect(saveIn('Questions').disabled).toBe(true);
+
+      setters._reminderDelayValue.set(24);
+      fixture.detectChanges();
+      expect(saveIn('Questions').disabled).toBe(false);
+
+      setters._reminderDelayValue.set(72);
+      fixture.detectChanges();
+      expect(saveIn('Questions').disabled).toBe(true);
+    });
   });
 });

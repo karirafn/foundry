@@ -67,7 +67,7 @@ interface RepositoryOption {
             [disabled]="settingsService.savingSelfImprovement() || !_isEnabledDirty()"
             (click)="saveEnabled()"
           >
-            {{ settingsService.savingSelfImprovement() ? 'Saving...' : 'Save' }}
+            {{ settingsService.savingSelfImprovement() ? 'Saving…' : 'Save' }}
           </button>
         </div>
       </section>
@@ -114,7 +114,7 @@ interface RepositoryOption {
             [disabled]="settingsService.savingFoundryRepository() || !_isRepositoryDirty()"
             (click)="saveRepository()"
           >
-            {{ settingsService.savingFoundryRepository() ? 'Saving...' : 'Save' }}
+            {{ settingsService.savingFoundryRepository() ? 'Saving…' : 'Save' }}
           </button>
         </div>
       </section>

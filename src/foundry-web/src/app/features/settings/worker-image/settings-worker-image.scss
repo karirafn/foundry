@@ -9,8 +9,13 @@
   @include settings-form-inputs(text);
   @include settings-form-text-input;
   @include settings-form-errors;
-  @include settings-form-save(retry);
-  @include settings-form-retry-btn;
+  @include settings-form-save;
+  @include settings-form-save-button;
+
+  &__retry-btn {
+    @include action-button;
+    align-self: flex-start;
+  }
 
   &__image-form {
     @include settings-form-stack;

@@ -143,24 +143,7 @@ const NO_ERRORS: FieldErrors = { model: '', modelInvalid: false, effort: '' };
             </select>
           </div>
         }
-        <button
-          class="role-model__save"
-          type="button"
-          [disabled]="!dirty() || saving()"
-          (click)="save()"
-        >
-          {{ saving() ? 'Saving...' : 'Save' }}
-        </button>
       </div>
-      <span class="role-model__error role-model__error--model" role="alert" [id]="ids().error">{{
-        errors().model
-      }}</span>
-      @if (demand()) {
-        <span class="role-model__error role-model__error--effort" role="alert" [id]="ids().effortError">{{
-          errors().effort
-        }}</span>
-      }
-      <span class="role-model__status" role="status">{{ statusText() }}</span>
       @if (refreshError(); as error) {
         <p class="role-model__refresh-error" role="note">
           <span class="role-model__refresh-icon" aria-hidden="true">⚠</span>
@@ -178,6 +161,23 @@ const NO_ERRORS: FieldErrors = { model: '', modelInvalid: false, effort: '' };
           </button>
         </p>
       }
+      <span class="role-model__error role-model__error--model" role="alert" [id]="ids().error">{{
+        errors().model
+      }}</span>
+      @if (demand()) {
+        <span class="role-model__error role-model__error--effort" role="alert" [id]="ids().effortError">{{
+          errors().effort
+        }}</span>
+      }
+      <span class="role-model__status" role="status">{{ statusText() }}</span>
+      <button
+        class="role-model__save"
+        type="button"
+        [disabled]="!dirty() || saving()"
+        (click)="save()"
+      >
+        {{ saving() ? 'Saving…' : 'Save' }}
+      </button>
     </section>
   `,
   styleUrl: './worker-role-model.scss',
@@ -298,7 +298,7 @@ export class WorkerRoleModelComponent {
 
   protected readonly statusText: Signal<string> = computed(() => {
     if (this.saving()) {
-      return 'Saving model...';
+      return 'Saving model…';
     }
     if (this.dirty()) {
       return '';
