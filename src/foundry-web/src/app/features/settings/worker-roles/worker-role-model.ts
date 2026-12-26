@@ -77,107 +77,111 @@ const NO_ERRORS: FieldErrors = { model: '', modelInvalid: false, effort: '' };
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="role-model" [attr.aria-labelledby]="ids().heading">
-      <h3 class="role-model__title" [id]="ids().heading">{{ title() }}</h3>
-      <p class="role-model__hint" [id]="ids().hint">
-        @switch (demand()) {
-          @case ('routine') {
-            Used for every issue triage judges routine; Default leaves the model and effort to the account
-            default. Effort sets how much the model reasons; Default leaves it to the model.
-          }
-          @case ('demanding') {
-            Used for issues triage judges demanding, and for a routine issue whose code review or CI finds
-            defects. Effort sets how much the model reasons; Default leaves it to the model.
-          }
-          @default {
-            The model this role's runs use. Default leaves it to the Claude Code account default; an
-            alias follows the newest model of its family; a model ID pins a version.
-          }
-        }
-      </p>
-      <div class="role-model__row">
-        <label class="sr-only" [for]="ids().select">{{ selectLabel() }}</label>
-        <select
-          class="role-model__select"
-          [id]="ids().select"
-          [attr.aria-describedby]="ids().hint + ' ' + ids().error"
-          [attr.aria-invalid]="errors().modelInvalid ? true : null"
-          [disabled]="saving()"
-          (change)="select($any($event.target).value)"
-        >
-          <option value="" [selected]="selected() === ''">{{ defaultLabel }}</option>
-          @if (unlisted(); as extra) {
-            <option class="role-model__unlisted" [value]="extra.value" [selected]="selected() === extra.value">
-              {{ extra.label }}
-            </option>
-          }
-          <optgroup label="Aliases">
-            @for (alias of aliases(); track alias) {
-              <option [value]="alias" [selected]="selected() === alias">{{ alias }}</option>
+      <div class="role-model__fields">
+        <h3 class="role-model__title" [id]="ids().heading">{{ title() }}</h3>
+        <p class="role-model__hint" [id]="ids().hint">
+          @switch (demand()) {
+            @case ('routine') {
+              Used for every issue triage judges routine; Default leaves the model and effort to the account
+              default. Effort sets how much the model reasons; Default leaves it to the model.
             }
-          </optgroup>
-          @if (models().length > 0) {
-            <optgroup label="Models">
-              @for (model of models(); track model.id) {
-                <option [value]="model.id" [selected]="selected() === model.id">
-                  {{ modelLabel(model) }}
-                </option>
+            @case ('demanding') {
+              Used for issues triage judges demanding, and for a routine issue whose code review or CI finds
+              defects. Effort sets how much the model reasons; Default leaves it to the model.
+            }
+            @default {
+              The model this role's runs use. Default leaves it to the Claude Code account default; an
+              alias follows the newest model of its family; a model ID pins a version.
+            }
+          }
+        </p>
+        <div class="role-model__row">
+          <label class="sr-only" [for]="ids().select">{{ selectLabel() }}</label>
+          <select
+            class="role-model__select"
+            [id]="ids().select"
+            [attr.aria-describedby]="ids().hint + ' ' + ids().error"
+            [attr.aria-invalid]="errors().modelInvalid ? true : null"
+            [disabled]="saving()"
+            (change)="select($any($event.target).value)"
+          >
+            <option value="" [selected]="selected() === ''">{{ defaultLabel }}</option>
+            @if (unlisted(); as extra) {
+              <option class="role-model__unlisted" [value]="extra.value" [selected]="selected() === extra.value">
+                {{ extra.label }}
+              </option>
+            }
+            <optgroup label="Aliases">
+              @for (alias of aliases(); track alias) {
+                <option [value]="alias" [selected]="selected() === alias">{{ alias }}</option>
               }
             </optgroup>
+            @if (models().length > 0) {
+              <optgroup label="Models">
+                @for (model of models(); track model.id) {
+                  <option [value]="model.id" [selected]="selected() === model.id">
+                    {{ modelLabel(model) }}
+                  </option>
+                }
+              </optgroup>
+            }
+          </select>
+          @if (demand()) {
+            <div class="role-model__field">
+              <label class="role-model__label" [for]="ids().effort">Effort</label>
+              <select
+                class="role-model__select role-model__select--effort"
+                [id]="ids().effort"
+                [attr.aria-describedby]="ids().hint + ' ' + ids().effortError"
+                [attr.aria-invalid]="errors().effort ? true : null"
+                [disabled]="saving()"
+                (change)="selectEffort($any($event.target).value)"
+              >
+                <option value="" [selected]="selectedEffort() === ''">{{ defaultEffortLabel }}</option>
+                @for (level of effortLevels; track level) {
+                  <option [value]="level" [selected]="selectedEffort() === level">{{ level }}</option>
+                }
+              </select>
+            </div>
           }
-        </select>
-        @if (demand()) {
-          <div class="role-model__field">
-            <label class="role-model__label" [for]="ids().effort">Effort</label>
-            <select
-              class="role-model__select role-model__select--effort"
-              [id]="ids().effort"
-              [attr.aria-describedby]="ids().hint + ' ' + ids().effortError"
-              [attr.aria-invalid]="errors().effort ? true : null"
-              [disabled]="saving()"
-              (change)="selectEffort($any($event.target).value)"
+        </div>
+        @if (refreshError(); as error) {
+          <p class="role-model__refresh-error" role="note">
+            <span class="role-model__refresh-icon" aria-hidden="true">⚠</span>
+            <span>
+              <strong class="role-model__refresh-lead">The model list could not be refreshed:</strong>
+              {{ error }} Default, the aliases and the saved model are still available.
+            </span>
+            <button
+              class="role-model__retry"
+              type="button"
+              [disabled]="refreshing()"
+              (click)="refresh()"
             >
-              <option value="" [selected]="selectedEffort() === ''">{{ defaultEffortLabel }}</option>
-              @for (level of effortLevels; track level) {
-                <option [value]="level" [selected]="selectedEffort() === level">{{ level }}</option>
-              }
-            </select>
-          </div>
+              Retry
+            </button>
+          </p>
         }
       </div>
-      @if (refreshError(); as error) {
-        <p class="role-model__refresh-error" role="note">
-          <span class="role-model__refresh-icon" aria-hidden="true">⚠</span>
-          <span>
-            <strong class="role-model__refresh-lead">The model list could not be refreshed:</strong>
-            {{ error }} Default, the aliases and the saved model are still available.
-          </span>
-          <button
-            class="role-model__retry"
-            type="button"
-            [disabled]="refreshing()"
-            (click)="refresh()"
-          >
-            Retry
-          </button>
-        </p>
-      }
-      <span class="role-model__error role-model__error--model" role="alert" [id]="ids().error">{{
-        errors().model
-      }}</span>
-      @if (demand()) {
-        <span class="role-model__error role-model__error--effort" role="alert" [id]="ids().effortError">{{
-          errors().effort
+      <div class="role-model__save-footer">
+        <span class="role-model__error role-model__error--model" role="alert" [id]="ids().error">{{
+          errors().model
         }}</span>
-      }
-      <span class="role-model__status" role="status">{{ statusText() }}</span>
-      <button
-        class="role-model__save"
-        type="button"
-        [disabled]="!dirty() || saving()"
-        (click)="save()"
-      >
-        {{ saving() ? 'Saving…' : 'Save' }}
-      </button>
+        @if (demand()) {
+          <span class="role-model__error role-model__error--effort" role="alert" [id]="ids().effortError">{{
+            errors().effort
+          }}</span>
+        }
+        <span class="role-model__status" role="status">{{ statusText() }}</span>
+        <button
+          class="role-model__save"
+          type="button"
+          [disabled]="!dirty() || saving()"
+          (click)="save()"
+        >
+          {{ saving() ? 'Saving…' : 'Save' }}
+        </button>
+      </div>
     </section>
   `,
   styleUrl: './worker-role-model.scss',

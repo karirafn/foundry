@@ -39,17 +39,6 @@
     margin-left: calc(16px + var(--fd-spacing-sm));
   }
 
-  // Groups the status/alert live regions above Save into one column gap. Regions stay in
-  // the DOM (so role="status"/"alert" still announce) but collapse to zero height when empty.
-  &__image-feedback {
-    display: flex;
-    flex-direction: column;
-
-    > :not(:empty):not(.sr-only) ~ :not(:empty) {
-      margin-top: var(--fd-spacing-xs);
-    }
-  }
-
   @include settings-form-image-status;
 
   &__image-log {

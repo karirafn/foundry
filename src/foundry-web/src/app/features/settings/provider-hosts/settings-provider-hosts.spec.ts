@@ -89,8 +89,8 @@ describe('SettingsProviderHostsComponent', () => {
       fixture.detectChanges();
 
       const el = fixture.nativeElement as HTMLElement;
-      const hostsForm = el.querySelector('.general-settings__hosts-form') as HTMLElement;
-      const saveBtn = hostsForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+      const hostsCard = el.querySelector('#allowedProviderHosts')!.closest('section') as HTMLElement;
+      const saveBtn = hostsCard.querySelector('.general-settings__save-btn') as HTMLButtonElement;
       saveBtn.click();
 
       // Assert
@@ -113,8 +113,8 @@ describe('SettingsProviderHostsComponent', () => {
       fixture.detectChanges();
 
       const el = fixture.nativeElement as HTMLElement;
-      const hostsForm = el.querySelector('.general-settings__hosts-form') as HTMLElement;
-      const saveBtn = hostsForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+      const hostsCard = el.querySelector('#allowedProviderHosts')!.closest('section') as HTMLElement;
+      const saveBtn = hostsCard.querySelector('.general-settings__save-btn') as HTMLButtonElement;
       saveBtn.click();
 
       // Assert
@@ -136,8 +136,8 @@ describe('SettingsProviderHostsComponent', () => {
 
       // Assert
       const el = fixture.nativeElement as HTMLElement;
-      const hostsForm = el.querySelector('.general-settings__hosts-form') as HTMLElement;
-      const saveBtn = hostsForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+      const hostsCard = el.querySelector('#allowedProviderHosts')!.closest('section') as HTMLElement;
+      const saveBtn = hostsCard.querySelector('.general-settings__save-btn') as HTMLButtonElement;
       expect(saveBtn.disabled).toBe(true);
       expect(saveBtn.textContent?.trim()).toBe('Saving…');
 
@@ -185,8 +185,8 @@ describe('SettingsProviderHostsComponent', () => {
 
       // Assert — success region uses role="status" matching the established sibling pattern
       const el = fixture.nativeElement as HTMLElement;
-      const hostsForm = el.querySelector('.general-settings__hosts-form') as HTMLElement;
-      const successEl = hostsForm.querySelector('[role="status"].general-settings__save-success') as HTMLElement;
+      const hostsCard = el.querySelector('#allowedProviderHosts')!.closest('section') as HTMLElement;
+      const successEl = hostsCard.querySelector('[role="status"].general-settings__save-success') as HTMLElement;
       expect(successEl).toBeTruthy();
       expect(successEl.textContent).toContain('Provider hosts saved successfully');
     });
@@ -342,37 +342,49 @@ describe('SettingsProviderHostsComponent', () => {
       expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
     });
   });
+
   describe('Save and the saved list', () => {
-    function setupHosts() {
+    async function setupHosts() {
       const { fixture, httpMock } = setupSettingsPage(SettingsProviderHostsComponent);
       fixture.detectChanges();
       flushSettings(httpMock, { ...API_KEY_RESPONSE, allowedProviderHosts: ['git.example.com'] });
       fixture.detectChanges();
+      await fixture.whenStable();
       const el = fixture.nativeElement as HTMLElement;
-      const saveBtn = (): HTMLButtonElement => el.querySelector('.general-settings__hosts-form .general-settings__save-btn') as HTMLButtonElement;
       const field = (): HTMLTextAreaElement => el.querySelector('#allowedProviderHosts') as HTMLTextAreaElement;
-      const component = fixture.componentInstance as unknown as { _allowedHostsValue: { set: (v: string) => void } };
-      return { fixture, httpMock, saveBtn, field, component };
+      const card = (): HTMLElement => field().closest('section') as HTMLElement;
+      const saveBtn = (): HTMLButtonElement => card().querySelector('.general-settings__save-btn') as HTMLButtonElement;
+      const successText = (): string => card().querySelector('.general-settings__save-success')!.textContent!.trim();
+      const type = (value: string): void => {
+        field().value = value;
+        field().dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      return { fixture, httpMock, saveBtn, field, successText, type };
     }
 
-    it('should disable Save until the list changes and again once the change is undone', () => {
-      const { fixture, saveBtn, component } = setupHosts();
-      expect(saveBtn().disabled).toBe(true);
+    it('should disable Save until the list changes and again once the change is undone', async () => {
+      // Arrange
+      const { saveBtn, type } = await setupHosts();
+      const initiallyDisabled = saveBtn().disabled;
 
-      component._allowedHostsValue.set('git.example.com\ngitlab.internal.corp');
-      fixture.detectChanges();
-      expect(saveBtn().disabled).toBe(false);
+      // Act
+      type('git.example.com\ngitlab.internal.corp');
+      const disabledWhenChanged = saveBtn().disabled;
+      type('git.example.com');
 
-      component._allowedHostsValue.set('git.example.com');
-      fixture.detectChanges();
+      // Assert
+      expect(initiallyDisabled).toBe(true);
+      expect(disabledWhenChanged).toBe(false);
       expect(saveBtn().disabled).toBe(true);
     });
 
     it('should show the saved list in the field and disable Save after a list typed with commas is saved', async () => {
-      const { fixture, httpMock, saveBtn, field, component } = setupHosts();
-      component._allowedHostsValue.set('git.example.com, gitlab.internal.corp');
-      fixture.detectChanges();
+      // Arrange
+      const { fixture, httpMock, saveBtn, field, successText, type } = await setupHosts();
+      type('git.example.com, gitlab.internal.corp');
 
+      // Act
       saveBtn().click();
       httpMock.expectOne('/api/settings/allowed-provider-hosts').flush({
         ...API_KEY_RESPONSE,
@@ -382,24 +394,31 @@ describe('SettingsProviderHostsComponent', () => {
       await fixture.whenStable();
       fixture.detectChanges();
 
+      // Assert
       expect(field().value).toBe('git.example.com\ngitlab.internal.corp');
       expect(saveBtn().disabled).toBe(true);
+      expect(successText()).toBe('Provider hosts saved successfully');
       expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
     });
 
-    it('should keep the typed text and leave Save enabled when the save fails', () => {
-      const { fixture, httpMock, saveBtn, component } = setupHosts();
+    it('should keep the typed text and leave Save enabled when the save fails', async () => {
+      // Arrange
+      const { fixture, httpMock, saveBtn, field, type } = await setupHosts();
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      component._allowedHostsValue.set('bad host!');
-      fixture.detectChanges();
+      type('bad host!');
 
+      // Act
       saveBtn().click();
       httpMock.expectOne('/api/settings/allowed-provider-hosts').flush(
         { type: 'tag:foundry,2026:problems/Settings.InvalidHost', title: 'Bad Request', status: 400, detail: 'invalid' },
         { status: 400, statusText: 'Bad Request' },
       );
       fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
 
+      // Assert
+      expect(field().value).toBe('bad host!');
       expect(saveBtn().disabled).toBe(false);
       expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
     });

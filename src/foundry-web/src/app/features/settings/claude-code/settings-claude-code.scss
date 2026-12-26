@@ -174,12 +174,4 @@
   &__empty {
     margin-bottom: var(--fd-spacing-md);
   }
-
-  &__actions {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--fd-spacing-md);
-    margin-top: var(--fd-spacing-lg);
-  }
 }

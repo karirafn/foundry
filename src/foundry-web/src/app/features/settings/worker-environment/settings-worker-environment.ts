@@ -119,7 +119,7 @@ const LIMIT_CODES: Record<string, LimitControlName> = {
           </div>
         </div>
 
-        <div class="worker-env__actions">
+        <div class="general-settings__save-footer">
           <span class="general-settings__save-error" role="alert">{{ _summaryError() }}</span>
           <span class="general-settings__save-success" role="status" aria-live="polite">{{ _statusText() }}</span>
           <button

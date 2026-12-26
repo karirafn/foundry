@@ -1,14 +1,19 @@
 @use '../../../../styles/breakpoints' as *;
 @use '../../../../styles/controls' as *;
+@use '../../../../styles/settings-form' as *;
 
 :host {
   display: block;
 }
 
 .role-model {
-  display: flex;
-  flex-direction: column;
-  gap: var(--fd-spacing-xs);
+  @include settings-form-save-footer;
+
+  &__fields {
+    display: flex;
+    flex-direction: column;
+    gap: var(--fd-spacing-xs);
+  }
 
   &__title {
     color: var(--fd-text-primary);
@@ -47,7 +52,7 @@
     }
   }
 
-  // The effort control: its visible label stacks above the select, and the pair sits beside the Save.
+  // The effort control: its visible label stacks above the select, beside the model select.
   &__field {
     display: flex;
     flex: 0 1 10rem;
@@ -56,7 +61,7 @@
     max-inline-size: 12rem;
     min-inline-size: 0;
 
-    // At phone width the field fills its row, so the effort select and the Save each take their own.
+    // At phone width the field fills its row, so the effort select sits below the model select.
     @media (max-width: #{$compact-breakpoint - 1px}) {
       flex-basis: 100%;
       max-inline-size: none;
@@ -77,8 +82,6 @@
   &__save {
     @include action-button;
     @include action-button-primary;
-    align-self: flex-start;
-    margin-block-start: var(--fd-spacing-sm);
   }
 
   &__retry {
@@ -89,19 +92,11 @@
   &__error {
     color: var(--fd-text-error);
     font-size: 0.8125rem;
-
-    &:empty {
-      display: none;
-    }
   }
 
   &__status {
     color: var(--fd-text-success);
     font-size: 0.8125rem;
-
-    &:empty {
-      display: none;
-    }
   }
 
   &__refresh-error {

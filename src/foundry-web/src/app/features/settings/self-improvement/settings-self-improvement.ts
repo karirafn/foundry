@@ -56,7 +56,9 @@ interface RepositoryOption {
             >When on, the improvement roles run after finished issues and weekly once the dispatch
             queue is quiet.</span
           >
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="self-improvement-error" role="alert" class="general-settings__save-error">{{ settingsService.saveSelfImprovementError() ?? '' }}</div>
           <div role="status" class="general-settings__save-success">{{ settingsService.saveSelfImprovementSuccess() ? 'Self-improvement setting saved successfully' : '' }}</div>
 
@@ -103,7 +105,9 @@ interface RepositoryOption {
               _repositoryHint()
             }}</span>
           </div>
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="foundry-repository-error" role="alert" class="general-settings__save-error">{{ settingsService.saveFoundryRepositoryError() ?? '' }}</div>
           <div role="status" class="general-settings__save-success">{{ settingsService.saveFoundryRepositorySuccess() ? 'Foundry repository saved successfully' : '' }}</div>
 

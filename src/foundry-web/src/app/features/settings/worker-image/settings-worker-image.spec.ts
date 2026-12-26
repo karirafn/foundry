@@ -191,8 +191,7 @@ describe('SettingsWorkerImageComponent', () => {
 
       // Act
       const el = fixture.nativeElement as HTMLElement;
-      const imageForm = el.querySelector('.general-settings__image-form') as HTMLElement;
-      const saveBtn = imageForm?.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+      const saveBtn = el.querySelector('.general-settings__save-btn') as HTMLButtonElement;
 
       // Assert
       expect(saveBtn.disabled).toBe(true);
@@ -235,8 +234,7 @@ describe('SettingsWorkerImageComponent', () => {
 
       // Act
       const el = fixture.nativeElement as HTMLElement;
-      const imageForm = el.querySelector('.general-settings__image-form') as HTMLElement;
-      const saveBtn = imageForm?.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+      const saveBtn = el.querySelector('.general-settings__save-btn') as HTMLButtonElement;
       saveBtn.click();
 
       // Assert
@@ -293,7 +291,7 @@ describe('SettingsWorkerImageComponent', () => {
       const el = fixture.nativeElement as HTMLElement;
       const imageForm = el.querySelector('.general-settings__image-form') as HTMLElement;
       const checkboxes = Array.from(imageForm?.querySelectorAll('input[type="checkbox"]') ?? []) as HTMLInputElement[];
-      const saveBtn = imageForm?.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+      const saveBtn = el.querySelector('.general-settings__save-btn') as HTMLButtonElement;
 
       // Assert
       expect(service.imageBuildStatus()).toBe('Building');
@@ -364,8 +362,7 @@ describe('SettingsWorkerImageComponent', () => {
 
       // Act
       const el = fixture.nativeElement as HTMLElement;
-      const imageForm = el.querySelector('.general-settings__image-form') as HTMLElement;
-      const retryBtn = imageForm?.querySelector('.general-settings__retry-btn') as HTMLButtonElement;
+      const retryBtn = el.querySelector('.general-settings__retry-btn') as HTMLButtonElement;
 
       // Assert
       expect(retryBtn).toBeTruthy();
@@ -1235,8 +1232,8 @@ describe('SettingsWorkerImageComponent', () => {
     });
   });
 
-  describe('feedback wrapper', () => {
-    it('should group the four status regions in one feedback wrapper kept in the DOM', () => {
+  describe('save footer', () => {
+    it('should group the four status regions with Save in the image save footer kept in the DOM', () => {
       // Arrange
       const { fixture, httpMock } = setupSettingsPage(SettingsWorkerImageComponent);
       fixture.detectChanges();
@@ -1245,18 +1242,16 @@ describe('SettingsWorkerImageComponent', () => {
 
       // Act
       const el = fixture.nativeElement as HTMLElement;
-      const imageForm = el.querySelector('.general-settings__image-form') as HTMLElement;
-      const wrapper = imageForm.querySelector('.general-settings__image-feedback') as HTMLElement;
+      const footer = el.querySelector('#image-flags-error')?.closest('.general-settings__save-footer') as HTMLElement;
 
       // Assert
-      expect(wrapper).toBeTruthy();
-      expect(wrapper.querySelectorAll('.general-settings__image-status[role="status"]').length).toBe(2);
-      expect(wrapper.querySelector('#image-flags-error[role="alert"]')).toBeTruthy();
-      expect(wrapper.querySelector('.general-settings__save-success[role="status"]')).toBeTruthy();
-      expect(imageForm.querySelectorAll('.general-settings__image-feedback').length).toBe(1);
+      expect(footer).toBeTruthy();
+      expect(footer.querySelectorAll('.general-settings__image-status[role="status"]').length).toBe(2);
+      expect(footer.querySelector('.general-settings__save-success[role="status"]')).toBeTruthy();
+      expect(footer.querySelector('.general-settings__save-btn')?.textContent?.trim()).toBe('Save');
     });
 
-    it('should render the build log below the feedback wrapper when the build failed', () => {
+    it('should render the build log after the build status and before the save error when the build failed', () => {
       // Arrange
       const { fixture, httpMock } = setupSettingsPage(SettingsWorkerImageComponent);
       fixture.detectChanges();
@@ -1265,13 +1260,15 @@ describe('SettingsWorkerImageComponent', () => {
 
       // Act
       const el = fixture.nativeElement as HTMLElement;
-      const wrapper = el.querySelector('.general-settings__image-feedback') as HTMLElement;
+      const statuses = el.querySelectorAll('.general-settings__image-status');
+      const failedStatus = statuses[statuses.length - 1] as HTMLElement;
       const log = el.querySelector('.general-settings__image-log') as HTMLElement;
+      const saveError = el.querySelector('#image-flags-error') as HTMLElement;
 
       // Assert
       expect(log).toBeTruthy();
-      expect(wrapper.contains(log)).toBe(false);
-      expect(wrapper.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(failedStatus.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(log.compareDocumentPosition(saveError) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
   });
 

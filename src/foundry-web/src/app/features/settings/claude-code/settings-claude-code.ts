@@ -146,7 +146,9 @@ const RULE_FORMAT_TEXT =
                 }
               </div>
             </div>
+          </div>
 
+          <div class="general-settings__save-footer">
             <div id="api-key-error" class="general-settings__save-error" role="alert">{{ settingsService.saveError() ?? '' }}</div>
 
             <div class="general-settings__save-success" role="status">{{ settingsService.saveSuccess() ? 'Settings saved successfully' : '' }}</div>
@@ -271,7 +273,7 @@ const RULE_FORMAT_TEXT =
               <button type="button" id="addRule" class="general-settings__scan-btn" (click)="_addRule()">Add rule</button>
             </div>
 
-            <div class="claude-code__actions">
+            <div class="general-settings__save-footer">
               <span class="general-settings__save-error" role="alert">{{ _summaryError() }}</span>
               <span class="general-settings__save-success" role="status" aria-live="polite">{{ _statusText() }}</span>
               <button

@@ -159,11 +159,31 @@
   }
 }
 
-/// __save-success; the Save button itself is styled by settings-form-save-button.
+/// __save-success and the __save-footer that holds it; the Save button itself is styled by
+/// settings-form-save-button.
 @mixin settings-form-save {
+  @include settings-form-save-footer;
+
   &__save-success {
     color: var(--fd-text-success);
     font-size: 0.875rem;
+  }
+}
+
+/// A card's closing block: its error and success messages directly above its Save, at the bottom left.
+/// It sits in its card's block flow, never in a flex or grid gap, so its top margin alone sets the gap
+/// above Save on every page. Empty messages stay in the DOM, so role="alert" and role="status" still
+/// announce, but take no height and no gap.
+@mixin settings-form-save-footer {
+  &__save-footer {
+    align-items: flex-start;
+    display: flex;
+    flex-direction: column;
+    margin-block-start: var(--fd-spacing-xl);
+
+    > :not(:empty):not(:last-child) {
+      margin-block-end: var(--fd-spacing-sm);
+    }
   }
 }
 

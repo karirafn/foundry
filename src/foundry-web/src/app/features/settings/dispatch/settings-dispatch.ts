@@ -79,7 +79,9 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
               <span id="timeout-minutes-hint" class="general-settings__field-hint">1–1,440 minutes</span>
             </div>
           </div>
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="limits-error" role="alert" class="general-settings__save-error">{{ settingsService.saveLimitsError() ?? '' }}</div>
 
           <div role="status" class="general-settings__save-success">{{ settingsService.saveLimitsSuccess() ? 'Worker limits saved successfully' : '' }}</div>
@@ -145,7 +147,9 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
             <span id="poll-interval-hint" class="general-settings__field-hint">How often Foundry scans repositories for new issues. {{ POLL_INTERVAL_MIN }}–{{ POLL_INTERVAL_MAX }} seconds.</span>
             <span id="poll-interval-error" class="general-settings__field-error" role="alert">{{ _pollIntervalValue() < POLL_INTERVAL_MIN || _pollIntervalValue() > POLL_INTERVAL_MAX ? 'Must be between ' + POLL_INTERVAL_MIN + ' and ' + POLL_INTERVAL_MAX + ' seconds' : '' }}</span>
           </div>
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="dispatch-error" role="alert" class="general-settings__save-error">{{ settingsService.saveDispatchError() ?? '' }}</div>
 
           <div role="status" class="general-settings__save-success">{{ settingsService.saveDispatchSuccess() ? 'Dispatch settings saved successfully' : '' }}</div>
@@ -216,7 +220,9 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
             <span id="backstop-hint" class="general-settings__field-hint">How often repositories with an active webhook are polled anyway. {{ BACKSTOP_INTERVAL_MIN }}–{{ BACKSTOP_INTERVAL_MAX }} minutes.</span>
             <span id="backstop-error" class="general-settings__field-error" role="alert">{{ _backstopError() ?? '' }}</span>
           </div>
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="webhooks-probe-status" role="status" class="general-settings__probe-status">{{ _webhooksProbeStatus() }}</div>
 
           <div id="webhooks-error" role="alert" class="general-settings__save-error">{{ _webhooksGeneralError() ?? '' }}</div>
@@ -257,7 +263,9 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
             <span id="reminder-delay-hint" class="general-settings__field-hint">How long a posted question waits without a reply before the reminder. {{ REMINDER_DELAY_MIN }}–{{ REMINDER_DELAY_MAX }} hours; 72 is three days.</span>
             <span id="reminder-delay-error" class="general-settings__field-error" role="alert">{{ _reminderDelayError() ?? '' }}</span>
           </div>
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="awaiting-input-error" role="alert" class="general-settings__save-error">{{ settingsService.saveAwaitingInputError() ?? '' }}</div>
 
           <div role="status" class="general-settings__save-success">{{ settingsService.saveAwaitingInputSuccess() ? 'Reminder setting saved successfully' : '' }}</div>

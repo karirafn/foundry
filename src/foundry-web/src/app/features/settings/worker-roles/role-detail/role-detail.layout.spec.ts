@@ -187,6 +187,20 @@ describe('role detail layout with demand settings', () => {
     }
   });
 
+  it('puts each model Save 24px below its fields, the same gap as the other settings pages', async () => {
+    // Arrange
+    await page.viewport(1280, 900);
+
+    // Act
+    const host = await render(1000);
+
+    // Assert
+    for (const setting of Array.from(host.querySelectorAll('fd-worker-role-model'))) {
+      const fields = box(setting.querySelector('.role-model__fields')!);
+      expect(controls(setting).save.top - fields.bottom).toBeCloseTo(24, 0);
+    }
+  });
+
   it('gives the effort select and Save their own rows at 360px, with no horizontal scroll', async () => {
     // Arrange
     await page.viewport(360, 800);
