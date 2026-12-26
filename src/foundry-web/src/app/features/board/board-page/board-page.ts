@@ -24,6 +24,7 @@ import { TRIGGER_LABEL, buildBoardGroups } from '../board.model';
 import { DispatchControlsComponent } from '../dispatch-controls/dispatch-controls';
 import { NeedsGroupComponent } from '../needs-group/needs-group';
 import { QueueGroupComponent } from '../queue-group/queue-group';
+import { StartedBarComponent } from '../started-bar/started-bar';
 import { StartedGroupComponent } from '../started-group/started-group';
 
 const EMPTY_MESSAGE = `Nothing is in flight. Add the ${TRIGGER_LABEL} label to an issue to start work.`;
@@ -43,6 +44,7 @@ const STALE_QUEUE_MESSAGE = 'Queue order may be out of date';
     LoadErrorComponent,
     SkeletonComponent,
     NeedsGroupComponent,
+    StartedBarComponent,
     StartedGroupComponent,
     QueueGroupComponent,
   ],
@@ -71,6 +73,19 @@ export class BoardPageComponent implements OnInit {
   protected readonly empty: Signal<boolean> = computed(
     () => !this.loading() && this.issueService.loadError() === null && this.board.itemCount() === 0,
   );
+
+  /** Issues on the board, not leaving it: the audit row and repository alerts are not issues. */
+  protected readonly liveCounts: Signal<{ needs: number; started: number; queue: number }> =
+    computed(() => {
+      const groups = this.board.groups();
+      const live = (items: readonly { phase: string }[]): number =>
+        items.filter((i) => i.phase === 'live').length;
+      return {
+        needs: live(groups.needs),
+        started: live(groups.started),
+        queue: live(groups.queue),
+      };
+    });
 
   protected readonly emptyAnnouncement: Signal<string> = computed(() =>
     this.empty() ? EMPTY_MESSAGE : '',
