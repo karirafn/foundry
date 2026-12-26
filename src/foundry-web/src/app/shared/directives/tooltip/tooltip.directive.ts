@@ -44,12 +44,15 @@ export class TooltipPanelComponent {
     '(mouseleave)': 'onMouseleave($event)',
     '(focus)': 'onFocus()',
     '(blur)': 'onBlur()',
+    '(pointerenter)': 'onPointerenter($event)',
     '(pointerdown)': 'onPointerdown($event)',
     '(pointercancel)': 'onPointercancel($event)',
   },
 })
 export class TooltipDirective implements OnDestroy {
   readonly fdTooltip = input<string | null>(null);
+  /** Ignores touch: a tap neither toggles the panel nor opens it through the compatibility mouseenter. */
+  readonly fdTooltipMouseOnly = input<boolean>(false);
 
   private readonly _overlay = inject(Overlay);
   private readonly _el = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -58,8 +61,13 @@ export class TooltipDirective implements OnDestroy {
   private _panelRef: ComponentRef<TooltipPanelComponent> | null = null;
   private _tooltipId = `fd-tooltip-${++_tooltipIdCounter}`;
   private _escapeListener: ((e: KeyboardEvent) => void) | null = null;
+  // A tap is followed by a compatibility mouseenter; this marks it so a mouse-only tooltip skips it.
+  private _touched = false;
 
   protected onMouseenter(_event: MouseEvent): void {
+    if (this.fdTooltipMouseOnly() && this._touched) {
+      return;
+    }
     this._show();
   }
 
@@ -80,8 +88,13 @@ export class TooltipDirective implements OnDestroy {
     this._hide();
   }
 
+  protected onPointerenter(event: PointerEvent): void {
+    this._touched = event.pointerType === 'touch';
+  }
+
   protected onPointerdown(event: PointerEvent): void {
-    if (event.pointerType !== 'touch') {
+    this._touched = event.pointerType === 'touch';
+    if (event.pointerType !== 'touch' || this.fdTooltipMouseOnly()) {
       return;
     }
     if (this._panelRef) {
@@ -92,7 +105,7 @@ export class TooltipDirective implements OnDestroy {
   }
 
   protected onPointercancel(event: PointerEvent): void {
-    if (event.pointerType !== 'touch' || !this._panelRef) {
+    if (event.pointerType !== 'touch' || this.fdTooltipMouseOnly() || !this._panelRef) {
       return;
     }
     this._hide();

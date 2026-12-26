@@ -1,14 +1,27 @@
 :host {
   display: block;
+  height: 100%;
   min-width: 0;
 }
 
 .bar {
   align-items: center;
   display: flex;
-  gap: 3px;
-  height: 10px;
+  height: 100%;
+  min-height: 10px;
   min-width: 0;
+  // The steps' padding makes the 3px gaps; this keeps the first and last segment where they were.
+  margin-inline: -1.5px;
+}
+
+// The hover area: full height, touching its neighbours.
+.bar__step {
+  align-items: center;
+  display: flex;
+  flex: 1 1 0;
+  height: 100%;
+  min-width: 0;
+  padding-inline: 1.5px;
 }
 
 .bar__segment {

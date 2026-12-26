@@ -1,4 +1,4 @@
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { Component, Signal, computed, inject } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -176,5 +176,61 @@ describe('BoardRowComponent conflict wait badge on a live update', () => {
 
     // Assert
     expect([shownBefore, badge(el)]).toEqual([true, null]);
+  });
+});
+
+@Component({
+  selector: 'fd-board-row-origin-host',
+  imports: [BoardRowComponent],
+  template: `<fd-board-row [issue]="issue" origin="history"><span rowBar>bar</span></fd-board-row>`,
+})
+class OriginHostComponent {
+  readonly issue: IssueSummary = issue();
+}
+
+describe('BoardRowComponent bar link', () => {
+  it('wraps the projected bar in a link to the issue, hidden from assistive technology and Tab', () => {
+    // Act
+    const el = render(issue());
+
+    // Assert
+    const link = el.querySelector<HTMLAnchorElement>('a.board-row__bar-link')!;
+    expect([
+      link.getAttribute('href'),
+      link.getAttribute('tabindex'),
+      link.getAttribute('aria-hidden'),
+    ]).toEqual(['/issues/issue-1', '-1', 'true']);
+  });
+
+  it("opens the issue's page with the title link's origin state when the bar is clicked", async () => {
+    // Arrange
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }])] });
+    const fixture: ComponentFixture<OriginHostComponent> = TestBed.createComponent(OriginHostComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Act
+    el.querySelector<HTMLAnchorElement>('a.board-row__bar-link')!.click();
+    await fixture.whenStable();
+
+    // Assert
+    const router = TestBed.inject(Router);
+    expect([router.url, router.lastSuccessfulNavigation()?.extras.state]).toEqual([
+      '/issues/issue-1',
+      { origin: 'history' },
+    ]);
+  });
+
+  it('has no bar link on a row with no issue', () => {
+    // Arrange
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+
+    // Act
+    const fixture = TestBed.createComponent(BoardRowComponent);
+    fixture.detectChanges();
+
+    // Assert
+    expect(fixture.nativeElement.querySelector('.board-row__bar-link')).toBeNull();
+    expect(fixture.nativeElement.querySelector('span.board-row__bar')).not.toBeNull();
   });
 });
