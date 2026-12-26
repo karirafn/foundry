@@ -295,7 +295,8 @@ export function railView(
 /**
  * A step's status as the vertical rail words it: "Done", "Upcoming", or for the current step its
  * phase and `elapsed` ("Running · 12m"); a queued node reads "Queued", with its wait's elapsed time.
- * A null `elapsed` (start unknown) leaves the time out.
+ * A null `elapsed` (start unknown) leaves the time out. A finished issue's current `done` step reads
+ * "Done" with no time, because nothing is still in progress.
  */
 export function stepStatusText(
   step: Pick<RailStepView, 'step' | 'status' | 'phase' | 'queued'>,

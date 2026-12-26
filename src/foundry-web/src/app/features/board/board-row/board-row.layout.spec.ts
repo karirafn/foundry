@@ -228,4 +228,19 @@ describe('board row grid', () => {
       Math.abs(segs[segs.length - 1].getBoundingClientRect().right - link.right),
     ).toBeLessThanOrEqual(0.5);
   });
+
+  it('keeps the drawn segments 3px apart and 6px or 10px tall', async () => {
+    // Arrange
+    await page.viewport(1280, 800);
+
+    // Act
+    const el = render();
+
+    // Assert
+    const segs = Array.from(el.querySelectorAll<HTMLElement>('#plain-needs .bar__segment')).map((s) =>
+      s.getBoundingClientRect(),
+    );
+    expect(segs.slice(1).every((r, i) => Math.abs(r.left - segs[i].right - 3) <= 0.5)).toBe(true);
+    expect(segs.map((r) => r.height)).toEqual([6, 6, 10, 6]);
+  });
 });
