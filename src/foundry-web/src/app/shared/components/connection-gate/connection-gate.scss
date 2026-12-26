@@ -44,33 +44,11 @@
 }
 
 .connection-gate__try {
-  background: transparent;
-  border: 1px solid var(--fd-border-control);
-  border-radius: var(--fd-radius-sm);
-  color: var(--fd-text-primary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 500;
+  @include action-button;
   margin-top: var(--fd-spacing-sm);
-  min-height: 32px;
   min-width: 6rem;
-  padding: 0 var(--fd-spacing-md);
-
-  &:hover:not(:disabled) {
-    background: var(--fd-bg-card-hover);
-  }
-
-  &:focus-visible {
-    @include focus-ring;
-  }
 
   &:disabled {
-    color: var(--fd-text-secondary);
     cursor: progress;
-  }
-
-  @media (any-pointer: coarse) {
-    min-height: 44px;
   }
 }

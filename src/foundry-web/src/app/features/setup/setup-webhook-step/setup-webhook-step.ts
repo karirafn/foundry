@@ -43,7 +43,7 @@ const GENERAL_ERROR = 'Couldn\'t save the webhook URL. Please try again.';
       aria-labelledby="setup-webhook-title"
       [attr.aria-busy]="_pending() ? 'true' : null"
     >
-      <h2 id="setup-webhook-title" class="setup-webhook-step__title" tabindex="-1">Expose Webhooks</h2>
+      <h2 id="setup-webhook-title" class="setup-webhook-step__title" tabindex="-1">Expose webhooks</h2>
       <p class="setup-webhook-step__description">
         GitHub and GitLab notify Foundry through webhooks, so it reacts to issues and pull requests within seconds.
         Make Foundry's webhook port reachable on a public HTTPS address, then enter that address below — Foundry

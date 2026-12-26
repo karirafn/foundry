@@ -28,11 +28,8 @@
   }
 
   &__filter-input {
-    @include input-control;
+    @include field-control;
     color: var(--fd-text-primary);
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
     width: 100%;
 
     &::placeholder {
@@ -255,75 +252,15 @@
   }
 
   &__back-btn {
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-secondary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-    transition: background 0.15s ease;
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-      color: var(--fd-text-primary);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
-  }
-
-  &__back-btn:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
+    @include action-button;
   }
 
   &__skip-btn {
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-secondary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-    transition: background 0.15s ease;
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-      color: var(--fd-text-primary);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
+    @include action-button;
   }
 
   &__finish-btn {
-    background: var(--fd-text-link);
-    border: none;
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-bg-page);
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 500;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-xl);
-    transition: opacity 0.15s ease;
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.5;
-    }
-
-    &:not(:disabled):hover {
-      opacity: 0.85;
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
+    @include action-button;
+    @include action-button-primary;
   }
 }

@@ -1,0 +1,21 @@
+// The modal surface and action row shared by fd-confirm-dialog and the suggestion dialogs. Include
+// dialog-surface inside the dialog's own selector.
+@mixin dialog-surface($width) {
+  background: var(--fd-bg-card);
+  border: 1px solid var(--fd-border-default);
+  border-radius: var(--fd-radius-md);
+  color: var(--fd-text-primary);
+  max-width: min($width, calc(100vw - 2 * var(--fd-gutter)));
+  padding: var(--fd-spacing-xl);
+
+  &::backdrop {
+    background: var(--fd-bg-backdrop);
+  }
+}
+
+@mixin dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fd-spacing-sm);
+  justify-content: flex-end;
+}

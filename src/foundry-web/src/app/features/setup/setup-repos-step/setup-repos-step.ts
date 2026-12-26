@@ -41,7 +41,7 @@ interface AddRow {
   imports: [LoadErrorComponent, SkeletonComponent, RepositoryAddProgressComponent, RepositoryAddOutcomeComponent],
   template: `
     <div class="setup-repos-step">
-      <h2 class="setup-repos-step__title" tabindex="-1">Select Repositories</h2>
+      <h2 class="setup-repos-step__title" tabindex="-1">Select repositories</h2>
       <p class="setup-repos-step__description">
         Choose which repositories Foundry should monitor for issues.
       </p>

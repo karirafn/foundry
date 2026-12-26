@@ -117,31 +117,7 @@
 }
 
 .audit-strip__run {
-  align-items: center;
-  background: transparent;
-  border: 1px solid var(--fd-text-secondary);
-  border-radius: var(--fd-radius-sm);
-  color: var(--fd-text-primary);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: 0.875rem;
-  justify-content: center;
-  min-height: 32px;
-  padding: var(--fd-spacing-xs) var(--fd-spacing-md);
-
-  &:hover:not(:disabled) {
-    background: var(--fd-bg-card-hover);
-  }
-
-  &:focus-visible {
-    @include focus-ring;
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
+  @include action-button;
 }
 
 .audit-strip__error {
