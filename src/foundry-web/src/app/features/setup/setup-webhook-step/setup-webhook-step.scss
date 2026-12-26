@@ -53,12 +53,9 @@
   }
 
   &__input {
-    @include input-control;
+    @include field-control;
     color: var(--fd-text-primary);
     font-family: var(--fd-font-mono);
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
     width: 100%;
 
     &::placeholder {
@@ -113,29 +110,7 @@
 
   &__back-btn,
   &__retry-btn {
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-secondary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-    transition: background 0.15s ease;
-
-    &:hover:not(:disabled) {
-      background: var(--fd-bg-card-hover);
-      color: var(--fd-text-primary);
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.5;
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
+    @include action-button;
   }
 
   // Back sits at the start; a lone primary button stays at the end.
@@ -145,33 +120,12 @@
   }
 
   &__continue-btn {
+    @include action-button;
+    @include action-button-primary;
     align-items: center;
-    background: var(--fd-text-link);
-    border: none;
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-bg-page);
-    cursor: pointer;
     display: inline-flex;
-    font-size: 0.875rem;
-    font-weight: 500;
     gap: var(--fd-spacing-sm);
     justify-content: center;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-xl);
-    transition: opacity 0.15s ease;
-
-    &[aria-disabled="true"] {
-      cursor: not-allowed;
-      opacity: 0.5;
-    }
-
-    &:not([aria-disabled="true"]):hover {
-      opacity: 0.85;
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 
   @media (width < $compact-breakpoint) {

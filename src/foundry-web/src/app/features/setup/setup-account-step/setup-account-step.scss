@@ -45,12 +45,9 @@ $text-warning: #d29922;
   }
 
   &__input {
-    @include input-control;
+    @include field-control;
     color: var(--fd-text-primary);
     font-family: var(--fd-font-mono);
-    font-size: 0.875rem;
-    min-height: 40px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
     width: 100%;
 
     &::placeholder {
@@ -91,28 +88,9 @@ $text-warning: #d29922;
   }
 
   &__toggle-visibility-btn {
-    align-items: center;
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-secondary);
-    cursor: pointer;
-    display: inline-flex;
+    @include action-button;
+    @include action-button-icon;
     flex-shrink: 0;
-    justify-content: center;
-    min-height: 44px;
-    min-width: 44px;
-    padding: var(--fd-spacing-xs);
-    width: 44px;
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-      color: var(--fd-text-primary);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 
   &__validation-result {
@@ -191,23 +169,9 @@ $text-warning: #d29922;
   }
 
   &__switch-provider-btn {
+    @include action-button;
+    @include action-button-quiet;
     align-self: flex-start;
-    background: transparent;
-    border: none;
-    color: var(--fd-text-link);
-    cursor: pointer;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) 0;
-    text-decoration: underline;
-
-    &:hover {
-      opacity: 0.8;
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 
   &__save-error {
@@ -225,54 +189,15 @@ $text-warning: #d29922;
   }
 
   &__back-btn {
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-secondary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-    transition: background 0.15s ease;
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-      color: var(--fd-text-primary);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
+    @include action-button;
   }
 
   &__create-btn {
+    @include action-button;
+    @include action-button-primary;
     align-items: center;
-    background: var(--fd-text-link);
-    border: none;
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-bg-page);
-    cursor: pointer;
     display: inline-flex;
-    font-size: 0.875rem;
-    font-weight: 500;
     gap: var(--fd-spacing-sm);
     justify-content: center;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-xl);
-    transition: opacity 0.15s ease;
-
-    &:disabled,
-    &[aria-disabled="true"] {
-      cursor: not-allowed;
-      opacity: 0.5;
-    }
-
-    &:not(:disabled):not([aria-disabled="true"]):hover {
-      opacity: 0.85;
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 }

@@ -1,14 +1,8 @@
-.confirm-dialog {
-  background: var(--fd-bg-card);
-  border: 1px solid var(--fd-border-default);
-  border-radius: var(--fd-radius-md);
-  color: var(--fd-text-primary);
-  max-width: min(28rem, calc(100vw - 2 * var(--fd-gutter)));
-  padding: var(--fd-spacing-xl);
+@use '../../../../styles/controls' as *;
+@use '../../../../styles/dialog' as *;
 
-  &::backdrop {
-    background: rgba(0, 0, 0, 0.6);
-  }
+.confirm-dialog {
+  @include dialog-surface(28rem);
 
   &__title {
     font-size: 1rem;
@@ -24,43 +18,19 @@
   }
 
   &__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--fd-spacing-sm);
-    justify-content: flex-end;
+    @include dialog-actions;
   }
 
   &__cancel,
   &__confirm {
-    align-items: center;
-    background: transparent;
-    border: 1px solid var(--fd-text-secondary);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-primary);
-    cursor: pointer;
-    display: inline-flex;
-    font-size: 0.875rem;
-    justify-content: center;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
+    @include action-button;
+  }
 
-    &:hover:not(:disabled) {
-      background: var(--fd-bg-card-hover);
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.6;
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--fd-text-link);
-      outline-offset: 2px;
-    }
+  &__confirm:not(.confirm-dialog__confirm--destructive) {
+    @include action-button-primary;
   }
 
   &__confirm--destructive {
-    border-color: var(--fd-state-failed);
-    color: var(--fd-text-error);
+    @include action-button-danger;
   }
 }

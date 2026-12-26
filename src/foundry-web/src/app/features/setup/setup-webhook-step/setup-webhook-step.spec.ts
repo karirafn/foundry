@@ -416,7 +416,7 @@ describe('SetupWebhookStepComponent', () => {
 
     // Assert
     const heading = el.querySelector('#setup-webhook-title') as HTMLElement;
-    expect(heading.textContent?.trim()).toBe('Expose Webhooks');
+    expect(heading.textContent?.trim()).toBe('Expose webhooks');
     expect(heading.getAttribute('tabindex')).toBe('-1');
     expect(el.querySelector('.setup-webhook-step')?.getAttribute('aria-labelledby')).toBe('setup-webhook-title');
   });
