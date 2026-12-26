@@ -4,6 +4,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap');
 
 :root {
+  color-scheme: dark;
+
   /* Background */
   --fd-bg-page: #0f1117;
   --fd-bg-card: #161b22;
@@ -155,6 +157,18 @@ body {
   font-family: var(--fd-font-family);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--fd-text-link);
 }
 
 @media (prefers-reduced-motion: reduce) {
