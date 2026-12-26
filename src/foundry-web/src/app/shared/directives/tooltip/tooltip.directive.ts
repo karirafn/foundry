@@ -1,4 +1,7 @@
 import {
+  ChangeDetectionStrategy,
+  Component,
+  ComponentRef,
   Directive,
   ElementRef,
   OnDestroy,
@@ -6,10 +9,32 @@ import {
   input,
 } from '@angular/core';
 import { Overlay, OverlayRef } from '@angular/cdk/overlay';
+import { ComponentPortal } from '@angular/cdk/portal';
 
 let _tooltipIdCounter = 0;
 
 const TOOLTIP_PANEL_CLASS = 'fd-tooltip-panel';
+
+@Component({
+  selector: 'fd-tooltip-panel',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: '{{ text() }}',
+  host: {
+    class: TOOLTIP_PANEL_CLASS,
+    role: 'tooltip',
+    '[id]': 'panelId()',
+    style:
+      'display: block; background: var(--fd-bg-card); border: 1px solid var(--fd-border-default); ' +
+      'border-radius: var(--fd-radius-sm); color: var(--fd-text-primary); font-size: 0.75rem; ' +
+      'padding: var(--fd-spacing-xs) var(--fd-spacing-sm); max-width: 16rem; ' +
+      'box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); word-wrap: break-word',
+  },
+})
+export class TooltipPanelComponent {
+  readonly text = input.required<string>();
+  readonly panelId = input.required<string>();
+}
 
 @Directive({
   selector: '[fdTooltip]',
@@ -20,6 +45,7 @@ const TOOLTIP_PANEL_CLASS = 'fd-tooltip-panel';
     '(focus)': 'onFocus()',
     '(blur)': 'onBlur()',
     '(pointerdown)': 'onPointerdown($event)',
+    '(pointercancel)': 'onPointercancel($event)',
   },
 })
 export class TooltipDirective implements OnDestroy {
@@ -29,7 +55,7 @@ export class TooltipDirective implements OnDestroy {
   private readonly _el = inject<ElementRef<HTMLElement>>(ElementRef);
 
   private _overlayRef: OverlayRef | null = null;
-  private _panelEl: HTMLElement | null = null;
+  private _panelRef: ComponentRef<TooltipPanelComponent> | null = null;
   private _tooltipId = `fd-tooltip-${++_tooltipIdCounter}`;
   private _escapeListener: ((e: KeyboardEvent) => void) | null = null;
 
@@ -39,7 +65,8 @@ export class TooltipDirective implements OnDestroy {
 
   protected onMouseleave(event: MouseEvent): void {
     // Stay open while the pointer moves from the trigger onto the tooltip panel.
-    if (this._panelEl && event.relatedTarget instanceof Node && this._panelEl.contains(event.relatedTarget as Node)) {
+    const panelEl: HTMLElement | undefined = this._panelRef?.location.nativeElement;
+    if (panelEl && event.relatedTarget instanceof Node && panelEl.contains(event.relatedTarget)) {
       return;
     }
     this._hide();
@@ -57,11 +84,18 @@ export class TooltipDirective implements OnDestroy {
     if (event.pointerType !== 'touch') {
       return;
     }
-    if (this._panelEl) {
+    if (this._panelRef) {
       this._hide();
     } else {
       this._show();
     }
+  }
+
+  protected onPointercancel(event: PointerEvent): void {
+    if (event.pointerType !== 'touch' || !this._panelRef) {
+      return;
+    }
+    this._hide();
   }
 
   ngOnDestroy(): void {
@@ -74,32 +108,29 @@ export class TooltipDirective implements OnDestroy {
       return;
     }
 
-    if (this._panelEl) {
+    if (this._panelRef) {
       return;
     }
 
     this._createOverlay();
 
-    const panelEl = document.createElement('div');
-    panelEl.id = this._tooltipId;
-    panelEl.setAttribute('role', 'tooltip');
-    panelEl.textContent = text;
-    panelEl.className = TOOLTIP_PANEL_CLASS;
-    this._stylePanel(panelEl);
+    const panelRef = this._overlayRef!.attach(new ComponentPortal(TooltipPanelComponent));
+    panelRef.setInput('text', text);
+    panelRef.setInput('panelId', this._tooltipId);
+    panelRef.changeDetectorRef.detectChanges();
 
     // Stay open while the pointer moves from the trigger onto the panel (WCAG 1.4.13).
-    panelEl.addEventListener('mouseleave', (e: MouseEvent) => {
+    panelRef.location.nativeElement.addEventListener('mouseleave', (e: MouseEvent) => {
       if (
         e.relatedTarget instanceof Node &&
-        this._el.nativeElement.contains(e.relatedTarget as Node)
+        this._el.nativeElement.contains(e.relatedTarget)
       ) {
         return;
       }
       this._hide();
     });
 
-    this._panelEl = panelEl;
-    this._overlayRef!.overlayElement.appendChild(panelEl);
+    this._panelRef = panelRef;
 
     this._el.nativeElement.setAttribute('aria-describedby', this._tooltipId);
 
@@ -119,9 +150,9 @@ export class TooltipDirective implements OnDestroy {
       this._escapeListener = null;
     }
 
-    if (this._panelEl) {
-      this._panelEl.remove();
-      this._panelEl = null;
+    if (this._panelRef) {
+      this._overlayRef?.detach();
+      this._panelRef = null;
     }
   }
 
@@ -150,7 +181,9 @@ export class TooltipDirective implements OnDestroy {
           overlayY: 'top',
           offsetY: 8,
         },
-      ]);
+      ])
+      .withFlexibleDimensions(false)
+      .withViewportMargin(8);
 
     this._overlayRef = this._overlay.create({
       positionStrategy,
@@ -165,19 +198,5 @@ export class TooltipDirective implements OnDestroy {
       this._overlayRef.dispose();
       this._overlayRef = null;
     }
-  }
-
-  private _stylePanel(el: HTMLElement): void {
-    el.style.cssText = [
-      'background: var(--fd-bg-card)',
-      'border: 1px solid var(--fd-border-default)',
-      'border-radius: var(--fd-radius-sm)',
-      'color: var(--fd-text-primary)',
-      'font-size: 0.75rem',
-      'padding: var(--fd-spacing-xs) var(--fd-spacing-sm)',
-      'max-width: 16rem',
-      'box-shadow: 0 2px 8px rgb(0 0 0 / 0.3)',
-      'word-wrap: break-word',
-    ].join('; ');
   }
 }

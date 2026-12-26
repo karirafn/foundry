@@ -184,6 +184,36 @@ describe('TooltipDirective', () => {
     expect(document.querySelector('.fd-tooltip-panel')).toBeNull();
   });
 
+  it('(e) a touch pointercancel closes a tooltip opened by touch', () => {
+    // Arrange
+    const { fixture, trigger } = setup();
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch' }));
+    fixture.detectChanges();
+    expect(document.querySelector('.fd-tooltip-panel')).not.toBeNull();
+
+    // Act
+    trigger.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, cancelable: true, pointerType: 'touch' }));
+    fixture.detectChanges();
+
+    // Assert
+    expect(document.querySelector('.fd-tooltip-panel')).toBeNull();
+    expect(trigger.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('(e) a mouse pointercancel leaves the tooltip open', () => {
+    // Arrange
+    const { fixture, trigger } = setup();
+    dispatchEvent(trigger, 'mouseenter');
+    fixture.detectChanges();
+
+    // Act
+    trigger.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, cancelable: true, pointerType: 'mouse' }));
+    fixture.detectChanges();
+
+    // Assert
+    expect(document.querySelector('.fd-tooltip-panel')).not.toBeNull();
+  });
+
   // ─── Behavior f: aria-describedby wiring ────────────────────────────────────
 
   it('(f) sets aria-describedby on the trigger when the tooltip opens', () => {
