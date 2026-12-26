@@ -27,21 +27,24 @@
   @include tone-callout(var(--fd-bg-warning-subtle), var(--fd-border-warning), $padding);
 }
 
-// Operator action button, outlined. A long label wraps inside the button by default; pass
-// `$white-space: nowrap` to keep it on one line.
+// The normal button. A long label wraps inside the button by default; pass `$white-space: nowrap` to
+// keep it on one line. Kind modifiers (action-button-primary, -danger, -quiet, -icon) are included
+// after it. The disabled rule is more specific than every modifier, so a disabled button of any
+// kind looks the same.
 @mixin action-button($white-space: normal) {
   background: transparent;
-  border: 1px solid var(--fd-text-link);
+  border: 1px solid var(--fd-border-control);
   border-radius: var(--fd-radius-sm);
-  color: var(--fd-text-link);
+  color: var(--fd-text-primary);
   cursor: pointer;
+  font-family: var(--fd-font-family);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 500;
   min-height: 32px;
   padding: 0 var(--fd-spacing-md);
   white-space: $white-space;
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--fd-bg-card-hover);
   }
 
@@ -49,9 +52,14 @@
     @include focus-ring;
   }
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true'] {
+    background: var(--fd-border-muted);
+    border-color: var(--fd-border-default);
+    color: var(--fd-text-secondary);
     cursor: not-allowed;
-    opacity: 0.6;
+    filter: none;
+    opacity: 1;
   }
 
   @media (any-pointer: coarse) {
@@ -59,13 +67,42 @@
   }
 }
 
-// The filled fill of the primary action, included after action-button.
+// The main action: filled.
 @mixin action-button-primary {
   background: var(--fd-text-link);
+  border-color: var(--fd-text-link);
   color: var(--fd-bg-page);
+  font-weight: 600;
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--fd-text-link);
     filter: brightness(1.1);
+  }
+}
+
+// An action that opens a destructive confirmation.
+@mixin action-button-danger {
+  border-color: var(--fd-text-error);
+  color: var(--fd-text-error);
+}
+
+// A low-emphasis action. The border stays, transparent, so the box keeps the normal height.
+@mixin action-button-quiet {
+  border-color: transparent;
+  color: var(--fd-text-link);
+}
+
+// A square button that holds only an icon.
+@mixin action-button-icon {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  min-width: 32px;
+  padding: 0;
+  width: 32px;
+
+  @media (any-pointer: coarse) {
+    min-width: 44px;
+    width: 44px;
   }
 }

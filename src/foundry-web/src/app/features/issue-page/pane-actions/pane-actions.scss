@@ -13,7 +13,7 @@
   margin-top: var(--fd-spacing-md);
 }
 
-// Secondary actions are outlined; the first, primary action is filled.
+// The first action is primary and an action that opens a destructive confirmation is danger.
 .pane-actions__btn {
   @include action-button;
 }
@@ -22,15 +22,8 @@
   @include action-button-primary;
 }
 
-.pane-actions__btn--destructive {
-  border-color: var(--fd-state-failed);
-  color: var(--fd-text-error);
-}
-
-// Neutral: the irreversible styling sits on the dialog's commit button instead.
-.pane-actions__btn--neutral {
-  border-color: var(--fd-text-secondary);
-  color: var(--fd-text-primary);
+.pane-actions__btn--danger {
+  @include action-button-danger;
 }
 
 // In a narrow pane the buttons stack full width, in their order.

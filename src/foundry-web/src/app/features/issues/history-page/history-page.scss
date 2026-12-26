@@ -75,33 +75,10 @@
 }
 
 .history-page__load-more {
-  background: transparent;
-  border: 1px solid var(--fd-border-default);
-  border-radius: var(--fd-radius-sm);
-  color: var(--fd-text-primary);
-  cursor: pointer;
-  font-size: 0.875rem;
-  min-height: 44px;
-  padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
+  @include action-button;
 
-  &:hover:not(:disabled) {
-    background: var(--fd-bg-card-hover);
-    border-color: var(--fd-text-secondary);
-  }
-
-  &:focus-visible {
-    @include focus-ring;
-  }
-}
-
-.history-page__load-more {
   display: block;
   margin: var(--fd-spacing-md) auto 0;
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
 
   @media (max-width: 599px) {
     width: 100%;
