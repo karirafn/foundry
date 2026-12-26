@@ -17,6 +17,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -43,7 +45,7 @@ import { SuggestionService } from '../suggestion.service';
 
 export const SUGGESTION_SHEET_TITLE_ID = 'suggestion-sheet-title';
 
-const LOAD_ERROR = 'Failed to load the suggestion.';
+const LOAD_ERROR = "Couldn't load the suggestion.";
 const PREVIEW_ERROR = 'Failed to prepare the issue preview.';
 const CREATE_ERROR = 'Failed to create the issue.';
 const DISMISS_ERROR = 'Failed to dismiss the suggestion.';
@@ -62,7 +64,7 @@ const FILING_IN_PROGRESS: ReadonlySet<string> = new Set([
  */
 @Component({
   selector: 'fd-suggestion-sheet',
-  imports: [DatePipe, SafeHrefPipe, IssuePreviewDialogComponent, DismissDialogComponent, TranscriptLinkComponent],
+  imports: [LoadErrorComponent, SkeletonComponent, DatePipe, SafeHrefPipe, IssuePreviewDialogComponent, DismissDialogComponent, TranscriptLinkComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './suggestion-sheet.html',
   styleUrl: './suggestion-sheet.scss',

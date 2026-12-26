@@ -186,7 +186,7 @@ describe('HistoryPageComponent', () => {
   });
 
   describe('loading', () => {
-    it('shows four card skeletons in a busy status region while the first page loads', () => {
+    it('shows five row skeletons in a busy status region while the first page loads', () => {
       // Arrange
       const { fixture, httpMock, el } = setup();
 
@@ -194,11 +194,11 @@ describe('HistoryPageComponent', () => {
       fixture.detectChanges();
 
       // Assert
-      const wrapper = el.querySelector('.history-page__skeletons')!;
+      const wrapper = el.querySelector('fd-skeleton [role="status"]')!;
       expect(wrapper.getAttribute('role')).toBe('status');
       expect(wrapper.getAttribute('aria-busy')).toBe('true');
       expect(wrapper.querySelector('.sr-only')?.textContent?.trim()).toBe('Loading resolved issues…');
-      expect(wrapper.querySelectorAll('.history-page__skeleton').length).toBe(4);
+      expect(wrapper.querySelectorAll('.skeleton__item').length).toBe(5);
       expect(announcer(el)).toBe('Loading resolved issues…');
 
       expectResolvedPage(httpMock).flush({ items: [], nextCursor: null });
@@ -209,7 +209,7 @@ describe('HistoryPageComponent', () => {
       const { el } = await openWith([completed]);
 
       // Assert
-      expect(el.querySelector('.history-page__skeletons')).toBeNull();
+      expect(el.querySelector('fd-skeleton')).toBeNull();
     });
   });
 
@@ -255,10 +255,9 @@ describe('HistoryPageComponent', () => {
       const { el } = await openWith([]);
 
       // Assert
-      expect(el.querySelector('.history-page__empty')?.textContent?.trim()).toBe(
-        'No resolved issues yet. Completed issues appear here.',
-      );
-      expect(announcer(el)).toBe('No resolved issues yet. Completed issues appear here.');
+      expect(el.querySelector('fd-empty-state h2')?.textContent).toBe('No completed issues yet');
+      expect(el.querySelector('fd-empty-state p')?.textContent).toBe('Issues appear here once Foundry finishes them.');
+      expect(announcer(el)).toBe('No completed issues yet. Issues appear here once Foundry finishes them.');
       expect(el.querySelector('.history-page__grid')).toBeNull();
     });
   });
@@ -281,9 +280,9 @@ describe('HistoryPageComponent', () => {
 
       // Assert
       const alert = el.querySelector('[role="alert"]')!;
-      expect(alert.textContent).toContain('Failed to load resolved issues');
+      expect(alert.textContent).toContain("Couldn't load history.");
       expect(alert.querySelector('button')?.textContent?.trim()).toBe('Retry');
-      expect(el.querySelector('.history-page__empty')).toBeNull();
+      expect(el.querySelector('fd-empty-state')).toBeNull();
       expect(announcer(el)).toBe('');
       expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/issues?states=completed' }));
     });
@@ -355,8 +354,8 @@ describe('HistoryPageComponent', () => {
       await render(fixture);
 
       // Act
-      const row = el.querySelector('.history-page__load-more-error')!;
-      expect(row.getAttribute('role')).toBe('alert');
+      const row = el.querySelector('.history-page__load-more-error [role="alert"]')!;
+      expect(row.textContent).toContain("Couldn't load more issues.");
       expect(el.querySelectorAll('fd-board-row').length).toBe(1);
       row.querySelector<HTMLButtonElement>('button')!.click();
       await render(fixture);

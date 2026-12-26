@@ -110,21 +110,17 @@
 
 .suggestion-sheet__action-error,
 .suggestion-sheet__error {
-  color: var(--fd-text-error);
-  font-size: 0.8125rem;
+  @include tone-callout(var(--fd-bg-error-subtle), var(--fd-state-failed), var(--fd-spacing-sm) var(--fd-spacing-md));
   margin: 0 0 var(--fd-spacing-md);
-  overflow-wrap: anywhere;
+}
+
+.suggestion-sheet__load-error {
+  display: block;
+  margin: 0 0 var(--fd-spacing-md);
 }
 
 .suggestion-sheet__action-error:empty {
   display: none;
-}
-
-.suggestion-sheet__error {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--fd-spacing-sm);
 }
 
 .suggestion-sheet__filing {
@@ -308,33 +304,4 @@
 .suggestion-sheet__outcome {
   font-size: 0.875rem;
   margin: 0 0 var(--fd-spacing-xs);
-}
-
-.suggestion-sheet__loading {
-  display: flex;
-  flex-direction: column;
-  gap: var(--fd-spacing-sm);
-}
-
-.suggestion-sheet__bar {
-  animation: fd-skeleton-shimmer 1.5s ease-in-out infinite;
-  background: linear-gradient(
-    90deg,
-    var(--fd-border-default) 0%,
-    var(--fd-bg-card-hover) 50%,
-    var(--fd-border-default) 100%
-  );
-  background-size: 200% 100%;
-  border-radius: var(--fd-radius-sm);
-  display: block;
-  height: 0.875rem;
-  width: 90%;
-
-  &--short {
-    width: 50%;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
 }

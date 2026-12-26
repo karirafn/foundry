@@ -12,19 +12,11 @@
     </h2>
 
     @if (issueService.resolvedLoading()) {
-      <div class="history-page__skeletons" role="status" aria-busy="true">
-        <span class="sr-only">Loading resolved issues…</span>
-        @for (placeholder of skeletonPlaceholders; track placeholder) {
-          <div class="history-page__skeleton" aria-hidden="true"></div>
-        }
-      </div>
-    } @else if (issueService.resolvedError()) {
-      <div class="history-page__error" role="alert">
-        <span class="history-page__error-message">Failed to load resolved issues</span>
-        <button class="history-page__retry" type="button" (click)="retryLoad()">Retry</button>
-      </div>
+      <fd-skeleton label="Loading resolved issues…" [count]="5" />
+    } @else if (issueService.resolvedError(); as error) {
+      <fd-load-error [message]="error" (retry)="retryLoad()" />
     } @else if (issueService.resolvedIssues().length === 0) {
-      <p class="history-page__empty">{{ emptyMessage }}</p>
+      <fd-empty-state title="No completed issues yet" detail="Issues appear here once Foundry finishes them." />
     } @else {
       <div class="history-page__grid">
         @for (issue of issueService.resolvedIssues(); track issue.id) {
@@ -59,11 +51,8 @@
       </div>
     }
 
-    @if (issueService.resolvedLoadMoreError()) {
-      <div class="history-page__load-more-error" role="alert">
-        <span class="history-page__load-more-error-message">{{ issueService.resolvedLoadMoreError() }}</span>
-        <button class="history-page__retry" type="button" (click)="retryLoadMore()">Retry</button>
-      </div>
+    @if (issueService.resolvedLoadMoreError(); as error) {
+      <fd-load-error class="history-page__load-more-error" [message]="error" (retry)="retryLoadMore()" />
     } @else if (issueService.hasMoreResolved()) {
       <button
         type="button"

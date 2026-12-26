@@ -88,34 +88,20 @@
   }
 
   @if (loading()) {
-    <div class="suggestions-page__skeletons" role="status" aria-busy="true">
-      <span class="sr-only">Loading suggestions…</span>
-      @for (placeholder of skeletonPlaceholders; track placeholder) {
-        <div class="suggestions-page__skeleton" aria-hidden="true">
-          <span class="suggestions-page__skeleton-line"></span>
-          <span
-            class="suggestions-page__skeleton-line suggestions-page__skeleton-line--short"
-          ></span>
-        </div>
-      }
-    </div>
+    <fd-skeleton class="suggestions-page__skeletons" label="Loading suggestions…" [count]="4" />
   } @else if (loadError(); as error) {
-    <div class="suggestions-page__error" role="alert">
-      <span class="suggestions-page__error-message">{{ error }}</span>
-      <button class="suggestions-page__button" type="button" (click)="retryLoad()">Retry</button>
-    </div>
+    <fd-load-error [message]="error" (retry)="retryLoad()" />
   } @else if (items().length === 0) {
-    <div class="suggestions-page__empty">
-      <p class="suggestions-page__empty-title">{{ emptyMessage() }}</p>
-      @if (view() === 'pending' && emptyPendingDetail(); as detail) {
-        <p class="suggestions-page__empty-detail">{{ detail }}</p>
-        @if (showAllAction()) {
-          <button type="button" class="suggestions-page__button" (click)="setView('all')">
-            Show all
-          </button>
-        }
+    <fd-empty-state
+      [title]="emptyMessage()"
+      [detail]="view() === 'pending' ? (emptyPendingDetail() ?? undefined) : undefined"
+    >
+      @if (view() === 'pending' && emptyPendingDetail() && showAllAction()) {
+        <button type="button" class="suggestions-page__button" (click)="setView('all')">
+          Show all
+        </button>
       }
-    </div>
+    </fd-empty-state>
   } @else {
     @if (targetResult(); as result) {
       <p class="suggestions-page__result" role="status">{{ result }}</p>
@@ -134,10 +120,7 @@
   }
 
   @if (loadMoreError(); as error) {
-    <div class="suggestions-page__load-more-error" role="alert">
-      <span>{{ error }}</span>
-      <button class="suggestions-page__button" type="button" (click)="loadMore()">Retry</button>
-    </div>
+    <fd-load-error class="suggestions-page__load-more-error" [message]="error" (retry)="loadMore()" />
   } @else if (hasMore() && !loading()) {
     <div class="suggestions-page__load-more-row">
       <button

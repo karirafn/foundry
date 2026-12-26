@@ -16,6 +16,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { SuggestionSignalRService } from '../../../core/services/suggestion-signalr.service';
+import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { SideSheetComponent } from '../../../shared/components/side-sheet/side-sheet';
 import { AccountService } from '../../settings/accounts/account.service';
 import { RepositoryService } from '../../settings/repositories/repository.service';
@@ -45,14 +48,13 @@ import {
   SuggestionService,
 } from '../suggestion.service';
 
-const SKELETON_COUNT = 4;
-const LOAD_ERROR = 'Failed to load suggestions';
-const LOAD_MORE_ERROR = 'Failed to load more suggestions';
-const EMPTY_MESSAGE =
-  'No suggestions yet. The improvement roles raise them as they review finished work.';
-const EMPTY_FILTERED_MESSAGE = 'No suggestions match these filters.';
-const EMPTY_RUN_MESSAGE = "No suggestions match this audit's changes.";
-const EMPTY_PENDING_MESSAGE = 'Nothing waiting on you.';
+const LOAD_ERROR = "Couldn't load suggestions.";
+const LOAD_MORE_ERROR = "Couldn't load more suggestions.";
+const EMPTY_DETAIL = 'No suggestions yet. The improvement roles raise them as they review finished work.';
+const EMPTY_MESSAGE = 'No suggestions yet. The improvement roles raise them as they review finished work';
+const EMPTY_FILTERED_MESSAGE = 'No suggestions match these filters';
+const EMPTY_RUN_MESSAGE = "No suggestions match this audit's changes";
+const EMPTY_PENDING_MESSAGE = 'Nothing waiting on you';
 
 // Longer than --fd-motion-exit (180ms) and the 200ms reduced-motion fade of .fd-board-collapse and
 // .fd-board-moved in styles/_motion.scss, so a row's animation has ended before its mark is dropped.
@@ -90,6 +92,9 @@ interface TargetOption {
 @Component({
   selector: 'fd-suggestions-page',
   imports: [
+    EmptyStateComponent,
+    LoadErrorComponent,
+    SkeletonComponent,
     AuditStripComponent,
     SuggestionListComponent,
     SideSheetComponent,
@@ -114,7 +119,6 @@ export class SuggestionsPageComponent implements OnInit {
   // Pending is the open view; the State select only narrows the All view, so it never offers 'open'.
   protected readonly stateFilters = STATE_FILTERS.filter((f) => f.value !== 'open');
   protected readonly pendingCount: Signal<number | null> = this._counts.pendingCount;
-  protected readonly skeletonPlaceholders = Array.from({ length: SKELETON_COUNT }, (_, i) => i);
   protected readonly sheetTitleId = SUGGESTION_SHEET_TITLE_ID;
 
   protected readonly view: WritableSignal<SuggestionView> = signal('pending');
@@ -193,7 +197,7 @@ export class SuggestionsPageComponent implements OnInit {
       const noun = suggestions(total);
       return `${label === null ? noun : `${noun} for ${label}`} ${total === 1 ? 'is' : 'are'} under All`;
     }
-    return label === null ? EMPTY_MESSAGE : `No suggestions for ${label} yet.`;
+    return label === null ? EMPTY_DETAIL : `No suggestions for ${label} yet.`;
   });
   protected readonly showAllAction: Signal<boolean> = computed(() => (this._allTotal() ?? 0) > 0);
   protected readonly targetResult: Signal<string | null> = computed(() => {
