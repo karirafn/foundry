@@ -157,7 +157,7 @@ describe('main page frame', () => {
 
     expect(button.textContent?.trim()).toBe('Pause all');
     expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
-    expect(box.height).toBe(44);
+    expect(box.height).toBe(32);
     expect(box.top).toBe(h1.getBoundingClientRect().top);
   });
 

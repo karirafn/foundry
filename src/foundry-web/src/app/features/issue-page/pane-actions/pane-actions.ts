@@ -183,15 +183,17 @@ export class PaneActionsComponent {
   }
 
   /**
-   * The first action is filled, except Discard run and the confirmation: Foundry cannot know which
-   * outcome of a blocked run is right, and a filled button reads as its recommendation.
+   * An action whose confirmation is destructive is danger and never primary. Otherwise the first
+   * action is primary.
    */
   protected buttonClass(action: PaneAction, first: boolean): string {
-    if (action === 'discard_run') {
-      return 'pane-actions__btn pane-actions__btn--destructive';
-    }
-    if (action === 'confirm_false_positives' || action === 'allow_reverted_files') {
-      return 'pane-actions__btn pane-actions__btn--neutral';
+    if (
+      action === 'stop_worker' ||
+      action === 'discard_run' ||
+      action === 'retry_fresh' ||
+      action === 'confirm_false_positives'
+    ) {
+      return 'pane-actions__btn pane-actions__btn--danger';
     }
     return first ? 'pane-actions__btn pane-actions__btn--primary' : 'pane-actions__btn';
   }

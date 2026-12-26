@@ -873,8 +873,8 @@ describe('PaneActionsComponent', () => {
       // Assert
       expect(buttons().map((b) => b.textContent?.trim())).toEqual(['Discard run', CONFIRM_LABEL]);
       expect(buttons().some((b) => b.classList.contains('pane-actions__btn--primary'))).toBe(false);
-      expect(button('Discard run')?.classList.contains('pane-actions__btn--destructive')).toBe(true);
-      expect(button(CONFIRM_LABEL)?.classList.contains('pane-actions__btn--neutral')).toBe(true);
+      expect(button('Discard run')?.classList.contains('pane-actions__btn--danger')).toBe(true);
+      expect(button(CONFIRM_LABEL)?.classList.contains('pane-actions__btn--danger')).toBe(true);
       expect(button('Discard run')?.getAttribute('aria-label')).toBe('Discard run for issue #42');
       expect(button(CONFIRM_LABEL)?.getAttribute('aria-label')).toBe(
         'Confirm all findings as false positives and publish issue #42',
