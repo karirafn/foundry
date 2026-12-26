@@ -24,7 +24,7 @@ class StubPageComponent {}
 function createMockSettingsService(isColdBuildBlocking = false) {
   return {
     isColdBuildBlocking: signal(isColdBuildBlocking).asReadonly(),
-    hasUsableImage: signal(!isColdBuildBlocking).asReadonly(),
+    hasUsableImage: signal<boolean | null>(!isColdBuildBlocking).asReadonly(),
     imageBuildStatus: signal('Idle').asReadonly(),
     imageBuildLogTail: signal(null).asReadonly(),
     settings: signal(null).asReadonly(),

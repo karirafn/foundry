@@ -2,8 +2,8 @@ import { Injectable, Signal, WritableSignal, computed, inject, signal } from '@a
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { extractErrorCode, extractErrorMessage } from '../http/extract-error-message';
-import { Observable, forkJoin, merge } from 'rxjs';
-import { debounceTime, switchMap } from 'rxjs/operators';
+import { EMPTY, Observable, defer, forkJoin, merge, throwError, timer } from 'rxjs';
+import { catchError, debounceTime, retry, switchMap } from 'rxjs/operators';
 import {
   ApiKeyStatus,
   AuthMode,
@@ -25,6 +25,7 @@ import { AccountPresenceService } from './account-presence.service';
 import { SystemSignalRService } from './system-signalr.service';
 import { LoadOutcome } from '../models/load-outcome';
 
+const RELOAD_RETRY_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000];
 const LOAD_SETTINGS_ERROR = 'Failed to load settings';
 const SAVE_SETTINGS_ERROR = 'Failed to save settings';
 const SAVE_LIMITS_ERROR = 'Failed to save worker limits';
@@ -52,7 +53,7 @@ export class SettingsService {
     merge(this._signalR.reconnected, this._signalR.reloadTrigger)
       .pipe(
         debounceTime(300),
-        switchMap(() => this._fetchSettings()),
+        switchMap(() => this._reloadSettings()),
         takeUntilDestroyed()
       )
       .subscribe();
@@ -70,10 +71,13 @@ export class SettingsService {
         }
 
         if (update.phase === 'Succeeded') {
-          this._fetchSettings().subscribe(() => {
-            // Clear the phase only after settings reload confirms the new credential
-            // is in place; this prevents a race where the panel re-reads stale status.
-            this._loginPhaseSignal.set(null);
+          this._fetchSettings().subscribe({
+            next: () => {
+              // Clear the phase only after settings reload confirms the new credential
+              // is in place; this prevents a race where the panel re-reads stale status.
+              this._loginPhaseSignal.set(null);
+            },
+            error: () => this._loginPhaseSignal.set(null),
           });
         }
       });
@@ -155,11 +159,11 @@ export class SettingsService {
   private readonly _imageBuildAttemptSignal: WritableSignal<number> = signal(0);
   readonly imageBuildAttempt: Signal<number> = this._imageBuildAttemptSignal.asReadonly();
 
-  private readonly _hasUsableImageSignal: WritableSignal<boolean> = signal(false);
-  readonly hasUsableImage: Signal<boolean> = this._hasUsableImageSignal.asReadonly();
+  private readonly _hasUsableImageSignal: WritableSignal<boolean | null> = signal(null);
+  readonly hasUsableImage: Signal<boolean | null> = this._hasUsableImageSignal.asReadonly();
 
   readonly isColdBuildBlocking: Signal<boolean> = computed(
-    () => this._accountPresence.hasAccounts() && !this._hasUsableImageSignal()
+    () => this._accountPresence.hasAccounts() && this._hasUsableImageSignal() === false
   );
 
   private readonly _savingImageFlagsSignal: WritableSignal<boolean> = signal(false);
@@ -266,6 +270,22 @@ export class SettingsService {
     return new Promise<LoadOutcome>((resolve) => {
       this._fetchSettings().subscribe({ next: () => resolve('loaded'), error: () => resolve('failed') });
     });
+  }
+
+  private _reloadSettings(): Observable<void> {
+    return defer(() => this._fetchSettings()).pipe(
+      retry({
+        count: RELOAD_RETRY_DELAYS_MS.length,
+        delay: (error: unknown, retryCount: number) =>
+          error instanceof HttpErrorResponse && error.status === 401
+            ? throwError(() => error)
+            : timer(RELOAD_RETRY_DELAYS_MS[retryCount - 1]),
+      }),
+      catchError(() => {
+        this._hasUsableImageSignal.set(null);
+        return EMPTY;
+      })
+    );
   }
 
   private _fetchSettings(): Observable<void> {

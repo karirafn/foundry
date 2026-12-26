@@ -1158,11 +1158,11 @@ describe('SettingsService', () => {
   });
 
   // hasUsableImage signal
-  it('should start with hasUsableImage false', () => {
+  it('should start with hasUsableImage unknown', () => {
     // Arrange / Act — (no action — testing initial state)
 
     // Assert
-    expect(service.hasUsableImage()).toBe(false);
+    expect(service.hasUsableImage()).toBeNull();
   });
 
   it('should set hasUsableImage true when loadSettings response has hasUsableImage true', () => {
@@ -2447,5 +2447,148 @@ describe('SettingsService — claude code settings', () => {
     expect(service.saveClaudeCodeError()).toBe('Failed to save Claude Code settings');
     expect(service.saveClaudeCodeErrorCode()).toBeNull();
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/settings/claude-code' }));
+  });
+});
+
+describe('SettingsService — failed loads', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  function setup() {
+    const mockSignalR = createMockSignalRService();
+    const hasAccounts: WritableSignal<boolean> = signal(true);
+    TestBed.configureTestingModule({
+      providers: [
+        SettingsService,
+        DispatchService,
+        { provide: SystemSignalRService, useValue: mockSignalR },
+        { provide: AccountPresenceService, useValue: { hasAccounts: hasAccounts.asReadonly() } },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    return {
+      service: TestBed.inject(SettingsService),
+      httpMock: TestBed.inject(HttpTestingController),
+      mockSignalR,
+    };
+  }
+
+  const credentials = {
+    accountId: '00000000-0000-0000-0000-000000000001',
+    authMode: 'ApiKey',
+    oAuthStatus: 'NotConfigured',
+    subscriptionType: null,
+    oAuthAccountEmail: null,
+    oAuthAccountOrgName: null,
+  };
+
+  function flushOk(httpMock: HttpTestingController, hasUsableImage: boolean): void {
+    httpMock.expectOne('/api/settings').flush(buildSettingsResponse({ hasUsableImage }));
+    httpMock.expectOne('/api/credentials').flush(credentials);
+  }
+
+  function failFirstAttempt(httpMock: HttpTestingController, status = 500): void {
+    httpMock.expectOne('/api/settings').flush('x', { status, statusText: 'err' });
+    httpMock.match('/api/credentials');
+    
+  }
+
+  it('does not block while no settings response has arrived', () => {
+    const { service } = setup();
+    expect(service.isColdBuildBlocking()).toBe(false);
+  });
+
+  for (const failing of ['/api/settings', '/api/credentials']) {
+    it(`does not block and sets the load error when ${failing} fails on the initial load`, async () => {
+      const { service, httpMock } = setup();
+      const outcome = service.loadSettings();
+      httpMock.expectOne(failing).flush('x', { status: 500, statusText: 'err' });
+      httpMock.match(failing === '/api/settings' ? '/api/credentials' : '/api/settings');
+      
+
+      expect(await outcome).toBe('failed');
+      expect(service.isColdBuildBlocking()).toBe(false);
+      expect(service.hasUsableImage()).toBeNull();
+      expect(service.loadError()).not.toBeNull();
+      httpMock.verify();
+    });
+  }
+
+  it('retries a failed reload after 1 s, 2 s and 4 s then unknowns the image state', () => {
+    vi.useFakeTimers();
+    const { service, httpMock, mockSignalR } = setup();
+    service.loadSettings();
+    flushOk(httpMock, false);
+    expect(service.isColdBuildBlocking()).toBe(true);
+
+    mockSignalR.reloadTrigger.next();
+    vi.advanceTimersByTime(300);
+    failFirstAttempt(httpMock);
+    vi.advanceTimersByTime(999);
+    httpMock.expectNone('/api/settings');
+    vi.advanceTimersByTime(1);
+    failFirstAttempt(httpMock);
+    vi.advanceTimersByTime(2000);
+    failFirstAttempt(httpMock);
+    vi.advanceTimersByTime(3999);
+    httpMock.expectNone('/api/settings');
+    vi.advanceTimersByTime(1);
+    failFirstAttempt(httpMock);
+
+    expect(service.hasUsableImage()).toBeNull();
+    expect(service.isColdBuildBlocking()).toBe(false);
+    expect(service.loadError()).not.toBeNull();
+    httpMock.verify();
+  });
+
+  it('does not retry a 401 and clears the image state', () => {
+    vi.useFakeTimers();
+    const { service, httpMock, mockSignalR } = setup();
+    service.loadSettings();
+    flushOk(httpMock, false);
+
+    mockSignalR.reconnected.next();
+    vi.advanceTimersByTime(300);
+    failFirstAttempt(httpMock, 401);
+    vi.advanceTimersByTime(10_000);
+
+    httpMock.expectNone('/api/settings');
+    expect(service.hasUsableImage()).toBeNull();
+  });
+
+  it('requests settings again when a trigger emits after a failed reload', () => {
+    vi.useFakeTimers();
+    const { service, httpMock, mockSignalR } = setup();
+    mockSignalR.reloadTrigger.next();
+    vi.advanceTimersByTime(300);
+    failFirstAttempt(httpMock);
+    vi.advanceTimersByTime(1000);
+    failFirstAttempt(httpMock);
+    vi.advanceTimersByTime(2000);
+    failFirstAttempt(httpMock);
+    vi.advanceTimersByTime(4000);
+    failFirstAttempt(httpMock);
+
+    mockSignalR.reconnected.next();
+    vi.advanceTimersByTime(300);
+    flushOk(httpMock, true);
+
+    expect(service.hasUsableImage()).toBe(true);
+    expect(service.loadError()).toBeNull();
+  });
+
+  it('clears the login phase without an unhandled error when the reload after Succeeded fails', () => {
+    const { service, httpMock, mockSignalR } = setup();
+    mockSignalR.loginSessionUpdate.next({ phase: 'Succeeded', authorizationUrl: null, failureReason: null } as LoginSessionUpdate);
+    failFirstAttempt(httpMock);
+
+    expect(service.loginPhase()).toBeNull();
   });
 });
