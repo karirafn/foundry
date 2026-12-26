@@ -10,7 +10,11 @@ import { TestBed } from '@angular/core/testing';
     <button class="quiet">Quiet</button>
     <button class="icon" aria-label="Icon">×</button>
     <button class="normal" disabled>Disabled</button>
-    <button class="primary" disabled>Disabled primary</button>`,
+    <button class="primary" disabled>Disabled primary</button>
+    <button class="danger" disabled>Disabled danger</button>
+    <button class="quiet" aria-disabled="true">Aria-disabled quiet</button>
+    <button class="primary" aria-disabled="true">Aria-disabled primary</button>
+    <button class="icon" aria-disabled="true" aria-label="Aria-disabled icon">×</button>`,
 })
 class HostComponent {}
 
@@ -47,14 +51,27 @@ describe('action button set', () => {
     expect(getComputedStyle(all[0]).fontFamily).toBe(getComputedStyle(document.body).fontFamily);
   });
 
-  it('shows a disabled button of any kind the same way', () => {
-    const [, , , , , disabled, disabledPrimary] = buttons();
-    for (const button of [disabled, disabledPrimary]) {
+  function tokenColour(token: string): string {
+    const probe = document.createElement('span');
+    probe.style.color = `var(${token})`;
+    document.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }
+
+  it('shows a disabled or aria-disabled button of any kind in the disabled tokens at full opacity', () => {
+    const disabled = buttons().filter((b) => b.disabled || b.getAttribute('aria-disabled') === 'true');
+    expect(disabled.length).toBe(6);
+    const background = tokenColour('--fd-border-muted');
+    const border = tokenColour('--fd-border-default');
+    const text = tokenColour('--fd-text-secondary');
+    for (const button of disabled) {
       const style = getComputedStyle(button);
-      expect(style.opacity).toBe('1');
-      expect(style.backgroundColor).toBe(getComputedStyle(disabled).backgroundColor);
-      expect(style.borderTopColor).toBe(getComputedStyle(disabled).borderTopColor);
-      expect(style.color).toBe(getComputedStyle(disabled).color);
+      expect(style.opacity, button.textContent ?? '').toBe('1');
+      expect(style.backgroundColor, button.textContent ?? '').toBe(background);
+      expect(style.borderTopColor, button.textContent ?? '').toBe(border);
+      expect(style.color, button.textContent ?? '').toBe(text);
     }
   });
 });

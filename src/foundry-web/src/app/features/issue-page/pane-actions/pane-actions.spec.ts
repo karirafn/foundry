@@ -174,6 +174,34 @@ describe('PaneActionsComponent', () => {
     expect(buttons()[1].classList.contains('pane-actions__btn--primary')).toBe(false);
   });
 
+  it('marks Retry fresh as danger, since its confirmation is destructive', async () => {
+    // Act
+    const { button } = setup('continuable_failed', ['retry_issue', 'retry_fresh']);
+
+    // Assert
+    expect(button('Retry fresh')?.classList.contains('pane-actions__btn--danger')).toBe(true);
+  });
+
+  it('marks Stop worker as danger and never primary, even as the first action', async () => {
+    // Act
+    const { button } = setup('in_progress', ['stop_worker']);
+
+    // Assert
+    expect(button('Stop worker')?.classList.contains('pane-actions__btn--danger')).toBe(true);
+    expect(button('Stop worker')?.classList.contains('pane-actions__btn--primary')).toBe(false);
+  });
+
+  it('renders Allow reverted files as a normal button, even as the first action', async () => {
+    // Act
+    const { button } = setup('review', ['allow_reverted_files']);
+
+    // Assert
+    const allow = button('Allow reverted files…');
+    expect(allow?.classList.contains('pane-actions__btn')).toBe(true);
+    expect(allow?.classList.contains('pane-actions__btn--primary')).toBe(false);
+    expect(allow?.classList.contains('pane-actions__btn--danger')).toBe(false);
+  });
+
   it('renders no button row and no dialog without actions, keeping the announcements mounted', async () => {
     // Act
     const { el } = setup('completed', []);

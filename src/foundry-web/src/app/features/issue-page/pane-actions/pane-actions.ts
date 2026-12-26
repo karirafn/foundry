@@ -183,8 +183,9 @@ export class PaneActionsComponent {
   }
 
   /**
-   * An action whose confirmation is destructive is danger and never primary. Otherwise the first
-   * action is primary.
+   * An action whose confirmation is destructive is danger and never primary. Allowing reverted
+   * files opens a non-destructive review dialog, so it stays normal. Otherwise the first action is
+   * primary.
    */
   protected buttonClass(action: PaneAction, first: boolean): string {
     if (
@@ -194,6 +195,9 @@ export class PaneActionsComponent {
       action === 'confirm_false_positives'
     ) {
       return 'pane-actions__btn pane-actions__btn--danger';
+    }
+    if (action === 'allow_reverted_files') {
+      return 'pane-actions__btn';
     }
     return first ? 'pane-actions__btn pane-actions__btn--primary' : 'pane-actions__btn';
   }
