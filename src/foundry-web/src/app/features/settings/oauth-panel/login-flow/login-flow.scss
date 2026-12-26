@@ -68,11 +68,8 @@
   }
 
   &__code-input {
-    @include input-control;
+    @include field-control;
     color: var(--fd-text-primary);
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
     width: 100%;
 
     &:focus-visible {
@@ -102,54 +99,10 @@
     gap: var(--fd-spacing-sm);
   }
 
-  &__submit-btn {
-    align-self: flex-start;
-    background: transparent;
-    border: 1px solid var(--fd-text-link);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-link);
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 500;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-    transition: background 0.15s ease;
-
-    &:not(:disabled):hover {
-      background: var(--fd-bg-card-hover);
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.5;
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
-  }
-
+  &__submit-btn,
   &__cancel-btn {
+    @include action-button;
     align-self: flex-start;
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-secondary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 500;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-    transition: background 0.15s ease;
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-      color: var(--fd-text-primary);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 
   &__phase--failed {
@@ -170,24 +123,7 @@
   }
 
   &__retry-btn {
+    @include action-button;
     align-self: flex-start;
-    background: transparent;
-    border: 1px solid var(--fd-text-link);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-link);
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 500;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-    transition: background 0.15s ease;
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 }

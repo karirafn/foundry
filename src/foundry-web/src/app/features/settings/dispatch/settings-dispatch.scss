@@ -10,6 +10,7 @@
   @include settings-form-text-input;
   @include settings-form-errors;
   @include settings-form-save;
+  @include settings-form-save-button;
 
   &__limits-form,
   &__dispatch-form {
@@ -51,17 +52,11 @@
   &__probe-status {
     color: var(--fd-text-secondary);
     font-size: 0.875rem;
-    min-height: 1.25rem;
   }
 
   &__field-hint,
   &__field-error,
   &__probe-status {
     overflow-wrap: break-word;
-  }
-
-  &__save-btn[aria-disabled='true'] {
-    cursor: not-allowed;
-    opacity: 0.5;
   }
 }

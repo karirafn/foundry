@@ -28,7 +28,7 @@ const ERROR_IMAGE_TAG_LATEST = "Pin a specific tag — ':latest' is not allowed 
   template: `
     <div class="general-settings">
       <section class="general-settings__section">
-        <h2 class="general-settings__section-title">Worker Image</h2>
+        <h2 class="general-settings__section-title">Worker image</h2>
         <p class="general-settings__section-description">
           Every worker image comes with the full toolchain: the .NET SDK, the Angular CLI, headless Chromium and the Docker
           engine. Saving the image tag or the build toggle rebuilds the image in the background; dispatch pauses until the
@@ -91,14 +91,12 @@ const ERROR_IMAGE_TAG_LATEST = "Pin a specific tag — ':latest' is not allowed 
               </span>
             </p>
           </div>
+        </div>
 
-          <div class="general-settings__image-feedback">
-            <span class="sr-only general-settings__image-failure-alert" role="alert" aria-live="assertive">{{ imageFailureAlertText() }}</span>
-            <div class="general-settings__image-status" role="status" aria-live="polite">@if (settingsService.imageBuildStatus() === 'Building') {<fd-spinner />}{{ _imageBuildingText() }}</div>
-            <div class="general-settings__image-status" role="status" aria-live="polite">{{ _imageFailedText() }}</div>
-            <div id="image-flags-error" role="alert" class="general-settings__save-error">{{ settingsService.saveImageFlagsError() ?? '' }}</div>
-            <div role="status" class="general-settings__save-success">{{ settingsService.saveImageFlagsSuccess() ? 'Worker image settings saved — building now…' : '' }}</div>
-          </div>
+        <div class="general-settings__save-footer">
+          <span class="sr-only general-settings__image-failure-alert" role="alert" aria-live="assertive">{{ imageFailureAlertText() }}</span>
+          <div class="general-settings__image-status" role="status" aria-live="polite">@if (settingsService.imageBuildStatus() === 'Building') {<fd-spinner />}{{ _imageBuildingText() }}</div>
+          <div class="general-settings__image-status" role="status" aria-live="polite">{{ _imageFailedText() }}</div>
 
           @if ((settingsService.imageBuildStatus() === 'Failed' || _scheduledRebuildFailed()) && settingsService.imageBuildLogTail()) {
             <pre
@@ -108,13 +106,16 @@ const ERROR_IMAGE_TAG_LATEST = "Pin a specific tag — ':latest' is not allowed 
             >{{ settingsService.imageBuildLogTail() }}</pre>
           }
 
+          <div id="image-flags-error" role="alert" class="general-settings__save-error">{{ settingsService.saveImageFlagsError() ?? '' }}</div>
+          <div role="status" class="general-settings__save-success">{{ settingsService.saveImageFlagsSuccess() ? 'Worker image settings saved — building now…' : '' }}</div>
+
           <div class="general-settings__image-actions">
             <button
               class="general-settings__save-btn"
               type="button"
               [disabled]="settingsService.savingImageFlags() || settingsService.imageBuildStatus() === 'Building' || !_isImageFlagsDirty() || _imageTagHasError()"
               (click)="saveImageFlags()"
-            >{{ settingsService.savingImageFlags() ? 'Saving...' : 'Save' }}</button>
+            >{{ settingsService.savingImageFlags() ? 'Saving…' : 'Save' }}</button>
 
             @if (settingsService.imageBuildStatus() === 'Failed') {
               <button
@@ -130,44 +131,43 @@ const ERROR_IMAGE_TAG_LATEST = "Pin a specific tag — ':latest' is not allowed 
 
         <!-- A privilege switch, not image contents (ADR 0110): saved on its own, it rebuilds nothing, so it stays
              usable while a build runs or building is off. -->
-        <div class="general-settings__image-form general-settings__nested-docker-form">
-          <div class="general-settings__toggle">
-            <label class="general-settings__toggle-row" for="nestedDockerEnabled">
-              <input
-                type="checkbox"
-                id="nestedDockerEnabled"
-                [ngModel]="_nestedDockerValue()"
-                (ngModelChange)="_nestedDockerValue.set($event)"
-                [attr.disabled]="settingsService.savingNestedDocker() || null"
-                aria-describedby="nestedDockerEnabled-hint nestedDockerEnabled-warning nested-docker-error"
-              />
-              Nested Docker for implement runs
-            </label>
-            <span id="nestedDockerEnabled-hint" class="general-settings__field-hint general-settings__toggle-hint">Runs Testcontainers integration tests inside implement workers through a nested rootless Docker daemon.</span>
-            <p id="nestedDockerEnabled-warning" class="general-settings__callout general-settings__callout--warning general-settings__toggle-hint">
-              <span class="general-settings__callout-icon" aria-hidden="true">⚠</span>
-              <span>
-                <strong class="general-settings__callout-lead">Security cost:</strong>
-                implement workers run with CAP_SYS_ADMIN and seccomp/AppArmor unconfined, so a privilege escalation inside
-                a worker can reach the Docker host (the WSL VM on Docker Desktop). Applies to implement runs in every
-                repository; triage runs never get it. Enable only if you trust all monitored repositories.
-              </span>
-            </p>
+        <div class="general-settings__nested-docker-form">
+          <div class="general-settings__image-form">
+            <div class="general-settings__toggle">
+              <label class="general-settings__toggle-row" for="nestedDockerEnabled">
+                <input
+                  type="checkbox"
+                  id="nestedDockerEnabled"
+                  [ngModel]="_nestedDockerValue()"
+                  (ngModelChange)="_nestedDockerValue.set($event)"
+                  [attr.disabled]="settingsService.savingNestedDocker() || null"
+                  aria-describedby="nestedDockerEnabled-hint nestedDockerEnabled-warning nested-docker-error"
+                />
+                Nested Docker for implement runs
+              </label>
+              <span id="nestedDockerEnabled-hint" class="general-settings__field-hint general-settings__toggle-hint">Runs Testcontainers integration tests inside implement workers through a nested rootless Docker daemon.</span>
+              <p id="nestedDockerEnabled-warning" class="general-settings__callout general-settings__callout--warning general-settings__toggle-hint">
+                <span class="general-settings__callout-icon" aria-hidden="true">⚠</span>
+                <span>
+                  <strong class="general-settings__callout-lead">Security cost:</strong>
+                  implement workers run with CAP_SYS_ADMIN and seccomp/AppArmor unconfined, so a privilege escalation inside
+                  a worker can reach the Docker host (the WSL VM on Docker Desktop). Applies to implement runs in every
+                  repository; triage runs never get it. Enable only if you trust all monitored repositories.
+                </span>
+              </p>
+            </div>
           </div>
 
-          <div class="general-settings__image-feedback">
+          <div class="general-settings__save-footer">
             <div id="nested-docker-error" role="alert" class="general-settings__save-error">{{ settingsService.saveNestedDockerError() ?? '' }}</div>
             <div role="status" class="general-settings__save-success">{{ settingsService.saveNestedDockerSuccess() ? 'Nested Docker setting saved — applies to runs dispatched from now on.' : '' }}</div>
-          </div>
-
-          <div class="general-settings__image-actions">
             <button
               class="general-settings__save-btn"
               type="button"
               aria-label="Save nested Docker setting"
               [disabled]="settingsService.savingNestedDocker() || !_isNestedDockerDirty()"
               (click)="saveNestedDocker()"
-            >{{ settingsService.savingNestedDocker() ? 'Saving...' : 'Save' }}</button>
+            >{{ settingsService.savingNestedDocker() ? 'Saving…' : 'Save' }}</button>
           </div>
         </div>
       </section>

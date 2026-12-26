@@ -127,7 +127,7 @@ describe('SettingsWorkerEnvironmentComponent', () => {
 
     // Assert
     expect(disabled).toBe(true);
-    expect(announced).toBe('Saving worker environment...');
+    expect(announced).toBe('Saving worker environment…');
     expect((page.el.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
   });
 
@@ -296,7 +296,7 @@ describe('SettingsWorkerEnvironmentComponent', () => {
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 404, url: ENV_URL }));
   });
 
-  it('should disable Save and show Saving... while the request is in flight', async () => {
+  it('should disable Save and show Saving… while the request is in flight', async () => {
     // Arrange
     const page = await loadPage();
     type(page, 'pidsLimit', '1024');
@@ -309,6 +309,6 @@ describe('SettingsWorkerEnvironmentComponent', () => {
 
     // Assert
     expect(button.disabled).toBe(true);
-    expect(button.textContent?.trim()).toBe('Saving...');
+    expect(button.textContent?.trim()).toBe('Saving…');
   });
 });

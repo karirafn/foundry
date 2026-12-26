@@ -120,11 +120,8 @@
 /// __number-input and __text-input.
 @mixin settings-form-inputs($kinds...) {
   #{_elements($kinds, '-input')} {
-    @include input-control;
+    @include field-control;
     color: var(--fd-text-primary);
-    font-size: 0.875rem;
-    min-height: 40px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
 
     &:focus {
       border-color: var(--fd-text-link);
@@ -145,7 +142,6 @@
 @mixin settings-form-text-input {
   &__text-input {
     font-family: var(--fd-font-mono);
-    min-height: 44px;
     width: 100%;
 
     &::placeholder {
@@ -163,50 +159,40 @@
   }
 }
 
-/// Base rule of the given buttons, e.g. settings-form-buttons(retry) for __retry-btn.
-@mixin settings-form-buttons($kinds...) {
-  #{_elements($kinds, '-btn')} {
-    align-self: flex-start;
-    background: transparent;
-    border-radius: var(--fd-radius-sm);
-    cursor: pointer;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
+/// __save-success and the __save-footer that holds it; the Save button itself is styled by
+/// settings-form-save-button.
+@mixin settings-form-save {
+  @include settings-form-save-footer;
 
-    &:disabled { cursor: not-allowed; opacity: 0.5; }
-    &:focus-visible { @include focus-ring; }
-  }
-}
-
-/// __save-success and __save-btn; further buttons passed in share the save button's base rule.
-@mixin settings-form-save($buttons...) {
   &__save-success {
     color: var(--fd-text-success);
     font-size: 0.875rem;
   }
+}
 
-  @include settings-form-buttons(save, $buttons...);
+/// A card's closing block: its error and success messages directly above its Save, at the bottom left.
+/// It sits in its card's block flow, never in a flex or grid gap, so its top margin alone sets the gap
+/// above Save on every page. Empty messages stay in the DOM, so role="alert" and role="status" still
+/// announce, but take no height and no gap.
+@mixin settings-form-save-footer {
+  &__save-footer {
+    align-items: flex-start;
+    display: flex;
+    flex-direction: column;
+    margin-block-start: var(--fd-spacing-xl);
 
-  &__save-btn {
-    border: 1px solid var(--fd-text-link);
-    color: var(--fd-text-link);
-    font-weight: 500;
-    transition: background 0.15s ease;
-
-    &:not(:disabled):hover { background: var(--fd-bg-card-hover); }
+    > :not(:empty):not(:last-child) {
+      margin-block-end: var(--fd-spacing-sm);
+    }
   }
 }
 
-/// Colours of __retry-btn; its base rule comes from settings-form-buttons or settings-form-save.
-@mixin settings-form-retry-btn {
-  &__retry-btn {
-    border: 1px solid var(--fd-state-failed);
-    color: var(--fd-text-error);
-    font-weight: 500;
-    transition: background 0.15s ease;
-
-    &:not(:disabled):hover { background: var(--fd-bg-error-subtle); }
+/// A card's Save: the primary button at the bottom left of its card.
+@mixin settings-form-save-button {
+  &__save-btn {
+    @include action-button;
+    @include action-button-primary;
+    align-self: flex-start;
   }
 }
 

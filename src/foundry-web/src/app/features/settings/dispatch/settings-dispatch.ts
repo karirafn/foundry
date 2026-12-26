@@ -41,7 +41,7 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
   template: `
     <div class="general-settings">
       <section class="general-settings__section">
-        <h2 class="general-settings__section-title">Worker Limits</h2>
+        <h2 class="general-settings__section-title">Worker limits</h2>
         <p class="general-settings__section-description">
           Control the maximum number of concurrent workers and the timeout for each worker run.
         </p>
@@ -49,7 +49,7 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
         <div class="general-settings__limits-form">
           <div class="general-settings__limits-fields">
             <div class="general-settings__field">
-              <label class="general-settings__field-label" for="maxConcurrent">Max Concurrent Workers</label>
+              <label class="general-settings__field-label" for="maxConcurrent">Max concurrent workers</label>
               <input
                 class="general-settings__number-input"
                 type="number"
@@ -79,7 +79,9 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
               <span id="timeout-minutes-hint" class="general-settings__field-hint">1–1,440 minutes</span>
             </div>
           </div>
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="limits-error" role="alert" class="general-settings__save-error">{{ settingsService.saveLimitsError() ?? '' }}</div>
 
           <div role="status" class="general-settings__save-success">{{ settingsService.saveLimitsSuccess() ? 'Worker limits saved successfully' : '' }}</div>
@@ -87,14 +89,14 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
           <button
             class="general-settings__save-btn"
             type="button"
-            [disabled]="settingsService.savingLimits() || !isLimitsFormValid()"
+            [disabled]="settingsService.savingLimits() || !isLimitsFormValid() || !_isLimitsDirty()"
             (click)="saveLimits()"
-          >{{ settingsService.savingLimits() ? 'Saving...' : 'Save' }}</button>
+          >{{ settingsService.savingLimits() ? 'Saving…' : 'Save' }}</button>
         </div>
       </section>
 
       <section class="general-settings__section">
-        <h2 class="general-settings__section-title">Dispatch Settings</h2>
+        <h2 class="general-settings__section-title">Dispatch settings</h2>
         <p class="general-settings__section-description">
           Configure automatic pause and resume behavior for worker dispatch.
         </p>
@@ -145,7 +147,9 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
             <span id="poll-interval-hint" class="general-settings__field-hint">How often Foundry scans repositories for new issues. {{ POLL_INTERVAL_MIN }}–{{ POLL_INTERVAL_MAX }} seconds.</span>
             <span id="poll-interval-error" class="general-settings__field-error" role="alert">{{ _pollIntervalValue() < POLL_INTERVAL_MIN || _pollIntervalValue() > POLL_INTERVAL_MAX ? 'Must be between ' + POLL_INTERVAL_MIN + ' and ' + POLL_INTERVAL_MAX + ' seconds' : '' }}</span>
           </div>
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="dispatch-error" role="alert" class="general-settings__save-error">{{ settingsService.saveDispatchError() ?? '' }}</div>
 
           <div role="status" class="general-settings__save-success">{{ settingsService.saveDispatchSuccess() ? 'Dispatch settings saved successfully' : '' }}</div>
@@ -153,9 +157,9 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
           <button
             class="general-settings__save-btn"
             type="button"
-            [disabled]="settingsService.savingDispatch() || !isDispatchFormValid()"
+            [disabled]="settingsService.savingDispatch() || !isDispatchFormValid() || !_isDispatchDirty()"
             (click)="saveDispatch()"
-          >{{ settingsService.savingDispatch() ? 'Saving...' : 'Save' }}</button>
+          >{{ settingsService.savingDispatch() ? 'Saving…' : 'Save' }}</button>
         </div>
       </section>
 
@@ -216,7 +220,9 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
             <span id="backstop-hint" class="general-settings__field-hint">How often repositories with an active webhook are polled anyway. {{ BACKSTOP_INTERVAL_MIN }}–{{ BACKSTOP_INTERVAL_MAX }} minutes.</span>
             <span id="backstop-error" class="general-settings__field-error" role="alert">{{ _backstopError() ?? '' }}</span>
           </div>
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="webhooks-probe-status" role="status" class="general-settings__probe-status">{{ _webhooksProbeStatus() }}</div>
 
           <div id="webhooks-error" role="alert" class="general-settings__save-error">{{ _webhooksGeneralError() ?? '' }}</div>
@@ -226,7 +232,7 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
           <button
             class="general-settings__save-btn"
             type="button"
-            [disabled]="!settingsService.savingWebhooks() && !isWebhooksFormValid()"
+            [disabled]="!settingsService.savingWebhooks() && (!isWebhooksFormValid() || !_isWebhooksDirty())"
             [attr.aria-disabled]="settingsService.savingWebhooks() ? 'true' : null"
             (click)="saveWebhooks()"
           >{{ _webhooksSaveLabel() }}</button>
@@ -257,7 +263,9 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
             <span id="reminder-delay-hint" class="general-settings__field-hint">How long a posted question waits without a reply before the reminder. {{ REMINDER_DELAY_MIN }}–{{ REMINDER_DELAY_MAX }} hours; 72 is three days.</span>
             <span id="reminder-delay-error" class="general-settings__field-error" role="alert">{{ _reminderDelayError() ?? '' }}</span>
           </div>
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="awaiting-input-error" role="alert" class="general-settings__save-error">{{ settingsService.saveAwaitingInputError() ?? '' }}</div>
 
           <div role="status" class="general-settings__save-success">{{ settingsService.saveAwaitingInputSuccess() ? 'Reminder setting saved successfully' : '' }}</div>
@@ -265,9 +273,9 @@ const BACKSTOP_ERROR_CODE = 'Settings.InvalidBackstopInterval';
           <button
             class="general-settings__save-btn"
             type="button"
-            [disabled]="settingsService.savingAwaitingInput() || _reminderDelayError() !== null"
+            [disabled]="settingsService.savingAwaitingInput() || _reminderDelayError() !== null || !_isAwaitingInputDirty()"
             (click)="saveAwaitingInput()"
-          >{{ settingsService.savingAwaitingInput() ? 'Saving...' : 'Save' }}</button>
+          >{{ settingsService.savingAwaitingInput() ? 'Saving…' : 'Save' }}</button>
         </div>
       </section>
     </div>
@@ -312,7 +320,7 @@ export class SettingsDispatchComponent implements UnsavedChanges {
       : `Must be a whole number of hours between ${REMINDER_DELAY_MIN} and ${REMINDER_DELAY_MAX}`;
   });
 
-  private readonly _isAwaitingInputDirty: Signal<boolean> = computed(() => {
+  protected readonly _isAwaitingInputDirty: Signal<boolean> = computed(() => {
     const saved = this.settingsService.settings();
     if (saved === null) {
       return false;
@@ -392,7 +400,7 @@ export class SettingsDispatchComponent implements UnsavedChanges {
       : this.settingsService.saveWebhooksError();
   });
 
-  private readonly _isWebhooksDirty: Signal<boolean> = computed(() => {
+  protected readonly _isWebhooksDirty: Signal<boolean> = computed(() => {
     const saved = this.settingsService.settings();
     if (saved === null) {
       return false;
@@ -403,7 +411,7 @@ export class SettingsDispatchComponent implements UnsavedChanges {
     );
   });
 
-  private readonly _isLimitsDirty: Signal<boolean> = computed(() => {
+  protected readonly _isLimitsDirty: Signal<boolean> = computed(() => {
     const saved = this.settingsService.workerLimits();
     if (saved === null) {
       return false;
@@ -414,7 +422,7 @@ export class SettingsDispatchComponent implements UnsavedChanges {
     );
   });
 
-  private readonly _isDispatchDirty: Signal<boolean> = computed(() => {
+  protected readonly _isDispatchDirty: Signal<boolean> = computed(() => {
     const saved = this.settingsService.settings();
     if (saved === null) {
       return false;

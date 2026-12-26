@@ -9,8 +9,13 @@
   @include settings-form-inputs(text);
   @include settings-form-text-input;
   @include settings-form-errors;
-  @include settings-form-save(retry);
-  @include settings-form-retry-btn;
+  @include settings-form-save;
+  @include settings-form-save-button;
+
+  &__retry-btn {
+    @include action-button;
+    align-self: flex-start;
+  }
 
   &__image-form {
     @include settings-form-stack;
@@ -32,17 +37,6 @@
 
   &__toggle-hint {
     margin-left: calc(16px + var(--fd-spacing-sm));
-  }
-
-  // Groups the status/alert live regions above Save into one column gap. Regions stay in
-  // the DOM (so role="status"/"alert" still announce) but collapse to zero height when empty.
-  &__image-feedback {
-    display: flex;
-    flex-direction: column;
-
-    > :not(:empty):not(.sr-only) ~ :not(:empty) {
-      margin-top: var(--fd-spacing-xs);
-    }
   }
 
   @include settings-form-image-status;

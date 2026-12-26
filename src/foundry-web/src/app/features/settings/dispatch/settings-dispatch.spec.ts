@@ -15,11 +15,24 @@ describe('SettingsDispatchComponent', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
+  function saveIn(el: HTMLElement, title: string): HTMLButtonElement {
+    return Array.from(el.querySelectorAll('section'))
+      .find(section => section.querySelector('h2')?.textContent?.trim() === title)!
+      .querySelector('button.general-settings__save-btn') as HTMLButtonElement;
+  }
+
+  function typeInto(fixture: { nativeElement: unknown; detectChanges: () => void }, selector: string, value: string): void {
+    const input = (fixture.nativeElement as HTMLElement).querySelector(selector) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
   // ---------------------------------------------------------------------------
-  // Worker Limits section
+  // Worker limits section
   // ---------------------------------------------------------------------------
 
-  it('should render the "Worker Limits" heading', () => {
+  it('should render the "Worker limits" heading', () => {
     // Arrange
     const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
     fixture.detectChanges();
@@ -29,13 +42,13 @@ describe('SettingsDispatchComponent', () => {
     // Act
     const el = fixture.nativeElement as HTMLElement;
     const headings = Array.from(el.querySelectorAll('h2'));
-    const limitsHeading = headings.find(h => h.textContent?.trim() === 'Worker Limits');
+    const limitsHeading = headings.find(h => h.textContent?.trim() === 'Worker limits');
 
     // Assert
     expect(limitsHeading).toBeTruthy();
   });
 
-  it('should render the "Worker Limits" section with values from the service', () => {
+  it('should render the "Worker limits" section with values from the service', () => {
     // Arrange
     const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
     fixture.detectChanges();
@@ -65,15 +78,14 @@ describe('SettingsDispatchComponent', () => {
 
     // Act
     const el = fixture.nativeElement as HTMLElement;
-    const saveBtn = Array.from(el.querySelectorAll('button')).find(
-      btn => btn.textContent?.trim() === 'Save' && btn.closest('.general-settings__limits-form')
-    ) as HTMLButtonElement;
+    typeInto(fixture, '#maxConcurrent', '4');
+    const saveBtn = saveIn(el, 'Worker limits');
     saveBtn.click();
 
     // Assert
     const req = httpMock.expectOne('/api/settings/limits');
     expect(req.request.method).toBe('PUT');
-    expect(req.request.body).toEqual({ maxConcurrent: 3, timeoutMinutes: 60 });
+    expect(req.request.body).toEqual({ maxConcurrent: 4, timeoutMinutes: 60 });
     req.flush(API_KEY_RESPONSE);
   });
 
@@ -134,10 +146,9 @@ describe('SettingsDispatchComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const limitsForm = el.querySelector('.general-settings__limits-form') as HTMLElement;
-    const saveBtn = limitsForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+    const saveBtn = saveIn(el, 'Worker limits');
     expect(saveBtn.disabled).toBe(true);
-    expect(saveBtn.textContent?.trim()).toBe('Saving...');
+    expect(saveBtn.textContent?.trim()).toBe('Saving…');
 
     httpMock.expectOne('/api/settings/limits').flush(API_KEY_RESPONSE);
   });
@@ -156,16 +167,15 @@ describe('SettingsDispatchComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const limitsForm = el.querySelector('.general-settings__limits-form') as HTMLElement;
-    const saveBtn = limitsForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+    const saveBtn = saveIn(el, 'Worker limits');
     expect(saveBtn.disabled).toBe(true);
   });
 
   // ---------------------------------------------------------------------------
-  // Dispatch Settings section
+  // Dispatch settings section
   // ---------------------------------------------------------------------------
 
-  it('should render the "Dispatch Settings" section title', () => {
+  it('should render the "Dispatch settings" section title', () => {
     // Arrange
     const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
     fixture.detectChanges();
@@ -175,7 +185,7 @@ describe('SettingsDispatchComponent', () => {
     // Act
     const el = fixture.nativeElement as HTMLElement;
     const headings = Array.from(el.querySelectorAll('h2'));
-    const dispatchHeading = headings.find(h => h.textContent?.trim() === 'Dispatch Settings');
+    const dispatchHeading = headings.find(h => h.textContent?.trim() === 'Dispatch settings');
 
     // Assert
     expect(dispatchHeading).toBeTruthy();
@@ -207,18 +217,18 @@ describe('SettingsDispatchComponent', () => {
 
     // Act
     const el = fixture.nativeElement as HTMLElement;
-    const dispatchForm = el.querySelector('.general-settings__dispatch-form') as HTMLElement;
-    const saveBtn = dispatchForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+    typeInto(fixture, '#pollIntervalSeconds', '45');
+    const saveBtn = saveIn(el, 'Dispatch settings');
     saveBtn.click();
 
     // Assert
     const req = httpMock.expectOne('/api/settings/dispatch');
     expect(req.request.method).toBe('PUT');
-    expect(req.request.body).toEqual({ autoResumeOnUsageReset: true, probeIntervalMinutes: 60, pollIntervalSeconds: 30 });
+    expect(req.request.body).toEqual({ autoResumeOnUsageReset: true, probeIntervalMinutes: 60, pollIntervalSeconds: 45 });
     req.flush(API_KEY_RESPONSE);
   });
 
-  it('should render a "Credit check interval (minutes)" label and number input in the Dispatch Settings form', () => {
+  it('should render a "Credit check interval (minutes)" label and number input in the Dispatch settings form', () => {
     // Arrange
     const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
     fixture.detectChanges();
@@ -345,8 +355,7 @@ describe('SettingsDispatchComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const dispatchForm = el.querySelector('.general-settings__dispatch-form') as HTMLElement;
-    const saveBtn = dispatchForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+    const saveBtn = saveIn(el, 'Dispatch settings');
     expect(saveBtn.disabled).toBe(true);
   });
 
@@ -359,13 +368,13 @@ describe('SettingsDispatchComponent', () => {
 
     // Act
     const el = fixture.nativeElement as HTMLElement;
-    const dispatchForm = el.querySelector('.general-settings__dispatch-form') as HTMLElement;
-    const saveBtn = dispatchForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+    typeInto(fixture, '#probeIntervalMinutes', '50');
+    const saveBtn = saveIn(el, 'Dispatch settings');
     saveBtn.click();
 
     // Assert
     const req = httpMock.expectOne('/api/settings/dispatch');
-    expect(req.request.body).toEqual({ autoResumeOnUsageReset: false, probeIntervalMinutes: 45, pollIntervalSeconds: 90 });
+    expect(req.request.body).toEqual({ autoResumeOnUsageReset: false, probeIntervalMinutes: 50, pollIntervalSeconds: 90 });
     req.flush(API_KEY_RESPONSE);
   });
 
@@ -382,10 +391,9 @@ describe('SettingsDispatchComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const dispatchForm = el.querySelector('.general-settings__dispatch-form') as HTMLElement;
-    const saveBtn = dispatchForm.querySelector('.general-settings__save-btn') as HTMLButtonElement;
+    const saveBtn = saveIn(el, 'Dispatch settings');
     expect(saveBtn.disabled).toBe(true);
-    expect(saveBtn.textContent?.trim()).toBe('Saving...');
+    expect(saveBtn.textContent?.trim()).toBe('Saving…');
 
     httpMock.expectOne('/api/settings/dispatch').flush(API_KEY_RESPONSE);
   });
@@ -853,9 +861,11 @@ describe('SettingsDispatchComponent', () => {
   it('should show the server error when the save fails', () => {
     // Arrange
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { fixture, httpMock, el, saveBtn } = setupQuestions();
+    const { fixture, httpMock, el, saveBtn, component } = setupQuestions();
 
     // Act
+    component._reminderDelayValue.set(24);
+    fixture.detectChanges();
     saveBtn.click();
     httpMock.expectOne('/api/settings/awaiting-input').flush(
       { type: 'tag:foundry,2026:problems/Settings.InvalidAwaitingInputReminderDelay', detail: 'Bad delay from server' },
@@ -877,5 +887,158 @@ describe('SettingsDispatchComponent', () => {
 
     // Assert
     expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+  });
+
+  describe('Save is disabled until a value differs from the saved one', () => {
+    async function setupDirty() {
+      const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
+      fixture.detectChanges();
+      flushSettings(httpMock);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return { fixture, httpMock, el: fixture.nativeElement as HTMLElement };
+    }
+
+    it('should disable the Worker limits Save until a limit changes and again once it is undone', async () => {
+      // Arrange
+      const { fixture, el } = await setupDirty();
+      const initiallyDisabled = saveIn(el, 'Worker limits').disabled;
+
+      // Act
+      typeInto(fixture, '#maxConcurrent', '5');
+      const disabledWhenChanged = saveIn(el, 'Worker limits').disabled;
+      typeInto(fixture, '#maxConcurrent', '3');
+
+      // Assert
+      expect(initiallyDisabled).toBe(true);
+      expect(disabledWhenChanged).toBe(false);
+      expect(saveIn(el, 'Worker limits').disabled).toBe(true);
+    });
+
+    it('should disable the Dispatch settings Save until a value changes and again once it is undone', async () => {
+      // Arrange
+      const { fixture, el } = await setupDirty();
+      const checkbox = el.querySelector('#autoResume') as HTMLInputElement;
+      const initiallyDisabled = saveIn(el, 'Dispatch settings').disabled;
+
+      // Act
+      checkbox.click();
+      fixture.detectChanges();
+      const disabledWhenChanged = saveIn(el, 'Dispatch settings').disabled;
+      checkbox.click();
+      fixture.detectChanges();
+
+      // Assert
+      expect(initiallyDisabled).toBe(true);
+      expect(disabledWhenChanged).toBe(false);
+      expect(saveIn(el, 'Dispatch settings').disabled).toBe(true);
+    });
+
+    it('should disable the Webhooks Save until a value changes and again once it is undone', async () => {
+      // Arrange
+      const { fixture, el } = await setupDirty();
+      const initiallyDisabled = saveIn(el, 'Webhooks').disabled;
+
+      // Act
+      typeInto(fixture, '#webhookPublicBaseUrl', 'https://new.example.com');
+      const disabledWhenChanged = saveIn(el, 'Webhooks').disabled;
+      typeInto(fixture, '#webhookPublicBaseUrl', '');
+
+      // Assert
+      expect(initiallyDisabled).toBe(true);
+      expect(disabledWhenChanged).toBe(false);
+      expect(saveIn(el, 'Webhooks').disabled).toBe(true);
+    });
+
+    it('should disable the Questions Save until the reminder delay changes and again once it is undone', async () => {
+      // Arrange
+      const { fixture, el } = await setupDirty();
+      const initiallyDisabled = saveIn(el, 'Questions').disabled;
+
+      // Act
+      typeInto(fixture, '#awaitingInputReminderDelayHours', '24');
+      const disabledWhenChanged = saveIn(el, 'Questions').disabled;
+      typeInto(fixture, '#awaitingInputReminderDelayHours', '72');
+
+      // Assert
+      expect(initiallyDisabled).toBe(true);
+      expect(disabledWhenChanged).toBe(false);
+      expect(saveIn(el, 'Questions').disabled).toBe(true);
+    });
+  });
+
+  describe('after a save succeeds', () => {
+    async function setupSaved() {
+      const { fixture, httpMock } = setupSettingsPage(SettingsDispatchComponent);
+      fixture.detectChanges();
+      flushSettings(httpMock);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return { fixture, httpMock, el: fixture.nativeElement as HTMLElement };
+    }
+
+    function successIn(el: HTMLElement, title: string): string {
+      return saveIn(el, title).closest('section')!.querySelector('.general-settings__save-success')!.textContent!.trim();
+    }
+
+    it('should disable the Worker limits Save again and keep its success message', async () => {
+      // Arrange
+      const { fixture, httpMock, el } = await setupSaved();
+      typeInto(fixture, '#maxConcurrent', '5');
+
+      // Act
+      saveIn(el, 'Worker limits').click();
+      httpMock.expectOne('/api/settings/limits').flush({ ...API_KEY_RESPONSE, maxConcurrent: 5 });
+      fixture.detectChanges();
+
+      // Assert
+      expect(saveIn(el, 'Worker limits').disabled).toBe(true);
+      expect(successIn(el, 'Worker limits')).toBe('Worker limits saved successfully');
+    });
+
+    it('should disable the Dispatch settings Save again and keep its success message', async () => {
+      // Arrange
+      const { fixture, httpMock, el } = await setupSaved();
+      typeInto(fixture, '#pollIntervalSeconds', '45');
+
+      // Act
+      saveIn(el, 'Dispatch settings').click();
+      httpMock.expectOne('/api/settings/dispatch').flush({ ...API_KEY_RESPONSE, pollIntervalSeconds: 45 });
+      fixture.detectChanges();
+
+      // Assert
+      expect(saveIn(el, 'Dispatch settings').disabled).toBe(true);
+      expect(successIn(el, 'Dispatch settings')).toBe('Dispatch settings saved successfully');
+    });
+
+    it('should disable the Webhooks Save again and keep its success message', async () => {
+      // Arrange
+      const { fixture, httpMock, el } = await setupSaved();
+      typeInto(fixture, '#webhookPublicBaseUrl', 'https://new.example.com');
+
+      // Act
+      saveIn(el, 'Webhooks').click();
+      httpMock.expectOne('/api/settings/webhooks').flush({ ...API_KEY_RESPONSE, webhookPublicBaseUrl: 'https://new.example.com' });
+      fixture.detectChanges();
+
+      // Assert
+      expect(saveIn(el, 'Webhooks').disabled).toBe(true);
+      expect(successIn(el, 'Webhooks')).toBe('Webhook URL verified and saved. Registered webhooks are being re-pointed to it.');
+    });
+
+    it('should disable the Questions Save again and keep its success message', async () => {
+      // Arrange
+      const { fixture, httpMock, el } = await setupSaved();
+      typeInto(fixture, '#awaitingInputReminderDelayHours', '24');
+
+      // Act
+      saveIn(el, 'Questions').click();
+      httpMock.expectOne('/api/settings/awaiting-input').flush({ ...API_KEY_RESPONSE, awaitingInputReminderDelayHours: 24 });
+      fixture.detectChanges();
+
+      // Assert
+      expect(saveIn(el, 'Questions').disabled).toBe(true);
+      expect(successIn(el, 'Questions')).toBe('Reminder setting saved successfully');
+    });
   });
 });

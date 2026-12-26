@@ -74,51 +74,9 @@
     gap: var(--fd-spacing-md);
   }
 
-  &__login-btn {
-    align-self: flex-start;
-    background: transparent;
-    border: 1px solid var(--fd-text-link);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-link);
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 500;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-    transition: background 0.15s ease;
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
-  }
-
+  &__login-btn,
   &__switch-btn {
+    @include action-button;
     align-self: flex-start;
-    // Match the save-button separation used across the other settings cards
-    // (form gap + two empty status rows ≈ 3× spacing-md above the button).
-    margin-top: var(--fd-spacing-xl);
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-secondary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 500;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-    transition: background 0.15s ease;
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-      color: var(--fd-text-primary);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 }

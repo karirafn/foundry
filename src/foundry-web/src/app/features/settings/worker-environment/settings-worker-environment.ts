@@ -34,7 +34,7 @@ const DEFAULT_MEMORY_MB = 8192;
 const DEFAULT_CPU = 2;
 const DEFAULT_PIDS = 512;
 const SERVER_ERROR_KEY = 'server';
-const SAVING_TEXT = 'Saving worker environment...';
+const SAVING_TEXT = 'Saving worker environment…';
 const SAVED_TEXT = 'Worker environment saved successfully';
 
 const LIMIT_MESSAGES: Record<LimitControlName, { label: string; range: string }> = {
@@ -118,20 +118,20 @@ const LIMIT_CODES: Record<string, LimitControlName> = {
             <span id="pidsLimit-error" class="general-settings__field-error" role="alert">{{ _limitError('pidsLimit') }}</span>
           </div>
         </div>
+
+        <div class="general-settings__save-footer">
+          <span class="general-settings__save-error" role="alert">{{ _summaryError() }}</span>
+          <span class="general-settings__save-success" role="status" aria-live="polite">{{ _statusText() }}</span>
+          <button
+            type="submit"
+            class="general-settings__save-btn"
+            [disabled]="settingsService.savingWorkerEnvironment() || !_isDirty()"
+          >
+            {{ settingsService.savingWorkerEnvironment() ? 'Saving…' : 'Save' }}
+          </button>
+        </div>
       </section>
       </fieldset>
-
-      <div class="worker-env__actions">
-        <span class="general-settings__save-error" role="alert">{{ _summaryError() }}</span>
-        <span class="general-settings__save-success" role="status" aria-live="polite">{{ _statusText() }}</span>
-        <button
-          type="submit"
-          class="general-settings__save-btn"
-          [disabled]="settingsService.savingWorkerEnvironment() || !_isDirty()"
-        >
-          {{ settingsService.savingWorkerEnvironment() ? 'Saving...' : 'Save' }}
-        </button>
-      </div>
     </form>
   `,
   styleUrl: './settings-worker-environment.scss',
