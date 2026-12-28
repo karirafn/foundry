@@ -671,7 +671,7 @@ A question stored before questions were structured is an `InputQuestion.Legacy` 
 ## Input Arrived
 
 After the question's post time, any of:
-- a new eligible comment on the question's thread whose ID Foundry did not post: not a bot, not a system note, not in a resolved thread, not in the [posted-comment registry](#posted-comment-registry), whoever the author is (the PAT owner's own reply counts);
+- a new eligible comment on the question's thread whose ID Foundry did not post: not a bot, not a system note, not in a resolved thread, not in the [posted-comment registry](#posted-comment-registry), and, in a public or internal repository, by someone with [write access](#write-access-rule) (the PAT owner's own reply counts through their write access, never by login). When only excluded comments follow a question, the issue stays waiting and the reminder is sent as if nobody had replied;
 - while the question lives on the issue thread, an issue body whose [Issue Body Hash](#issue-body-hash) differs from the [Issue Watch](#issue-watch)'s baseline. On a pull request thread the body is not watched as input to the question; a rewritten spec there is detected once the issue resumes into a watched state ([Spec Rewrite](#spec-rewrite)), which ignores ticked checkboxes.
 - while the resume target has a branch (a revision or a continuation), a [Branch Head](#branch-head) that differs from the Issue Watch's baseline: someone answered by acting, for example by committing the denied change themselves. A deleted branch is not input (for a revision the closed pull request way out applies); a branch recreated after a baseline `Absent` is.
 
@@ -1508,7 +1508,14 @@ HTTP clients (`GitHubHttpClient`, `GitLabHttpClient`) are pure mappers; they pro
 ## Actionable Feedback
 
 A `ProviderComment` that survives all `ActionableFeedbackPolicy` filters and is included in the `ReviewFeedback` delivered to the worker.
-A comment is actionable when it is not in the [posted-comment registry](#posted-comment-registry), human-authored (not a bot, not a system note), created after `FeedbackCutoffAt`, older than the quiet-period boundary (`now - 2 minutes`), and belongs to the newest 50 by `createdAt`.
+A comment is actionable when it is not in the [posted-comment registry](#posted-comment-registry), human-authored (not a bot, not a system note), created after `FeedbackCutoffAt`, in a public or internal repository written by someone with [write access](#write-access-rule), older than the quiet-period boundary (`now - 2 minutes`), and belongs to the newest 50 by `createdAt`.
+The write-access rule runs after the registry, bot, system-note, resolved-thread and cutoff filters and before the quiet period and the cap, so an excluded comment neither holds feedback back, counts towards the cap, nor moves the cutoff.
+
+## Write Access Rule
+
+In a public or internal repository, only a comment whose author has write access counts as person input: review feedback, issue feedback and the comments of issue content (`WriteAccessCommentFilter`, applied inside `GetReviewFeedbackAsync`, `GetIssueFeedbackAsync` and `GetIssueContentAsync` of both providers). In a private repository every commenter counts and no permission is read.
+Write access is `admin` or `write` from GitHub's `GET /repos/{owner}/{repo}/collaborators/{username}/permission`, or `access_level` 30 (Developer) or higher from GitLab's `GET /projects/:id/members/all/:user_id`; any lower answer and a 404 mean none. A comment with no author (a deleted account) counts as written without write access. The visibility comes from `GET /repos/{owner}/{repo}` or `GET /projects/:id`.
+GitHub App comments are never feedback and stay in issue content without a lookup; a GitLab access-token user is decided by its membership. A failed visibility or permission lookup fails the whole read (transient for 429, 5xx or a rate-limited 403, otherwise unknown and, on GitLab, naming `Member: Read`), so no comment is lost. Answers are cached per provider host, repository and author (`WriteAccessCache`): the visibility and "has write access" for 10 minutes, "no write access" for 1 minute, a failure never. A read that excludes comments logs the repository, the issue or pull request and the count at Information, never a login or comment text ([ADR 0148](docs/adr/0148-only-people-with-write-access-give-foundry-input.md)).
 The policy is provider-agnostic; provider-specific mapping concerns (body truncation, file-path sanitisation) remain in the HTTP clients.
 
 ## Conversation Comment
@@ -1520,7 +1527,7 @@ Mapped to `ProviderComment` with `Origin = CommentOrigin.Conversation`.
 ## Provider Comment
 
 The internal raw mapping type (`ProviderComment`) produced by each HTTP client before policy filtering.
-Carries `Id` (the provider comment ID; absent only when GitHub omits `databaseId`), `Body`, `AuthorLogin`, `AuthorIsBot`, `IsSystem`, `CreatedAt`, `FilePath`, `Line`, `Origin`, and `ThreadResolved`.
+Carries `Id` (the provider comment ID; absent only when GitHub omits `databaseId`), `Body`, `AuthorLogin`, `AuthorId` (GitLab's numeric user ID, which its member lookup takes; absent on GitHub and for a deleted account), `AuthorIsBot`, `IsSystem`, `CreatedAt`, `FilePath`, `Line`, `Origin`, and `ThreadResolved`.
 Never crosses a module boundary — only the already-public `ReviewComment` does.
 
 ## Review Summary
@@ -1547,6 +1554,7 @@ A failure is either `CommentPost.Transient` (5xx, 408, 429, a rate-limited 403, 
 
 `IIssueProvider.GetIssueFeedbackAsync` returns an issue's own comments created after a cutoff, oldest first, minus the posted-comment registry — on GitHub from the issue-comments REST endpoint, on GitLab from the issue notes endpoint.
 Each `ProviderComment` carries its ID, author, body, creation time and bot/system flags; bot and system comments are kept and flagged so callers decide (GitLab flags system notes, and project/group access-token bot users by their generated username).
+In a public or internal repository the other comments are kept only when their author has write access ([Write Access Rule](#write-access-rule)).
 Pull/merge request threads keep using `GetReviewFeedbackAsync`.
 
 ## Revision Context

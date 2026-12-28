@@ -36,8 +36,10 @@ public sealed class GetIssueContentAsync
             new InMemoryProviderRateBudget(),
             TimeProvider.System);
         return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), ValidToken, ValidBaseUrl);
+            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), ValidToken, ValidBaseUrl);
     }
+
+    private const string PrivateRepositoryJson = """{ "visibility": "private" }""";
 
     private const string IssueJson = """
         { "iid": 7, "title": "Add retry", "description": "Retry webhook delivery.", "state": "opened" }
@@ -55,7 +57,10 @@ public sealed class GetIssueContentAsync
     public async Task WhenTheIssueHasNotes_ReturnsTitleDescriptionAndEveryPersonsNoteOldestFirst()
     {
         // Arrange
-        SequentialFakeHandler handler = new([(HttpStatusCode.OK, IssueJson), (HttpStatusCode.OK, NotesJson)]);
+        SequentialFakeHandler handler = new([
+            (HttpStatusCode.OK, IssueJson),
+            (HttpStatusCode.OK, NotesJson),
+            (HttpStatusCode.OK, PrivateRepositoryJson)]);
         GitLabIssueProvider sut = BuildSut(handler);
 
         // Act

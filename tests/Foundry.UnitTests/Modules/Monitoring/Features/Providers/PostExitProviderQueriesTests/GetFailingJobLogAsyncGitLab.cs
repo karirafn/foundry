@@ -65,6 +65,7 @@ public sealed class GetFailingJobLogAsyncGitLab : IAsyncDisposable
         _provider = new GitLabIssueProvider(
             httpClient,
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
             "glpat_token",
             new Uri("https://gitlab.com/api/v4"));
 

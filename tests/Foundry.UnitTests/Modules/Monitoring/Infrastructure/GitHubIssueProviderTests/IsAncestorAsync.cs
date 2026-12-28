@@ -40,6 +40,7 @@ public sealed class IsAncestorAsync
             gitHubHttpClient,
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
             ValidToken,
             ValidBaseUrl);
     }

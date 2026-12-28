@@ -114,6 +114,9 @@ internal enum GitLabGrantLevel
 
     /// <summary>A group, project or all-memberships entry; allowed, never required.</summary>
     Group,
+
+    /// <summary>A project or all-memberships entry; allowed, never required.</summary>
+    ProjectOptional,
 }
 
 /// <summary>
@@ -186,6 +189,7 @@ internal static class TokenPermissions
     private const string GitLabProjectGroup = "On each selected project, or on all groups and projects";
     private const string GitLabUserGroup = "On your user";
     private const string GitLabUserWithAllMembershipsGroup = "On your user, only with all groups and projects";
+    private const string GitLabProjectOptionalGroup = "Optional, for public and internal projects";
     private const string GitLabPackageGroup = "Optional, for a GitLab-hosted NuGet feed";
     private const string GitLabRoleGroup = "Repository role";
 
@@ -229,6 +233,7 @@ internal static class TokenPermissions
         GitLabPermission(GitLabReadOwnTokenKey, GitLabGrantLevel.User, "Personal Access Token (System Access)", "Read"),
         GitLabPermission("read_user", GitLabGrantLevel.User, "User (System Access)", "Read"),
         GitLabPermission("read_project", GitLabGrantLevel.UserWithAllMemberships, "Project", "Read"),
+        GitLabPermission("read_member", GitLabGrantLevel.ProjectOptional, "Member", "Read"),
         GitLabPermission("read_package", GitLabGrantLevel.Group, "Package (Packages and Registry)", "Read"),
         new(
             "maintainer_role",
@@ -252,6 +257,7 @@ internal static class TokenPermissions
                 GitLabGrantLevel.Project => GitLabProjectGroup,
                 GitLabGrantLevel.User => GitLabUserGroup,
                 GitLabGrantLevel.UserWithAllMemberships => GitLabUserWithAllMembershipsGroup,
+                GitLabGrantLevel.ProjectOptional => GitLabProjectOptionalGroup,
                 _ => GitLabPackageGroup,
             });
 
@@ -312,7 +318,8 @@ internal static class TokenPermissions
         Project: GitLabGrantKeys(GitLabGrantLevel.Project),
         User: GitLabGrantKeys(GitLabGrantLevel.User),
         UserWithAllMemberships: GitLabGrantKeys(GitLabGrantLevel.UserWithAllMemberships),
-        GroupAllowed: GitLabGrantKeys(GitLabGrantLevel.Group));
+        GroupAllowed: GitLabGrantKeys(GitLabGrantLevel.Group),
+        ProjectOptional: GitLabGrantKeys(GitLabGrantLevel.ProjectOptional));
 
     /// <summary>The key a GitLab <c>Denied</c> verdict stores for a repository no project entry targets.</summary>
     internal static string GitLabSelectedProjectKey { get; } = GitLab

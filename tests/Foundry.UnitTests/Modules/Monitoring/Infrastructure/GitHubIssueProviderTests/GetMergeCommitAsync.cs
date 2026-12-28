@@ -48,6 +48,7 @@ public sealed class GetMergeCommitAsync
             gitHubHttpClient,
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
             "token",
             ValidBaseUrl);
     }

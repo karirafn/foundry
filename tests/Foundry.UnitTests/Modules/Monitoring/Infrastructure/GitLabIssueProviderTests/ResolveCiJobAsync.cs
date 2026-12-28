@@ -34,6 +34,7 @@ public sealed class ResolveCiJobAsync
                 new InMemoryProviderRateBudget(),
                 TimeProvider.System),
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
             "glpat-token",
             new Uri("https://gitlab.com/api/v4"));
 
