@@ -30,8 +30,11 @@ using Foundry.WebApi.Persistence;
 
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 
 const string AngularDevServerPolicy = "AngularDevServer";
@@ -89,6 +92,18 @@ builder.Services.AddScoped<IOutboxDeadLetterQueries, OutboxDeadLetterQueries>();
 if (!isDocGeneration)
 {
     builder.Services.AddHostedService<OutboxRelayService>();
+
+    // Read from the host's configuration when first resolved, which startup does before migrating, so a test host's
+    // settings apply and an invalid value still stops startup.
+    builder.Services.AddSingleton(sp => BackupOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
+    builder.Services.TryAddSingleton(TimeProvider.System);
+    builder.Services.AddSingleton(sp => new DatabaseBackupWriter(
+        sp.GetRequiredService<BackupOptions>(),
+        sp.GetRequiredService<IOptions<KeyManagementOptions>>(),
+        sp.GetRequiredService<TimeProvider>(),
+        DatabaseBackupWriter.ReadAvailableFreeSpace,
+        sp.GetRequiredService<ILogger<DatabaseBackupWriter>>()));
+    builder.Services.AddHostedService<DailyDatabaseBackupService>();
 }
 
 // Settings first: hosted lifecycle services start in registration order, and the startup image rebuild
@@ -209,12 +224,19 @@ if (!isDocGeneration)
 {
     app.Services.GetRequiredService<AccessKey>();
     app.Services.GetRequiredService<HandlerDedupIdentityRegistry>().Validate();
+    app.Services.GetRequiredService<BackupOptions>();
 
     SqliteDataDirectory.EnsureExists(foundryConnectionString);
 
     await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
     FoundryDbContext dbContext = scope.ServiceProvider.GetRequiredService<FoundryDbContext>();
     await MigrationHistoryGuard.EnsureNoUnknownMigrationsAsync(dbContext.Database, app.Lifetime.ApplicationStopping);
+    await PreMigrationBackup.RunAsync(
+        dbContext.Database,
+        app.Services.GetRequiredService<BackupOptions>(),
+        app.Services.GetRequiredService<DatabaseBackupWriter>(),
+        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(PreMigrationBackup)),
+        app.Lifetime.ApplicationStopping);
     await dbContext.Database.MigrateAsync(app.Lifetime.ApplicationStopping);
     await scope.ServiceProvider.ReEncryptLegacyCiphertextAsync(
         dbContext,

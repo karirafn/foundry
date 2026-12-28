@@ -38,8 +38,16 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
     private readonly SqliteConnection _connection;
     private readonly Action<IServiceCollection>? _serviceOverrides;
 
-    // Set only by the composed-host mode, which keeps every hosted service running.
+    // Set by the modes that run on a database file: the composed host and the file-database host.
     private readonly FileInfo? _databaseFile;
+    private readonly bool _keepsHostedServices;
+
+    // Created per composed host, so its daily backup is not written beside the temp database.
+    private DirectoryInfo? _backupDirectory;
+
+    // Set only by the file-database mode, which owns the directory its database file lives in.
+    private DirectoryInfo? _databaseDirectory;
+    private IReadOnlyDictionary<string, string>? _settings;
 
     // Per factory, so no host writes data/access-key into the repository; a test that restarts a host passes its own.
     private DirectoryInfo _accessKeyDirectory = Directory.CreateTempSubdirectory("foundry-access-key-");
@@ -53,11 +61,16 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
     {
     }
 
-    private FoundryWebAppFactory(SqliteConnection connection, Action<IServiceCollection>? serviceOverrides, FileInfo? databaseFile)
+    private FoundryWebAppFactory(
+        SqliteConnection connection,
+        Action<IServiceCollection>? serviceOverrides,
+        FileInfo? databaseFile,
+        bool keepsHostedServices = false)
     {
         _connection = connection;
         _serviceOverrides = serviceOverrides;
         _databaseFile = databaseFile;
+        _keepsHostedServices = keepsHostedServices;
 
         // The test server takes the request scheme from this address, so requests arrive as HTTPS and
         // UseHttpsRedirection passes them on without looking up an HTTPS port.
@@ -69,7 +82,10 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
     /// <summary>The file the host reads its Access Key from.</summary>
     public FileInfo AccessKeyFile => new(Path.Combine(_accessKeyDirectory.FullName, "access-key"));
 
-    private bool KeepsHostedServices => _databaseFile is not null;
+    private bool KeepsHostedServices => _keepsHostedServices;
+
+    /// <summary>The backup directory the composed host writes its daily backup to.</summary>
+    public DirectoryInfo? BackupDirectory => _backupDirectory;
 
     /// <summary>
     /// A client without an Operator Session, for requests that must succeed or fail as a caller who never signed in.
@@ -168,7 +184,27 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
             journalMode.ExecuteNonQuery();
         }
 
-        return new FoundryWebAppFactory(connection, boundaryFakes, databaseFile);
+        return new FoundryWebAppFactory(connection, boundaryFakes, databaseFile, keepsHostedServices: true)
+        {
+            _backupDirectory = Directory.CreateTempSubdirectory("foundry-backups-"),
+        };
+    }
+
+    /// <summary>
+    /// A host without hosted services whose database is an empty file, named <c>foundry.db</c> in a temp directory the
+    /// factory owns, so a test can migrate it partly before the host boots and inspect backups written beside it.
+    /// </summary>
+    public static FoundryWebAppFactory WithEmptyFileDatabase(
+        IReadOnlyDictionary<string, string>? settings = null,
+        Action<IServiceCollection>? serviceOverrides = null)
+    {
+        DirectoryInfo databaseDirectory = Directory.CreateTempSubdirectory("foundry-db-");
+        FileInfo databaseFile = new(Path.Combine(databaseDirectory.FullName, "foundry.db"));
+        return new FoundryWebAppFactory(OpenDatabase(databaseFile.FullName), serviceOverrides, databaseFile)
+        {
+            _databaseDirectory = databaseDirectory,
+            _settings = settings,
+        };
     }
 
     private static SqliteConnection OpenMigratedDatabase(string dataSource)
@@ -192,7 +228,7 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
             services.RemoveAll<DbContextOptions<FoundryDbContext>>();
             services.AddDbContext<FoundryDbContext>((sp, options) =>
             {
-                if (KeepsHostedServices)
+                if (_databaseFile is not null)
                 {
                     options.UseSqlite(_connection.ConnectionString);
                 }
@@ -241,6 +277,16 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
             builder.UseSetting(LegacyApplicationNameSetting, _legacyApplicationName);
         }
 
+        if (_backupDirectory is not null)
+        {
+            builder.UseSetting("Backup:Directory", _backupDirectory.FullName);
+        }
+
+        foreach ((string key, string value) in _settings ?? new Dictionary<string, string>())
+        {
+            builder.UseSetting(key, value);
+        }
+
         // Each host boot otherwise prints its Information startup lines to the console, burying test output in CI.
         // Only the console provider is raised: CapturedLogs keeps Information for smoke-test diagnostics.
         builder.ConfigureLogging(logging => logging.AddFilter<ConsoleLoggerProvider>(category: null, LogLevel.Warning));
@@ -262,6 +308,8 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
             await _connection.DisposeAsync();
             SqliteConnection.ClearAllPools();
             _databaseFile.Delete();
+            _backupDirectory?.Delete(recursive: true);
+            _databaseDirectory?.Delete(recursive: true);
         }
 
         if (_ownsAccessKeyDirectory)
