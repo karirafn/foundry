@@ -91,6 +91,14 @@ public sealed class ChecksPendingIssue : Issue
     /// </summary>
     public string? InfrastructureChecksRetryHeadSha { get; private set; }
 
+    /// <summary>
+    /// The head commit Foundry already reran a red verdict's failing CI jobs on before starting a fix run: a flaky job
+    /// or a registry error passes on a rerun, so a red verdict within the fix budget is rerun once per head, and a
+    /// second red on this commit starts the fix run. <see langword="null"/> when no such rerun was spent in this stay
+    /// at the gate; leaving the checks gate drops it.
+    /// </summary>
+    public string? FixChecksRetryHeadSha { get; private set; }
+
     internal static ChecksPendingIssue FromRebasePending(
         RebasePendingIssue source,
         RebaseOutcome rebaseOutcome,
@@ -157,6 +165,7 @@ public sealed class ChecksPendingIssue : Issue
         checksPending.Reason = Reason;
         checksPending.ChecksRetriedAt = retriedAt;
         checksPending.InfrastructureChecksRetryHeadSha = InfrastructureChecksRetryHeadSha;
+        checksPending.FixChecksRetryHeadSha = FixChecksRetryHeadSha;
         AddDomainEvent(new Events.IssueChecksPending(
             Id,
             MonitoredRepositoryId,
@@ -191,6 +200,7 @@ public sealed class ChecksPendingIssue : Issue
         checksPending.OwedChecksRetryHeadSha = OwedChecksRetryHeadSha;
         checksPending.ChecksRetriedAt = retriedAt;
         checksPending.InfrastructureChecksRetryHeadSha = headSha;
+        checksPending.FixChecksRetryHeadSha = FixChecksRetryHeadSha;
         AddDomainEvent(new Events.IssueChecksPending(
             Id,
             MonitoredRepositoryId,
@@ -198,6 +208,45 @@ public sealed class ChecksPendingIssue : Issue
             checksPending.EnteredChecksPendingAt));
         return checksPending;
     }
+
+    /// <summary>
+    /// Foundry reran the failing CI jobs of a red verdict on <paramref name="headSha"/> before starting a fix run: the
+    /// issue waits on the checks again, its gate clock restarted at <paramref name="retriedAt"/>. The rerun for that
+    /// head is spent; the fix budget, an owed retry and a spent infrastructure retry are kept.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The rerun before a fix was already spent on <paramref name="headSha"/>.</exception>
+    public ChecksPendingIssue RecordFixChecksRetried(string headSha, DateTimeOffset retriedAt)
+    {
+        if (!CanRetryBeforeFixFor(headSha))
+        {
+            throw new InvalidOperationException($"The checks rerun before a fix was already spent on head '{headSha}'.");
+        }
+
+        ChecksPendingIssue checksPending = new(Id, retriedAt);
+        checksPending.CopySharedPropertiesFrom(this);
+        checksPending.WorkerRunId = WorkerRunId;
+        checksPending.BranchName = BranchName;
+        checksPending.PullRequestUrl = PullRequestUrl;
+        checksPending.EnteredChecksPendingAt = retriedAt;
+        checksPending.FeedbackCutoffAt = FeedbackCutoffAt;
+        checksPending.RebaseConflictAttempts = RebaseConflictAttempts;
+        checksPending.RebaseOutcome = RebaseOutcome;
+        checksPending.Reason = Reason;
+        checksPending.OwedChecksRetryHeadSha = OwedChecksRetryHeadSha;
+        checksPending.ChecksRetriedAt = retriedAt;
+        checksPending.InfrastructureChecksRetryHeadSha = InfrastructureChecksRetryHeadSha;
+        checksPending.FixChecksRetryHeadSha = headSha;
+        AddDomainEvent(new Events.IssueChecksPending(
+            Id,
+            MonitoredRepositoryId,
+            checksPending.IssueNumber,
+            checksPending.EnteredChecksPendingAt));
+        return checksPending;
+    }
+
+    /// <summary>Whether the rerun before a fix is still available for the head commit <paramref name="headSha"/>.</summary>
+    public bool CanRetryBeforeFixFor(string? headSha) =>
+        !string.Equals(FixChecksRetryHeadSha, headSha, StringComparison.Ordinal);
 
     /// <summary>Whether an infrastructure retry is still available for the head commit <paramref name="headSha"/>.</summary>
     public bool CanRetryInfrastructureFor(string? headSha) =>

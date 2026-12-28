@@ -800,10 +800,12 @@ internal sealed class RepositoryPoller(
                     repository.RecordIntegrationEvent(
                         new ChecksRetryRestarted(repository.Id, checksPendingIssue.IssueNumber));
                 }
-                else if (checksSuccess.Value is Checks.Red && elapsed < ChecksPendingUpperBound)
+                else if (checksSuccess.Value is Checks.Red
+                    && now - checksPendingIssue.ChecksRetriedAt.Value < ChecksNoneGraceWindow)
                 {
                     // Until the checks read pending after the retry, a red read may still be the verdict the retry
-                    // answered rather than the retried jobs' own.
+                    // answered rather than the retried jobs' own. Past the grace window it is taken as theirs, so a job
+                    // that failed again between two reads does not hold a real failure for the gate's upper bound.
                     continue;
                 }
             }
@@ -860,6 +862,35 @@ internal sealed class RepositoryPoller(
                     "The infrastructure-failed CI jobs of repository {RepositoryId} issue {IssueNumber} could not all be retried; its red verdict goes to review.",
                     repository.Id,
                     checksPendingIssue.IssueNumber);
+            }
+
+            // A flaky test or a registry error passes on a rerun, which costs far less than a fix run, so a red verdict
+            // within the fix budget reruns its failing jobs once per head first. The owed retry already answers a
+            // head a fix run found nothing to change on.
+            if (checksSuccess.Value is Checks.Red { IsInfrastructureFailure: false } fixableRed
+                && fixableRed.FailingChecks.Any(check => !check.IsInfrastructureFailure)
+                && !checksPendingIssue.ChecksFixBudgetSpent
+                && !string.Equals(checksPendingIssue.OwedChecksRetryHeadSha, headSha, StringComparison.Ordinal)
+                && !string.Equals(checksPendingIssue.FixChecksRetryHeadSha, headSha, StringComparison.Ordinal))
+            {
+                BeforeFixRerun rerun = await RerunFailingJobsBeforeFixAsync(
+                    provider,
+                    repository.Slug,
+                    fixableRed.FailingChecks,
+                    cancellationToken);
+                if (rerun is BeforeFixRerun.Issued)
+                {
+                    repository.RecordIntegrationEvent(
+                        new ChecksRetriedBeforeFix(repository.Id, checksPendingIssue.IssueNumber, headSha, now));
+                    changed = true;
+                    continue;
+                }
+
+                logger.LogInformation(
+                    "The failing CI jobs of repository {RepositoryId} issue {IssueNumber} were not rerun before a fix ({Reason}); its red verdict starts a fix run.",
+                    repository.Id,
+                    checksPendingIssue.IssueNumber,
+                    rerun);
             }
 
             IReadOnlyList<FailingCheck> failingChecks = checksSuccess.Value is Checks.Red red
@@ -1060,6 +1091,60 @@ internal sealed class RepositoryPoller(
             return false;
         }
 
+        IReadOnlyList<long>? jobIds = await ResolveCiJobIdsAsync(provider, slug, failingChecks, cancellationToken);
+        if (jobIds is null)
+        {
+            return false;
+        }
+
+        foreach (long jobId in jobIds)
+        {
+            if (!await RetryCiJobAsync(provider, slug, jobId, cancellationToken))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reruns every failing check's CI job, infrastructure failures included, before a fix run. Each check is resolved
+    /// before any job is rerun, so a check that is no CI job reruns nothing. Unlike the owed and infrastructure retries,
+    /// the rerun counts as issued once any job was rerun: its verdict is read either way, and a job left red only
+    /// starts the fix run that would have started anyway.
+    /// </summary>
+    private async Task<BeforeFixRerun> RerunFailingJobsBeforeFixAsync(
+        IIssueProvider provider,
+        RepositorySlug slug,
+        IReadOnlyList<FailingCheck> failingChecks,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<long>? jobIds = await ResolveCiJobIdsAsync(provider, slug, failingChecks, cancellationToken);
+        if (jobIds is null)
+        {
+            return BeforeFixRerun.NotACiJob;
+        }
+
+        bool anyIssued = false;
+        foreach (long jobId in jobIds)
+        {
+            anyIssued |= await RetryCiJobAsync(provider, slug, jobId, cancellationToken);
+        }
+
+        return anyIssued ? BeforeFixRerun.Issued : BeforeFixRerun.AllRefused;
+    }
+
+    /// <summary>
+    /// Resolves every failing check to its CI job, or answers <see langword="null"/> when one is no CI job Foundry can
+    /// retry.
+    /// </summary>
+    private async Task<IReadOnlyList<long>?> ResolveCiJobIdsAsync(
+        IIssueProvider provider,
+        RepositorySlug slug,
+        IReadOnlyList<FailingCheck> failingChecks,
+        CancellationToken cancellationToken)
+    {
         List<long> jobIds = [];
         foreach (FailingCheck check in failingChecks)
         {
@@ -1070,27 +1155,40 @@ internal sealed class RepositoryPoller(
                     "Failing check {CheckName} in {Repository} is not a CI job Foundry can retry.",
                     check.Name,
                     slug.FullPath);
-                return false;
+                return null;
             }
 
             jobIds.Add(found.JobId);
         }
 
-        foreach (long jobId in jobIds)
+        return jobIds;
+    }
+
+    private async Task<bool> RetryCiJobAsync(
+        IIssueProvider provider,
+        RepositorySlug slug,
+        long jobId,
+        CancellationToken cancellationToken)
+    {
+        Result retry = await provider.RetryCiJobAsync(slug, jobId, cancellationToken);
+        if (retry is Result.Failure failure)
         {
-            Result retry = await provider.RetryCiJobAsync(slug, jobId, cancellationToken);
-            if (retry is Result.Failure failure)
-            {
-                logger.LogWarning(
-                    "Retrying CI job {JobId} in {Repository} failed: {ErrorCode}.",
-                    jobId,
-                    slug.FullPath,
-                    failure.Error.Code);
-                return false;
-            }
+            logger.LogWarning(
+                "Retrying CI job {JobId} in {Repository} failed: {ErrorCode}.",
+                jobId,
+                slug.FullPath,
+                failure.Error.Code);
+            return false;
         }
 
         return true;
+    }
+
+    private enum BeforeFixRerun
+    {
+        Issued,
+        NotACiJob,
+        AllRefused,
     }
 
     private static bool IsProviderDrivenVerdict(Checks verdict) =>

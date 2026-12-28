@@ -257,4 +257,51 @@ public sealed class PersistChecksPendingIssue : IAsyncDisposable
         // Assert
         result.ShouldBeOfType<ChecksPendingIssue>().CanRetryInfrastructureFor(head).ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task WhenARerunBeforeFixWasSpent_ItsHeadIsPersisted()
+    {
+        // Arrange
+        const string redHead = "4f2c9e1a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e";
+        ChecksPendingIssue checksPending = new IssueBuilder()
+            .WithIssueNumber(50)
+            .WithLabels([])
+            .ChecksPending()
+            .RecordFixChecksRetried(redHead, DateTimeOffset.UtcNow);
+
+        _dbContext.Set<Issue>().Add(checksPending);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        Issue? result = await _dbContext
+            .Set<Issue>()
+            .FindAsync([checksPending.Id], TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldBeOfType<ChecksPendingIssue>().FixChecksRetryHeadSha.ShouldBe(redHead);
+    }
+
+    [Fact]
+    public async Task WhenTheRowHasNoRerunBeforeFixHead_ReadsAsNoRerunSpent()
+    {
+        // Arrange
+        const string head = "4f2c9e1a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e";
+        ChecksPendingIssue checksPending = new IssueBuilder()
+            .WithIssueNumber(51)
+            .WithLabels([])
+            .ChecksPending();
+
+        _dbContext.Set<Issue>().Add(checksPending);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        Issue? result = await _dbContext
+            .Set<Issue>()
+            .FindAsync([checksPending.Id], TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldBeOfType<ChecksPendingIssue>().CanRetryBeforeFixFor(head).ShouldBeTrue();
+    }
 }

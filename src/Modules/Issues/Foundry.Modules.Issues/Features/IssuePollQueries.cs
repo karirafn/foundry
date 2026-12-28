@@ -204,7 +204,9 @@ internal sealed class IssuePollQueries(
                 i.BranchName,
                 i.OwedChecksRetryHeadSha,
                 i.ChecksRetriedAt,
-                i.InfrastructureChecksRetryHeadSha))
+                i.InfrastructureChecksRetryHeadSha,
+                i.FixChecksRetryHeadSha,
+                i.ChecksFixAttempts >= ChecksPendingIssue.ChecksMaxFixPushes))
             .ToListAsync(cancellationToken);
     }
 
