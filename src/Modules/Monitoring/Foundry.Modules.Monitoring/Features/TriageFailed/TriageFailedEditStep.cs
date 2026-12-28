@@ -69,6 +69,14 @@ internal sealed class TriageFailedEditStep(
                 continue;
             }
 
+            // An edit by someone without write access is not read until someone with write access makes or accepts it.
+            if (watch.DiffersFromBaseline(body)
+                && await provider.IsIssueTextAcceptedAsync(repository.Slug, failedIssue, cancellationToken)
+                    is not Result<bool>.Success { Value: true })
+            {
+                continue;
+            }
+
             watch.ObserveBody(body, now);
 
             switch (watch.SettleBodyChange(now))

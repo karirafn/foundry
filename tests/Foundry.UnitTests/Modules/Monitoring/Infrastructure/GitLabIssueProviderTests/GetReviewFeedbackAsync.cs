@@ -48,7 +48,7 @@ public sealed class GetReviewFeedbackAsync
             new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
             new InMemoryProviderRateBudget(),
             tp);
-        return new GitLabIssueProvider(gitLabHttpClient, new ActionableFeedbackPolicy(tp), WriteAccessFilters.Create(), ValidToken, ValidBaseUrl);
+        return new GitLabIssueProvider(gitLabHttpClient, new ActionableFeedbackPolicy(tp), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), ValidToken, ValidBaseUrl);
     }
 
     [Fact]

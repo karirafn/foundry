@@ -44,6 +44,7 @@ public sealed class GetIssueFeedbackAsync
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
             WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             ValidToken,
             ValidBaseUrl);
     }

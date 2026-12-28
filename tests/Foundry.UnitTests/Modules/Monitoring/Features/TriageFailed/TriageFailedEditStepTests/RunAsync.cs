@@ -219,6 +219,77 @@ public sealed class RunAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenAChangedBodyIsNotAccepted_RecordsNothingAndRaisesNothingPastTheQuietPeriod()
+    {
+        // Arrange
+        SeedTriageFailed();
+        await RunStepAtAsync(Start);
+        _provider.IssueBody = EditedBody;
+        _provider.TextAccepted = false;
+        await RunStepAtAsync(Start.AddMinutes(1));
+
+        // Act
+        await RunStepAtAsync(Start.AddMinutes(5));
+
+        // Assert
+        IssueWatch watch = LoadWatch().ShouldNotBeNull();
+        watch.ShouldSatisfyAllConditions(
+            () => watch.BaselineBodyHash.ShouldBe(IssueBodyHash.Of(OriginalBody)),
+            () => watch.PendingBodyChange.ShouldBeNull(),
+            () => _dispatcher.Events.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenTheAcceptanceReadFails_RecordsNothing()
+    {
+        // Arrange
+        SeedTriageFailed();
+        await RunStepAtAsync(Start);
+        _provider.IssueBody = EditedBody;
+        _provider.TextAcceptanceFails = true;
+
+        // Act
+        await RunStepAtAsync(Start.AddMinutes(1));
+
+        // Assert
+        LoadWatch().ShouldNotBeNull().PendingBodyChange.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenAnUnacceptedBodyIsThenAccepted_SettlesItAfterTheQuietPeriod()
+    {
+        // Arrange
+        SeedTriageFailed();
+        await RunStepAtAsync(Start);
+        _provider.IssueBody = EditedBody;
+        _provider.TextAccepted = false;
+        await RunStepAtAsync(Start.AddMinutes(1));
+        _provider.TextAccepted = true;
+        await RunStepAtAsync(Start.AddMinutes(2));
+
+        // Act
+        await RunStepAtAsync(Start.AddMinutes(4));
+
+        // Assert
+        _dispatcher.Events.ShouldHaveSingleItem()
+            .ShouldBe(new TriageFailedIssueEdited(_repository.Id, 1, Start.AddMinutes(2)));
+    }
+
+    [Fact]
+    public async Task WhenTheBodyEqualsTheBaseline_DoesNotAskWhetherTheTextIsAccepted()
+    {
+        // Arrange
+        SeedTriageFailed();
+        await RunStepAtAsync(Start);
+
+        // Act
+        await RunStepAtAsync(Start.AddMinutes(1));
+
+        // Assert
+        _provider.TextAcceptanceReads.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task WhenTheBodyReadFailsOnTheFirstPass_StartsNoWatchAndTheNextReadBecomesTheBaseline()
     {
         // Arrange
@@ -407,6 +478,20 @@ public sealed class RunAsync : IAsyncDisposable
         public bool IssueStatusFails { get; set; }
 
         public int IssueStatusReads { get; private set; }
+
+        public bool TextAccepted { get; set; } = true;
+
+        public bool TextAcceptanceFails { get; set; }
+
+        public int TextAcceptanceReads { get; private set; }
+
+        public Task<Result<bool>> IsIssueTextAcceptedAsync(RepositorySlug slug, int issueNumber, CancellationToken cancellationToken)
+        {
+            TextAcceptanceReads++;
+            return Task.FromResult(TextAcceptanceFails
+                ? Result<bool>.Fail(new Error("Test.Unavailable", "503"))
+                : Result<bool>.Ok(TextAccepted));
+        }
 
         public Task<Result<IssueStatus>> GetIssueStatusAsync(RepositorySlug slug, int issueNumber, CancellationToken cancellationToken)
         {

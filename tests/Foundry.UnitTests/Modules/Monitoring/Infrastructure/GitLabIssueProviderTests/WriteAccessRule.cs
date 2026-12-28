@@ -62,6 +62,7 @@ public sealed class WriteAccessRule
             gitLabHttpClient,
             new ActionableFeedbackPolicy(new FakeTimeProvider(Now)),
             WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             Token,
             ApiBaseUrl);
     }
@@ -171,8 +172,9 @@ public sealed class WriteAccessRule
     {
         // Arrange
         MethodRoutedFakeHandler handler = new MethodRoutedFakeHandler()
-            .Respond(HttpMethod.Get, IssuePath, HttpStatusCode.OK, """{ "iid": 7, "title": "T", "description": "D" }""")
+            .Respond(HttpMethod.Get, IssuePath, HttpStatusCode.OK, """{ "iid": 7, "title": "T", "description": "D", "created_at": "2026-05-01T10:00:00Z", "author": { "id": 90, "username": "project_5_bot_abc123" } }""")
             .Respond(HttpMethod.Get, NotesPath, HttpStatusCode.OK, Notes(Note(1, 90, "project_5_bot_abc123"), Note(2, 91, "group_3_bot_def456")))
+            .Respond(HttpMethod.Get, IssuePath + "/resource_label_events", HttpStatusCode.OK, "[]")
             .Respond(HttpMethod.Get, ProjectPath, HttpStatusCode.OK, PublicProject)
             .Respond(HttpMethod.Get, MemberPath(90), HttpStatusCode.OK, Member(40))
             .Respond(HttpMethod.Get, MemberPath(91), HttpStatusCode.OK, Member(10));

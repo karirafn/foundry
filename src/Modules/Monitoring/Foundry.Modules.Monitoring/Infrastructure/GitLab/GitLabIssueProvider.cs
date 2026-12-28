@@ -24,6 +24,7 @@ internal sealed partial class GitLabIssueProvider(
     GitLabHttpClient httpClient,
     ActionableFeedbackPolicy feedbackPolicy,
     WriteAccessCommentFilter writeAccessFilter,
+    IssueTextAcceptance textAcceptance,
     string token,
     Uri apiBaseUrl) : IIssueProvider
 {
@@ -200,6 +201,15 @@ internal sealed partial class GitLabIssueProvider(
             cancellationToken);
     }
 
+    public Task<Result<bool>> IsIssueTextAcceptedAsync(
+        RepositorySlug slug,
+        int issueNumber,
+        CancellationToken cancellationToken) =>
+        textAcceptance.IsAcceptedAsync(
+            WriteAccessReader(slug),
+            () => httpClient.GetIssueTextHistoryAsync(apiBaseUrl, slug, issueNumber, token, cancellationToken),
+            cancellationToken);
+
     public async Task<Result<ProviderIssueContent>> GetIssueContentAsync(
         RepositorySlug slug,
         int issueNumber,
@@ -211,6 +221,18 @@ internal sealed partial class GitLabIssueProvider(
         if (textResult is not Result<ProviderIssueText>.Success text)
         {
             return Result<ProviderIssueContent>.Fail(((Result<ProviderIssueText>.Failure)textResult).Error);
+        }
+
+        Result<bool> acceptedResult = await IsIssueTextAcceptedAsync(slug, issueNumber, cancellationToken);
+
+        if (acceptedResult is not Result<bool>.Success accepted)
+        {
+            return Result<ProviderIssueContent>.Fail(((Result<bool>.Failure)acceptedResult).Error);
+        }
+
+        if (!accepted.Value)
+        {
+            return Result<ProviderIssueContent>.Fail(IssueContentErrors.TextNotAccepted());
         }
 
         Result<IReadOnlyList<ProviderComment>> commentsResult = await httpClient.GetIssueNotesAsync(

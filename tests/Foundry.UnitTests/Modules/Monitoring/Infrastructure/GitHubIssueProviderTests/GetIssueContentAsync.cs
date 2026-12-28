@@ -29,6 +29,7 @@ public sealed class GetIssueContentAsync
 
     private static GitHubIssueProvider BuildSut(DelegatingHandler handler)
     {
+        WriteAccessCache cache = WriteAccessFilters.Cache();
         HttpClient httpClient = new(handler);
         GitHubHttpClient gitHubHttpClient = new(
             httpClient,
@@ -40,7 +41,8 @@ public sealed class GetIssueContentAsync
             gitHubHttpClient,
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create(),
+            WriteAccessFilters.Create(cache: cache),
+            WriteAccessFilters.CreateTextAcceptance(cache),
             ValidToken,
             ValidBaseUrl);
     }
@@ -64,8 +66,8 @@ public sealed class GetIssueContentAsync
         // Arrange
         SequentialFakeHandler handler = new([
             (HttpStatusCode.OK, IssueJson),
-            (HttpStatusCode.OK, CommentsJson),
-            (HttpStatusCode.OK, PrivateRepositoryJson)]);
+            (HttpStatusCode.OK, PrivateRepositoryJson),
+            (HttpStatusCode.OK, CommentsJson)]);
         GitHubIssueProvider sut = BuildSut(handler);
 
         // Act
@@ -84,10 +86,13 @@ public sealed class GetIssueContentAsync
     }
 
     [Fact]
-    public async Task WhenTheIssueIsRead_RequestsTheIssueThenItsComments()
+    public async Task WhenTheIssueIsRead_RequestsTheIssueItsVisibilityThenItsComments()
     {
         // Arrange
-        SequentialFakeHandler handler = new([(HttpStatusCode.OK, IssueJson), (HttpStatusCode.OK, "[]")]);
+        SequentialFakeHandler handler = new([
+            (HttpStatusCode.OK, IssueJson),
+            (HttpStatusCode.OK, PrivateRepositoryJson),
+            (HttpStatusCode.OK, "[]")]);
         GitHubIssueProvider sut = BuildSut(handler);
 
         // Act
@@ -95,7 +100,7 @@ public sealed class GetIssueContentAsync
 
         // Assert
         handler.Requests.Select(request => request.RequestUri!.AbsolutePath).ShouldBe(
-            ["/repos/owner/repo/issues/7", "/repos/owner/repo/issues/7/comments"]);
+            ["/repos/owner/repo/issues/7", "/repos/owner/repo", "/repos/owner/repo/issues/7/comments"]);
     }
 
     [Fact]
@@ -104,6 +109,7 @@ public sealed class GetIssueContentAsync
         // Arrange
         SequentialFakeHandler handler = new([
             (HttpStatusCode.OK, """{ "number": 7, "title": "Add retry", "body": null }"""),
+            (HttpStatusCode.OK, PrivateRepositoryJson),
             (HttpStatusCode.OK, "[]")]);
         GitHubIssueProvider sut = BuildSut(handler);
 
@@ -136,6 +142,7 @@ public sealed class GetIssueContentAsync
         // Arrange
         SequentialFakeHandler handler = new([
             (HttpStatusCode.OK, IssueJson),
+            (HttpStatusCode.OK, PrivateRepositoryJson),
             (HttpStatusCode.InternalServerError, "{}")]);
         GitHubIssueProvider sut = BuildSut(handler);
 

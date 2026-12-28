@@ -28,7 +28,7 @@ public sealed class ResolveIssueImage
         HttpClient httpClient = new(new FakeHandler(System.Net.HttpStatusCode.OK, "{}"));
         GitHubHttpClient gitHubHttpClient = new(httpClient, NullLogger<GitHubHttpClient>.Instance, new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))), new InMemoryProviderRateBudget(), TimeProvider.System);
         return new GitHubIssueProvider(
-            gitHubHttpClient, new GitHubJobLogClient(httpClient), new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), Token, new Uri(apiBaseUrl));
+            gitHubHttpClient, new GitHubJobLogClient(httpClient), new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), Token, new Uri(apiBaseUrl));
     }
 
     [Theory]

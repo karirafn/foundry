@@ -20,14 +20,19 @@ In a private repository every commenter counts, because access is itself granted
 - **Cached briefly.** A positive answer and the visibility for 10 minutes, a negative answer for 1 minute, a failure never.
 - **GitHub Apps are not people.** Their comments are never feedback and stay in issue content, because an owner installed them.
 - **GitLab needs `Member: Read`** on tokens that cover public or internal projects. It is optional in the permission list, so tokens for private projects stay valid.
+- **Issue text is input too.** In a public or internal repository, a run uses the issue's title and description only when the latest change to them was made by someone with write access, or someone with write access added the trigger label after it. Otherwise the dispatch fails with a message that says so, and an edit is not read as an answer or a rewritten spec.
 
 ## Considered Options
 
 - **GitHub's `authorAssociation`**: rejected, it does not state the permission level and GitLab has no equivalent.
 - **A configured list of trusted logins**: rejected, it duplicates what the provider knows.
 - **The same rule for private repositories**: rejected, reporters with read access were let in on purpose.
+- **Never run issues opened by people without write access**: rejected, the trigger label is already the approval step.
 
 ## Consequences
 
 - A useful comment by someone without write access reaches a run only when a person with write access repeats it.
 - A GitLab public or internal project whose token lacks `Member: Read` has its comment reads fail until the permission is added.
+
+## Revisions
+- 2026-12-28 — The rule also covers issue titles and descriptions (#1865).
