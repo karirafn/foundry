@@ -37,12 +37,15 @@ internal sealed record GitLabTokenGrantEntry(
 /// required exactly; <see cref="UserWithAllMemberships"/> is required on the user entries as well when the token
 /// reaches all memberships, because listing member projects needs it. <see cref="GroupAllowed"/> is all a group
 /// entry may carry, and a project or all-memberships entry may carry it too; none of it is required.
+/// <see cref="ProjectOptional"/> a project or all-memberships entry may carry, never a group entry; it is never
+/// required.
 /// </summary>
 internal sealed record GitLabGrantRequirements(
     IReadOnlyList<string> Project,
     IReadOnlyList<string> User,
     IReadOnlyList<string> UserWithAllMemberships,
-    IReadOnlyList<string> GroupAllowed);
+    IReadOnlyList<string> GroupAllowed,
+    IReadOnlyList<string> ProjectOptional);
 
 /// <summary>What a GitLab fine-grained token holds, as <c>GET /personal_access_tokens/self</c> reports it.</summary>
 internal sealed class GitLabTokenGrant
@@ -86,7 +89,8 @@ internal sealed class GitLabTokenGrant
         List<string> notAllowed = [];
         HashSet<string> missingProject = new(StringComparer.Ordinal);
         HashSet<string> userHeld = new(StringComparer.Ordinal);
-        IReadOnlyList<string> reachAllowed = [.. requirements.Project, .. requirements.GroupAllowed];
+        IReadOnlyList<string> reachAllowed =
+            [.. requirements.Project, .. requirements.ProjectOptional, .. requirements.GroupAllowed];
         IReadOnlyList<string> userRequired = ReachesAllMemberships
             ? [.. requirements.User, .. requirements.UserWithAllMemberships]
             : requirements.User;

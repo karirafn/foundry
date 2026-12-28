@@ -599,7 +599,8 @@ internal sealed partial class GitLabHttpClient(
                         FilePath: sanitizedPath,
                         Line: line,
                         Origin: origin,
-                        ThreadResolved: threadResolved));
+                        ThreadResolved: threadResolved,
+                        AuthorId: note.Author?.Id));
                 }
             }
 
@@ -1303,7 +1304,7 @@ internal sealed partial class GitLabHttpClient(
         string WebUrl,
         IReadOnlyList<string> Labels);
 
-    private sealed record GitLabAuthorDto(string Username);
+    private sealed record GitLabAuthorDto(string Username, long? Id = null);
 
     private sealed record GitLabIssueLinkDto(
         int Iid,

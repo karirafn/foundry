@@ -40,9 +40,12 @@ public sealed class GetIssueContentAsync
             gitHubHttpClient,
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
             ValidToken,
             ValidBaseUrl);
     }
+
+    private const string PrivateRepositoryJson = """{ "visibility": "private" }""";
 
     private const string IssueJson = """
         { "number": 7, "title": "Add retry", "body": "Retry webhook delivery.", "user": { "login": "alice" } }
@@ -59,7 +62,10 @@ public sealed class GetIssueContentAsync
     public async Task WhenTheIssueHasComments_ReturnsTitleBodyAndEveryCommentOldestFirst()
     {
         // Arrange
-        SequentialFakeHandler handler = new([(HttpStatusCode.OK, IssueJson), (HttpStatusCode.OK, CommentsJson)]);
+        SequentialFakeHandler handler = new([
+            (HttpStatusCode.OK, IssueJson),
+            (HttpStatusCode.OK, CommentsJson),
+            (HttpStatusCode.OK, PrivateRepositoryJson)]);
         GitHubIssueProvider sut = BuildSut(handler);
 
         // Act

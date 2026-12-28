@@ -72,6 +72,7 @@ public sealed class For
                 new TokenPermissionRequirement("Personal Access Token (System Access): Read", "granted", "On your user"),
                 new TokenPermissionRequirement("User (System Access): Read", "granted", "On your user"),
                 new TokenPermissionRequirement("Project: Read", "granted", "On your user, only with all groups and projects"),
+                new TokenPermissionRequirement("Member: Read", "granted", "Optional, for public and internal projects"),
                 new TokenPermissionRequirement("Package (Packages and Registry): Read", "granted", "Optional, for a GitLab-hosted NuGet feed"),
                 new TokenPermissionRequirement("Maintainer role", "role", "Repository role")]),
             () => result.CreationUrlTemplate.ShouldBe("{baseUrl}/-/user_settings/personal_access_tokens"),

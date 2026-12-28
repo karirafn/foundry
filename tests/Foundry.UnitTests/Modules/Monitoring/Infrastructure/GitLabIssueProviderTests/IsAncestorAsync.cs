@@ -38,7 +38,7 @@ public sealed class IsAncestorAsync
             new InMemoryProviderRateBudget(),
             TimeProvider.System);
         return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), ValidToken, ValidBaseUrl);
+            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), ValidToken, ValidBaseUrl);
     }
 
     private static Task<Result<bool>> CompareAsync(GitLabIssueProvider sut) =>

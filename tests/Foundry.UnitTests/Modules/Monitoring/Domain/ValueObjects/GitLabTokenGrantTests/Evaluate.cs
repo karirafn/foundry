@@ -12,7 +12,8 @@ public sealed class Evaluate
         Project: ["read_project", "read_job", "run_job"],
         User: ["read_personal_access_token", "read_user"],
         UserWithAllMemberships: ["read_project"],
-        GroupAllowed: ["read_package"]);
+        GroupAllowed: ["read_package"],
+        ProjectOptional: ["read_member"]);
 
     // The permissions of the tokens created on gitlab.com on 2026-11-27, as GET /personal_access_tokens/self
     // reported them.
@@ -20,7 +21,8 @@ public sealed class Evaluate
         Project: ["read_project", "read_code"],
         User: ["read_personal_access_token", "read_user"],
         UserWithAllMemberships: ["read_project"],
-        GroupAllowed: ["read_package"]);
+        GroupAllowed: ["read_package"],
+        ProjectOptional: ["read_member"]);
 
     private static GitLabTokenGrantEntry ProjectEntry(long projectId, params string[] permissions) =>
         new(GitLabTokenGrantEntry.SelectedMemberships, permissions, projectId, GroupId: null);
@@ -152,6 +154,52 @@ public sealed class Evaluate
 
         // Assert
         evaluation.ShouldBeOfType<GitLabGrantEvaluation.Conforming>();
+    }
+
+    [Fact]
+    public void WhenAProjectEntryCarriesAProjectOptionalPermission_IsConforming()
+    {
+        // Arrange
+        GitLabTokenGrant grant = GitLabTokenGrant.Create(
+            [ProjectEntry(7, "read_project", "read_job", "run_job", "read_member"), ConformingUser()]);
+
+        // Act
+        GitLabGrantEvaluation evaluation = grant.Evaluate(Requirements);
+
+        // Assert
+        evaluation.ShouldBeOfType<GitLabGrantEvaluation.Conforming>();
+    }
+
+    [Fact]
+    public void WhenTheAllMembershipsEntryCarriesAProjectOptionalPermission_IsConforming()
+    {
+        // Arrange
+        GitLabTokenGrant grant = GitLabTokenGrant.Create(
+        [
+            AllMembershipsEntry("read_project", "read_job", "run_job", "read_member"),
+            UserEntry("read_personal_access_token", "read_user", "read_project"),
+        ]);
+
+        // Act
+        GitLabGrantEvaluation evaluation = grant.Evaluate(Requirements);
+
+        // Assert
+        evaluation.ShouldBeOfType<GitLabGrantEvaluation.Conforming>();
+    }
+
+    [Fact]
+    public void WhenAGroupEntryCarriesAProjectOptionalPermission_IsNotAllowed()
+    {
+        // Arrange
+        GitLabTokenGrant grant = GitLabTokenGrant.Create(
+            [ConformingProject(7), ConformingUser(), GroupEntry(3, "read_package", "read_member")]);
+
+        // Act
+        GitLabGrantEvaluation evaluation = grant.Evaluate(Requirements);
+
+        // Assert
+        evaluation.ShouldBeOfType<GitLabGrantEvaluation.NonConforming>().Findings
+            .ShouldBe([new GitLabGrantFinding.NotAllowed(["read_member"])]);
     }
 
     [Fact]

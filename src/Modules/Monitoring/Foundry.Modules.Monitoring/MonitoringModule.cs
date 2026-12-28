@@ -78,10 +78,12 @@ public static class MonitoringModule
     {
         services.AddMemoryCache();
         services.TryAddSingleton<DefaultBranchCache>();
+        services.TryAddSingleton<WriteAccessCache>();
         services.TryAddSingleton<IHostAddressResolver, SystemHostAddressResolver>();
         services.TryAddSingleton<IProviderRateBudget, InMemoryProviderRateBudget>();
         services.TryAddSingleton<TimeProvider>(_ => TimeProvider.System);
         services.TryAddSingleton<ActionableFeedbackPolicy>();
+        services.TryAddSingleton<WriteAccessCommentFilter>();
         services.AddScoped<ProviderHostGuard>();
         services.AddScoped<PostedCommentRegistry>();
 

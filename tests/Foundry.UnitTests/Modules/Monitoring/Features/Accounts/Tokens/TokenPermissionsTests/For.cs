@@ -307,6 +307,36 @@ public sealed class For
     }
 
     [Fact]
+    public void VersionFor_GitLab_DiffersFromTheListWithoutMemberRead()
+    {
+        // Arrange
+        // The version the GitLab list had before it allowed read_member.
+        const string previousGitLabVersion = "gitlab-9f3ccb7810b2d704";
+
+        // Act
+        string version = TokenPermissions.VersionFor(ProviderTypes.GitLab);
+
+        // Assert
+        version.ShouldNotBe(previousGitLabVersion);
+    }
+
+    [Fact]
+    public void WhenProviderIsGitLab_MemberReadIsOptionalForPublicAndInternalProjects()
+    {
+        // Arrange
+
+        // Act
+        TokenPermission entry = TokenPermissions.For(ProviderTypes.GitLab).Single(e => e.Key == "read_member");
+
+        // Assert
+        entry.ShouldSatisfyAllConditions(
+            () => entry.Label.ShouldBe("Member: Read"),
+            () => entry.Group.ShouldBe("Optional, for public and internal projects"),
+            () => entry.VerifiedBy.ShouldBe(
+                new PermissionVerification.GitLabGrant(GitLabGrantLevel.ProjectOptional, "Member", "Read")));
+    }
+
+    [Fact]
     public void LabelsOf_KeyHeldAtTwoGitLabLevels_ReturnsItsLabelOnce()
     {
         // Arrange
@@ -352,7 +382,8 @@ public sealed class For
             ]),
             () => requirements.User.ShouldBe(["read_personal_access_token", "read_user"]),
             () => requirements.UserWithAllMemberships.ShouldBe(["read_project"]),
-            () => requirements.GroupAllowed.ShouldBe(["read_package"]));
+            () => requirements.GroupAllowed.ShouldBe(["read_package"]),
+            () => requirements.ProjectOptional.ShouldBe(["read_member"]));
     }
 
     [Fact]

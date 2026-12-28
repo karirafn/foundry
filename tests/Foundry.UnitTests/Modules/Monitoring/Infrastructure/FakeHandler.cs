@@ -6,6 +6,7 @@ namespace Foundry.UnitTests.Modules.Monitoring.Infrastructure;
 internal sealed class FakeHandler(HttpStatusCode statusCode, string responseBody) : DelegatingHandler
 {
     private readonly List<(string PathContains, HttpStatusCode StatusCode, string Body)> _routes = [];
+    private readonly List<(string Path, HttpStatusCode StatusCode, string Body)> _exactRoutes = [];
     private readonly List<(string PathContains, Func<Exception> ExceptionFactory)> _throwingRoutes = [];
     private readonly List<HttpRequestMessage> _allRequests = [];
 
@@ -17,6 +18,13 @@ internal sealed class FakeHandler(HttpStatusCode statusCode, string responseBody
     public FakeHandler WithRoute(string pathContains, HttpStatusCode routeStatusCode, string body)
     {
         _routes.Add((pathContains, routeStatusCode, body));
+        return this;
+    }
+
+    /// <summary>Answers a request whose path is exactly <paramref name="path"/>, before any contains-route.</summary>
+    public FakeHandler WithExactRoute(string path, HttpStatusCode routeStatusCode, string body)
+    {
+        _exactRoutes.Add((path, routeStatusCode, body));
         return this;
     }
 
@@ -67,6 +75,14 @@ internal sealed class FakeHandler(HttpStatusCode statusCode, string responseBody
 
     private (HttpStatusCode Status, string Body) ResolveResponse(string path)
     {
+        foreach ((string exactPath, HttpStatusCode routeStatus, string routeBody) in _exactRoutes)
+        {
+            if (string.Equals(path, exactPath, StringComparison.Ordinal))
+            {
+                return (routeStatus, routeBody);
+            }
+        }
+
         foreach ((string pathContains, HttpStatusCode routeStatus, string routeBody) in _routes)
         {
             if (path.Contains(pathContains, StringComparison.Ordinal))
