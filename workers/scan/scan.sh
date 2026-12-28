@@ -7,8 +7,10 @@ set -euo pipefail
 # Foundry runs this from the worker image, in a container that holds no
 # provider, model or package credential, to audit a reviewed change's .NET and
 # npm dependencies.  It clones the Publisher's base bundle from the Hand-off
-# volume, and audits two commits: the merge base of BASE_DEFAULT_SHA and
-# REVIEW_COMMIT ("base"), then REVIEW_COMMIT itself ("head").  Restoring runs
+# volume, and audits REVIEW_COMMIT ("head") with every tool, then the merge base
+# of BASE_DEFAULT_SHA and REVIEW_COMMIT ("base") with every tool whose head did
+# not scan clean.  Base findings only mark head findings as pre-existing, so a
+# tool scanned at head with no findings needs no base scan.  Restoring runs
 # repository-controlled MSBuild code, which is why the container is token-free.
 #
 # It reports raw findings only; Foundry works out which ones the change
@@ -17,8 +19,9 @@ set -euo pipefail
 #   FOUNDRY_SCAN_FINDING <dotnet|npm> <base|head>\t<package>\t<version>\t<severity>\t<advisory url>\t<project>
 #   FOUNDRY_SCAN_STATUS <dotnet|npm> <base|head> <scanned|not_applicable|failed> [<reason>]
 #
-# Exactly one status line per tool and commit; <reason> is restore, tool_error
-# or malformed_output and follows only "failed".  A tool's findings for a commit
+# Exactly one head status line per tool, plus one base status line unless the
+# tool's head was scanned with no findings; <reason> is restore, tool_error or
+# malformed_output and follows only "failed".  A tool's findings for a commit
 # precede its status line and are printed only for a "scanned" commit.
 # <project> is the project path (dotnet) or package-lock.json path (npm)
 # relative to the repository root.  The script exits 0 whenever it printed every
@@ -73,12 +76,25 @@ report_status() {
     printf 'FOUNDRY_SCAN_STATUS %s %s %s%s\n' "$1" "$2" "$3" "${4:+ $4}" >&3
 }
 
+# Tools whose head was scanned with no findings; their base is not scanned.
+declare -A clean_head=()
+
 # report_findings <tool> <commit> <findings file> — prints each distinct finding line.
 report_findings() {
     local line
     while IFS= read -r line; do
         printf 'FOUNDRY_SCAN_FINDING %s %s\t%s\n' "$1" "$2" "$line" >&3
     done < <(LC_ALL=C sort -u "$3")
+}
+
+# report_scanned <tool> <commit> <findings file> — prints the tool's findings and
+# its scanned status line, and records a head with no findings as clean.
+report_scanned() {
+    report_findings "$1" "$2" "$3"
+    report_status "$1" "$2" scanned
+    if [[ "$2" == head && ! -s "$3" ]]; then
+        clean_head[$1]=true
+    fi
 }
 
 # fail_commit <commit> <reason> — reports every tool failed for one commit.
@@ -192,6 +208,27 @@ readonly LIST_FINDINGS_FILTER='
     | [$package.id, $package.resolvedVersion, .severity, .advisoryurl, $project]
     | @tsv'
 
+# A non-zero exit is tolerated only when every error-level problem (a missing or
+# unknown level counts as an error) names a project that is not a .NET language project
+# and that dotnet listed without frameworks, such as a Docker Compose .dcproj.  The
+# decision never reads the problem text, which is localized.
+readonly LIST_SKIPPABLE_FILTER='
+    .projects as $projects
+    | (.problems | type == "array")
+    and ([.problems[] | select(.level != "warning")]
+        | length > 0
+        and all(.[];
+            (.project | type == "string")
+            and (.project | ascii_downcase | test("\\.(csproj|fsproj|vbproj)$") | not)
+            and (.project as $skipped
+                | any($projects[]; .path == $skipped and ((.frameworks // []) | length == 0)))))'
+
+readonly LIST_SKIPPED_FILTER='
+    [.problems[] | select(.level != "warning") | .project]
+    | unique[]
+    | reduce ($physical_root, $given_root) as $root (.;
+        if startswith($root + "/") then .[($root | length) + 1:] else . end)'
+
 # scan_dotnet <label> — audits the checked-out commit's .NET projects and prints
 # their findings, then dotnet's status line.
 scan_dotnet() {
@@ -265,10 +302,19 @@ scan_dotnet() {
             dotnet list "$target" package --vulnerable --include-transitive --format json "${list_config[@]}" > "$listing" 2> "$log" || rc=$?
         cat "$log" >&2
         if (( rc != 0 )); then
-            cat "$listing" >&2
-            echo "Scan: dotnet list package failed for $relative with exit code $rc" >&2
-            report_status dotnet "$label" failed tool_error
-            return 0
+            if (( rc == 1 )) \
+                && json_matches "$LIST_SHAPE_FILTER" "$listing" \
+                && json_matches "$LIST_SKIPPABLE_FILTER" "$listing"; then
+                local skipped
+                while IFS= read -r skipped; do
+                    echo "Scan: $label skipped $skipped because dotnet cannot list its packages" >&2
+                done < <(jq -r --arg physical_root "$repo_root" --arg given_root "$SCAN_DIR" "$LIST_SKIPPED_FILTER" "$listing")
+            else
+                cat "$listing" >&2
+                echo "Scan: dotnet list package failed for $relative with exit code $rc" >&2
+                report_status dotnet "$label" failed tool_error
+                return 0
+            fi
         fi
         if ! json_matches "$LIST_SHAPE_FILTER" "$listing" \
             || ! jq -r --arg physical_root "$repo_root" --arg given_root "$SCAN_DIR" "$LIST_FINDINGS_FILTER" "$listing" >> "$findings" 2> "$log"; then
@@ -280,8 +326,7 @@ scan_dotnet() {
     done
 
     # The same package shows up once per framework and per solution that includes the project.
-    report_findings dotnet "$label" "$findings"
-    report_status dotnet "$label" scanned
+    report_scanned dotnet "$label" "$findings"
 }
 
 # Audit report v2, the shape npm 7 and later print: every vulnerability names
@@ -387,24 +432,39 @@ scan_npm() {
     done
 
     # An advisory npm reports through several paths prints once per installed version.
-    report_findings npm "$label" "$findings"
-    report_status npm "$label" scanned
+    report_scanned npm "$label" "$findings"
 }
 
-# scan_commit <label> <sha> — checks out one commit and audits it with every tool.
+# scan_commit <label> <sha> <tool>... — checks out one commit and audits it with each named tool.
 scan_commit() {
     local label="$1"
     local sha="$2"
+    shift 2
+    local tool
 
-    echo "Scan: $label at $sha" >&2
+    echo "Scan: $label at $sha with $*" >&2
     if ! git -C "$repo_root" checkout --quiet --detach --force "$sha" || ! git -C "$repo_root" clean -fdxq; then
-        fail_commit "$label" tool_error
+        for tool in "$@"; do
+            report_status "$tool" "$label" failed tool_error
+        done
         return 0
     fi
 
-    scan_dotnet "$label"
-    scan_npm "$label"
+    for tool in "$@"; do
+        "scan_$tool" "$label"
+    done
 }
 
-scan_commit base "$merge_base"
-scan_commit head "$REVIEW_COMMIT"
+scan_commit head "$REVIEW_COMMIT" "${SCAN_TOOLS[@]}"
+
+base_tools=()
+for tool in "${SCAN_TOOLS[@]}"; do
+    if [[ "${clean_head[$tool]:-}" == true ]]; then
+        echo "Scan: $tool scanned clean at head; skipping the base" >&2
+    else
+        base_tools+=("$tool")
+    fi
+done
+if (( ${#base_tools[@]} > 0 )); then
+    scan_commit base "$merge_base" "${base_tools[@]}"
+fi

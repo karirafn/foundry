@@ -17,17 +17,6 @@ internal static class IssueDependencyApplierFactory
     public static IssueDependencyApplier Create(DbContext db, IDomainEventDispatcher dispatcher) =>
         new(
             db,
-            new IssueQueries(
-                db,
-                new NullRepositorySlugQueries(),
-                new NullRepositoryEligibilityQuery(),
-                new NullWorkerRunQueries(),
-                new InFlightWorkerCountQuery(db, new NullWorkerRunQueries()),
-                new NullGlobalSettingsQueries(),
-                new NullMergeQueueQueries(),
-                new NullRepositoryLifecycleSettingsQueries(),
-                new StubPostmortemStatusQueries(),
-                new StubPendingPostmortemQueries(),
-                TimeProvider.System),
+            new IssuePollQueries(db, new NullGlobalSettingsQueries()),
             dispatcher, TimeProvider.System);
 }

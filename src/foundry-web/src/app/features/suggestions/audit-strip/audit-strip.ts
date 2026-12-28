@@ -19,7 +19,7 @@ import { DispatchService } from '../../../core/services/dispatch.service';
 import { SettingsService } from '../../../core/services/settings.service';
 import { formatElapsed } from '../../../shared/utils/agent-activity-format';
 import { getFailureCategoryDisplay } from '../../../shared/utils/failure-category';
-import { PaneActivityComponent } from '../../issue-pane/pane-activity/pane-activity';
+import { PaneActivityComponent } from '../../issue-page/pane-activity/pane-activity';
 import { TranscriptLinkComponent } from '../transcript-link/transcript-link';
 import { AuditPhaseRailComponent } from './audit-phase-rail/audit-phase-rail';
 import {

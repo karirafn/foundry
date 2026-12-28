@@ -22,7 +22,7 @@ public sealed class Measuring
 
     private static Suggestion Filed(MonitoredRepositoryId? target = null)
     {
-        Suggestion suggestion = Raise(Entry("e1"), target: target);
+        Suggestion suggestion = RaiseOpen(Entry("e1"), target: target);
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1))
             .ShouldBeTrue();
         return suggestion;

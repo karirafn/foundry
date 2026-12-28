@@ -19,6 +19,19 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Runs.WorkerRunQueriesTests;
 public sealed class GetWorkerRunDetailAsync_DiffGate : IAsyncDisposable
 {
     private static readonly CommitSha Head = CommitSha.From("3333333333333333333333333333333333333333");
+    private const string FontSha256 = "7777777777777777777777777777777777777777777777777777777777777777";
+    private const string FontCommit = "4444444444444444444444444444444444444444";
+
+    private static readonly RevertedFile IdentifiedFont = new(
+        "fonts/Archivo latin.woff2",
+        RevertedFileReason.Binary,
+        88_120,
+        new RevertedFileIdentity(
+            "5555555555555555555555555555555555555555",
+            FontSha256,
+            "100644",
+            restoredBlobId: null,
+            CommitSha.From(FontCommit)));
 
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
@@ -91,10 +104,57 @@ public sealed class GetWorkerRunDetailAsync_DiffGate : IAsyncDisposable
         detail.ShouldSatisfyAllConditions(
             () => detail.RevertedFiles.ShouldBe(
             [
-                new WorkerRunRevertedFile("assets/demo.mp4", "oversized", 50_540_134),
-                new WorkerRunRevertedFile("tools/protoc.exe", "binary", 3_250_585),
+                new WorkerRunRevertedFile("assets/demo.mp4", "oversized", 50_540_134, Sha256: null, FileUrl: null),
+                new WorkerRunRevertedFile("tools/protoc.exe", "binary", 3_250_585, Sha256: null, FileUrl: null),
             ]),
             () => detail.SecretFindings.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task ACompletedRunWithAPullRequest_ShowsEachIdentifiedFilesSha256AndALinkToItAtTheRunCommit()
+    {
+        // Arrange
+        PublishingRun publishing = PublishingRunFixture.Publishing();
+        publishing.RecordPublished(
+            new PublishResult.Published(Head, 1, ["feat: add font"], [IdentifiedFont], []),
+            PublishingRunFixture.ExitedAt);
+        CompletedRun completed = publishing.Complete(
+            0,
+            PublishingRunFixture.Branch,
+            PullRequestUrl.From("https://github.com/acme/widgets/pull/7"));
+        await SeedAsync(completed);
+
+        // Act
+        WorkerRunDetail detail = await GetDetailAsync(completed.Id);
+
+        // Assert
+        detail.RevertedFiles.ShouldBe(
+        [
+            new WorkerRunRevertedFile(
+                "fonts/Archivo latin.woff2",
+                "binary",
+                88_120,
+                FontSha256,
+                $"https://github.com/acme/widgets/blob/{FontCommit}/fonts/Archivo%20latin.woff2"),
+        ]);
+    }
+
+    [Fact]
+    public async Task ARunThatIsNotCompleted_ShowsAnIdentifiedFilesSha256WithoutALink()
+    {
+        // Arrange
+        PublishingRun publishing = PublishingRunFixture.Publishing();
+        publishing.RecordPublished(
+            new PublishResult.Published(Head, 1, ["feat: add font"], [IdentifiedFont], []),
+            PublishingRunFixture.ExitedAt);
+        await SeedAsync(publishing);
+
+        // Act
+        WorkerRunDetail detail = await GetDetailAsync(publishing.Id);
+
+        // Assert
+        detail.RevertedFiles.ShouldBe(
+            [new WorkerRunRevertedFile("fonts/Archivo latin.woff2", "binary", 88_120, FontSha256, FileUrl: null)]);
     }
 
     [Fact]

@@ -28,6 +28,8 @@ public sealed class BranchDivergedIssue : Issue
 
     public override string? TransitionCause => BranchDivergenceReasonTokens.ToToken(DivergenceReason);
 
+    public override TimeBucket TimeBucket => TimeBucket.You;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Publish;
 
     public override RunKind? RunKind => null;

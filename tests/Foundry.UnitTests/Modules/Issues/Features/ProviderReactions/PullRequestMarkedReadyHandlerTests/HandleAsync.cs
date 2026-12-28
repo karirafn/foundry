@@ -1,6 +1,10 @@
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
+using Foundry.Modules.Issues.Features;
+using Foundry.Modules.Issues.Features.Claiming;
 using Foundry.Modules.Issues.Features.ProviderReactions;
+using Foundry.Modules.Issues.Features.StateChanges;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 using Foundry.Testing;
@@ -22,6 +26,7 @@ public sealed class HandleAsync : IAsyncDisposable
 
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
+    private readonly CapturingIssueBroadcaster _broadcaster = new();
     private readonly IIntegrationEventHandler<PullRequestMarkedReady> _sut;
     private readonly MonitoredRepositoryId _repositoryId = MonitoredRepositoryId.New();
 
@@ -36,7 +41,23 @@ public sealed class HandleAsync : IAsyncDisposable
 
         _dbContext = new FoundryDbContext(options);
         _dbContext.Database.EnsureCreated();
-        _sut = new PullRequestMarkedReadyHandler(_dbContext);
+        IssueQueries issueQueries = new(
+            _dbContext,
+            new NullRepositorySlugQueries(),
+            new NullRepositoryEligibilityQuery(),
+            new NullWorkerRunQueries(),
+            new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
+            new NullGlobalSettingsQueries(),
+            new StubMergeQueueQueries(),
+            new NullReviewConflictQueries(),
+            new NullRepositoryLifecycleSettingsQueries(),
+            new StubPostmortemStatusQueries(),
+            new StubPendingPostmortemQueries(),
+            new StubRevertedFileRestoreQueries(),
+            new NullChecksRunQueries(),
+            new NullChecksRunQueries(),
+            TimeProvider.System);
+        _sut = new PullRequestMarkedReadyHandler(_dbContext, new IssueStateChangedHandler(issueQueries, _broadcaster));
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()
@@ -149,5 +170,59 @@ public sealed class HandleAsync : IAsyncDisposable
 
         // Assert
         (await _dbContext.Set<Issue>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task WhenItRecordsTheMark_BroadcastsTheIssueMarkedReady()
+    {
+        // Arrange
+        await SeedAsync(Builder().Review());
+
+        // Act
+        await _sut.HandleAsync(Event(), TestContext.Current.CancellationToken);
+
+        // Assert
+        IssueSummary summary = _broadcaster.Summaries.ShouldHaveSingleItem();
+        summary.IssueNumber.ShouldBe(IssueNumber);
+        summary.PullRequestMarkedReady.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WhenRedelivered_BroadcastsOnlyOnce()
+    {
+        // Arrange
+        await SeedAsync(Builder().Review());
+        await _sut.HandleAsync(Event(), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await _sut.HandleAsync(Event(), TestContext.Current.CancellationToken);
+
+        // Assert
+        _broadcaster.Summaries.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task WhenEventNamesAnEarlierPullRequest_BroadcastsNothing()
+    {
+        // Arrange
+        await SeedAsync(Builder().Review());
+
+        // Act
+        await _sut.HandleAsync(Event("https://github.com/owner/repo/pull/3"), TestContext.Current.CancellationToken);
+
+        // Assert
+        _broadcaster.Summaries.ShouldBeEmpty();
+    }
+
+    private sealed class CapturingIssueBroadcaster : IIssueBroadcaster
+    {
+        public List<IssueSummary> Summaries { get; } = [];
+
+        public Task BroadcastAsync(IssueSummary summary, CancellationToken cancellationToken)
+        {
+            Summaries.Add(summary);
+            return Task.CompletedTask;
+        }
     }
 }

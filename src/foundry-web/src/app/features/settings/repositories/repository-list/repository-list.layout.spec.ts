@@ -23,6 +23,7 @@ const BASE: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: null,
   eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
   webhookStatus: 'not-configured',
@@ -78,6 +79,18 @@ const REPOSITORIES: RepositorySummary[] = [
     slug: 'acme/web',
     position: 2,
     eligibility: { status: 'unreachable', violations: [], warnings: [], reason: 'rate-limited' },
+  },
+  {
+    ...BASE,
+    id: 'repo-5',
+    slug: 'acme/example-app-checked-by-foundry-on-a-free-plan',
+    position: 4,
+    maxConcurrentWorkers: 2,
+    mergeWhenChecksPass: true,
+    reviewPullRequests: false,
+    rebaseAfterRun: false,
+    branchRulesUnavailableOnPlan: true,
+    webhookStatus: 'active',
   },
   {
     ...BASE,
@@ -168,5 +181,22 @@ describe('repository list layout', () => {
     // A flex item's inline-flex is blockified to flex, so assert it shows rather than its exact keyword.
     expect(inline.display).not.toBe('none');
     expect(inlineTag.getBoundingClientRect().width).toBeGreaterThan(0);
+  });
+
+  it('sizes the icon inside each icon button to 15px', async () => {
+    // Arrange
+    const host = await render(800, true);
+
+    // Act
+    const icons = Array.from(host.querySelectorAll<SVGElement>('.repository-list__icon-btn svg')).map(svg => {
+      const box = svg.getBoundingClientRect();
+      return [box.width, box.height];
+    });
+
+    // Assert
+    expect(icons.length).toBeGreaterThan(0);
+    for (const size of icons) {
+      expect(size).toEqual([15, 15]);
+    }
   });
 });

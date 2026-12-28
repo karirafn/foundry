@@ -13,6 +13,9 @@ internal abstract record RebaseOutcome
     /// <summary>The branch already held the default-branch head; nothing was pushed.</summary>
     public sealed record UpToDate : RebaseOutcome;
 
+    /// <summary>A check-only run found the rebase clean, or every commit already upstream; nothing was pushed.</summary>
+    public sealed record Clean : RebaseOutcome;
+
     /// <summary>The branch was rebased and pushed with a lease; <paramref name="Head"/> is its new head.</summary>
     public sealed record Rebased(CommitSha Head) : RebaseOutcome;
 

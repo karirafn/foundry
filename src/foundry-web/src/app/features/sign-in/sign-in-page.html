@@ -1,0 +1,24 @@
+<main class="sign-in">
+  <form class="sign-in__card" novalidate (submit)="submit($event)">
+    <h1 class="sign-in__title">Foundry</h1>
+    <div class="sign-in__field">
+      <label class="sign-in__label" for="sign-in-access-key">Access key</label>
+      <input
+        #field
+        id="sign-in-access-key"
+        class="sign-in__input"
+        type="password"
+        name="accessKey"
+        autocomplete="current-password"
+        spellcheck="false"
+        [value]="accessKey()"
+        [attr.aria-invalid]="error() === null ? null : 'true'"
+        [attr.aria-describedby]="error() === null ? null : 'sign-in-error'"
+        (input)="onInput($event)"
+      />
+      <p id="sign-in-error" class="sign-in__error" role="alert">{{ error() }}</p>
+    </div>
+    <button type="submit" class="sign-in__submit" [disabled]="submitting()">Sign in</button>
+    <p class="sign-in__hint">The key is in <code>data/access-key</code> in the WebApi folder on the Foundry host.</p>
+  </form>
+</main>

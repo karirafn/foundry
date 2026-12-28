@@ -256,6 +256,11 @@ public sealed class WhenAStartOutlastsTheStaleThreshold : IAsyncDisposable
 
         public Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken) =>
             Task.FromResult<RebaseOutcome>(new RebaseOutcome.UpToDate());
+
+        public Task<Foundry.Modules.Workers.Features.Publisher.Restore.RestoreOutcome> RestoreAsync(
+            Foundry.Modules.Workers.Features.Publisher.Restore.RestoreRequest request,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     /// <summary>A clock that never moves, so the starter's start deadline cannot fire during the test.</summary>

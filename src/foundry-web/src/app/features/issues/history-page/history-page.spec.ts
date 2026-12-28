@@ -47,16 +47,7 @@ const completed: IssueSummary = {
   round: 1,
 };
 
-const mockDetail = {
-  ...completed,
-  body: null,
-  author: 'dev',
-  labels: [],
-  stateDetails: null,
-  clarifications: [],
-};
-
-/** A workers hub whose current activity is empty, as the pane's post-mortem section loads it. */
+/** A workers hub whose current activity is empty, as the issue page's post-mortem section loads it. */
 function workersHubWithNoActivity(): FakeHubTransport {
   const hub = new FakeHubTransport();
   hub.invokeResult = () => Promise.resolve({ workerActivities: [], agentActivities: [] });
@@ -71,7 +62,7 @@ function setup() {
       IssueService,
       provideHttpClient(),
       provideHttpClientTesting(),
-      provideRouter([]),
+      provideRouter([{ path: 'issues/:id', children: [] }]),
       provideLocationMocks(),
       { provide: IssueSignalRService, useValue: mockIssueSignalRService },
       WorkerSignalRService,
@@ -119,7 +110,7 @@ describe('HistoryPageComponent', () => {
   });
 
   describe('frame', () => {
-    it('is a section labelled by the Resolved history heading', async () => {
+    it('is a section labelled by the History heading', async () => {
       // Act
       const { el } = await openWith([]);
 
@@ -127,7 +118,7 @@ describe('HistoryPageComponent', () => {
       const root = el.querySelector('section.history-page')!;
       expect(root.getAttribute('aria-labelledby')).toBe('history-heading');
       const h1 = el.querySelector('h1#history-heading')!;
-      expect(h1.textContent?.trim()).toBe('Resolved history');
+      expect(h1.textContent?.trim()).toBe('History');
       expect(h1.getAttribute('tabindex')).toBe('-1');
       expect(el.querySelector('main')).toBeNull();
     });
@@ -195,7 +186,7 @@ describe('HistoryPageComponent', () => {
   });
 
   describe('loading', () => {
-    it('shows four card skeletons in a busy status region while the first page loads', () => {
+    it('shows five row skeletons in a busy status region while the first page loads', () => {
       // Arrange
       const { fixture, httpMock, el } = setup();
 
@@ -203,11 +194,11 @@ describe('HistoryPageComponent', () => {
       fixture.detectChanges();
 
       // Assert
-      const wrapper = el.querySelector('.history-page__skeletons')!;
+      const wrapper = el.querySelector('fd-skeleton [role="status"]')!;
       expect(wrapper.getAttribute('role')).toBe('status');
       expect(wrapper.getAttribute('aria-busy')).toBe('true');
       expect(wrapper.querySelector('.sr-only')?.textContent?.trim()).toBe('Loading resolved issues…');
-      expect(wrapper.querySelectorAll('.history-page__skeleton').length).toBe(4);
+      expect(wrapper.querySelectorAll('.skeleton__item').length).toBe(5);
       expect(announcer(el)).toBe('Loading resolved issues…');
 
       expectResolvedPage(httpMock).flush({ items: [], nextCursor: null });
@@ -218,7 +209,7 @@ describe('HistoryPageComponent', () => {
       const { el } = await openWith([completed]);
 
       // Assert
-      expect(el.querySelector('.history-page__skeletons')).toBeNull();
+      expect(el.querySelector('fd-skeleton')).toBeNull();
     });
   });
 
@@ -264,10 +255,9 @@ describe('HistoryPageComponent', () => {
       const { el } = await openWith([]);
 
       // Assert
-      expect(el.querySelector('.history-page__empty')?.textContent?.trim()).toBe(
-        'No resolved issues yet. Completed issues appear here.',
-      );
-      expect(announcer(el)).toBe('No resolved issues yet. Completed issues appear here.');
+      expect(el.querySelector('fd-empty-state h2')?.textContent).toBe('No completed issues yet');
+      expect(el.querySelector('fd-empty-state p')?.textContent).toBe('Issues appear here once Foundry finishes them.');
+      expect(announcer(el)).toBe('No completed issues yet. Issues appear here once Foundry finishes them.');
       expect(el.querySelector('.history-page__grid')).toBeNull();
     });
   });
@@ -290,9 +280,9 @@ describe('HistoryPageComponent', () => {
 
       // Assert
       const alert = el.querySelector('[role="alert"]')!;
-      expect(alert.textContent).toContain('Failed to load resolved issues');
+      expect(alert.textContent).toContain("Couldn't load history.");
       expect(alert.querySelector('button')?.textContent?.trim()).toBe('Retry');
-      expect(el.querySelector('.history-page__empty')).toBeNull();
+      expect(el.querySelector('fd-empty-state')).toBeNull();
       expect(announcer(el)).toBe('');
       expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/issues?states=completed' }));
     });
@@ -364,8 +354,8 @@ describe('HistoryPageComponent', () => {
       await render(fixture);
 
       // Act
-      const row = el.querySelector('.history-page__load-more-error')!;
-      expect(row.getAttribute('role')).toBe('alert');
+      const row = el.querySelector('.history-page__load-more-error [role="alert"]')!;
+      expect(row.textContent).toContain("Couldn't load more issues.");
       expect(el.querySelectorAll('fd-board-row').length).toBe(1);
       row.querySelector<HTMLButtonElement>('button')!.click();
       await render(fixture);
@@ -420,66 +410,37 @@ describe('HistoryPageComponent', () => {
     });
   });
 
-  describe('issue pane', () => {
-    it('opens the shared pane for a resolved card, with the issue in the URL', async () => {
+  describe('rows', () => {
+    it("links a resolved row to its issue's page, leading back to History", async () => {
       // Arrange
-      const { fixture, httpMock, el } = await openWith([completed]);
+      const { fixture, el } = await openWith([completed]);
+      const link = el.querySelector<HTMLAnchorElement>('[data-issue-id="abc123"] a.board-row__title')!;
 
       // Act
-      const toggle = el.querySelector<HTMLButtonElement>('[data-issue-id="abc123"] .board-row__title')!;
-      expect(toggle.getAttribute('aria-haspopup')).toBe('dialog');
-      toggle.click();
-      await render(fixture);
-      httpMock.expectOne('/api/issues/abc123').flush(mockDetail);
-      await render(fixture);
-      httpMock.expectOne('/api/issues/abc123/diagnosis').flush(null, { status: 404, statusText: 'Not Found' });
+      link.click();
       await render(fixture);
 
       // Assert
-      const dialog = el.querySelector('[role="dialog"]')!;
-      expect(dialog.getAttribute('aria-labelledby')).toBe('issue-pane-title');
-      expect(dialog.querySelector('h2#issue-pane-title')?.textContent?.trim()).toBe('#42 Enable dark mode');
-      expect(dialog.querySelector('fd-pane-facts')).not.toBeNull();
-      expect(TestBed.inject(Router).url).toBe('/?issue=abc123');
-    });
-
-    it('opens the pane from a deep link once the detail loads', async () => {
-      // Arrange
-      const { fixture, httpMock, el } = setup();
-      await TestBed.inject(Router).navigateByUrl('/?issue=abc123');
-
-      // Act
-      fixture.detectChanges();
-      expectResolvedPage(httpMock).flush({ items: [completed], nextCursor: null });
-      await render(fixture);
-      httpMock.expectOne('/api/issues/abc123').flush(mockDetail);
-      await render(fixture);
-      httpMock.expectOne('/api/issues/abc123/diagnosis').flush(null, { status: 404, statusText: 'Not Found' });
-      await render(fixture);
-
-      // Assert
-      expect(el.querySelector('[role="dialog"] h2#issue-pane-title')?.textContent?.trim()).toBe(
-        '#42 Enable dark mode',
-      );
-    });
-
-    it('removes a deep-linked id whose detail is not found and opens nothing', async () => {
-      // Arrange
-      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      const { fixture, httpMock, el } = setup();
+      expect(link.getAttribute('href')).toBe('/issues/abc123');
       const router = TestBed.inject(Router);
-      await router.navigateByUrl('/?issue=gone');
+      expect(router.url).toBe('/issues/abc123');
+      expect(router.lastSuccessfulNavigation()?.extras.state).toEqual({ origin: 'history' });
+      expect(el.querySelector('fd-side-sheet, [role="dialog"]')).toBeNull();
+    });
+
+    it('keeps the loaded pages when it opens again, so Back can restore its scroll', async () => {
+      // Arrange
+      const first = await openWith([completed]);
+      first.fixture.destroy();
 
       // Act
-      fixture.detectChanges();
-      expectResolvedPage(httpMock).flush({ items: [], nextCursor: null });
-      httpMock.expectOne('/api/issues/gone').flush('Not Found', { status: 404, statusText: 'Not Found' });
-      await render(fixture);
+      const again = TestBed.createComponent(HistoryPageComponent);
+      again.detectChanges();
+      await render(again);
 
       // Assert
-      expect(el.querySelector('[role="dialog"]')).toBeNull();
-      expect(router.url).toBe('/');
-      expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 404, url: '/api/issues/gone' }));
+      first.httpMock.expectNone((r) => isResolvedPage(r));
+      expect((again.nativeElement as HTMLElement).querySelector('[data-issue-id="abc123"]')).not.toBeNull();
     });
   });
 });

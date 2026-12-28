@@ -25,6 +25,7 @@ public sealed class Build
         IssueLifecycleStep.Checks,
         IssueLifecycleStep.ReviewQueued,
         IssueLifecycleStep.Review,
+        IssueLifecycleStep.MarkReady,
         IssueLifecycleStep.YourReview,
         IssueLifecycleStep.Merge,
         IssueLifecycleStep.Done,
@@ -37,6 +38,7 @@ public sealed class Build
         IssueLifecycleStep.Implement,
         IssueLifecycleStep.Checks,
         IssueLifecycleStep.Review,
+        IssueLifecycleStep.MarkReady,
         IssueLifecycleStep.YourReview,
         IssueLifecycleStep.Merge,
         IssueLifecycleStep.Done,
@@ -115,6 +117,26 @@ public sealed class Build
     }
 
     [Fact]
+    public void WhenMarkingReadyWithMergeOn_MergeIsSkippedAndYourReviewIsUpcoming()
+    {
+        // Arrange
+        RepositoryLifecycleSettings settings = new(RebaseAfterRun: true, ReviewPullRequests: true, MergeWhenChecksPass: true);
+
+        // Act
+        IReadOnlyList<LifecyclePathStep> path = IssueLifecyclePath.Build(
+            IssueLifecycleStep.MarkReady,
+            LifecyclePhase.Running,
+            hasPersonFeedback: false,
+            settings,
+            selfImprovementEnabled: true,
+            postmortem: null);
+
+        // Assert
+        (StatusOf(path, IssueLifecycleStep.YourReview), StatusOf(path, IssueLifecycleStep.Merge))
+            .ShouldBe((LifecycleStepStatus.Upcoming, LifecycleStepStatus.Skipped));
+    }
+
+    [Fact]
     public void WhenReviewIsOff_TheReviewQueueAndReviewAreOff()
     {
         // Arrange
@@ -156,6 +178,7 @@ public sealed class Build
             LifecycleStepStatus.Done,
             LifecycleStepStatus.Done,
             LifecycleStepStatus.Current,
+            LifecycleStepStatus.Upcoming,
             LifecycleStepStatus.Upcoming,
             LifecycleStepStatus.Upcoming,
             LifecycleStepStatus.Upcoming,
@@ -221,8 +244,12 @@ public sealed class Build
 
         bool skipped = step switch
         {
-            IssueLifecycleStep.Merge => hasPersonFeedback || current == IssueLifecycleStep.YourReview,
-            IssueLifecycleStep.YourReview => settings.MergeWhenChecksPass && !hasPersonFeedback,
+            IssueLifecycleStep.Merge => hasPersonFeedback
+                || current == IssueLifecycleStep.YourReview
+                || current == IssueLifecycleStep.MarkReady,
+            IssueLifecycleStep.YourReview => current != IssueLifecycleStep.MarkReady
+                && settings.MergeWhenChecksPass
+                && !hasPersonFeedback,
             _ => false,
         };
         if (skipped)

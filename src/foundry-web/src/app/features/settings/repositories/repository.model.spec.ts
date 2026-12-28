@@ -131,6 +131,7 @@ function repo(overrides: Partial<RepositorySummary> = {}): RepositorySummary {
     rebaseAfterRun: true,
     mergeWhenChecksPass: false,
     reviewPullRequests: true,
+    branchRulesUnavailableOnPlan: false,
     lastPolledAt: null,
     eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
     webhookStatus: 'not-configured',
@@ -211,13 +212,19 @@ describe('repositorySettingTags', () => {
     expect(repositorySettingTags(repo({ rebaseAfterRun: false }))).toEqual(['No rebase']);
   });
 
+  it('tags a repository whose plan offers no branch rules as unprotected and checked by Foundry', () => {
+    expect(repositorySettingTags(repo({ branchRulesUnavailableOnPlan: true })))
+      .toEqual(['Unprotected: GitHub plan', 'Checks run by Foundry']);
+  });
+
   it('returns every non-default tag in order', () => {
     expect(repositorySettingTags(repo({
       maxConcurrentWorkers: 3,
       reviewPullRequests: false,
       mergeWhenChecksPass: true,
       rebaseAfterRun: false,
-    }))).toEqual(['3 workers', 'No review', 'Merges on pass', 'No rebase']);
+      branchRulesUnavailableOnPlan: true,
+    }))).toEqual(['3 workers', 'No review', 'Merges on pass', 'No rebase', 'Unprotected: GitHub plan', 'Checks run by Foundry']);
   });
 });
 

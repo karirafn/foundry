@@ -159,11 +159,29 @@ internal static partial class PublishOutputParser
             if (reason is { } known
                 && long.TryParse(match.Groups["size"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long size))
             {
-                files.Add(new RevertedFile(match.Groups["path"].Value, known, size));
+                files.Add(new RevertedFile(match.Groups["path"].Value, known, size, IdentityOf(match)));
             }
         }
 
         return files;
+    }
+
+    // A line from a Publisher that predates the identity fields has none of them; the pattern takes them all or none,
+    // each already in the form RevertedFileIdentity requires.
+    private static RevertedFileIdentity? IdentityOf(Match match)
+    {
+        if (!match.Groups["blob"].Success)
+        {
+            return null;
+        }
+
+        string restored = match.Groups["restored"].Value;
+        return new RevertedFileIdentity(
+            match.Groups["blob"].Value,
+            match.Groups["sha256"].Value,
+            match.Groups["mode"].Value,
+            restored == "none" ? null : restored,
+            CommitSha.From(match.Groups["commit"].Value));
     }
 
     // The findings are already pushed, so an unreadable line is skipped rather than failing the publish, and there is
@@ -281,7 +299,7 @@ internal static partial class PublishOutputParser
     private static partial Regex GenericFindingLinePattern();
 
     [GeneratedRegex(
-        @"^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}) )?FOUNDRY_REVERTED_FILE reason=(?<reason>[a-z]+) size=(?<size>[0-9]{1,18}) path=(?<path>[^\r\n]+?)\r?$",
+        @"^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}) )?FOUNDRY_REVERTED_FILE reason=(?<reason>[a-z]+) size=(?<size>[0-9]{1,18}) (?:blob=(?<blob>[0-9a-f]{40}|[0-9a-f]{64}) sha256=(?<sha256>[0-9a-f]{64}) mode=(?<mode>[0-7]{6}) restored=(?<restored>[0-9a-f]{40}|[0-9a-f]{64}|none) commit=(?<commit>[0-9a-f]{40}|[0-9a-f]{64}) )?path=(?<path>[^\r\n]+?)\r?$",
         RegexOptions.ExplicitCapture | RegexOptions.Multiline,
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex RevertedFileLinePattern();

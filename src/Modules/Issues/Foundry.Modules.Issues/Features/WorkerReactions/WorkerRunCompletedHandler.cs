@@ -39,6 +39,8 @@ internal sealed class WorkerRunCompletedHandler(
                 return;
             }
 
+            inProgress.RecordGateRevertedPaths(@event.Publish?.RevertedPaths ?? []);
+
             // The run's work is on a side branch, not the issue branch, so nothing the run did can move the issue on
             // until a person brings it into the issue branch (ADR 0100); divergence wins over the verdict and the merge state.
             // An event recorded before the reason was kept carries none: its branch moved (ADR 0101).
@@ -146,6 +148,8 @@ internal sealed class WorkerRunCompletedHandler(
                     revisionInProgress.WorkerRunId);
                 return;
             }
+
+            revisionInProgress.RecordGateRevertedPaths(@event.Publish?.RevertedPaths ?? []);
 
             if (@event.Publish?.DivergedSideBranch is { } revisionSideBranchName)
             {

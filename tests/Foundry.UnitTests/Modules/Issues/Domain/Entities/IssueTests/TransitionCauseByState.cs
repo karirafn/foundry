@@ -39,6 +39,7 @@ public sealed class TransitionCauseByState
         ("checks_pending (after run)", () => new IssueBuilder().ChecksPending(), "after_run"),
         ("checks_pending (catch up)", () => new IssueBuilder().RebasePendingForCatchUp().MarkChecksPending(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow), "catch_up"),
         ("merge_pending", () => new IssueBuilder().MergePending(), "passed"),
+        ("mark_ready_pending", () => new IssueBuilder().MarkReadyPending(), "passed"),
         ("failed", () => new IssueBuilder().WithFailureCategory(FailureCategory.TimedOut).Failed(), "timed_out"),
         ("continuable_failed", () => new IssueBuilder().WithFailureCategory(FailureCategory.UsageLimited).ContinuableFailed(), "usage_limited"),
         ("revision_failed", () => new IssueBuilder().WithFailureCategory(FailureCategory.TurnLimit).RevisionFailed(), "turn_limit"),

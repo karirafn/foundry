@@ -11,6 +11,7 @@ using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
+using Foundry.Modules.Workers.Features.Publisher.Restore;
 using Foundry.Shared.Infrastructure.Docker;
 
 namespace Foundry.Modules.Workers.Features.Publisher;
@@ -32,6 +33,9 @@ internal static class PublisherContainerSpec
     // rwxr-xr-x and rw-r--r--: the worker, running as another user, reads the audit input.
     private const int DirectoryMode = 0b111_101_101;
     private const int FileMode = 0b110_100_100;
+
+    // r--------: only the Publisher reads the restore request.
+    private const int RestoreRequestFileMode = 0b100_000_000;
 
     private const int ProbeMemoryLimitMb = 256;
     private const double ProbeCpuLimit = 0.5;
@@ -56,7 +60,7 @@ internal static class PublisherContainerSpec
             environment["REVIEW_COMMIT"] = review.Commit.Value;
         }
 
-        return Build(request.RunId, environment, "prepare", request.Limits);
+        return Build(request.HandOff, environment, "prepare", request.Limits);
     }
 
     public static WorkerContainerSpec ForAudit(AuditPrepareRequest request)
@@ -70,7 +74,13 @@ internal static class PublisherContainerSpec
             environment["SOURCE_COMMIT"] = source.Commit.Value;
         }
 
-        return Build(request.RunId, environment, "audit", request.Limits) with { Files = AuditFiles(request) };
+        if (request.Target is { } target)
+        {
+            environment["TARGET_CLONE_URL"] = target.CloneUrl.ToString();
+            environment["TARGET_GIT_PAT"] = target.GitPat;
+        }
+
+        return Build(HandOffVolume.ForRun(request.RunId), environment, "audit", request.Limits) with { Files = AuditFiles(request) };
     }
 
     // The input grows with the data it describes, so it travels as files rather than env vars (ADR 0138). Owned by the
@@ -84,19 +94,34 @@ internal static class PublisherContainerSpec
         [
             new ContainerFile.Directory(inputDirectory, PublisherUid, PublisherUid, DirectoryMode),
             new ContainerFile.Directory(auditDirectory, PublisherUid, PublisherUid, DirectoryMode),
-            AuditFile(auditDirectory, "packet.json", request.PacketJson),
-            AuditFile(auditDirectory, "suggestions.json", request.SuggestionsJson),
-            AuditFile(auditDirectory, "repositories.json", request.RepositoriesJson),
         ];
 
-        if (request.TrackRecordJson is { } trackRecord)
+        switch (request.Input)
         {
-            files.Add(AuditFile(auditDirectory, "track-record.json", trackRecord));
-        }
+            case AuditInputFiles.Retrospective retrospective:
+                files.Add(AuditFile(auditDirectory, "packet.json", retrospective.PacketJson));
+                files.Add(AuditFile(auditDirectory, "suggestions.json", retrospective.SuggestionsJson));
+                files.Add(AuditFile(auditDirectory, "repositories.json", retrospective.RepositoriesJson));
 
-        if (request.FrictionJson is { } friction)
-        {
-            files.Add(AuditFile(auditDirectory, "friction.json", friction));
+                if (retrospective.TrackRecordJson is { } trackRecord)
+                {
+                    files.Add(AuditFile(auditDirectory, "track-record.json", trackRecord));
+                }
+
+                if (retrospective.FrictionJson is { } friction)
+                {
+                    files.Add(AuditFile(auditDirectory, "friction.json", friction));
+                }
+
+                break;
+
+            case AuditInputFiles.Vetting vetting:
+                files.Add(AuditFile(auditDirectory, "suggestion.json", vetting.SuggestionJson));
+                files.Add(AuditFile(auditDirectory, "dismissals.json", vetting.DismissalsJson));
+                break;
+
+            default:
+                throw new UnreachableException($"Unknown audit input: {request.Input.GetType().Name}");
         }
 
         return files;
@@ -140,7 +165,7 @@ internal static class PublisherContainerSpec
             environment["SCREENSHOTS"] = string.Join('\n', screenshots.Files.Select(file => file.Value));
         }
 
-        WorkerContainerSpec spec = Build(request.RunId, environment, "publish", request.Limits);
+        WorkerContainerSpec spec = Build(HandOffVolume.ForRun(request.RunId), environment, "publish", request.Limits);
         return request.Screenshots is null
             ? spec
             : spec with
@@ -235,6 +260,11 @@ internal static class PublisherContainerSpec
             ["AUTHOR_EMAIL"] = request.Identity.Email,
         };
 
+        if (request.CheckOnly)
+        {
+            environment["REBASE_CHECK_ONLY"] = "1";
+        }
+
         Dictionary<string, string> labels = new()
         {
             [TransientLabelKey] = "true",
@@ -252,15 +282,73 @@ internal static class PublisherContainerSpec
         });
     }
 
+    /// <summary>
+    /// A restore is run-less, like a rebase, under the Publish limits. Its request lines grow with the files a person
+    /// allowed, so they travel as a file (ADR 0138) on an anonymous volume at the Hand-off path, which the read-only root
+    /// filesystem accepts an upload to and which is removed with the container.
+    /// </summary>
+    public static WorkerContainerSpec ForRestore(RestoreRequest request)
+    {
+        Dictionary<string, string> environment = new()
+        {
+            ["CLONE_URL"] = request.CloneUrl.ToString(),
+            ["GIT_PAT"] = request.GitPat,
+            ["RUN_BRANCH"] = request.Branch.Value,
+            ["EXPECTED_HEAD"] = request.ExpectedHead.Value,
+            ["AUTHOR_NAME"] = request.Identity.Name,
+            ["AUTHOR_EMAIL"] = request.Identity.Email,
+        };
+
+        Dictionary<string, string> labels = new()
+        {
+            [TransientLabelKey] = "true",
+        };
+
+        WorkerContainerSpec spec = WorkerHardeningSpec.ApplyToPublisher(new(
+            WorkerImageNames.PublisherImageName,
+            environment,
+            labels,
+            ["restore"])
+        {
+            MemoryLimitMb = request.Limits.MemoryLimitMb,
+            CpuLimit = request.Limits.CpuLimit,
+            PidsLimit = request.Limits.PidsLimit,
+        });
+
+        return spec with
+        {
+            ScratchVolumePaths = [.. spec.ScratchVolumePaths, WorkerVolumeNames.HandOffContainerPath],
+            Files = RestoreFiles(request.Files),
+        };
+    }
+
+    /// <summary>The path of the restore request inside the Publisher, one line per file.</summary>
+    public const string RestoreRequestPath = WorkerVolumeNames.HandOffContainerPath + "/in/restore/files.tsv";
+
+    // One "<blob>\t<sha256>\t<mode>\t<restored blob|none>\t<path>" line per file, path last: publisher.sh reads it so.
+    private static List<ContainerFile> RestoreFiles(IReadOnlyList<RevertedFileRestoreFile> files)
+    {
+        string inputDirectory = $"{WorkerVolumeNames.HandOffContainerPath}/in";
+        string content = string.Concat(files.Select(file =>
+            $"{file.BlobId}\t{file.Sha256}\t{file.Mode}\t{file.RestoredBlobId ?? "none"}\t{file.Path}\n"));
+
+        return
+        [
+            new ContainerFile.Directory(inputDirectory, PublisherUid, PublisherUid, DirectoryMode),
+            new ContainerFile.Directory($"{inputDirectory}/restore", PublisherUid, PublisherUid, DirectoryMode),
+            new ContainerFile.Regular(RestoreRequestPath, content, PublisherUid, PublisherUid, RestoreRequestFileMode),
+        ];
+    }
+
     private static WorkerContainerSpec Build(
-        WorkerRunId runId,
+        HandOffVolume handOff,
         Dictionary<string, string> environment,
         string mode,
         WorkerResourceLimitsSnapshot limits)
     {
         Dictionary<string, string> labels = new()
         {
-            [RunIdLabelKey] = runId.Value.ToString(),
+            [RunIdLabelKey] = handOff.OwnerId.ToString(),
             [TransientLabelKey] = "true",
         };
 
@@ -273,7 +361,7 @@ internal static class PublisherContainerSpec
             MemoryLimitMb = limits.MemoryLimitMb,
             CpuLimit = limits.CpuLimit,
             PidsLimit = limits.PidsLimit,
-            VolumeMounts = [new VolumeMount(WorkerVolumeNames.HandOffVolumeName(runId), WorkerVolumeNames.HandOffContainerPath)],
+            VolumeMounts = [new VolumeMount(handOff.Name, WorkerVolumeNames.HandOffContainerPath)],
         });
     }
 }

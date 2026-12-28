@@ -15,8 +15,8 @@ using Microsoft.Extensions.Logging;
 namespace Foundry.Modules.Workers.Features.Rebasing;
 
 /// <summary>
-/// The Branch Rebaser: accepts rebase requests into an in-memory queue and runs each through the Publisher's rebase
-/// mode off the caller's loop, concurrently, each in its own scope. It wakes on a request or every
+/// The Branch Rebaser: accepts rebase and conflict-check requests into an in-memory queue and runs each through the
+/// Publisher's rebase mode off the caller's loop, concurrently, each in its own scope. It wakes on a request or every
 /// <see cref="Interval"/>. A request whose repository is on a paused provider host, or any request while Docker is
 /// unavailable, stays queued and raises nothing, so an outage costs the caller none of its retry budget.
 /// </summary>
@@ -38,7 +38,7 @@ internal sealed class BranchRebaser : PeriodicBackgroundService, IBranchRebaser
     private readonly ILogger<BranchRebaser> _log;
     private readonly Lock _lock = new();
     private readonly List<BranchRebaseRequest> _queued = [];
-    private readonly HashSet<RebaseEpisode> _running = [];
+    private readonly HashSet<BranchRebaseKey> _running = [];
     private readonly HashSet<Task> _inFlight = [];
 
     // Explicit constructor required — PeriodicBackgroundService has a protected constructor,
@@ -62,12 +62,27 @@ internal sealed class BranchRebaser : PeriodicBackgroundService, IBranchRebaser
         int issueNumber,
         DateTimeOffset enteredRebasePendingAt,
         string branchName,
+        CancellationToken cancellationToken) =>
+        Enqueue(new BranchRebaseRequest(
+            new BranchRebaseKey.RebaseEpisode(repositoryId, issueNumber, enteredRebasePendingAt),
+            BranchName.From(branchName)));
+
+    public Task RequestCheckAsync(
+        MonitoredRepositoryId repositoryId,
+        int issueNumber,
+        string branchName,
+        string checkKey,
         CancellationToken cancellationToken)
     {
-        BranchRebaseRequest request = new(
-            new RebaseEpisode(repositoryId, issueNumber, enteredRebasePendingAt),
-            BranchName.From(branchName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkKey);
 
+        return Enqueue(new BranchRebaseRequest(
+            new BranchRebaseKey.CheckEpisode(repositoryId, issueNumber, checkKey),
+            BranchName.From(branchName)));
+    }
+
+    private Task Enqueue(BranchRebaseRequest request)
+    {
         lock (_lock)
         {
             if (_running.Contains(request.Episode) || _queued.Exists(queued => queued.Episode == request.Episode))

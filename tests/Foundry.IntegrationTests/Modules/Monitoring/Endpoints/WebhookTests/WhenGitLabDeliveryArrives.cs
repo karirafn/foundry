@@ -153,6 +153,28 @@ public sealed class WhenGitLabDeliveryArrives : IAsyncDisposable
     public async Task WhenVerifiedTestDeliveryIsIrrelevant_ActivatesHookWithoutNudge()
     {
         // Arrange — GitLab has no ping: the "Test" action sends a sample event, which activates the hook.
+        // A tag push maps to no nudge, unlike a branch push, which nudges the review conflict check.
+        MonitoredRepository repository = await SeedAsync();
+        string body = """{"object_kind":"tag_push","ref":"refs/tags/v1.0.0","project":{"path_with_namespace":"group/sub/project"}}""";
+
+        // Act
+        HttpContext response = await WebhookTestHost.DeliverGitLabAsync(
+            _factory,
+            repository.WebhookHookId,
+            "Tag Push Hook",
+            body,
+            repository.WebhookSecret);
+
+        // Assert
+        response.Response.StatusCode.ShouldBe(StatusCodes.Status202Accepted);
+        (await WebhookTestHost.LoadRepositoryAsync(_factory, repository)).WebhookStatus.ShouldBe(WebhookStatus.Active);
+        WebhookTestHost.DrainNudges(_factory).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenVerifiedBranchPush_EnqueuesTheReviewConflictNudge()
+    {
+        // Arrange
         MonitoredRepository repository = await SeedAsync();
         string body = """{"object_kind":"push","ref":"refs/heads/main","project":{"path_with_namespace":"group/sub/project"}}""";
 
@@ -166,8 +188,7 @@ public sealed class WhenGitLabDeliveryArrives : IAsyncDisposable
 
         // Assert
         response.Response.StatusCode.ShouldBe(StatusCodes.Status202Accepted);
-        (await WebhookTestHost.LoadRepositoryAsync(_factory, repository)).WebhookStatus.ShouldBe(WebhookStatus.Active);
-        WebhookTestHost.DrainNudges(_factory).ShouldBeEmpty();
+        WebhookTestHost.DrainNudges(_factory).ShouldBe([new Nudge(new NudgeKey(repository.Id, NudgePass.ReviewConflict))]);
     }
 
     [Fact]

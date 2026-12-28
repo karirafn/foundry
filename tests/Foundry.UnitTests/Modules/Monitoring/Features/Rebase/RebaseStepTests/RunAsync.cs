@@ -608,7 +608,7 @@ public sealed class RunAsync : IAsyncDisposable
     }
 
     private sealed class StubIssueQueries(
-        IReadOnlyList<RebasePendingIssueInfo> rebasePendingIssues) : IIssueQueries
+        IReadOnlyList<RebasePendingIssueInfo> rebasePendingIssues) : IIssuePollQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -636,6 +636,11 @@ public sealed class RunAsync : IAsyncDisposable
         public Task<IReadOnlyList<QueuedRevisionIssueInfo>> GetQueuedRevisionIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
 
             Task.FromResult<IReadOnlyList<QueuedRevisionIssueInfo>>([]);
+
+        public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<MarkReadyPendingIssueInfo>>([]);
 
         public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
             MonitoredRepositoryId repositoryId,
@@ -674,40 +679,6 @@ public sealed class RunAsync : IAsyncDisposable
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<IssueSummary>>([]);
-
-        public Task<IssueSummary?> GetIssueSummaryAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IssueSummary?>(null);
-
-        public Task<Result<IssueDetail>> GetIssueDetailAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult(Result<IssueDetail>.Fail(IssueErrors.NotFound(issueId)));
-
-        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string>? states,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string> states,
-            string? cursor,
-            int limit,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<IssueStateCounts> GetIssueStateCountsAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
     }
 
     private sealed class RecordingBranchRebaser : IBranchRebaser
@@ -724,6 +695,14 @@ public sealed class RunAsync : IAsyncDisposable
             Requests.Add((repositoryId, issueNumber, enteredRebasePendingAt, branchName));
             return Task.CompletedTask;
         }
+
+        public Task RequestCheckAsync(
+            MonitoredRepositoryId repositoryId,
+            int issueNumber,
+            string branchName,
+            string checkKey,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The rebase step never asks for a conflict check.");
     }
 
     private sealed class ScriptedProvider : IIssueProvider

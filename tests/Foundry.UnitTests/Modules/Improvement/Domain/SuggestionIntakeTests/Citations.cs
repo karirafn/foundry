@@ -1,3 +1,4 @@
+using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
@@ -41,7 +42,7 @@ public sealed class Citations
     public void WhenAnOpenSuggestionIsCitedWithANewRun_CountsTheSighting()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
 
         // Act
         Cite(suggestion, "e2");
@@ -51,10 +52,27 @@ public sealed class Citations
     }
 
     [Fact]
+    public void WhenASuggestionIntakeRaisedIntoVettingIsCited_RecordsASightingAndRaisesNothingNew()
+    {
+        // Arrange
+        Suggestion suggestion = RaiseInVetting(First);
+
+        // Act
+        IntakeResult result = Cite(suggestion, "e2");
+
+        // Assert
+        suggestion.ShouldSatisfyAllConditions(
+            () => result.Raised.ShouldBeEmpty(),
+            () => suggestion.SightingCount.ShouldBe(2),
+            () => suggestion.State.ShouldBe(SuggestionState.Vetting),
+            () => suggestion.IntegrationEvents.ShouldBeEmpty());
+    }
+
+    [Fact]
     public void WhenAnOpenSuggestionIsCited_TheSightingRecordsTheCitingRoleRun()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         Guid roleRun = Guid.NewGuid();
 
         // Act
@@ -68,7 +86,7 @@ public sealed class Citations
     public void WhenADismissedSuggestionIsReopened_TheSightingRecordsTheCitingRoleRun()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         suggestion.Dismiss(Text("Not worth it"), ClosedAt);
         Guid roleRun = Guid.NewGuid();
 
@@ -83,7 +101,7 @@ public sealed class Citations
     public void WhenAnOpenSuggestionIsCitedWithOnlyEarlierRuns_RecordsTheCitationWithoutCounting()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
 
         // Act
         Cite(suggestion, "e1");
@@ -115,7 +133,7 @@ public sealed class Citations
     public void WhenACitationNamesAnEntryNotSupplied_DropsIt()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
 
         // Act
         IntakeResult result = Cite(suggestion, "e9");
@@ -126,10 +144,10 @@ public sealed class Citations
     }
 
     [Fact]
-    public void WhenADismissedSuggestionIsCitedWithRunsEndedAfterTheDismissalAndAReason_ReopensItAsReRaised()
+    public void WhenADismissedSuggestionIsCitedWithRunsEndedAfterTheDismissalAndAReason_ReopensItIntoVettingAsReRaised()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         suggestion.Dismiss(Text("Not worth it"), ClosedAt);
 
         // Act
@@ -138,7 +156,7 @@ public sealed class Citations
         // Assert
         suggestion.ShouldSatisfyAllConditions(
             () => result.Drops.ShouldBeEmpty(),
-            () => suggestion.State.ShouldBe(SuggestionState.Open),
+            () => suggestion.State.ShouldBe(SuggestionState.Vetting),
             () => suggestion.ReRaised.ShouldBeTrue(),
             () => suggestion.SightingCount.ShouldBe(2),
             () => suggestion.Sightings[^1].ReRaiseReason.ShouldBe("The failures doubled since."));
@@ -148,7 +166,7 @@ public sealed class Citations
     public void WhenADismissedSuggestionIsReopened_TheStateHistoryRecordsTheReason()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         suggestion.Dismiss(Text("Not worth it"), ClosedAt);
 
         // Act
@@ -158,16 +176,36 @@ public sealed class Citations
         SuggestionStateChange change = suggestion.StateHistory[^1];
         change.ShouldSatisfyAllConditions(
             () => change.From.ShouldBe(SuggestionState.Dismissed),
-            () => change.To.ShouldBe(SuggestionState.Open),
+            () => change.To.ShouldBe(SuggestionState.Vetting),
             () => change.ChangedAt.ShouldBe(CitedAt),
             () => change.Reason.ShouldBe("re-raised: The failures doubled since."));
+    }
+
+    [Fact]
+    public void WhenADismissedSuggestionIsReopened_RequestsVettingWithoutAddingAVersion()
+    {
+        // Arrange
+        Suggestion suggestion = RaiseOpen(First);
+        suggestion.Dismiss(Text("Not worth it"), ClosedAt);
+        suggestion.ClearIntegrationEvents();
+
+        // Act
+        Cite(suggestion, "e2", "The failures doubled since.", LaterRunEndedAt(ClosedAt.AddHours(1)));
+
+        // Assert
+        SuggestionVettingRequested request = suggestion.IntegrationEvents.OfType<SuggestionVettingRequested>().ShouldHaveSingleItem();
+        request.ShouldSatisfyAllConditions(
+            () => request.SuggestionId.ShouldBe(suggestion.Id.Value),
+            () => request.VettingId.ShouldBe(suggestion.CurrentVettingId.ShouldNotBeNull()),
+            () => request.Round.ShouldBe(0),
+            () => suggestion.Versions.ShouldHaveSingleItem());
     }
 
     [Fact]
     public void WhenADismissedSuggestionIsCitedWithARunEndedBeforeTheDismissal_DropsTheCitation()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         suggestion.Dismiss(Text("Not worth it"), ClosedAt);
 
         // Act
@@ -183,7 +221,7 @@ public sealed class Citations
     public void WhenADismissedSuggestionIsCitedWithARunThatHasNotEnded_DropsTheCitation()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         suggestion.Dismiss(Text("Not worth it"), ClosedAt);
 
         // Act
@@ -197,7 +235,7 @@ public sealed class Citations
     public void WhenADismissedSuggestionIsCitedWithOnlyEarlierRuns_DropsTheCitation()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         suggestion.Dismiss(Text("Not worth it"), ClosedAt);
 
         // Act
@@ -211,7 +249,7 @@ public sealed class Citations
     public void WhenADismissedSuggestionIsCitedWithoutAReason_DropsTheCitation()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         suggestion.Dismiss(Text("Not worth it"), ClosedAt);
 
         // Act
@@ -226,7 +264,7 @@ public sealed class Citations
     public void WhenAClosedUnmergedSuggestionIsCitedWithNewerRunsAndAReason_ReopensItLikeADismissal()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1));
         suggestion.CloseUnmerged(ClosedAt);
 
@@ -234,14 +272,14 @@ public sealed class Citations
         Cite(suggestion, "e2", "The cause came back.", LaterRunEndedAt(ClosedAt.AddHours(1)));
 
         // Assert
-        suggestion.State.ShouldBe(SuggestionState.Open);
+        suggestion.State.ShouldBe(SuggestionState.Vetting);
     }
 
     [Fact]
     public void WhenAMergedSuggestionIsCitedWithANewRunAndNoReason_RecordsTheSightingAndStaysMerged()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1));
         suggestion.MarkMerged(ClosedAt, null).ShouldBeTrue();
 
@@ -258,7 +296,7 @@ public sealed class Citations
     public void WhenAWithdrawnSuggestionIsCitedWithARunEndedBeforeTheWithdrawal_DropsTheCitation()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         TakeIn(
             ImprovementRole.Retrospective,
             Withdrawing(new SuggestionWithdrawalRequest(suggestion.Id.Value, WithdrawalKind.Resolved, ["e1"], null)),
@@ -278,7 +316,7 @@ public sealed class Citations
     public void WhenAWithdrawnSuggestionIsCitedWithARunEndedAfterTheWithdrawal_ReopensIt()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         TakeIn(
             ImprovementRole.Retrospective,
             Withdrawing(new SuggestionWithdrawalRequest(suggestion.Id.Value, WithdrawalKind.Resolved, ["e1"], null)),
@@ -290,14 +328,14 @@ public sealed class Citations
         Cite(suggestion, "e2", "It regressed.", LaterRunEndedAt(ClosedAt.AddHours(1)));
 
         // Assert
-        suggestion.State.ShouldBe(SuggestionState.Open);
+        suggestion.State.ShouldBe(SuggestionState.Vetting);
     }
 
     [Fact]
     public void WhenAStaleSuggestionIsCitedWithARunEndedAfterItWentStale_ReopensIt()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         for (int verdict = 1; verdict <= ImprovementThresholds.RetrospectivesUntilStale; verdict++)
         {
             TakeIn(ImprovementRole.Retrospective, Proposing(), [], stored: [suggestion], at: ClosedAt);
@@ -307,14 +345,14 @@ public sealed class Citations
         Cite(suggestion, "e2", "It shows up again.", LaterRunEndedAt(ClosedAt.AddHours(1)));
 
         // Assert
-        suggestion.State.ShouldBe(SuggestionState.Open);
+        suggestion.State.ShouldBe(SuggestionState.Vetting);
     }
 
     [Fact]
     public void WhenASuggestionWithAnIssueIsCitedWithANewRun_CountsTheSightingAndKeepsTheState()
     {
         // Arrange
-        Suggestion suggestion = Raise(First);
+        Suggestion suggestion = RaiseOpen(First);
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, ClosedAt);
 
         // Act

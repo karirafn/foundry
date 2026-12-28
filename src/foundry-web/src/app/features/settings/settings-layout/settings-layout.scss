@@ -1,79 +1,19 @@
 @use '../../../../styles/controls' as *;
+@use '../../../../styles/page' as *;
 
 .settings-layout {
-  max-width: 960px;
-  margin-inline: auto;
-  padding: var(--fd-spacing-lg);
+  @include page-frame;
 
   &__header {
-    margin-block-end: var(--fd-spacing-xl);
+    @include page-header;
   }
 
   &__heading {
-    font-size: 1.25rem;
-    font-weight: 600;
-    color: var(--fd-text-primary);
-    margin: 0;
+    @include page-heading;
   }
 
-  &__load-error {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--fd-spacing-md);
-    padding: var(--fd-spacing-2xl);
-    text-align: center;
-  }
-
-  &__load-error-message {
-    color: var(--fd-state-failed);
-    font-size: 1rem;
-  }
-
-  &__retry-btn {
-    align-items: center;
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-primary);
-    cursor: pointer;
-    display: inline-flex;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-      border-color: var(--fd-text-secondary);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
-  }
-
-  &__loading {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--fd-spacing-2xl);
-    gap: var(--fd-spacing-sm);
-    color: var(--fd-text-secondary);
-    font-size: 0.875rem;
-  }
-
-  &__loading-spinner {
-    display: inline-block;
-    width: 20px;
-    height: 20px;
-    border: 2px solid var(--fd-border-default);
-    border-top-color: var(--fd-text-link);
-    border-radius: 50%;
-    animation: fd-settings-spin 0.75s linear infinite;
-
-    @media (prefers-reduced-motion: reduce) {
-      animation: none;
-    }
+  &__subtitle {
+    @include page-subtitle;
   }
 
   &__body {
@@ -118,6 +58,7 @@
 
   &__content {
     flex: 1;
+    max-width: 800px;
     min-width: 0;
   }
 
@@ -137,7 +78,13 @@
       flex-direction: row;
       width: auto;
       overflow-x: auto;
+      position: relative;
       gap: var(--fd-spacing-sm);
+    }
+
+    &__nav-link {
+      flex-shrink: 0;
+      white-space: nowrap;
     }
 
     &__nav-link--active {
@@ -153,11 +100,5 @@
       margin-inline: var(--fd-spacing-xs);
       align-self: stretch;
     }
-  }
-}
-
-@keyframes fd-settings-spin {
-  to {
-    transform: rotate(360deg);
   }
 }

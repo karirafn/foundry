@@ -31,16 +31,13 @@
     }
     @case ('open') {
       <span class="row-action">
-        <button
-          #review
-          type="button"
+        <a
           class="row-action__btn"
-          aria-haspopup="dialog"
+          [routerLink]="['/issues', item().issue.id]"
+          [state]="boardOrigin"
           [attr.aria-label]="ariaLabel()"
-          (click)="open.emit(review)"
+          >{{ s.label }}</a
         >
-          {{ s.label }}
-        </button>
       </span>
     }
   }

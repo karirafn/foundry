@@ -18,9 +18,10 @@ public sealed class ToReview
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
         ChecksOutcome outcome = new ChecksOutcome.Passed();
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
-        ReviewIssue review = checksPending.ToReview(outcome, "0a1b2c3d", DateTimeOffset.UtcNow);
+        ReviewIssue review = checksPending.ToReview(outcome, "0a1b2c3d", DateTimeOffset.UtcNow).ShouldBeOfType<ReviewIssue>();
 
         // Assert
         review.Id.ShouldBe(checksPending.Id);
@@ -32,9 +33,10 @@ public sealed class ToReview
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
         ChecksOutcome outcome = new ChecksOutcome.NoneDetected();
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
-        ReviewIssue review = checksPending.ToReview(outcome, "0a1b2c3d", DateTimeOffset.UtcNow);
+        ReviewIssue review = checksPending.ToReview(outcome, "0a1b2c3d", DateTimeOffset.UtcNow).ShouldBeOfType<ReviewIssue>();
 
         // Assert
         review.ChecksOutcome.ShouldBe(outcome);
@@ -49,9 +51,10 @@ public sealed class ToReview
             .WithFeedbackCutoffAt(feedbackCutoffAt)
             .ChecksPending();
         ChecksOutcome outcome = new ChecksOutcome.Passed();
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
-        ReviewIssue review = checksPending.ToReview(outcome, "0a1b2c3d", DateTimeOffset.UtcNow);
+        ReviewIssue review = checksPending.ToReview(outcome, "0a1b2c3d", DateTimeOffset.UtcNow).ShouldBeOfType<ReviewIssue>();
 
         // Assert
         review.FeedbackCutoffAt.ShouldBe(checksPending.FeedbackCutoffAt);
@@ -62,12 +65,13 @@ public sealed class ToReview
     {
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
         ReviewIssue review = checksPending.ToReview(
             new ChecksOutcome.Passed(),
             "7c1e5b9d3f2a4c6e8b0d1f3a5c7e9b2d4f6a8c0e",
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow).ShouldBeOfType<ReviewIssue>();
 
         // Assert
         review.VerifiedHeadSha.ShouldBe("7c1e5b9d3f2a4c6e8b0d1f3a5c7e9b2d4f6a8c0e");
@@ -78,9 +82,10 @@ public sealed class ToReview
     {
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
-        ReviewIssue review = checksPending.ToReview(new ChecksOutcome.Passed(), null, DateTimeOffset.UtcNow);
+        ReviewIssue review = checksPending.ToReview(new ChecksOutcome.Passed(), null, DateTimeOffset.UtcNow).ShouldBeOfType<ReviewIssue>();
 
         // Assert
         review.VerifiedHeadSha.ShouldBeNull();
@@ -95,6 +100,7 @@ public sealed class ToReview
             .WithMonitoredRepositoryId(repositoryId)
             .ChecksPending();
         ChecksOutcome outcome = new ChecksOutcome.Passed();
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
         checksPending.ToReview(outcome, "0a1b2c3d", DateTimeOffset.UtcNow);

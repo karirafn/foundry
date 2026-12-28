@@ -289,6 +289,7 @@ public sealed class CreateBranchAsync
         failure.Error.Message.ShouldContain("403");
         failure.Error.Message.ShouldContain("Resource not accessible by personal access token");
         failure.Error.Message.ShouldNotContain("contents=write");
+        failure.Error.Kind.ShouldBe(ErrorKind.Unknown);
     }
 
     [Fact]
@@ -321,7 +322,9 @@ public sealed class CreateBranchAsync
         // Assert
         result.IsFailure.ShouldBeTrue();
         Result<bool>.Failure failure = result.ShouldBeOfType<Result<bool>.Failure>();
-        failure.Error.Code.ShouldBe("GitHub.RateLimitExhausted");
+        failure.Error.ShouldSatisfyAllConditions(
+            () => failure.Error.Code.ShouldBe("GitHub.RateLimitExhausted"),
+            () => failure.Error.Kind.ShouldBe(ErrorKind.Transient));
     }
 
     [Fact]

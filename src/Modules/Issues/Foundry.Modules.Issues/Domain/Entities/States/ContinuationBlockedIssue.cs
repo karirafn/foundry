@@ -26,6 +26,8 @@ public sealed class ContinuationBlockedIssue : Issue
 
     public override string? TransitionCause => null;
 
+    public override TimeBucket TimeBucket => TimeBucket.Waiting;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Queued;
 
     public override RunKind? RunKind => ValueObjects.RunKind.Continuation;

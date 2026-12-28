@@ -56,6 +56,15 @@ describe('failure-category', () => {
     expect(display?.cssClass).toBe('badge--failure-transient-api-error');
   });
 
+  it('should return display for agent_killed', () => {
+    // Arrange / Act
+    const display = getFailureCategoryDisplay('agent_killed');
+
+    // Assert
+    expect(display?.label).toBe('AGENT KILLED');
+    expect(display?.cssClass).toBe('badge--failure-transient-api-error');
+  });
+
   it('should return display for pr_closed', () => {
     // Arrange / Act
     const display = getFailureCategoryDisplay('pr_closed');

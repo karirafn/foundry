@@ -16,6 +16,7 @@ public sealed class Parse
 
     [Theory]
     [InlineData("FOUNDRY_REBASE result=up_to_date", typeof(RebaseOutcome.UpToDate))]
+    [InlineData("FOUNDRY_REBASE result=clean", typeof(RebaseOutcome.Clean))]
     [InlineData("FOUNDRY_REBASE result=conflict", typeof(RebaseOutcome.Conflict))]
     [InlineData("FOUNDRY_REBASE result=already_upstream", typeof(RebaseOutcome.AlreadyUpstream))]
     [InlineData("FOUNDRY_REBASE result=stale_head", typeof(RebaseOutcome.StaleHead))]
@@ -70,6 +71,7 @@ public sealed class Parse
     [InlineData("FOUNDRY_REBASE result=rebased\n")]
     [InlineData("FOUNDRY_REBASE result=rebased head=not-a-sha\n")]
     [InlineData("FOUNDRY_REBASE result=up_to_date head=" + Head + "\n")]
+    [InlineData("FOUNDRY_REBASE result=clean head=" + Head + "\n")]
     [InlineData("FOUNDRY_REBASE result=failed kind=odd reason=x\n")]
     [InlineData("FOUNDRY_REBASE result=failed\n")]
     [InlineData("echo FOUNDRY_REBASE result=up_to_date\n")]

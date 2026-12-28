@@ -12,6 +12,9 @@ public sealed class DiffGate
 {
     private const string Sha = "3333333333333333333333333333333333333333";
     private const string FindingSha = "4444444444444444444444444444444444444444";
+    private const string Blob = "5555555555555555555555555555555555555555";
+    private const string RestoredBlob = "6666666666666666666666666666666666666666";
+    private const string Sha256 = "7777777777777777777777777777777777777777777777777777777777777777";
 
     [Fact]
     public void ASecretDetectedResult_YieldsEveryFinding()
@@ -91,6 +94,91 @@ public sealed class DiffGate
             new RevertedFile("assets/demo.mp4", RevertedFileReason.Oversized, 50540134),
             new RevertedFile("tools/my protoc.exe", RevertedFileReason.Binary, 3250585),
         ]);
+    }
+
+    [Fact]
+    public void ARevertedFileLineWithItsIdentity_YieldsTheIdentity()
+    {
+        // Arrange
+        string log = $"""
+            FOUNDRY_REVERTED_FILE reason=binary size=88120 blob={Blob} sha256={Sha256} mode=100755 restored={RestoredBlob} commit={Sha} path=src/wwwroot/fonts/Archivo latin.woff2
+            FOUNDRY_PUBLISH result=published head={Sha} commits=1
+            """;
+
+        // Act
+        PublishResult result = PublishOutputParser.Parse(0, log);
+
+        // Assert
+        result.ShouldBeOfType<PublishResult.Published>().RevertedFiles.ShouldBe(
+        [
+            new RevertedFile(
+                "src/wwwroot/fonts/Archivo latin.woff2",
+                RevertedFileReason.Binary,
+                88120,
+                new RevertedFileIdentity(Blob, Sha256, "100755", RestoredBlob, CommitSha.From(Sha))),
+        ]);
+    }
+
+    [Fact]
+    public void ARevertedFileLineWhosePathDidNotExistBeforeTheRun_HasNoRestoredBlob()
+    {
+        // Arrange
+        string log = $"""
+            2026-12-17T10:00:00Z FOUNDRY_REVERTED_FILE reason=oversized size=6000000 blob={Blob} sha256={Sha256} mode=100644 restored=none commit={Sha} path=data/dump.sql
+            FOUNDRY_PUBLISH result=published head={Sha} commits=1
+            """;
+
+        // Act
+        PublishResult result = PublishOutputParser.Parse(0, log);
+
+        // Assert
+        RevertedFile file = result.ShouldBeOfType<PublishResult.Published>().RevertedFiles.ShouldHaveSingleItem();
+        file.ShouldSatisfyAllConditions(
+            () => file.Path.ShouldBe("data/dump.sql"),
+            () => file.BlobId.ShouldBe(Blob),
+            () => file.Sha256.ShouldBe(Sha256),
+            () => file.Mode.ShouldBe("100644"),
+            () => file.RestoredBlobId.ShouldBeNull(),
+            () => file.Commit.ShouldBe(CommitSha.From(Sha)));
+    }
+
+    [Fact]
+    public void ARevertedFileLineWithoutItsIdentity_YieldsTheFileWithTheIdentityFieldsNull()
+    {
+        // Arrange
+        string log = $"""
+            FOUNDRY_REVERTED_FILE reason=binary size=12 path=logo.png
+            FOUNDRY_PUBLISH result=published head={Sha} commits=1
+            """;
+
+        // Act
+        PublishResult result = PublishOutputParser.Parse(0, log);
+
+        // Assert
+        RevertedFile file = result.ShouldBeOfType<PublishResult.Published>().RevertedFiles.ShouldHaveSingleItem();
+        file.ShouldSatisfyAllConditions(
+            () => file.Path.ShouldBe("logo.png"),
+            () => file.BlobId.ShouldBeNull(),
+            () => file.Sha256.ShouldBeNull(),
+            () => file.Mode.ShouldBeNull(),
+            () => file.RestoredBlobId.ShouldBeNull(),
+            () => file.Commit.ShouldBeNull());
+    }
+
+    [Fact]
+    public void ARevertedFileLineWithAMalformedIdentity_IsSkippedWithoutFailingThePushedResult()
+    {
+        // Arrange
+        string log = $"""
+            FOUNDRY_REVERTED_FILE reason=binary size=12 blob={Blob} sha256=abc mode=100644 restored=none commit={Sha} path=logo.png
+            FOUNDRY_PUBLISH result=published head={Sha} commits=1
+            """;
+
+        // Act
+        PublishResult result = PublishOutputParser.Parse(0, log);
+
+        // Assert
+        result.ShouldBeOfType<PublishResult.Published>().RevertedFiles.ShouldBeEmpty();
     }
 
     [Fact]

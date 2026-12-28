@@ -3,13 +3,11 @@ import {
   Component,
   DestroyRef,
   InputSignal,
-  OutputEmitterRef,
   Signal,
     computed,
   effect,
   inject,
   input,
-  output,
   untracked,
 } from '@angular/core';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
@@ -17,7 +15,7 @@ import { DispatchCapacityService } from '../../../core/services/dispatch-capacit
 import { IssueService } from '../../issues/issue.service';
 import { BoardBandComponent } from '../board-band/board-band';
 import { AuditView, ItemView } from '../board-state.service';
-import { AuditStartedItem, CardOpened, StartedItem, awaitsPostmortem, rowMarker } from '../board.model';
+import { AuditStartedItem, StartedItem, awaitsPostmortem, rowMarker } from '../board.model';
 import { LifecycleBarComponent } from '../../../shared/components/lifecycle-bar/lifecycle-bar';
 import { RunKindTagComponent } from '../../../shared/components/run-kind-tag/run-kind-tag';
 import { AuditRowComponent } from '../audit-row/audit-row';
@@ -29,7 +27,7 @@ import { improvementWaitReason } from '../../../core/models/improvement-wait-rea
 import { DispatchService } from '../../../core/services/dispatch.service';
 import { SettingsService } from '../../../core/services/settings.service';
 import { formatElapsed } from '../../../shared/utils/agent-activity-format';
-import { postmortemState } from '../../issue-pane/pane-postmortem/postmortem-line';
+import { postmortemState } from '../../issue-page/pane-postmortem/postmortem-line';
 
 // Safety net for occupancy changes no live signal reports (reservations, lowered limits).
 const CAPACITY_REFRESH_MS = 30_000;
@@ -61,7 +59,6 @@ export class StartedGroupComponent {
     input<AuditView<AuditStartedItem> | null>(null);
   /** The current time, in epoch ms, from the page's shared tick. */
   readonly now: InputSignal<number> = input.required<number>();
-  readonly open: OutputEmitterRef<CardOpened> = output<CardOpened>();
 
   private readonly _capacityService = inject(DispatchCapacityService);
   private readonly _workerSignalR = inject(WorkerSignalRService);

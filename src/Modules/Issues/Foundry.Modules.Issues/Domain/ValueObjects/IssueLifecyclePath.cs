@@ -225,6 +225,7 @@ public static class IssueLifecyclePath
 
     // A person's feedback routes a passed verdict to Your review instead of the merge (DOMAIN.md § Has Person
     // Feedback), and an issue in Your review did not merge; with neither, a merge-on repository merges without one.
+    // Marking ready is a wait the dashboard folds into Your review (ADR 0121), so it counts as Your review here.
     private static bool IsSkipped(
         IssueLifecycleStep step,
         IssueLifecycleStep current,
@@ -232,8 +233,8 @@ public static class IssueLifecyclePath
         RepositoryLifecycleSettings settings) =>
         step switch
         {
-            IssueLifecycleStep.Merge => hasPersonFeedback || current == IssueLifecycleStep.YourReview,
-            IssueLifecycleStep.YourReview => settings.MergeWhenChecksPass && !hasPersonFeedback,
+            IssueLifecycleStep.Merge => hasPersonFeedback || current is IssueLifecycleStep.YourReview or IssueLifecycleStep.MarkReady,
+            IssueLifecycleStep.YourReview => current != IssueLifecycleStep.MarkReady && settings.MergeWhenChecksPass && !hasPersonFeedback,
             _ => false,
         };
 

@@ -327,6 +327,8 @@ public abstract class WorkerDispatchServiceTestBase : IAsyncDisposable
 
         public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
 
+        public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 

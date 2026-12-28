@@ -73,7 +73,8 @@ internal sealed class RepositoryDispatchQueries(
             token,
             provider,
             issueApiUrlBase,
-            repo.Host);
+            repo.Host,
+            repo.BranchRulesUnavailableOnPlan);
     }
 
     public async Task<IReadOnlyList<RepositoryWaitFacts>> GetDispatchFactsAsync(

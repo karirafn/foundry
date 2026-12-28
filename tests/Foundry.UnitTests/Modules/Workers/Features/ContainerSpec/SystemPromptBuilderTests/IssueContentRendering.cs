@@ -30,7 +30,7 @@ public sealed class IssueContentRendering
                 context ?? new DispatchContext.Fresh("feat/42-add-retry"),
                 issue,
                 timeoutMinutes: 120,
-                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false))
+                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead)
             .ShouldBeOfType<Result<string>.Success>().Value;
 
     public static TheoryData<DispatchContext> EveryDispatchContext =>

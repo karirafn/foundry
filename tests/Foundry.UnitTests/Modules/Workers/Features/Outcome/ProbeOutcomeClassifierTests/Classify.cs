@@ -13,7 +13,7 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Outcome.ProbeOutcomeClassif
 public sealed class Classify
 {
     private readonly IProbeOutcomeClassifier _sut = new ProbeOutcomeClassifier(
-        new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader()));
+        new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System));
 
     [Fact]
     public void WhenLogsProduceNormalExit_ReturnsAvailable()
@@ -28,6 +28,36 @@ public sealed class Classify
 
         // Assert
         result.ShouldBeOfType<ProbeOutcome.Available>();
+    }
+
+    [Fact]
+    public void WhenLogsAreCapturedStreamJsonProbe_ReturnsAvailable()
+    {
+        // Arrange — real capture: `docker logs --timestamps` of
+        // `claude -p "Reply with one word: ok" --output-format stream-json --verbose`
+        // on foundry-claude-login:local (Claude Code 2.1.337), 2026-12-20;
+        // credential_expires_at and resetsAt values were replaced with dummies.
+        string logs = File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "ProbeLogs", "stream-json-probe.log"));
+
+        // Act
+        ProbeOutcome result = _sut.Classify(logs);
+
+        // Assert
+        result.ShouldBeOfType<ProbeOutcome.Available>();
+    }
+
+    [Fact]
+    public void WhenLogsArePlainTextOk_ReturnsInfrastructureFailure()
+    {
+        // Arrange — the CLI prints bare text without --output-format stream-json
+        string logs = "ok";
+
+        // Act
+        ProbeOutcome result = _sut.Classify(logs);
+
+        // Assert
+        result.ShouldBeOfType<ProbeOutcome.InfrastructureFailure>();
     }
 
     [Fact]

@@ -245,7 +245,7 @@ public sealed class GetMergeRequestByBranchAsync
     }
 
     [Fact]
-    public async Task WhenGitHubReturnsNonSuccess_ReturnsFailure()
+    public async Task WhenGitHubReturns500_ReturnsATransientFailure()
     {
         // Arrange
         FakeHandler handler = new(HttpStatusCode.InternalServerError, string.Empty);
@@ -264,7 +264,7 @@ public sealed class GetMergeRequestByBranchAsync
         // Assert
         result.IsFailure.ShouldBeTrue();
         Result<MergeRequestByBranch>.Failure failure = result.ShouldBeOfType<Result<MergeRequestByBranch>.Failure>();
-        failure.Error.Kind.ShouldBe(ErrorKind.Unknown);
+        failure.Error.Kind.ShouldBe(ErrorKind.Transient);
     }
 
     [Fact]

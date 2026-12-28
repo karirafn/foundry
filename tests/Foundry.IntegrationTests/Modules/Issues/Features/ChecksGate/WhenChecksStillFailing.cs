@@ -39,7 +39,7 @@ public sealed class WhenChecksStillFailing : IAsyncDisposable
         await _factory.DisposeAsync();
     }
 
-    // Seeds a ChecksPendingIssue at the cap (ChecksFixAttempts = 2).
+    // Seeds a ChecksPendingIssue at the cap (ChecksFixAttempts = 2) whose pull request is already marked ready.
     // At the cap a still_failing verdict transitions to ReviewIssue rather than dispatching another fix.
     private async Task<ChecksPendingIssue> SeedChecksPendingIssueAtCapAsync(int issueNumber = 1)
     {
@@ -53,7 +53,8 @@ public sealed class WhenChecksStillFailing : IAsyncDisposable
             .WithBranchName("feat/1-test")
             .WithPullRequestUrl("https://github.com/owner/repo/pull/1")
             .WithFeedbackCutoffAt(DateTimeOffset.UtcNow.AddDays(1))
-            .ChecksPendingAtCap();
+            .ChecksPendingAtCap()
+            .MarkedReady();
 
         dbContext.Set<Issue>().Add(checksPending);
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);

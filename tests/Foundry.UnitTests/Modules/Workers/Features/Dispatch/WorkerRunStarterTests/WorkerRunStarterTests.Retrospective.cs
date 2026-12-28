@@ -8,6 +8,7 @@ using Foundry.Modules.Workers.Features.ContainerSpec;
 using Foundry.Modules.Workers.Features.Publisher.Audit;
 using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
+using Foundry.Shared.Infrastructure.Docker;
 using Foundry.Testing;
 using Foundry.UnitTests.Fakes.Improvement;
 using Foundry.UnitTests.Fakes.Workers;
@@ -76,7 +77,8 @@ public sealed partial class HandleAsync
         {
             AuditOutcome = new AuditPrepareOutcome.Prepared(
                 new RetrospectiveSourceFacts(RunningCommit, ["src/A.cs"]),
-                CommitNotOnRemote: false),
+                CommitNotOnRemote: false,
+                Target: null),
         };
 
         // Act
@@ -93,7 +95,7 @@ public sealed partial class HandleAsync
             () => run.IssueId.ShouldBeNull(),
             () => run.SuppliedSource.ShouldNotBeNull().Commit.ShouldBe(RunningCommit),
             () => request.Source.ShouldNotBeNull().Commit.Value.ShouldBe(RunningCommit),
-            () => request.PacketJson.ShouldBe("""{"entries": []}"""),
+            () => request.Input.ShouldBeOfType<AuditInputFiles.Retrospective>().PacketJson.ShouldBe("""{"entries": []}"""),
             () => env["WORKER_ROLE"].ShouldBe("retrospective"),
             () => env["WORKER_CODE_INTELLIGENCE"].ShouldBe("false"),
             () => env["RUN_SUBJECT"].ShouldBe("none"),
@@ -113,7 +115,8 @@ public sealed partial class HandleAsync
         {
             AuditOutcome = new AuditPrepareOutcome.Prepared(
                 new RetrospectiveSourceFacts(RunningCommit, ["src/A.cs"]),
-                CommitNotOnRemote: false),
+                CommitNotOnRemote: false,
+                Target: null),
         };
 
         // Act
@@ -124,7 +127,7 @@ public sealed partial class HandleAsync
             .StartRetrospectiveAsync(RetrospectiveAuditId, RunningCommit, TestContext.Current.CancellationToken);
 
         // Assert
-        publisher.AuditRequests.ShouldHaveSingleItem().FrictionJson.ShouldBe("""{"groups": []}""");
+        publisher.AuditRequests.ShouldHaveSingleItem().Input.ShouldBeOfType<AuditInputFiles.Retrospective>().FrictionJson.ShouldBe("""{"groups": []}""");
     }
 
     [Fact]
@@ -138,9 +141,35 @@ public sealed partial class HandleAsync
             .StartRetrospectiveAsync(RetrospectiveAuditId, RunningCommit, TestContext.Current.CancellationToken);
 
         // Assert
-        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"];
+        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt();
         systemPrompt.ShouldStartWith("IMPORTANT SAFETY RULES");
         systemPrompt.ShouldEndWith(RetrospectiveSystemPrompt);
+    }
+
+    [Fact]
+    public async Task WhenARetrospectiveStarts_ItsSystemPromptTravelsAsAFileAndNotInTheEnvironment()
+    {
+        // Arrange
+        StubWorkerOrchestrator orchestrator = new(succeeds: true, containerId: "retrospective-1");
+
+        // Act
+        await RetrospectivePipeline(Input(new RetrospectiveSource.Unavailable(SourceUnavailableReasons.RepositoryUnset)), new FakePublisher(), orchestrator)
+            .StartRetrospectiveAsync(RetrospectiveAuditId, RunningCommit, TestContext.Current.CancellationToken);
+
+        // Assert
+        WorkerContainerSpec spec = orchestrator.LastSpec.ShouldNotBeNull();
+        spec.ShouldSatisfyAllConditions(
+            () => spec.EnvironmentVariables.ShouldNotContainKey("SYSTEM_PROMPT"),
+            () => spec.Files.ShouldBe(
+            [
+                new ContainerFile.Directory("/handoff/in", 1000, 1000, 0b111_101_101),
+                new ContainerFile.Regular(
+                    "/handoff/in/system-prompt.md",
+                    SystemPromptBuilder.BuildWithoutIssue(RetrospectiveSystemPrompt),
+                    1000,
+                    1000,
+                    0b110_100_100),
+            ]));
     }
 
     [Fact]
@@ -186,7 +215,7 @@ public sealed partial class HandleAsync
         // Arrange
         FakePublisher publisher = new()
         {
-            AuditOutcome = new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: true),
+            AuditOutcome = new AuditPrepareOutcome.Prepared(Source: null, CommitNotOnRemote: true, Target: null),
         };
 
         // Act

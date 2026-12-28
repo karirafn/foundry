@@ -9,8 +9,11 @@ using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.Polling;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
+using Foundry.Modules.Workers.Contracts;
 using Foundry.Shared;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Monitoring;
+using Foundry.UnitTests.Fakes.Workers;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -73,16 +76,20 @@ public sealed class ChecksPendingPollAsync : IAsyncDisposable
         return repository;
     }
 
-    private RepositoryPoller BuildPoller(IIssueQueries issueQueries)
+    private RepositoryPoller BuildPoller(IIssuePollQueries issueQueries, FakeChecksRuns? checksRuns = null)
     {
+        checksRuns ??= new FakeChecksRuns();
         return new RepositoryPoller(
             issueQueries,
             _dbContext,
             new NullDomainEventDispatcher(),
             _dispatcher,
             _eligibilityEvaluator,
+            UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(_dbContext),
+            checksRuns,
+            checksRuns,
             NullLogger<RepositoryPoller>.Instance);
     }
 
@@ -96,7 +103,8 @@ public sealed class ChecksPendingPollAsync : IAsyncDisposable
             IssueNumber: issueNumber,
             PullRequestUrl: pullRequestUrl,
             EnteredChecksPendingAt: enteredChecksPendingAt ?? EnteredAt,
-            FeedbackCutoffAt: feedbackCutoffAt ?? Now.AddDays(7));
+            FeedbackCutoffAt: feedbackCutoffAt ?? Now.AddDays(7),
+            BranchName: "feat/42-branch");
     }
 
     // --- Owed checks retry: a fix run that pushed nothing retries the red head's failing CI jobs once ---
@@ -1299,8 +1307,259 @@ public sealed class ChecksPendingPollAsync : IAsyncDisposable
         events.ShouldNotContain(e => e.IssueNumber == 10);
     }
 
+    // --- Plan-limited repository: the gate reads Foundry's own Checks Run of the head (ADR 0146) ---
+
+    private const string FoundryHead = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
+
+    private MonitoredRepository SeedPlanLimitedRepository(bool mergeWhenChecksPass = false)
+    {
+        MonitoredRepository repository = SeedRepository(mergeWhenChecksPass);
+        repository.RecordBranchRulesAvailability(unavailableOnPlan: true, rulesMissing: true);
+        return repository;
+    }
+
+    private static StubIssueProvider FoundryProvider(ChecksPendingIssueInfo issue, Checks providerChecks) =>
+        RetryProvider(issue, providerChecks, headSha: FoundryHead);
+
+    private async Task<(bool Changed, StubIssueProvider Provider)> RunFoundryChecksPassAsync(
+        MonitoredRepository repository,
+        FakeChecksRuns checksRuns,
+        ChecksPendingIssueInfo? issue = null,
+        Checks? providerChecks = null,
+        DateTimeOffset? now = null)
+    {
+        issue ??= BuildChecksPendingIssue();
+        StubIssueProvider provider = FoundryProvider(issue, providerChecks ?? new Checks.Green());
+        RepositoryPoller sut = BuildPoller(new StubChecksPendingIssueQueries([issue]), checksRuns);
+        bool changed = await sut.RunChecksPassAsync(repository, provider, issueNumber: null, now ?? Now, CancellationToken.None);
+        return (changed, provider);
+    }
+
+    [Theory]
+    [InlineData("green")]
+    [InlineData("red")]
+    [InlineData("none")]
+    public async Task WhenPlanLimitedAndTheHeadHasNoChecksRun_RequestsOneAndNeverReadsProviderChecks(string providerRead)
+    {
+        // Arrange
+        MonitoredRepository repository = SeedPlanLimitedRepository();
+        FakeChecksRuns checksRuns = new();
+        Checks providerChecks = providerRead switch
+        {
+            "green" => new Checks.Green(),
+            "red" => new Checks.Red([BuildCheck]),
+            _ => new Checks.NoneDetected(),
+        };
+
+        // Act
+        (bool changed, StubIssueProvider provider) = await RunFoundryChecksPassAsync(
+            repository,
+            checksRuns,
+            providerChecks: providerChecks,
+            now: EnteredAt + RepositoryPoller.ChecksPendingUpperBound);
+
+        // Assert
+        checksRuns.Requests.ShouldSatisfyAllConditions(
+            () => checksRuns.Requests.ShouldBe([(repository.Id, 42, "feat/42-branch", FoundryHead)]),
+            () => provider.GetChecksCalls.ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.ShouldBeEmpty(),
+            () => changed.ShouldBeFalse());
+    }
+
+    [Fact]
+    public async Task WhenPlanLimitedAndTheRunnerRefusesTheRequestBeforeTheUpperBound_StaysInTheGate()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedPlanLimitedRepository();
+        FakeChecksRuns checksRuns = new() { RefusesRequests = true };
+
+        // Act
+        await RunFoundryChecksPassAsync(repository, checksRuns);
+
+        // Assert
+        _dispatcher.DispatchedEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenPlanLimitedAndTheRunnerRefusesTheRequestAtTheUpperBound_ResolvesUnfinished()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedPlanLimitedRepository();
+        FakeChecksRuns checksRuns = new() { RefusesRequests = true };
+
+        // Act
+        await RunFoundryChecksPassAsync(repository, checksRuns, now: EnteredAt + RepositoryPoller.ChecksPendingUpperBound);
+
+        // Assert
+        _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+            .Outcome.ShouldBe("unfinished");
+    }
+
+    [Theory]
+    [InlineData("queued")]
+    [InlineData("running")]
+    public async Task WhenPlanLimitedAndTheChecksRunIsUnfinishedPastTheUpperBound_StaysInTheGate(string state)
+    {
+        // Arrange
+        MonitoredRepository repository = SeedPlanLimitedRepository();
+        ChecksRunState runState = state == "queued"
+            ? new ChecksRunState.Queued()
+            : new ChecksRunState.Running(EnteredAt);
+        FakeChecksRuns checksRuns = new FakeChecksRuns().With(repository.Id, FoundryHead, runState);
+
+        // Act
+        (_, StubIssueProvider provider) = await RunFoundryChecksPassAsync(
+            repository,
+            checksRuns,
+            now: EnteredAt + RepositoryPoller.ChecksPendingUpperBound + TimeSpan.FromMinutes(1));
+
+        // Assert
+        checksRuns.ShouldSatisfyAllConditions(
+            () => _dispatcher.DispatchedEvents.ShouldBeEmpty(),
+            () => checksRuns.Requests.ShouldBeEmpty(),
+            () => provider.GetChecksCalls.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenPlanLimitedAndTheChecksRunPassed_ResolvesPassedWithNoFailingChecks()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedPlanLimitedRepository(mergeWhenChecksPass: true);
+        FakeChecksRuns checksRuns = new FakeChecksRuns().Finished(repository.Id, FoundryHead, new ChecksRunResult.Passed());
+
+        // Act
+        (bool changed, StubIssueProvider provider) = await RunFoundryChecksPassAsync(
+            repository,
+            checksRuns,
+            providerChecks: new Checks.Red([BuildCheck]));
+
+        // Assert
+        ChecksVerdictResolved resolved = _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem();
+        resolved.ShouldSatisfyAllConditions(
+            () => resolved.Outcome.ShouldBe("passed"),
+            () => resolved.FailingChecks.ShouldBeEmpty(),
+            () => resolved.HeadSha.ShouldBe(FoundryHead),
+            () => resolved.AutoMerge.ShouldBeTrue(),
+            () => provider.GetChecksCalls.ShouldBeEmpty(),
+            () => changed.ShouldBeFalse());
+    }
+
+    [Fact]
+    public async Task WhenPlanLimitedAndTheChecksRunFailed_ResolvesStillFailingNamingTheChecksScript()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedPlanLimitedRepository();
+        FakeChecksRuns checksRuns = new FakeChecksRuns().Finished(repository.Id, FoundryHead, new ChecksRunResult.Failed(1));
+
+        // Act
+        await RunFoundryChecksPassAsync(repository, checksRuns, providerChecks: new Checks.Green());
+
+        // Assert
+        ChecksVerdictResolved resolved = _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem();
+        resolved.ShouldSatisfyAllConditions(
+            () => resolved.Outcome.ShouldBe("still_failing"),
+            () => resolved.FailingChecks.ShouldBe([new FailingCheck(".foundry/checks.sh", "failure", null)]));
+    }
+
+    [Fact]
+    public async Task WhenPlanLimitedAndTheChecksCouldNotRun_ResolvesInfrastructureFailedWithoutRetryingCiJobs()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedPlanLimitedRepository();
+        FakeChecksRuns checksRuns = new FakeChecksRuns().Finished(
+            repository.Id,
+            FoundryHead,
+            new ChecksRunResult.CouldNotRun(ChecksRunFault.CommandNotFound));
+
+        // Act
+        (_, StubIssueProvider provider) = await RunFoundryChecksPassAsync(repository, checksRuns);
+
+        // Assert
+        ChecksVerdictResolved resolved = _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem();
+        resolved.ShouldSatisfyAllConditions(
+            () => resolved.Outcome.ShouldBe("infrastructure_failed"),
+            () => resolved.FailingChecks.ShouldBe(
+                [new FailingCheck(".foundry/checks.sh", "could_not_run", null, IsInfrastructureFailure: true)]),
+            () => provider.RetriedJobIds.ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksInfrastructureRetried>().ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenPlanLimitedAndARetryIsOwedOnARedHead_ResolvesStillFailingWithoutRetryingCiJobs()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedPlanLimitedRepository();
+        FakeChecksRuns checksRuns = new FakeChecksRuns().Finished(repository.Id, FoundryHead, new ChecksRunResult.Failed(2));
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue() with { OwedChecksRetryHeadSha = FoundryHead };
+
+        // Act
+        (_, StubIssueProvider provider) = await RunFoundryChecksPassAsync(repository, checksRuns, issue);
+
+        // Assert
+        provider.ShouldSatisfyAllConditions(
+            () => provider.RetriedJobIds.ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksRetried>().ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+                .Outcome.ShouldBe("still_failing"));
+    }
+
+    [Fact]
+    public async Task WhenPlanLimitedAndTheChecksAreRetriedButNotYetPending_ResolvesTheChecksRunVerdict()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedPlanLimitedRepository();
+        FakeChecksRuns checksRuns = new FakeChecksRuns().Finished(repository.Id, FoundryHead, new ChecksRunResult.Failed(1));
+        ChecksPendingIssueInfo issue = BuildChecksPendingIssue() with { ChecksRetriedAt = EnteredAt };
+
+        // Act
+        await RunFoundryChecksPassAsync(repository, checksRuns, issue, providerChecks: new Checks.Pending());
+
+        // Assert
+        _dispatcher.DispatchedEvents.ShouldSatisfyAllConditions(
+            () => _dispatcher.DispatchedEvents.OfType<ChecksRetryRestarted>().ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+                .Outcome.ShouldBe("still_failing"));
+    }
+
+    [Fact]
+    public async Task WhenPlanLimitedAndTheCommitHasNoChecksScript_ResolvesNoneDetectedWithinTheGraceWindow()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedPlanLimitedRepository(mergeWhenChecksPass: true);
+        FakeChecksRuns checksRuns = new FakeChecksRuns().Finished(
+            repository.Id,
+            FoundryHead,
+            new ChecksRunResult.NoChecksScript());
+
+        // Act
+        await RunFoundryChecksPassAsync(repository, checksRuns, now: EnteredAt.AddSeconds(30));
+
+        // Assert
+        _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+            .Outcome.ShouldBe("none_detected");
+    }
+
+    [Fact]
+    public async Task WhenNotPlanLimited_ReadsProviderChecksAndRequestsNoChecksRun()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        FakeChecksRuns checksRuns = new FakeChecksRuns().Finished(repository.Id, FoundryHead, new ChecksRunResult.Failed(1));
+
+        // Act
+        (_, StubIssueProvider provider) = await RunFoundryChecksPassAsync(repository, checksRuns);
+
+        // Assert
+        provider.ShouldSatisfyAllConditions(
+            () => provider.GetChecksCalls.ShouldHaveSingleItem(),
+            () => checksRuns.FoundCommits.ShouldBeEmpty(),
+            () => checksRuns.Requests.ShouldBeEmpty(),
+            () => _dispatcher.DispatchedEvents.OfType<ChecksVerdictResolved>().ShouldHaveSingleItem()
+                .Outcome.ShouldBe("passed"));
+    }
+
     private sealed class StubChecksPendingIssueQueries(
-        IReadOnlyList<ChecksPendingIssueInfo> checksPendingIssues) : IIssueQueries
+        IReadOnlyList<ChecksPendingIssueInfo> checksPendingIssues) : IIssuePollQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -1328,6 +1587,11 @@ public sealed class ChecksPendingPollAsync : IAsyncDisposable
         public Task<IReadOnlyList<QueuedRevisionIssueInfo>> GetQueuedRevisionIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
 
             Task.FromResult<IReadOnlyList<QueuedRevisionIssueInfo>>([]);
+
+        public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<MarkReadyPendingIssueInfo>>([]);
 
         public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
             MonitoredRepositoryId repositoryId,
@@ -1366,40 +1630,6 @@ public sealed class ChecksPendingPollAsync : IAsyncDisposable
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<IssueSummary>>([]);
-
-        public Task<IssueSummary?> GetIssueSummaryAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IssueSummary?>(null);
-
-        public Task<Result<IssueDetail>> GetIssueDetailAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult(Result<IssueDetail>.Fail(IssueErrors.NotFound(issueId)));
-
-        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string>? states,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string> states,
-            string? cursor,
-            int limit,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<IssueStateCounts> GetIssueStateCountsAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
     }
 
     private sealed class StubIssueProvider(

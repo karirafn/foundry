@@ -25,7 +25,7 @@ namespace Foundry.Modules.Issues.Features.Dependencies;
 /// </summary>
 internal sealed class IssueDependencyApplier(
     DbContext db,
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     IDomainEventDispatcher dispatcher,
     TimeProvider timeProvider)
 {
@@ -43,7 +43,7 @@ internal sealed class IssueDependencyApplier(
         // Query the committed graph before mutating BlockedBy so that cycle
         // detection sees a consistent snapshot. The current issue's new edges
         // are added manually below using the detected blockers.
-        IReadOnlyList<DependencyEdge> committedGraph = await issueQueries.GetDependencyGraphAsync(
+        IReadOnlyList<DependencyEdge> committedGraph = await issuePollQueries.GetDependencyGraphAsync(
             issue.MonitoredRepositoryId,
             cancellationToken);
 

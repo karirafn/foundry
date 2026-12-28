@@ -111,6 +111,24 @@ internal sealed partial class GitHubHttpClient
         return request;
     }
 
+    private const string PlanLimitMessagePrefix = "Upgrade to GitHub";
+
+    /// <summary>
+    /// Whether GitHub refused because the repository's plan offers no branch rules: a 403 that is not a rate limit,
+    /// whose JSON <c>message</c> starts with <see cref="PlanLimitMessagePrefix"/>. The prefix, not a plan name, is
+    /// matched because an organization's plan may be named differently. A reworded message reads as an ordinary 403.
+    /// </summary>
+    private static async Task<bool> IsPlanLimitAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.StatusCode != HttpStatusCode.Forbidden || IsRateLimited(response))
+        {
+            return false;
+        }
+
+        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+        return DeserializeErrorBody(body)?.Message?.StartsWith(PlanLimitMessagePrefix, StringComparison.Ordinal) == true;
+    }
+
     private static async Task<Error> ErrorFromRulesetFailureAsync(
         HttpResponseMessage response,
         RepositorySlug slug,
@@ -167,4 +185,61 @@ internal sealed partial class GitHubHttpClient
         bool RequireLastPushApproval,
         int RequiredApprovingReviewCount,
         bool RequiredReviewThreadResolution);
+
+    public async Task<Result<BranchRules>> GetBranchRulesAsync(
+        Uri apiBaseUrl,
+        RepositorySlug slug,
+        string branch,
+        string token,
+        CancellationToken cancellationToken)
+    {
+        if (apiBaseUrl.Scheme is not "https")
+        {
+            return Result<BranchRules>.Fail(GitHubErrors.InvalidBaseUrl);
+        }
+
+        string owner = Uri.EscapeDataString(slug.Owner);
+        string repo = Uri.EscapeDataString(slug.Name);
+        string encodedBranch = Uri.EscapeDataString(branch);
+        string relativePath = $"repos/{owner}/{repo}/rules/branches/{encodedBranch}";
+        Uri requestUri = new(EnsureTrailingSlash(apiBaseUrl), relativePath);
+
+        using HttpRequestMessage request = new(HttpMethod.Get, requestUri);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        request.Headers.Add("X-GitHub-Api-Version", ApiVersion);
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Foundry", null));
+
+        using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            RecordRestHeadroom(response);
+            return Result<BranchRules>.Ok(new BranchRules(false, false, false));
+        }
+
+        if (await IsPlanLimitAsync(response, cancellationToken))
+        {
+            RecordRestHeadroom(response);
+            return Result<BranchRules>.Ok(BranchRules.UnavailableOnPlan);
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result<BranchRules>.Fail(ErrorFromNonSuccess(response));
+        }
+
+        RecordRestHeadroom(response);
+
+        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+        List<GitHubBranchRuleDto>? dtos = JsonSerializer.Deserialize<List<GitHubBranchRuleDto>>(body, JsonOptions);
+
+        bool rejectForcePushes = (dtos ?? []).Any(r => r.Type == "non_fast_forward");
+        bool rejectDeletion = (dtos ?? []).Any(r => r.Type == "deletion");
+        bool rejectDirectPushes = (dtos ?? []).Any(r => r.Type == "pull_request");
+
+        return Result<BranchRules>.Ok(new BranchRules(rejectDirectPushes, rejectForcePushes, rejectDeletion));
+    }
+
+    private sealed record GitHubBranchRuleDto(string Type);
 }

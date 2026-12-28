@@ -1,7 +1,9 @@
 import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { page } from 'vitest/browser';
-import { buildItem } from '../testing/suggestion.fixture';
+import { buildItem, buildVersion } from '../testing/suggestion.fixture';
 import { SuggestionListComponent } from './suggestion-list';
 
 @Component({
@@ -24,6 +26,47 @@ class HostComponent {
     }),
     buildItem({ id: 'b' }),
   ];
+}
+
+const LONG_TITLE = `Give ${'implement-runs-credentials-'.repeat(5)}a reworked title that wraps`;
+
+@Component({
+  selector: 'fd-suggestion-list-versions-layout-host',
+  imports: [SuggestionListComponent],
+  template: `<div [style.width.px]="width()" style="padding: 0">
+    <fd-suggestion-list [items]="items" view="all" />
+  </div>`,
+})
+class VersionsHostComponent {
+  readonly width = input.required<number>();
+  readonly items = [
+    buildItem({
+      id: 'r',
+      state: 'vetting',
+      title: LONG_TITLE,
+      vettingFailure: `crash: ${'the vetting container exited before writing a verdict '.repeat(3)}`,
+      versions: [0, 1, 2].map((round) =>
+        buildVersion({
+          round,
+          title: `${LONG_TITLE} (round ${round})`,
+          summary: 'A summary long enough to wrap. '.repeat(6),
+          vetterReason: round === 0 ? null : `Reason-${'unbroken'.repeat(12)} for round ${round}`,
+          vettingRunId: round === 0 ? null : `vet-${round}`,
+        }),
+      ),
+    }),
+  ];
+}
+
+function renderVersions(width: number): HTMLElement {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+  const fixture = TestBed.createComponent(VersionsHostComponent);
+  fixture.componentRef.setInput('width', width);
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  el.querySelector<HTMLDetailsElement>('details')!.open = true;
+  return el;
 }
 
 function render(width: number, view: 'pending' | 'all'): HTMLElement {
@@ -78,6 +121,32 @@ describe('suggestion list layout', () => {
       const gauges = row.querySelector('.suggestion-row__gauges')!.getBoundingClientRect();
       expect(gauges.top).toBeGreaterThanOrEqual(meta.bottom);
       expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    },
+  );
+
+  it.each([390, 1440])(
+    'keeps a reworked card with its versions listed and a failed vetting inside its width at %ipx',
+    async (width) => {
+      // Arrange
+      await page.viewport(width, 900);
+
+      // Act
+      const el = renderVersions(width);
+
+      // Assert
+      const item = el.querySelector<HTMLElement>('.suggestion-list__item')!;
+      const row = item.querySelector<HTMLElement>('.suggestion-row')!;
+      const vetting = item.querySelector<HTMLElement>('.suggestion-list__vetting')!;
+      const versions = Array.from(item.querySelectorAll<HTMLElement>('.suggestion-vetting__version'));
+      const card = item.getBoundingClientRect();
+      expect(versions).toHaveLength(2);
+      for (const box of [row, vetting, ...versions]) {
+        expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+        expect(box.getBoundingClientRect().right).toBeLessThanOrEqual(card.right + 0.5);
+      }
+      const title = row.querySelector('.suggestion-row__title')!.getBoundingClientRect();
+      expect(title.right).toBeLessThanOrEqual(card.right);
+      expect(vetting.getBoundingClientRect().top).toBeGreaterThanOrEqual(row.getBoundingClientRect().bottom - 0.5);
     },
   );
 });

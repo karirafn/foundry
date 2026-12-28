@@ -20,6 +20,8 @@ public sealed class CompletedIssue : Issue
 
     public override string? TransitionCause => null;
 
+    public override TimeBucket TimeBucket => TimeBucket.FoundryCode;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Done;
 
     public override RunKind? RunKind => null;
@@ -96,6 +98,16 @@ public sealed class CompletedIssue : Issue
     }
 
     internal static CompletedIssue FromMergePending(MergePendingIssue source, DateTimeOffset completedAt)
+    {
+        CompletedIssue completed = new(source.Id, completedAt);
+        completed.CopySharedPropertiesFrom(source);
+        completed.BranchName = source.BranchName;
+        completed.PullRequestUrl = source.PullRequestUrl;
+        completed.CompletedAt = completedAt;
+        return completed;
+    }
+
+    internal static CompletedIssue FromMarkReadyPending(MarkReadyPendingIssue source, DateTimeOffset completedAt)
     {
         CompletedIssue completed = new(source.Id, completedAt);
         completed.CopySharedPropertiesFrom(source);

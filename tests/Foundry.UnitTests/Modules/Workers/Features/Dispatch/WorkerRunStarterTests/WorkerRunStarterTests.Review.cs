@@ -78,16 +78,16 @@ public sealed partial class HandleAsync
         FakePublisher? publisher = null,
         string issueBody = ReviewIssueBody,
         StubIssueContentQueries? issueContentQueries = null,
-        ILogger<WorkerRunStart>? logger = null,
+        ILogger<RunEvidenceReader>? evidenceLogger = null,
         FakeDependencyScanner? dependencyScanner = null,
-        StubReviewImageQueries? reviewImageQueries = null)
+        StubIssueImageQueries? reviewImageQueries = null)
     {
         return BuildHandler(
             orchestrator: orchestrator,
             publisher: publisher ?? new FakePublisher(reviewPacket: ReviewPacket),
             roleCatalog: new StubWorkerRoleCatalogStore(CatalogWithRestricted(WorkerRole.Review)),
             issueContentQueries: issueContentQueries ?? ReviewContentQueries(issueBody: issueBody),
-            logger: logger,
+            evidenceLogger: evidenceLogger,
             dependencyScanner: dependencyScanner,
             reviewImageQueries: reviewImageQueries);
     }
@@ -201,7 +201,7 @@ public sealed partial class HandleAsync
         await sut.HandleAsync(BuildReviewEvent(), TestContext.Current.CancellationToken);
 
         // Assert
-        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"];
+        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt();
         systemPrompt.ShouldSatisfyAllConditions(
             () => systemPrompt.ShouldContain("You are reviewing issue #42."),
             () => systemPrompt.ShouldContain("## Review facts"),
@@ -225,7 +225,7 @@ public sealed partial class HandleAsync
             TestContext.Current.CancellationToken);
 
         // Assert
-        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"];
+        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt();
         systemPrompt.ShouldSatisfyAllConditions(
             () => contentQueries.PullRequestRequests.ShouldBe([(repositoryId, ReviewedPullRequest)]),
             () => systemPrompt.ShouldContain(
@@ -238,11 +238,11 @@ public sealed partial class HandleAsync
     {
         // Arrange
         StubWorkerOrchestrator orchestrator = new(succeeds: true);
-        CapturingLogger<WorkerRunStart> logger = new();
+        CapturingLogger<RunEvidenceReader> logger = new();
         ClaimedRunPipeline sut = BuildReviewHandler(
             orchestrator: orchestrator,
             issueContentQueries: ReviewContentQueries(Result<string>.Fail(new Error("GitHub.Unexpected", "boom"))),
-            logger: logger);
+            evidenceLogger: logger);
         WorkerRunId runId = WorkerRunId.New();
 
         // Act
@@ -253,7 +253,7 @@ public sealed partial class HandleAsync
         // Assert
         WorkerRun run = await _dbContext.Set<WorkerRun>().AsNoTracking()
             .SingleAsync(candidate => candidate.Id == runId, TestContext.Current.CancellationToken);
-        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"];
+        string systemPrompt = orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt();
         run.ShouldSatisfyAllConditions(
             () => run.ShouldBeOfType<ActiveRun>(),
             () => systemPrompt.ShouldContain(

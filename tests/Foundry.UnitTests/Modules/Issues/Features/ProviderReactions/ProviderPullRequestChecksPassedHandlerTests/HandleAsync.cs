@@ -62,7 +62,7 @@ public sealed class HandleAsync : IAsyncDisposable
             .WithPullRequestUrl("https://gitlab.com/group/project/-/merge_requests/10")
             .WithRebaseOutcome(new RebaseOutcome.Rebased())
             .ChecksPendingAtCap()
-            .ToReview(checksOutcome, "0a1b2c3d", Now.AddHours(-1));
+            .ToReviewMarkedReady(checksOutcome, "0a1b2c3d", Now.AddHours(-1));
         _dbContext.Set<Issue>().Add(review);
         _dbContext.SaveChanges();
         _dbContext.ChangeTracker.Clear();

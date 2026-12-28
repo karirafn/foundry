@@ -29,6 +29,8 @@ public sealed class ReviewQueuedIssue : QueuedIssue, IReviewStepState
 
     public override string? TransitionCause => ChecksOutcome.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.Waiting;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.ReviewQueued;
 
     public override RunKind? RunKind => ValueObjects.RunKind.Review;

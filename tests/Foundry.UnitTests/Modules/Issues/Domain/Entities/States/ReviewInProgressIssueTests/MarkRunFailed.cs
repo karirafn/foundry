@@ -68,4 +68,21 @@ public sealed class MarkRunFailed
             () => reviewing.DomainEvents.OfType<IssueRebasePending>().ShouldHaveSingleItem(),
             () => reviewing.DomainEvents.OfType<IssueMergePending>().ShouldBeEmpty());
     }
+
+    [Fact]
+    public void WhenProviderUnreachableWithARetryLeft_ReturnsReviewFailed()
+    {
+        // Arrange
+        ReviewInProgressIssue reviewing = new IssueBuilder().ReviewInProgress();
+
+        // Act
+        Issue next = reviewing.MarkRunFailed(
+            "Could not reach the git provider: GitHub API returned unexpected status code 503.",
+            FailureCategory.ProviderUnreachable,
+            1,
+            DateTimeOffset.UtcNow);
+
+        // Assert
+        next.ShouldBeOfType<ReviewFailedIssue>().FailureCategory.ShouldBe(FailureCategory.ProviderUnreachable);
+    }
 }

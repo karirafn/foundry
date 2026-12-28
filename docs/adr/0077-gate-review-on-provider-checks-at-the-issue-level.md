@@ -35,3 +35,4 @@ Foundry verifies the provider's checks itself, as an issue-lifecycle gate after 
 ## Revisions
 - 2026-11-12 — The worker-side instruction to drive checks green before exiting was removed when workers stopped holding a provider credential ([ADR 0100](0100-workers-hold-no-provider-credential-and-foundry-publishes.md))
 - 2026-11-13 — A checks verdict records the head commit it was read against, and a moved head returns a `review` issue to `checks_pending` ([ADR 0106](0106-a-checks-verdict-is-bound-to-the-head-commit-it-was-read-against.md))
+- 2026-12-22 — On a GitHub repository whose plan offers no branch rules, the gate reads Foundry's own checks run of the head commit instead of the provider's checks ([ADR 0146](0146-foundry-runs-a-repositorys-checks-itself-where-githubs-plan-offers-no-branch-rules.md))

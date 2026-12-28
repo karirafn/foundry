@@ -10,6 +10,8 @@ using Foundry.Modules.Monitoring.Features.Providers.Comments;
 using Foundry.Modules.Monitoring.Features.Webhooks.Nudges;
 using Foundry.Shared;
 using Foundry.Testing;
+using Foundry.UnitTests.Fakes.Monitoring;
+using Foundry.UnitTests.Fakes.Workers;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -88,7 +90,8 @@ public sealed class NudgeCallCap : IAsyncDisposable
             IssueNumber,
             "https://github.com/owner/repo/pull/8",
             T0,
-            T0);
+            T0,
+            "feat/7-branch");
         RepositoryPoller poller = BuildPoller(new FixedIssueQueries([checksPending]));
         NudgeKey key = new(repository.Id, NudgePass.Checks, IssueNumber);
 
@@ -136,15 +139,18 @@ public sealed class NudgeCallCap : IAsyncDisposable
         return repository;
     }
 
-    private RepositoryPoller BuildPoller(IIssueQueries issueQueries) =>
+    private RepositoryPoller BuildPoller(IIssuePollQueries issueQueries) =>
         new(
             issueQueries,
             _dbContext,
             new NullDomainEventDispatcher(),
             new NullIntegrationEventDispatcher(),
             new NeverCalledEligibilityEvaluator(),
+            UnusedBranchRuleEnforcer.Create(),
             new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance),
             new PostedCommentRegistry(_dbContext),
+            new FakeChecksRuns(),
+            new FakeChecksRuns(),
             NullLogger<RepositoryPoller>.Instance);
 
     /// <summary>Targeted listing and checks passes never evaluate eligibility.</summary>
@@ -163,7 +169,7 @@ public sealed class NudgeCallCap : IAsyncDisposable
             => Task.CompletedTask;
     }
 
-    private sealed class FixedIssueQueries(IReadOnlyList<ChecksPendingIssueInfo> checksPending) : IIssueQueries
+    private sealed class FixedIssueQueries(IReadOnlyList<ChecksPendingIssueInfo> checksPending) : IIssuePollQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -192,6 +198,11 @@ public sealed class NudgeCallCap : IAsyncDisposable
         public Task<IReadOnlyList<QueuedRevisionIssueInfo>> GetQueuedRevisionIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
 
             Task.FromResult<IReadOnlyList<QueuedRevisionIssueInfo>>([]);
+
+        public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
+            MonitoredRepositoryId repositoryId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<MarkReadyPendingIssueInfo>>([]);
 
         public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
             MonitoredRepositoryId repositoryId,
@@ -230,39 +241,5 @@ public sealed class NudgeCallCap : IAsyncDisposable
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<IssueSummary>>([]);
-
-        public Task<IssueSummary?> GetIssueSummaryAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IssueSummary?>(null);
-
-        public Task<Result<IssueDetail>> GetIssueDetailAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult(Result<IssueDetail>.Fail(IssueErrors.NotFound(issueId)));
-
-        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string>? states,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string> states,
-            string? cursor,
-            int limit,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<IssueStateCounts> GetIssueStateCountsAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
     }
 }

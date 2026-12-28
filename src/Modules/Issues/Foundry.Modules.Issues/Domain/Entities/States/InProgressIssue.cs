@@ -21,6 +21,8 @@ public sealed class InProgressIssue : Issue
 
     public override string? TransitionCause => null;
 
+    public override TimeBucket TimeBucket => TimeBucket.ClaudeWorking;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Implement;
 
     public override RunKind? RunKind => Origin switch

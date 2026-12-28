@@ -1514,4 +1514,61 @@ describe('AccountService', () => {
     httpMock.expectNone('/api/providers/github/token-requirements');
     httpMock.expectNone('/api/providers/gitlab/token-requirements');
   });
+
+  describe('without a detail in the failure body', () => {
+    const NO_BODY = { status: 500, statusText: 'Internal Server Error' };
+
+    function expectReadable(text: string | null, expected: string): void {
+      expect(text).toBe(expected);
+      expect(text).not.toContain('Http failure');
+      expect(text).not.toContain('/api/');
+    }
+
+    beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => undefined));
+
+    it('should show a sentence when loading accounts fails', () => {
+      service.loadAccounts();
+      httpMock.expectOne('/api/accounts').flush(null, NO_BODY);
+
+      expectReadable(service.loadError(), "Couldn't load accounts.");
+    });
+
+    it('should show the same sentence when the browser is offline', () => {
+      service.loadAccounts();
+      httpMock.expectOne('/api/accounts').error(new ProgressEvent('error'));
+
+      expectReadable(service.loadError(), "Couldn't load accounts.");
+    });
+
+    it('should show a sentence and announce it alone when adding an account fails', () => {
+      service.createAccount({ providerType: 'github', baseUrl: 'https://api.github.com', token: 'x' });
+      httpMock.expectOne('/api/accounts').flush(null, NO_BODY);
+
+      expectReadable(service.saveError(), "Couldn't add the account. Try again.");
+      expect(service.srAnnouncement()).toBe("Couldn't add the account. Try again.");
+    });
+
+    it('should show a sentence and announce it alone when updating an account fails', () => {
+      service.updateAccount(MOCK_ACCOUNT.id, { baseUrl: 'https://api.github.com', token: null });
+      httpMock.expectOne(`/api/accounts/${MOCK_ACCOUNT.id}`).flush(null, NO_BODY);
+
+      expectReadable(service.saveError(), "Couldn't update the account. Try again.");
+      expect(service.srAnnouncement()).toBe("Couldn't update the account. Try again.");
+    });
+
+    it('should show a sentence when checking the token fails', () => {
+      service.validateToken({ providerType: 'github', baseUrl: 'https://api.github.com', token: 'x' });
+      httpMock.expectOne('/api/accounts/validate-token').flush(null, NO_BODY);
+
+      expectReadable(service.validationError(), "Couldn't check the token. Try again.");
+    });
+
+    it('should show a sentence and announce it alone when deleting an account fails', () => {
+      service.deleteAccount(MOCK_ACCOUNT.id);
+      httpMock.expectOne(`/api/accounts/${MOCK_ACCOUNT.id}`).flush(null, NO_BODY);
+
+      expect(service.deleteFailure()).toEqual({ kind: 'failed', message: 'The request failed. Try again.' });
+      expect(service.srAnnouncement()).toBe('The request failed. Try again.');
+    });
+  });
 });

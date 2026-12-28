@@ -175,9 +175,6 @@ export class BoardStateService {
   /** The current time, in epoch ms, ticking every second; the board's one shared clock. */
   readonly now: Signal<number> = this._now.asReadonly();
 
-  /** Set by the page while the narrow sheet covers the board: a glide under it is never seen. */
-  readonly sheetCoversBoard: WritableSignal<boolean> = signal(false);
-
   /**
    * Until the gate is live the board may be hidden or about to render afresh, so batches apply at
    * once: no glide, arrival pulse or announcement for changes nobody watched happen.
@@ -407,8 +404,7 @@ export class BoardStateService {
       this._live() &&
       typeof this._document.startViewTransition === 'function' &&
       this._document.visibilityState === 'visible' &&
-      !this._reducedMotion() &&
-      !this.sheetCoversBoard()
+      !this._reducedMotion()
     );
   }
 

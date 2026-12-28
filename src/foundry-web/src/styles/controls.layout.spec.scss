@@ -1,0 +1,25 @@
+@use 'controls' as *;
+
+.normal {
+  @include action-button;
+}
+
+.primary {
+  @include action-button;
+  @include action-button-primary;
+}
+
+.danger {
+  @include action-button;
+  @include action-button-danger;
+}
+
+.quiet {
+  @include action-button;
+  @include action-button-quiet;
+}
+
+.icon {
+  @include action-button;
+  @include action-button-icon;
+}

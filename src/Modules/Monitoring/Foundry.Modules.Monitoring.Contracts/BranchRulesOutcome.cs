@@ -41,6 +41,9 @@ public sealed record BranchRulesOutcome(
     /// <summary>The provider rejected the account token's write with 403.</summary>
     public const string InsufficientPermissionReason = "insufficient-permission";
 
+    /// <summary>The repository's plan offers no branch rules, so there were none to write.</summary>
+    public const string PlanLimitReason = "plan-limit";
+
     /// <summary>Any other provider failure, including rules written but not effective.</summary>
     public const string ProviderErrorReason = "provider-error";
 }

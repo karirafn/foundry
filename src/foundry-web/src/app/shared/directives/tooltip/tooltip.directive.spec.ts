@@ -9,13 +9,14 @@ import { TooltipDirective } from './tooltip.directive';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TooltipDirective],
-  template: `<button [fdTooltip]="tooltipText" type="button">Trigger</button>`,
+  template: `<button [fdTooltip]="tooltipText" [fdTooltipMouseOnly]="mouseOnly" type="button">Trigger</button>`,
 })
 class TestHostComponent {
   tooltipText: string | null = 'Tooltip content';
+  mouseOnly = false;
 }
 
-function setup(tooltipText: string | null = 'Tooltip content') {
+function setup(tooltipText: string | null = 'Tooltip content', mouseOnly = false) {
   TestBed.configureTestingModule({
     imports: [TestHostComponent],
     providers: [Overlay],
@@ -23,6 +24,7 @@ function setup(tooltipText: string | null = 'Tooltip content') {
 
   const fixture = TestBed.createComponent(TestHostComponent);
   fixture.componentInstance.tooltipText = tooltipText;
+  fixture.componentInstance.mouseOnly = mouseOnly;
   fixture.detectChanges();
 
   const trigger = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
@@ -184,6 +186,36 @@ describe('TooltipDirective', () => {
     expect(document.querySelector('.fd-tooltip-panel')).toBeNull();
   });
 
+  it('(e) a touch pointercancel closes a tooltip opened by touch', () => {
+    // Arrange
+    const { fixture, trigger } = setup();
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch' }));
+    fixture.detectChanges();
+    expect(document.querySelector('.fd-tooltip-panel')).not.toBeNull();
+
+    // Act
+    trigger.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, cancelable: true, pointerType: 'touch' }));
+    fixture.detectChanges();
+
+    // Assert
+    expect(document.querySelector('.fd-tooltip-panel')).toBeNull();
+    expect(trigger.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('(e) a mouse pointercancel leaves the tooltip open', () => {
+    // Arrange
+    const { fixture, trigger } = setup();
+    dispatchEvent(trigger, 'mouseenter');
+    fixture.detectChanges();
+
+    // Act
+    trigger.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, cancelable: true, pointerType: 'mouse' }));
+    fixture.detectChanges();
+
+    // Assert
+    expect(document.querySelector('.fd-tooltip-panel')).not.toBeNull();
+  });
+
   // ─── Behavior f: aria-describedby wiring ────────────────────────────────────
 
   it('(f) sets aria-describedby on the trigger when the tooltip opens', () => {
@@ -271,5 +303,62 @@ describe('TooltipDirective', () => {
 
     // Assert
     expect(document.querySelector('.fd-tooltip-panel')).toBeNull();
+  });
+
+  describe('mouse only', () => {
+    function touch(el: HTMLElement, type: string): void {
+      el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch' }));
+    }
+
+    it('opens no tooltip on a touch pointerdown', () => {
+      // Arrange
+      const { fixture, trigger } = setup('Tooltip content', true);
+
+      // Act
+      touch(trigger, 'pointerdown');
+      fixture.detectChanges();
+
+      // Assert
+      expect(document.querySelector('.fd-tooltip-panel')).toBeNull();
+    });
+
+    it('opens no tooltip on the compatibility mouseenter after a tap', () => {
+      // Arrange
+      const { fixture, trigger } = setup('Tooltip content', true);
+
+      // Act
+      touch(trigger, 'pointerdown');
+      dispatchEvent(trigger, 'mouseenter');
+      fixture.detectChanges();
+
+      // Assert
+      expect(document.querySelector('.fd-tooltip-panel')).toBeNull();
+    });
+
+    it('opens again on a mouse after a tap', () => {
+      // Arrange
+      const { fixture, trigger } = setup('Tooltip content', true);
+      touch(trigger, 'pointerdown');
+
+      // Act
+      trigger.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      dispatchEvent(trigger, 'mouseenter');
+      fixture.detectChanges();
+
+      // Assert
+      expect(document.querySelector('.fd-tooltip-panel')).not.toBeNull();
+    });
+
+    it('opens on mouseenter', () => {
+      // Arrange
+      const { fixture, trigger } = setup('Tooltip content', true);
+
+      // Act
+      dispatchEvent(trigger, 'mouseenter');
+      fixture.detectChanges();
+
+      // Assert
+      expect(document.querySelector('.fd-tooltip-panel')).not.toBeNull();
+    });
   });
 });

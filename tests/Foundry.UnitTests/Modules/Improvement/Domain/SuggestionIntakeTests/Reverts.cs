@@ -19,7 +19,7 @@ public sealed class Reverts
 
     private static Suggestion Merged()
     {
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1)).ShouldBeTrue();
         suggestion.MarkMerged(MergedAt, pullRequestUrl: null).ShouldBeTrue();
         return suggestion;
@@ -32,7 +32,7 @@ public sealed class Reverts
         TakeIn(ImprovementRole.Retrospective, verdict, [E1], stored: stored, at: RevertedAt);
 
     [Fact]
-    public void WhenARevertNamesAMergedSuggestion_RaisesANewOpenSuggestionThatRevertsIt()
+    public void WhenARevertNamesAMergedSuggestion_RaisesANewSuggestionInVettingThatRevertsIt()
     {
         // Arrange
         Suggestion merged = Merged();
@@ -46,7 +46,7 @@ public sealed class Reverts
             () => result.Drops.ShouldBeEmpty(),
             () => revert.Id.ShouldNotBe(merged.Id),
             () => revert.RevertOf.ShouldBe(merged.Id),
-            () => revert.State.ShouldBe(SuggestionState.Open),
+            () => revert.State.ShouldBe(SuggestionState.Vetting),
             () => merged.State.ShouldBe(SuggestionState.Merged));
     }
 
@@ -68,7 +68,7 @@ public sealed class Reverts
     public void WhenARevertNamesAnOpenSuggestion_DropsItAsUnknownSuggestionId()
     {
         // Arrange
-        Suggestion open = Raise(E1);
+        Suggestion open = RaiseOpen(E1);
 
         // Act
         IntakeResult result = TakeInReverts(Proposing(RevertOf(open)), open);

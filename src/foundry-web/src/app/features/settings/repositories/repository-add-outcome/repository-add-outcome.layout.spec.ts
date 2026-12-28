@@ -20,6 +20,7 @@ const RESPONSE: CreateRepositoryResponse = {
     rebaseAfterRun: true,
     mergeWhenChecksPass: false,
     reviewPullRequests: true,
+    branchRulesUnavailableOnPlan: false,
     lastPolledAt: null,
     eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
   },

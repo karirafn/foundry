@@ -52,6 +52,7 @@ const REPO_1: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: '2026-06-15T10:00:00Z',
   eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
 };
@@ -76,6 +77,7 @@ const REPO_2: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  branchRulesUnavailableOnPlan: false,
   lastPolledAt: null,
   eligibility: { status: 'ineligible', violations: [{ rule: 'AllowDirectPushes', description: 'Allow direct pushes is enabled' }], warnings: [], reason: null },
 };
@@ -634,10 +636,10 @@ describe('SettingsRepositoriesComponent', () => {
       const el = fixture.nativeElement as HTMLElement;
 
       // Act
-      el.querySelector<HTMLButtonElement>('.unclaimed-repository-list__retry-btn')?.click();
+      el.querySelector<HTMLButtonElement>('.load-error__retry')?.click();
 
       // Assert
-      expect(unclaimedSection(el)?.querySelector('.unclaimed-repository-list__error-message')?.textContent?.trim())
+      expect(unclaimedSection(el)?.querySelector('.load-error__message')?.textContent?.trim())
         .toBe('Database unavailable.');
       httpMock.expectOne(UNCLAIMED_URL).flush([]);
       expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: UNCLAIMED_URL }));

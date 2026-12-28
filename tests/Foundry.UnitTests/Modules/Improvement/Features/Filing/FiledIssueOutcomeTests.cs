@@ -203,7 +203,7 @@ public sealed class FiledIssueOutcomeTests : RetrospectiveDatabase
 
     private async Task<Suggestion> StoreRequestedAsync()
     {
-        Suggestion suggestion = Raise(Entry("e1"), at: OpenedAt.AddDays(-1));
+        Suggestion suggestion = RaiseOpen(Entry("e1"), at: OpenedAt.AddDays(-1));
         IssueText text = IssueText.Create("Title", "Body").ShouldBeOfType<Result<IssueText>.Success>().Value;
         suggestion.RequestIssue(text, Repository, OpenedAt.AddHours(-1)).IsSuccess.ShouldBeTrue();
         suggestion.ClearIntegrationEvents();

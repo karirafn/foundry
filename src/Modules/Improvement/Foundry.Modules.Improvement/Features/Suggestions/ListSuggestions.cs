@@ -198,15 +198,15 @@ internal static class ListSuggestions
         return change switch
         {
             SuggestionChangeFilter.Raised => s =>
-                s.StateHistory.Any(c => c.WorkerRunId == runId && c.From == null && c.To == SuggestionState.Open),
+                s.StateHistory.Any(c => c.WorkerRunId == runId && c.From == null),
             SuggestionChangeFilter.Resighted => s =>
                 s.Sightings.Any(g => g.WorkerRunId == runId && g.Counted)
-                && !s.StateHistory.Any(c => c.WorkerRunId == runId && c.From == null && c.To == SuggestionState.Open),
+                && !s.StateHistory.Any(c => c.WorkerRunId == runId && c.From == null),
             SuggestionChangeFilter.Withdrawn => s =>
                 s.StateHistory.Any(c => c.WorkerRunId == runId && c.To == SuggestionState.Withdrawn),
             _ => s =>
                 s.StateHistory.Any(c => c.WorkerRunId == runId
-                    && ((c.From == null && c.To == SuggestionState.Open) || c.To == SuggestionState.Withdrawn))
+                    && (c.From == null || c.To == SuggestionState.Withdrawn))
                 || s.Sightings.Any(g => g.WorkerRunId == runId && g.Counted),
         };
     }

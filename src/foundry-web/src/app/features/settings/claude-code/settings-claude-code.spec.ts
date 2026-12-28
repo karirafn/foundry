@@ -21,7 +21,7 @@ describe('SettingsClaudeCodeComponent', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
-  it('should render the "Worker Authentication" section title', () => {
+  it('should render the "Worker authentication" section title', () => {
     // Arrange
     const { fixture, httpMock } = setupSettingsPage(SettingsClaudeCodeComponent);
     fixture.detectChanges();
@@ -31,13 +31,13 @@ describe('SettingsClaudeCodeComponent', () => {
     // Act
     const el = fixture.nativeElement as HTMLElement;
     const titles = Array.from(el.querySelectorAll('.general-settings__section-title'));
-    const authTitle = titles.find(t => t.textContent?.includes('Worker Authentication'));
+    const authTitle = titles.find(t => t.textContent?.includes('Worker authentication'));
 
     // Assert
     expect(authTitle).toBeTruthy();
   });
 
-  it('should set tabindex="-1" on the Worker Authentication heading for focus management', () => {
+  it('should set tabindex="-1" on the Worker authentication heading for focus management', () => {
     // Arrange
     const { fixture, httpMock } = setupSettingsPage(SettingsClaudeCodeComponent);
     fixture.detectChanges();
@@ -47,7 +47,7 @@ describe('SettingsClaudeCodeComponent', () => {
     // Act
     const el = fixture.nativeElement as HTMLElement;
     const authHeading = Array.from(el.querySelectorAll('.general-settings__section-title'))
-      .find(h => h.textContent?.includes('Worker Authentication'));
+      .find(h => h.textContent?.includes('Worker authentication'));
 
     // Assert
     expect(authHeading?.getAttribute('tabindex')).toBe('-1');
@@ -262,7 +262,7 @@ describe('SettingsClaudeCodeComponent', () => {
 
     // Assert — focus returns to auth heading
     const authHeading = Array.from(el.querySelectorAll('.general-settings__section-title'))
-      .find(h => h.textContent?.includes('Worker Authentication')) as HTMLElement;
+      .find(h => h.textContent?.includes('Worker authentication')) as HTMLElement;
     expect(document.activeElement).toBe(authHeading);
 
     document.body.removeChild(fixture.nativeElement);
@@ -320,7 +320,7 @@ describe('SettingsClaudeCodeComponent', () => {
 
     // Assert — focus moves to the auth heading
     const authHeading = Array.from(el.querySelectorAll('.general-settings__section-title'))
-      .find(h => h.textContent?.includes('Worker Authentication')) as HTMLElement;
+      .find(h => h.textContent?.includes('Worker authentication')) as HTMLElement;
     expect(document.activeElement).toBe(authHeading);
 
     document.body.removeChild(fixture.nativeElement);
@@ -582,7 +582,7 @@ describe('SettingsClaudeCodeComponent', () => {
     // Assert — focus moves to auth heading
     const el = fixture.nativeElement as HTMLElement;
     const authHeading = Array.from(el.querySelectorAll('.general-settings__section-title'))
-      .find(h => h.textContent?.includes('Worker Authentication')) as HTMLElement;
+      .find(h => h.textContent?.includes('Worker authentication')) as HTMLElement;
     expect(document.activeElement).toBe(authHeading);
 
     document.body.removeChild(fixture.nativeElement);
@@ -653,7 +653,7 @@ describe('SettingsClaudeCodeComponent', () => {
 
     // Assert — falls back to auth heading
     const authHeading = Array.from(el.querySelectorAll('.general-settings__section-title'))
-      .find(h => h.textContent?.includes('Worker Authentication')) as HTMLElement;
+      .find(h => h.textContent?.includes('Worker authentication')) as HTMLElement;
     expect(document.activeElement).toBe(authHeading);
 
     document.body.removeChild(fixture.nativeElement);

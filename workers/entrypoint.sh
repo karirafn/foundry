@@ -366,6 +366,27 @@ prepare_review_inputs() {
 }
 
 # ---------------------------------------------------------------------------
+# prepare_image_inputs <capability> <images_dir>
+#
+# A restricted run can Read only its working directories.  Foundry downloads the
+# issue images a run's text links to into in/images on the Hand-off volume, and
+# creates the directory only when at least one image was fetched, so its
+# existence is the one signal.  Records --add-dir for that directory alone in
+# IMAGES_CLAUDE_ARGS, which both claude invocations carry; the rest of the volume
+# (in/base.bundle included) stays outside the working directories.  A full run or
+# a missing directory leaves the array empty.
+# ---------------------------------------------------------------------------
+prepare_image_inputs() {
+    local capability="$1"
+    local images_dir="$2"
+    IMAGES_CLAUDE_ARGS=()
+
+    if [[ "$capability" == "restricted" && -d "$images_dir" ]]; then
+        IMAGES_CLAUDE_ARGS=(--add-dir "$images_dir")
+    fi
+}
+
+# ---------------------------------------------------------------------------
 # prepare_no_subject_inputs <capability> <audit_dir>
 #
 # A run with no subject (RUN_SUBJECT=none, e.g. the retrospective) has no issue
@@ -404,13 +425,12 @@ prepare_no_subject_inputs() {
 # prepare_source_checkout <workspace_dir> <source_bundle>
 #
 # A run with no subject gets an empty workspace, or, when the Publisher left
-# <source_bundle>, a read-only checkout of SOURCE_COMMIT from the bundle's
-# refs/foundry/source.  The checkout is made read-only with chmod -R a-w, so
-# nothing may write in the workspace after it: git's identity goes to
-# ~/.gitconfig and claude's session state to ~/.claude, both outside it.
+# <source_bundle>, a checkout of SOURCE_COMMIT from the bundle's
+# refs/foundry/source.  make_workspace_read_only then makes it read-only, after
+# prepare_target_checkout has placed the target beside it.
 #
 # Fails closed: a bundle without a 40-hex SOURCE_COMMIT emits the
-# bootstrap-failure sentinel (stage=role), and a git or chmod failure emits it at
+# bootstrap-failure sentinel (stage=role), and a git failure emits it at
 # stage=source; both return non-zero.
 # ---------------------------------------------------------------------------
 prepare_source_checkout() {
@@ -436,11 +456,72 @@ prepare_source_checkout() {
         fail_bootstrap "source" "could not check out SOURCE_COMMIT $SOURCE_COMMIT from the source bundle"
         return 1
     fi
+    echo "Source: $SOURCE_COMMIT (read-only)" >&2
+}
+
+# ---------------------------------------------------------------------------
+# prepare_target_checkout <workspace_dir> <target_bundle>
+#
+# When the Publisher left <target_bundle> (the default branch of the repository
+# a suggestion targets), checks its refs/foundry/target out, detached, at
+# <workspace_dir>/target, beside the source checkout, and hides target/ from the
+# source's git status.  Without the bundle it does nothing.
+#
+# Fails closed at stage=source, returning non-zero: an unreadable bundle, a git
+# failure, or a source tree that already holds a target/ path, which the two
+# trees would otherwise share.
+# ---------------------------------------------------------------------------
+prepare_target_checkout() {
+    local workspace_dir="$1"
+    local target_bundle="$2"
+    local target_dir="$workspace_dir/target"
+
+    if [[ ! -e "$target_bundle" ]]; then
+        return 0
+    fi
+    if [[ -e "$target_dir" ]]; then
+        echo "ERROR: the source checkout already holds $target_dir; the target cannot be placed there." >&2
+        fail_bootstrap "source" "could not check out the target from the target bundle"
+        return 1
+    fi
+
+    # Called as `|| exit 1`, so errexit and the ERR trap are off in here: each
+    # step reports its own failure.
+    if ! git -c init.defaultBranch=target init --quiet "$target_dir" \
+        || ! git -C "$target_dir" fetch --quiet --no-tags "$target_bundle" refs/foundry/target:refs/foundry/target \
+        || ! git -C "$target_dir" checkout --quiet --detach refs/foundry/target; then
+        fail_bootstrap "source" "could not check out the target from the target bundle"
+        return 1
+    fi
+    if [[ -d "$workspace_dir/.git" ]]; then
+        if ! mkdir -p "$workspace_dir/.git/info" \
+            || ! printf '/target/\n' >> "$workspace_dir/.git/info/exclude"; then
+            fail_bootstrap "source" "could not check out the target from the target bundle"
+            return 1
+        fi
+    fi
+    echo "Target: $(git -C "$target_dir" rev-parse HEAD) at $target_dir (read-only)" >&2
+}
+
+# ---------------------------------------------------------------------------
+# make_workspace_read_only <workspace_dir> <source_bundle> <target_bundle>
+#
+# Once the source and the target are checked out, makes the whole workspace
+# read-only with chmod -R a-w, so nothing may write in it after: git's identity
+# goes to ~/.gitconfig and claude's session state to ~/.claude, both outside it.
+# An empty workspace (neither bundle) is left as it is.  A chmod failure emits
+# the bootstrap-failure sentinel at stage=source and returns non-zero.
+# ---------------------------------------------------------------------------
+make_workspace_read_only() {
+    local workspace_dir="$1"
+
+    if [[ ! -e "$2" && ! -e "$3" ]]; then
+        return 0
+    fi
     if ! chmod -R a-w "$workspace_dir"; then
         fail_bootstrap "source" "could not make the source checkout read-only"
         return 1
     fi
-    echo "Source: $SOURCE_COMMIT (read-only)" >&2
 }
 
 # ---------------------------------------------------------------------------
@@ -721,7 +802,6 @@ else
     : "${ISSUE_NUMBER:?ISSUE_NUMBER is required}"
 fi
 : "${WORKER_PROMPT:?WORKER_PROMPT is required}"
-: "${SYSTEM_PROMPT:?SYSTEM_PROMPT is required}"
 : "${WORKER_ROLE:?WORKER_ROLE is required}"
 : "${WORKER_CAPABILITY:?WORKER_CAPABILITY is required}"
 
@@ -744,32 +824,30 @@ prepare_role_plugins "$WORKER_ROLES_DIR" "$WORKER_ROLE" || exit 1
 prepare_role_verdict_schema "$WORKER_ROLES_DIR" "$WORKER_ROLE" || exit 1
 prepare_capability_profile "$WORKER_CAPABILITY" || exit 1
 
-# Guard: SYSTEM_PROMPT must not exceed the Linux kernel MAX_ARG_STRLEN limit.
-# A single argv/env string above this ceiling makes execve fail with E2BIG,
-# producing an opaque "Argument list too long" error before claude starts.
-# The C# builder caps at 120 000 bytes (design ceiling); this shell guard is
-# the last-line-of-defence at the true kernel limit so any drift or caller
-# bypass is caught with an explicit diagnostic before any clone work.
-readonly MAX_SYSTEM_PROMPT_BYTES=131071
-sys_prompt_bytes=$(printf '%s' "$SYSTEM_PROMPT" | wc -c)
-if [[ "$sys_prompt_bytes" -ge "$MAX_SYSTEM_PROMPT_BYTES" ]]; then
-    echo "ERROR: SYSTEM_PROMPT exceeds the kernel MAX_ARG_STRLEN ceiling of ${MAX_SYSTEM_PROMPT_BYTES} bytes (actual: ${sys_prompt_bytes} bytes). Reduce the prompt before dispatching." >&2
-    exit 1
-fi
-unset sys_prompt_bytes
-
 # The worker holds no provider credential (ADR 0100): the Publisher fetched the
 # repository before this container started and left it as a git bundle on the
 # run's Hand-off volume, which is cloned here.  FOUNDRY_HANDOFF_DIR only
 # redirects the volume's mount point for the bats suite.
 readonly HANDOFF_DIR="${FOUNDRY_HANDOFF_DIR:-/handoff}"
+# Foundry uploads the system prompt as a file rather than an env var or argv, so
+# no process command line carries issue text an agent's `ps | grep` could match
+# (ADR 0138).  There is no fallback: a missing file means Foundry and the image
+# disagree on how the prompt travels.
+readonly SYSTEM_PROMPT_FILE="$HANDOFF_DIR/in/system-prompt.md"
+if [[ ! -s "$SYSTEM_PROMPT_FILE" ]]; then
+    fail_bootstrap "system-prompt" "system prompt file $SYSTEM_PROMPT_FILE is missing or empty; rebuild the worker image"
+    exit 1
+fi
 readonly BASE_BUNDLE="$HANDOFF_DIR/in/base.bundle"
 # A run with no subject reads its input from in/audit and, when the Publisher
-# could bundle it, the source from in/source.bundle.
+# could bundle them, the source from in/source.bundle and a target repository's
+# default branch from in/target.bundle.
 readonly AUDIT_DIR="$HANDOFF_DIR/in/audit"
 readonly SOURCE_BUNDLE="$HANDOFF_DIR/in/source.bundle"
+readonly TARGET_BUNDLE="$HANDOFF_DIR/in/target.bundle"
 prepare_no_subject_inputs "$WORKER_CAPABILITY" "$AUDIT_DIR" || exit 1
 prepare_review_inputs "$WORKER_CAPABILITY" "$HANDOFF_DIR/in/review" || exit 1
+prepare_image_inputs "$WORKER_CAPABILITY" "$HANDOFF_DIR/in/images"
 
 # Arm the bootstrap ERR trap before the first bootstrap step.
 # Each step updates BOOTSTRAP_STAGE so the trap reports the correct stage.
@@ -785,6 +863,8 @@ if [[ "$RUN_HAS_NO_SUBJECT" == true ]]; then
         exit 1
     fi
     prepare_source_checkout "$WORKSPACE_DIR" "$SOURCE_BUNDLE" || exit 1
+    prepare_target_checkout "$WORKSPACE_DIR" "$TARGET_BUNDLE" || exit 1
+    make_workspace_read_only "$WORKSPACE_DIR" "$SOURCE_BUNDLE" "$TARGET_BUNDLE" || exit 1
     cd "$WORKSPACE_DIR"
 else
     if [[ ! -r "$BASE_BUNDLE" ]]; then
@@ -918,6 +998,9 @@ is_transient_api_error() {
 
     return 1
 }
+
+restore_dotnet_tools "$WORKSPACE_DIR"
+install_playwright_dotnet_browser "$WORKSPACE_DIR"
 
 # Restore the repo and decide on the C# LSP plugin immediately before claude
 # starts, after every bootstrap step, so the repo-controlled MSBuild evaluation
@@ -1330,9 +1413,10 @@ on_sigterm() {
 trap on_sigterm TERM
 
 run_claude -p "$WORKER_PROMPT" \
-    --append-system-prompt "$SYSTEM_PROMPT" \
+    --append-system-prompt-file "$SYSTEM_PROMPT_FILE" \
     "${CAPABILITY_CLAUDE_ARGS[@]}" \
     "${REVIEW_CLAUDE_ARGS[@]}" \
+    "${IMAGES_CLAUDE_ARGS[@]}" \
     "${AUDIT_CLAUDE_ARGS[@]}" \
     --output-format stream-json \
     --verbose \
@@ -1345,7 +1429,7 @@ run_status=$CLAUDE_STATUS
 
 if is_transient_api_error "$(cat "$CLAUDE_OUTPUT_FILE")"; then
     echo "Transient API error detected — resuming session once via claude -c" >&2
-    # Resume the most recent conversation in cwd.  --append-system-prompt is
+    # Resume the most recent conversation in cwd.  --append-system-prompt-file is
     # intentionally omitted: -c restores the original session (system prompt
     # included) and re-appending would duplicate it.  The C# LSP decision is
     # reused as-is (plugins are not part of the session); no second restore.
@@ -1356,6 +1440,7 @@ if is_transient_api_error "$(cat "$CLAUDE_OUTPUT_FILE")"; then
     run_claude -c -p "$WORKER_PROMPT" \
         "${CAPABILITY_CLAUDE_ARGS[@]}" \
         "${REVIEW_CLAUDE_ARGS[@]}" \
+        "${IMAGES_CLAUDE_ARGS[@]}" \
         "${AUDIT_CLAUDE_ARGS[@]}" \
         --output-format stream-json \
         --verbose \

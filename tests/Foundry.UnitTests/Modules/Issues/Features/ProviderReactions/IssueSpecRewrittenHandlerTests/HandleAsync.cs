@@ -129,6 +129,19 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenTheIssueIsMarkReadyPending_QueuesTriageHoldingItsBranchAndPullRequest()
+    {
+        // Arrange
+        Seed(Builder().MarkReadyPending());
+
+        // Act
+        Issue issue = await HandleAsync_();
+
+        // Assert
+        AssertQueuedForTriageHolding(issue, OpenWork.Of(Branch, PullRequest));
+    }
+
+    [Fact]
     public async Task WhenTheIssueIsRevisionFailed_QueuesTriageHoldingItsBranchAndPullRequest()
     {
         // Arrange

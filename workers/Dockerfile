@@ -65,6 +65,10 @@ COPY package-sources.sh /opt/foundry/package-sources.sh
 RUN chmod 444 /opt/foundry/package-sources.sh
 COPY scan/scan.sh /opt/foundry/scan.sh
 RUN chmod 555 /opt/foundry/scan.sh
+# The Checks Run wrapper (ADR 0146): the command of a credential-free container that runs a repository's
+# .foundry/checks.sh. Read-only to node, like the scan.
+COPY checks/checks.sh /opt/foundry/checks.sh
+RUN chmod 555 /opt/foundry/checks.sh
 
 # Angular CLI
 RUN npm install -g @angular/cli@21

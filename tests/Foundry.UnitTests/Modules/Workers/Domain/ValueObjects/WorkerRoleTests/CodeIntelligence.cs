@@ -14,6 +14,7 @@ public sealed class CodeIntelligence
     [InlineData("review", true)]
     [InlineData("postmortem", false)]
     [InlineData("retrospective", false)]
+    [InlineData("vetting", false)]
     public void EachDispatchableRole_DeclaresWhetherItLoadsCodeIntelligence(string roleName, bool expected)
     {
         // Assert

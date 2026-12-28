@@ -1,4 +1,14 @@
-import { SuggestionListItem, formatFigure, leadReason, matchesFilters, stateParams } from './suggestion.model';
+import {
+  STATE_FILTERS,
+  SuggestionListItem,
+  formatFigure,
+  leadReason,
+  matchesFilters,
+  reworkCount,
+  stateLabel,
+  stateParams,
+} from './suggestion.model';
+import { buildVersion } from './testing/suggestion.fixture';
 
 const ITEM: SuggestionListItem = {
   id: 's-1',
@@ -17,6 +27,9 @@ const ITEM: SuggestionListItem = {
   sightings: 2,
   reRaised: false,
   createdAt: '2026-11-01T00:00:00Z',
+  vettingFailure: null,
+  stateWorkerRunId: null,
+  versions: [],
 };
 
 describe('suggestion model', () => {
@@ -27,6 +40,43 @@ describe('suggestion model', () => {
   ] as const)('sends the states of the %s filter', (filter, states) => {
     // Assert
     expect(stateParams(filter)).toEqual(states);
+  });
+
+  it('offers the Vetting filter right after Open and sends the vetting token', () => {
+    // Act
+    const values = STATE_FILTERS.map((f) => f.value);
+
+    // Assert
+    expect(values.indexOf('vetting')).toBe(values.indexOf('open') + 1);
+    expect(STATE_FILTERS.find((f) => f.value === 'vetting')?.label).toBe('Vetting');
+    expect(stateParams('vetting')).toEqual(['vetting']);
+  });
+
+  it('matches a vetting item to the Vetting filter only', () => {
+    // Arrange
+    const vetting: SuggestionListItem = { ...ITEM, state: 'vetting' };
+
+    // Assert
+    expect(matchesFilters(vetting, 'vetting', 'all')).toBe(true);
+    expect(matchesFilters(vetting, 'open', 'all')).toBe(false);
+  });
+
+  it('labels a known state and falls back to the raw token for an unknown one', () => {
+    // Assert
+    expect(stateLabel('vetting')).toBe('Vetting');
+    expect(stateLabel('on_hold')).toBe('on_hold');
+  });
+
+  it.each([
+    [[], 0],
+    [[0], 0],
+    [[0, 1, 2], 2],
+  ] as const)('counts the reworks of versions with rounds %j as %i', (rounds, count) => {
+    // Arrange
+    const item: SuggestionListItem = { ...ITEM, versions: rounds.map((round) => buildVersion({ round })) };
+
+    // Assert
+    expect(reworkCount(item)).toBe(count);
   });
 
   it('matches withdrawn and stale items to the Withdrawn / Stale view only', () => {

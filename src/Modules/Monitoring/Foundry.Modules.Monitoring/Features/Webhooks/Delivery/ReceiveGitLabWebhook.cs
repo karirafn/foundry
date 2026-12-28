@@ -24,7 +24,7 @@ internal static class ReceiveGitLabWebhook
 {
     internal sealed class Handler(
         DbContext dbContext,
-        IIssueQueries issueQueries,
+        IIssuePollQueries issuePollQueries,
         ITriageFailedIssueQueries triageFailedQueries,
         ISpecWatchedIssueQueries specWatchedQueries,
         WebhookNudgeQueue nudgeQueue,
@@ -78,7 +78,7 @@ internal static class ReceiveGitLabWebhook
 
             WebhookTrackingContext tracked = GitLabWebhookEventMapper.NeedsTrackingContext(objectKind)
                 ? await WebhookDelivery.LoadTrackingContextAsync(
-                    issueQueries,
+                    issuePollQueries,
                     triageFailedQueries,
                     specWatchedQueries,
                     repository.Id,
@@ -115,6 +115,7 @@ internal static class ReceiveGitLabWebhook
                     HttpRequest request,
                     Handler handler,
                     CancellationToken cancellationToken) => handler.HandleAsync(hookId, request, cancellationToken))
+                .AllowAnonymous()
                 .ExcludeFromDescription();
         }
     }

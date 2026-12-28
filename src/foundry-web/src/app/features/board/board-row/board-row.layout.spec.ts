@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { page } from 'vitest/browser';
@@ -61,6 +62,13 @@ function issue(id: string, overrides: Partial<IssueSummary> = {}): IssueSummary 
       <fd-lifecycle-bar rowBar [lifecycle]="blocked.lifecycle!" />
       <span rowMarker>Waiting on blockers</span>
     </fd-board-row>
+    <fd-board-row id="conflict" [issue]="conflict">
+      <span rowLead>PR ready</span>
+      <fd-lifecycle-bar rowBar [lifecycle]="conflict.lifecycle!" />
+      <span rowMarker>waiting 2d</span>
+      <span rowExplanation>Ready for your review</span>
+      <button rowAction type="button" class="action">Open PR</button>
+    </fd-board-row>
   </div>`,
 })
 class HostComponent {
@@ -68,9 +76,15 @@ class HostComponent {
   readonly plain = issue('plain');
   readonly pipeline = issue('pipeline', { state: 'queued' });
   readonly blocked = issue('blocked', { waitsOnBlockers: true });
+  readonly conflict = issue('conflict', {
+    issueNumber: 123456,
+    title: 'An extremely long issue title that keeps going well past any row width '.repeat(6),
+    conflictWaitsFor: 654321,
+  });
 }
 
 function render(): HTMLElement {
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(HostComponent);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
@@ -162,5 +176,71 @@ describe('board row grid', () => {
     const row = el.querySelector<HTMLElement>('#needs .board-row')!.getBoundingClientRect();
     const action = el.querySelector<HTMLElement>('#needs .action')!.getBoundingClientRect();
     expect(action.right).toBeLessThanOrEqual(row.right);
+  });
+
+  it.each([320, 759, 1280])('keeps the conflict badge inside a row with a very long title at %ipx', async (width) => {
+    // Arrange
+    await page.viewport(width, 800);
+
+    // Act
+    const el = render();
+
+    // Assert
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    const row = el.querySelector<HTMLElement>('#conflict .board-row')!.getBoundingClientRect();
+    const badge = el.querySelector<HTMLElement>('#conflict .board-row__conflict')!.getBoundingClientRect();
+    const why = el.querySelector<HTMLElement>('#conflict .board-row__why')!.getBoundingClientRect();
+    expect([
+      badge.left >= row.left,
+      badge.right <= row.right,
+      badge.bottom <= row.bottom,
+      badge.top >= why.bottom,
+    ]).toEqual([true, true, true, true]);
+  });
+
+  it('gives each bar step the full height of line 1, touching its neighbours', async () => {
+    // Arrange
+    await page.viewport(1280, 800);
+
+    // Act
+    const el = render();
+
+    // Assert
+    const steps = Array.from(el.querySelectorAll<HTMLElement>('#plain-needs .bar__step')).map((s) =>
+      s.getBoundingClientRect(),
+    );
+    expect(steps.every((r) => r.height >= 32)).toBe(true);
+    expect(steps.slice(1).every((r, i) => Math.abs(r.left - steps[i].right) <= 0.5)).toBe(true);
+  });
+
+  it('keeps the drawn first and last segments at the bar link\'s edges', async () => {
+    // Arrange
+    await page.viewport(1280, 800);
+
+    // Act
+    const el = render();
+
+    // Assert
+    const link = el.querySelector<HTMLElement>('#plain-needs .board-row__bar-link')!.getBoundingClientRect();
+    const segs = el.querySelectorAll<HTMLElement>('#plain-needs .bar__segment');
+    expect(Math.abs(segs[0].getBoundingClientRect().left - link.left)).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(segs[segs.length - 1].getBoundingClientRect().right - link.right),
+    ).toBeLessThanOrEqual(0.5);
+  });
+
+  it('keeps the drawn segments 3px apart and 6px or 10px tall', async () => {
+    // Arrange
+    await page.viewport(1280, 800);
+
+    // Act
+    const el = render();
+
+    // Assert
+    const segs = Array.from(el.querySelectorAll<HTMLElement>('#plain-needs .bar__segment')).map((s) =>
+      s.getBoundingClientRect(),
+    );
+    expect(segs.slice(1).every((r, i) => Math.abs(r.left - segs[i].right - 3) <= 0.5)).toBe(true);
+    expect(segs.map((r) => r.height)).toEqual([6, 6, 10, 6]);
   });
 });

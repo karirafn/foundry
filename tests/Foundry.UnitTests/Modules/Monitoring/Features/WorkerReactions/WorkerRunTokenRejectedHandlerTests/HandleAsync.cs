@@ -1,4 +1,5 @@
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Issues.Features;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Domain.Entities;
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
@@ -219,7 +220,8 @@ public sealed class HandleAsync : IAsyncDisposable
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<FoundryDbContext>());
         services.AddLogging();
         services.AddSingleton<TimeProvider>(new FakeTimeProvider(Now));
-        services.AddScoped<IIssueQueries>(_ => new StubIssueQueries());
+        services.AddScoped<IIssuePollQueries>(sp =>
+            new IssuePollQueries(sp.GetRequiredService<DbContext>(), new NullGlobalSettingsQueries()));
         services.AddScoped<IDomainEventDispatcher, NullDomainEventDispatcher>();
         services.AddScoped<IIntegrationEventDispatcher, NullIntegrationEventDispatcher>();
         services.AddScoped<IIssueProviderFactory, NoProviderFactory>();
@@ -232,6 +234,10 @@ public sealed class HandleAsync : IAsyncDisposable
         services.AddScoped<AccountTokenVerdicts>();
         services.AddSingleton(new WebhookNudgeQueue(NullLogger<WebhookNudgeQueue>.Instance));
         services.AddScoped<PostedCommentRegistry>();
+        services.AddScoped<BranchRuleEnforcer>();
+        services.AddSingleton<Foundry.UnitTests.Fakes.Workers.FakeChecksRuns>();
+        services.AddSingleton<Foundry.Modules.Workers.Contracts.Queries.IChecksRunQueries>(sp => sp.GetRequiredService<Foundry.UnitTests.Fakes.Workers.FakeChecksRuns>());
+        services.AddSingleton<Foundry.Modules.Workers.Contracts.Commands.IChecksRunner>(sp => sp.GetRequiredService<Foundry.UnitTests.Fakes.Workers.FakeChecksRuns>());
         services.AddScoped<RepositoryPoller>();
 
         return services.BuildServiceProvider();

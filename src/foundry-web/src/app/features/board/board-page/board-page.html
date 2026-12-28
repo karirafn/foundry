@@ -1,40 +1,39 @@
 <fd-connection-gate [reload]="reload" [upToDate]="upToDate">
   <ng-template>
     <section class="board-page" aria-labelledby="board-heading">
-      <header class="board-page__header" [attr.inert]="sheetCoversBoard() ? '' : null">
-        <h1 #heading id="board-heading" class="board-page__heading" tabindex="-1">Board</h1>
+      <header class="board-page__header">
+        <div class="board-page__intro">
+          <h1 #heading id="board-heading" class="board-page__heading" tabindex="-1">Board</h1>
+          <p class="board-page__lead">What Foundry is working on, and what needs you.</p>
+        </div>
         <fd-dispatch-controls />
       </header>
 
       @if (issueService.loadError()) {
-        <div class="board-page__error" role="alert">
-          <span>Couldn't load the board.</span>
-          <button type="button" class="board-page__retry" (click)="retryLoad()">Retry</button>
-        </div>
+        <fd-load-error [message]="issueService.loadError()!" (retry)="retryLoad()" />
       } @else if (empty()) {
-        <p class="board-page__empty">
-          Nothing is in flight. Add the <code>{{ triggerLabel }}</code> label to an issue to start
-          work.
-        </p>
+        <fd-empty-state title="Nothing in flight">
+          <p class="board-page__empty-detail">
+            Add the <code>{{ triggerLabel }}</code> label to an issue to start work.
+          </p>
+        </fd-empty-state>
       } @else if (loading()) {
-        <div class="board" role="status" aria-busy="true">
-          <span class="sr-only">Loading the board…</span>
-          <div class="board-page__skeleton" aria-hidden="true"></div>
-          <div class="board-page__skeleton" aria-hidden="true"></div>
-        </div>
+        <fd-skeleton label="Loading the board…" [count]="5" />
       } @else {
         @let groups = board.groups();
-        <div
-          class="board"
-          [class.board--glided]="board.glided()"
-          [attr.inert]="sheetCoversBoard() ? '' : null"
-        >
+        @if (liveCounts().needs + liveCounts().started + liveCounts().queue > 0) {
+          <fd-started-bar
+            [needs]="liveCounts().needs"
+            [started]="liveCounts().started"
+            [queue]="liveCounts().queue"
+          />
+        }
+        <div class="board" [class.board--glided]="board.glided()">
           @if (groups.alerts.length > 0 || groups.needs.length > 0) {
             <fd-needs-group
               [alerts]="groups.alerts"
               [items]="groups.needs"
               [now]="now()"
-              (open)="openCard($event)"
             />
           }
           @let audit = groups.audit;
@@ -42,7 +41,6 @@
             [items]="groups.started"
             [audit]="audit?.band === 'started' ? audit : null"
             [now]="now()"
-            (open)="openCard($event)"
           />
           @if (groups.queue.length > 0 || audit?.band === 'queue') {
             <fd-queue-group
@@ -50,7 +48,6 @@
               [audit]="audit?.band === 'queue' ? audit : null"
               [orderStale]="issueService.queueOrderStale()"
               [now]="now()"
-              (open)="openCard($event)"
             />
           }
         </div>
@@ -60,23 +57,6 @@
       <div class="sr-only" role="status">{{ issueService.nextUpAnnouncement() }}</div>
       <div class="sr-only" role="status">{{ emptyAnnouncement() }}</div>
       <div class="sr-only" role="status">{{ staleQueueAnnouncement() }}</div>
-
-      <fd-side-sheet
-        [open]="selection.isOpen()"
-        [labelledBy]="paneTitleId"
-        [closeButton]="false"
-        (dismissed)="selection.close()"
-      >
-        <ng-template>
-          @if (selection.paneId(); as id) {
-            <fd-issue-pane
-              [issueId]="id"
-              [summary]="selection.summary()"
-              (closed)="selection.close()"
-            />
-          }
-        </ng-template>
-      </fd-side-sheet>
     </section>
   </ng-template>
 </fd-connection-gate>

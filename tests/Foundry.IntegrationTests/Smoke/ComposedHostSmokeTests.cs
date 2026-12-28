@@ -106,9 +106,9 @@ public sealed class ComposedHostSmokeTests : IAsyncDisposable
         triageSpec.ShouldSatisfyAllConditions(
             () => triageSpec.EnvironmentVariables["WORKER_ROLE"].ShouldBe(WorkerRole.Triage.Name),
             () => triageSpec.EnvironmentVariables.ShouldNotContainKey("BRANCH_NAME"),
-            () => triageSpec.EnvironmentVariables["SYSTEM_PROMPT"]
+            () => triageSpec.SystemPrompt()
                 .ShouldContain($"<referenced-issue number=\"{FakeGitHub.BlockerNumber}\" relation=\"blocked_by\""),
-            () => triageSpec.EnvironmentVariables["SYSTEM_PROMPT"]
+            () => triageSpec.SystemPrompt()
                 .ShouldContain($"<open-issue number=\"{FakeGitHub.RelatedOpenIssueNumber}\">"));
         (await GetIssueAsync(ct)).ShouldBeOfType<TriageInProgressIssue>();
 
@@ -130,7 +130,7 @@ public sealed class ComposedHostSmokeTests : IAsyncDisposable
             () => activeRun.Image.ShouldNotBeNullOrEmpty(),
             () => spec.EnvironmentVariables["WORKER_ROLE"].ShouldBe(WorkerRole.Implement.Name),
             () => spec.EnvironmentVariables["ISSUE_NUMBER"].ShouldBe($"{FakeGitHub.IssueNumber}"),
-            () => spec.EnvironmentVariables["SYSTEM_PROMPT"].ShouldNotBeNullOrWhiteSpace(),
+            () => spec.SystemPrompt().ShouldNotBeNullOrWhiteSpace(),
             () => spec.EnvironmentVariables["WORKER_PROMPT"].ShouldNotBeNullOrWhiteSpace());
         (await GetIssueAsync(ct)).ShouldBeOfType<InProgressIssue>();
 

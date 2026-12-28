@@ -73,6 +73,7 @@ public static class ImprovementModule
         services.AddIntegrationEventHandler<SuggestionVettingCompleted, SuggestionVettingCompletedHandler>();
         services.AddIntegrationEventHandler<SuggestionVettingFailed, SuggestionVettingFailedHandler>();
         services.AddCommandHandler<RetryVetting.Command, SuggestionSummary, RetryVetting.Handler>();
+        services.AddHostedService<UnvettedSuggestionRouter>();
 
         return services;
     }

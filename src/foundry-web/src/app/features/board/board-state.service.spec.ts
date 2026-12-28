@@ -926,22 +926,6 @@ describe('BoardStateService', () => {
       expect(start).not.toHaveBeenCalled();
       expect(h.service.groups().audit).toMatchObject({ band: 'started', moved: true });
     });
-
-    it('skips the glide while the side sheet covers the board', async () => {
-      // Arrange
-      const h = setup();
-      load(h, []);
-      await pushAudit(h, REQUESTED_AUDIT);
-      const start = stubViewTransition();
-      h.service.sheetCoversBoard.set(true);
-
-      // Act
-      await pushAudit(h, CLAIMED_AUDIT);
-
-      // Assert
-      expect(start).not.toHaveBeenCalled();
-      expect(h.service.groups().audit?.band).toBe('started');
-    });
   });
 
   it('still shows a card with an unknown stage, without a warning', () => {

@@ -95,4 +95,31 @@ public sealed class Serialization
         // Assert
         deserialized.ShouldBeOfType<RepositoryEligibility.Eligible>();
     }
+
+    [Fact]
+    public void WhenEligibleLegacyJsonWithoutThePlanLimitFlag_DeserializesWithBranchRulesOffered()
+    {
+        // Arrange
+        const string legacyJson = """{"$type":"eligible"}""";
+
+        // Act
+        RepositoryEligibility? deserialized = JsonSerializer.Deserialize<RepositoryEligibility>(legacyJson, Options);
+
+        // Assert
+        deserialized.ShouldBeOfType<RepositoryEligibility.Eligible>().BranchRulesUnavailableOnPlan.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void WhenEligibleWithBranchRulesUnavailableOnPlan_RoundTripsTheFlag()
+    {
+        // Arrange
+        RepositoryEligibility eligibility = new RepositoryEligibility.Eligible(branchRulesUnavailableOnPlan: true);
+
+        // Act
+        string json = JsonSerializer.Serialize(eligibility, Options);
+        RepositoryEligibility? deserialized = JsonSerializer.Deserialize<RepositoryEligibility>(json, Options);
+
+        // Assert
+        deserialized.ShouldBeOfType<RepositoryEligibility.Eligible>().BranchRulesUnavailableOnPlan.ShouldBeTrue();
+    }
 }

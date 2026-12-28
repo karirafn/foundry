@@ -153,4 +153,80 @@ public sealed class GetIssueNotesAsync
         // Assert
         result.IsFailure.ShouldBeTrue();
     }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task WhenProviderAnswersA5xx_ReturnsATransientError(HttpStatusCode status)
+    {
+        // Arrange
+        FakeHandler handler = new(status, "{}");
+        GitLabHttpClient sut = BuildSut(handler);
+
+        // Act
+        Result<IReadOnlyList<ProviderComment>> result = await sut.GetIssueNotesAsync(
+            ValidBaseUrl, ValidSlug, 3, ValidToken, CancellationToken.None);
+
+        // Assert
+        Error error = result.ShouldBeOfType<Result<IReadOnlyList<ProviderComment>>.Failure>().Error;
+        error.ShouldSatisfyAllConditions(
+            () => error.Kind.ShouldBe(ErrorKind.Transient),
+            () => error.Code.ShouldBe("GitLab.UnexpectedStatusCode"),
+            () => error.Message.ShouldBe($"GitLab API returned unexpected status code {(int)status}."));
+    }
+
+    [Fact]
+    public async Task WhenProviderAnswers429_ReturnsATransientRateLimitError()
+    {
+        // Arrange
+        FakeHandler handler = new(HttpStatusCode.TooManyRequests, "{}");
+        GitLabHttpClient sut = BuildSut(handler);
+
+        // Act
+        Result<IReadOnlyList<ProviderComment>> result = await sut.GetIssueNotesAsync(
+            ValidBaseUrl, ValidSlug, 3, ValidToken, CancellationToken.None);
+
+        // Assert
+        Error error = result.ShouldBeOfType<Result<IReadOnlyList<ProviderComment>>.Failure>().Error;
+        error.ShouldSatisfyAllConditions(
+            () => error.Kind.ShouldBe(ErrorKind.Transient),
+            () => error.Code.ShouldBe("GitLab.RateLimitExhausted"));
+    }
+
+    [Fact]
+    public async Task WhenProviderAnswersARateLimited403_ReturnsATransientRateLimitError()
+    {
+        // Arrange
+        FakeHandler handler = new(HttpStatusCode.Forbidden, "{}");
+        handler.ResponseHeaders.Add("RateLimit-Remaining", "0");
+        GitLabHttpClient sut = BuildSut(handler);
+
+        // Act
+        Result<IReadOnlyList<ProviderComment>> result = await sut.GetIssueNotesAsync(
+            ValidBaseUrl, ValidSlug, 3, ValidToken, CancellationToken.None);
+
+        // Assert
+        Error error = result.ShouldBeOfType<Result<IReadOnlyList<ProviderComment>>.Failure>().Error;
+        error.ShouldSatisfyAllConditions(
+            () => error.Kind.ShouldBe(ErrorKind.Transient),
+            () => error.Code.ShouldBe("GitLab.RateLimitExhausted"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, ErrorKind.Unauthorized)]
+    [InlineData(HttpStatusCode.NotFound, ErrorKind.NotFound)]
+    [InlineData(HttpStatusCode.Forbidden, ErrorKind.Unknown)]
+    public async Task WhenProviderAnswersAPermanentStatus_KeepsItsKind(HttpStatusCode status, ErrorKind expectedKind)
+    {
+        // Arrange
+        FakeHandler handler = new(status, "{}");
+        GitLabHttpClient sut = BuildSut(handler);
+
+        // Act
+        Result<IReadOnlyList<ProviderComment>> result = await sut.GetIssueNotesAsync(
+            ValidBaseUrl, ValidSlug, 3, ValidToken, CancellationToken.None);
+
+        // Assert
+        result.ShouldBeOfType<Result<IReadOnlyList<ProviderComment>>.Failure>().Error.Kind.ShouldBe(expectedKind);
+    }
 }

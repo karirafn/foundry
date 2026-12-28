@@ -300,7 +300,8 @@ internal sealed class WorkerRunPublisher(
             run,
             issue,
             PullRequestDescription.TryCreate(run.PullRequestDescriptionDraft),
-            await ChooseShownImagesAsync(run, cancellationToken));
+            await ChooseShownImagesAsync(run, cancellationToken),
+            pullRequestUrl: null);
 
         Result<string> opened = await runPublishingCommands.OpenPullRequestAsync(
             run.MonitoredRepositoryId,
@@ -348,7 +349,8 @@ internal sealed class WorkerRunPublisher(
             run.GenericFindings,
             run.FalsePositiveConfirmation,
             run.Screenshots,
-            run.ScreenshotRequirement);
+            run.ScreenshotRequirement,
+            pullRequestUrl);
 
         Result posted = await runPublishingCommands.PostRunSummaryAsync(
             run.MonitoredRepositoryId,
@@ -404,7 +406,12 @@ internal sealed class WorkerRunPublisher(
             return Result.Ok();
         }
 
-        string body = BuildPullRequestText(run, issue, description, await ChooseShownImagesAsync(run, cancellationToken)).Body;
+        string body = BuildPullRequestText(
+            run,
+            issue,
+            description,
+            await ChooseShownImagesAsync(run, cancellationToken),
+            pullRequestUrl).Body;
 
         Result updated = await runPublishingCommands.UpdatePullRequestBodyAsync(
             run.MonitoredRepositoryId,
@@ -455,7 +462,8 @@ internal sealed class WorkerRunPublisher(
         PublishingRun run,
         IssueDetail issue,
         PullRequestDescription? description,
-        IReadOnlyList<Screenshot.Attached> shownImages) =>
+        IReadOnlyList<Screenshot.Attached> shownImages,
+        string? pullRequestUrl) =>
         PullRequestText.Build(
             KindOf(issue.Kind.Kind),
             PullRequestSummary.TryCreate(run.PullRequestSummary),
@@ -468,7 +476,8 @@ internal sealed class WorkerRunPublisher(
             run.FalsePositiveConfirmation,
             run.Screenshots,
             run.ScreenshotRequirement,
-            shownImages);
+            shownImages,
+            pullRequestUrl);
 
     // The body keeps the latest images when this run attached none (a checks_fix run changes no UI). Branches are not
     // filtered, so a pull request opened after a closed one still finds the set. An earlier run's failed uploads are not

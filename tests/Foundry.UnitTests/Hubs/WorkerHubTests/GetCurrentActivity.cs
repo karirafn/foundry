@@ -152,6 +152,11 @@ public sealed class GetCurrentActivity
             => Task.FromResult(Foundry.Shared.Result<WorkerRunDetail>.Fail(
                 new Foundry.Shared.Error("Test.NotFound", "Not found")));
 
+        public Task<IReadOnlyList<IssueRunSummary>> GetRunsForIssueAsync(
+            Guid issueId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<IssueRunSummary>>([]);
+
         public Task<WorkerRunLogResult> GetWorkerRunLogAsync(
             Guid workerRunId,
             CancellationToken cancellationToken)

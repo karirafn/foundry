@@ -89,7 +89,7 @@ public sealed class PullRequestScreenshots
                 new DispatchContext.Fresh(Branch),
                 Issue,
                 timeoutMinutes: 120,
-                toolchain: BrowserImage)
+                toolchain: BrowserImage, defaultBranchHead: CommitShaFixtures.DefaultBranchHead)
             .ShouldBeOfType<Result<string>.Success>().Value;
 
         // Assert
@@ -162,7 +162,7 @@ public sealed class PullRequestScreenshots
                 context,
                 Issue,
                 timeoutMinutes: 120,
-                toolchain: toolchain,
+                toolchain: toolchain, defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
                 screenshots: screenshots)
             .ShouldBeOfType<Result<string>.Success>().Value;
 }

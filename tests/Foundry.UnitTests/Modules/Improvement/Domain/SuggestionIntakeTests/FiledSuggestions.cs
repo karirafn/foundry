@@ -16,7 +16,7 @@ public sealed class FiledSuggestions
 
     private static Suggestion Filed()
     {
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1)).ShouldBeTrue();
         return suggestion;
     }
@@ -47,7 +47,7 @@ public sealed class FiledSuggestions
     public void WhenARetrospectiveSupersedesAnOpenSuggestionByAFiledOne_WithdrawsTheOpenOne()
     {
         // Arrange
-        Suggestion open = Raise(E1);
+        Suggestion open = RaiseOpen(E1);
         Suggestion filed = Filed();
 
         // Act

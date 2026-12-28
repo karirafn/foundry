@@ -1,8 +1,10 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { SuggestionListComponent, SuggestionOpenRequest } from './suggestion-list';
 import { SuggestionListItem } from '../suggestion.model';
-import { buildItem } from '../testing/suggestion.fixture';
+import { buildItem, buildVersion } from '../testing/suggestion.fixture';
 
 @Component({
   imports: [SuggestionListComponent],
@@ -12,6 +14,7 @@ import { buildItem } from '../testing/suggestion.fixture';
     [showStateReason]="showReason()"
     [selectedId]="selectedId()"
     (open)="opened.push($event)"
+    (changed)="changed.push($event)"
   />`,
 })
 class HostComponent {
@@ -20,6 +23,7 @@ class HostComponent {
   readonly view = signal<'pending' | 'all'>('all');
   readonly selectedId = signal<string | null>(null);
   readonly opened: SuggestionOpenRequest[] = [];
+  readonly changed: SuggestionListItem[] = [];
 }
 
 async function render(
@@ -36,6 +40,10 @@ async function render(
 }
 
 describe('SuggestionListComponent', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+  });
+
   it('renders the rows in the order given, without re-sorting', async () => {
     // Arrange
     const items = [
@@ -256,5 +264,179 @@ describe('SuggestionListComponent', () => {
     // Assert
     const summary = el.querySelector<HTMLElement>('.suggestion-row__summary')!;
     expect(getComputedStyle(summary).overflow).toBe('hidden');
+  });
+
+  describe('vetting', () => {
+    function textOf(node: Element | null | undefined): string {
+      return (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    }
+
+    const reworked = (): SuggestionListItem =>
+      buildItem({
+        title: 'Third title',
+        versions: [
+          buildVersion({ round: 0, title: 'First title' }),
+          buildVersion({
+            round: 1,
+            title: 'Second title',
+            vetterReason: 'The premise was half right.',
+            vettingRunId: 'vet-1',
+          }),
+          buildVersion({
+            round: 2,
+            title: 'Third title',
+            vetterReason: 'The target was wrong.',
+            vettingRunId: 'vet-2',
+          }),
+        ],
+      });
+
+    it('shows a vetting suggestion under a Vetting chip', async () => {
+      // Act
+      const { el } = await render([buildItem({ state: 'vetting' })]);
+
+      // Assert
+      const chip = el.querySelector('.suggestion-row__tag--state')!;
+      expect(textOf(chip)).toBe('Vetting');
+      expect(chip.getAttribute('data-state')).toBe('vetting');
+    });
+
+    it('shows an unknown state as its raw token', async () => {
+      // Act
+      const { el } = await render([buildItem({ state: 'on_hold' as SuggestionListItem['state'] })]);
+
+      // Assert
+      expect(textOf(el.querySelector('.suggestion-row__tag--state'))).toBe('on_hold');
+    });
+
+    it('shows a failed vetting with its reason and a Retry action', async () => {
+      // Act
+      const { el } = await render([
+        buildItem({ state: 'vetting', vettingFailure: 'usage_limit: the run ran out of budget' }),
+      ]);
+
+      // Assert
+      const failure = el.querySelector('.suggestion-vetting__failure')!;
+      expect(textOf(failure)).toContain('Vetting failed');
+      expect(textOf(failure)).toContain('usage_limit: the run ran out of budget');
+      expect(failure.querySelector('button')?.textContent?.trim()).toBe('Retry');
+    });
+
+    it('shows no failure while vetting has not failed', async () => {
+      // Act
+      const { el } = await render([buildItem({ state: 'vetting' })]);
+
+      // Assert
+      expect(el.querySelector('.suggestion-vetting__failure')).toBeNull();
+    });
+
+    it('retries the vetting and reports the suggestion the server returns', async () => {
+      // Arrange
+      const { fixture, el, host } = await render([
+        buildItem({ state: 'vetting', vettingFailure: 'crash: exit 1' }),
+      ]);
+      const http = TestBed.inject(HttpTestingController);
+
+      // Act
+      el.querySelector<HTMLButtonElement>('.suggestion-vetting__failure button')!.click();
+      const req = http.expectOne('/api/suggestions/s-1/vetting/retry');
+      req.flush(buildItem({ state: 'vetting', vettingFailure: null }));
+      await fixture.whenStable();
+
+      // Assert
+      expect(req.request.method).toBe('POST');
+      expect(host.changed.map((i) => i.vettingFailure)).toEqual([null]);
+    });
+
+    it('says why a retry failed and keeps the Retry action', async () => {
+      // Arrange
+      const { fixture, el } = await render([
+        buildItem({ state: 'vetting', vettingFailure: 'crash: exit 1' }),
+      ]);
+      const http = TestBed.inject(HttpTestingController);
+
+      // Act
+      el.querySelector<HTMLButtonElement>('.suggestion-vetting__failure button')!.click();
+      http
+        .expectOne('/api/suggestions/s-1/vetting/retry')
+        .flush(
+          { detail: 'The suggestion is not in vetting.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await fixture.whenStable();
+
+      // Assert
+      const failure = el.querySelector('.suggestion-vetting__failure')!;
+      expect(textOf(failure)).toContain('The suggestion is not in vetting.');
+      expect(failure.querySelector<HTMLButtonElement>('button')!.disabled).toBe(false);
+    });
+
+    it('labels a reworked suggestion with its rework count', async () => {
+      // Act
+      const { el } = await render([reworked()]);
+
+      // Assert
+      expect(textOf(el.querySelector('.suggestion-row__title'))).toBe('Third title');
+      expect(textOf(el.querySelector('.suggestion-row__tag--reworked'))).toBe('Reworked 2×');
+    });
+
+    it('shows no rework label or disclosure for a single version', async () => {
+      // Act
+      const { el } = await render([buildItem({ state: 'vetting' })]);
+
+      // Assert
+      expect(el.querySelector('.suggestion-row__tag--reworked')).toBeNull();
+      expect(el.querySelector('.suggestion-vetting__versions')).toBeNull();
+    });
+
+    it('lists each earlier version with the reason it was reworked and that run', async () => {
+      // Act
+      const { el } = await render([reworked()]);
+
+      // Assert
+      const disclosure = el.querySelector<HTMLDetailsElement>('details.suggestion-vetting__versions')!;
+      expect(disclosure.open).toBe(false);
+      expect(textOf(disclosure.querySelector('summary'))).toBe('Earlier versions (2)');
+      const versions = Array.from(disclosure.querySelectorAll('.suggestion-vetting__version'));
+      expect(versions.map((v) => textOf(v.querySelector('.suggestion-vetting__version-title')))).toEqual([
+        'First title',
+        'Second title',
+      ]);
+      expect(versions.map((v) => textOf(v.querySelector('.suggestion-vetting__version-reason')))).toEqual([
+        'Reworked: The premise was half right.',
+        'Reworked: The target was wrong.',
+      ]);
+      expect(versions.map((v) => textOf(v.querySelector('.transcript-link')))).toEqual([
+        'Vetting transcript',
+        'Vetting transcript',
+      ]);
+    });
+
+    it('shows a vetter\'s dismissal reason with a link to its run', async () => {
+      // Act
+      const { el } = await render([
+        buildItem({
+          state: 'dismissed',
+          stateReason: 'The premise is false.',
+          stateWorkerRunId: 'vet-3',
+        }),
+      ]);
+
+      // Assert
+      const dismissal = el.querySelector('.suggestion-vetting__dismissal')!;
+      expect(textOf(dismissal)).toContain('Dismissed by vetting: The premise is false.');
+      expect(textOf(dismissal.querySelector('.transcript-link'))).toBe('Vetting transcript');
+    });
+
+    it('links no run for a person\'s dismissal', async () => {
+      // Act
+      const { el } = await render([
+        buildItem({ state: 'dismissed', stateReason: 'Not wanted', stateWorkerRunId: null }),
+      ]);
+
+      // Assert
+      expect(el.querySelector('.suggestion-vetting__dismissal')).toBeNull();
+      expect(el.querySelector('.transcript-link')).toBeNull();
+    });
   });
 });

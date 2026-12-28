@@ -393,7 +393,7 @@ public sealed class RunAsync : IAsyncDisposable
         _dispatcher.Events.ShouldBeEmpty();
 
         ChecksPendingIssue checksPending = _dbContext.Set<Issue>().OfType<ChecksPendingIssue>().Single();
-        ReviewIssue review = checksPending.ToReview(new ChecksOutcome.Passed(), verifiedHeadSha: null, Start.AddMinutes(10));
+        ReviewIssue review = checksPending.ToReviewMarkedReady(new ChecksOutcome.Passed(), verifiedHeadSha: null, Start.AddMinutes(10));
         await _dbContext.TransitionAsync(checksPending, review, new CapturingDomainEventDispatcher(), TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();
         await RunStepAtAsync(Start.AddMinutes(11));

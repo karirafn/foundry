@@ -24,9 +24,11 @@ using Foundry.Shared.Infrastructure.DataProtection;
 using Foundry.Shared.Infrastructure.Http.Ingress;
 using Foundry.Shared.Infrastructure.Outbox;
 using Foundry.WebApi;
+using Foundry.WebApi.Access;
 using Foundry.WebApi.Hubs;
 using Foundry.WebApi.Persistence;
 
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +41,8 @@ const string DocGenerationEntryAssemblyName = "GetDocument.Insider";
 
 // GetDocument.Insider is the build-time OpenAPI doc generation tool entry point.
 // When running under it, skip startup logic that requires a live database or filesystem:
-// DataProtection key persistence, the OutboxRelayService background job, and startup migrations.
+// DataProtection key persistence, reading or creating the access key file, the OutboxRelayService background job,
+// and startup migrations.
 bool isDocGeneration = Assembly.GetEntryAssembly()?.GetName().Name == DocGenerationEntryAssemblyName;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -179,17 +182,18 @@ builder.Services.AddSingleton<IAgentActivityBroadcaster, SignalRAgentActivityBro
 // Must be registered AFTER AddCredentialsModule — the last AddSingleton wins for GetRequiredService.
 builder.Services.AddSingleton<IUsageSnapshotBroadcaster, SignalRUsageSnapshotBroadcaster>();
 
-builder.Services.AddCors(options =>
-{
+builder.Services.AddOperatorSession();
+builder.Services.AddDashboardOrigins();
+builder.Services.AddCors();
+builder.Services.AddOptions<CorsOptions>().Configure<DashboardOrigins>((options, dashboardOrigins) =>
     options.AddPolicy(AngularDevServerPolicy, policy =>
     {
         policy
-            .WithOrigins("http://localhost:4200")
+            .WithOrigins([.. dashboardOrigins.Origins])
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
-    });
-});
+    }));
 
 WebApplication app = builder.Build();
 
@@ -198,10 +202,12 @@ GlobalExceptionLogging.Install(app.Services.GetRequiredService<ILoggerFactory>()
 // Ingress port guard (ADR 0085): first in the pipeline so each ingress port (the public webhook port) exposes
 // nothing but its own path prefix, and no other port serves that prefix.
 app.UseIngressPortGuard();
+app.UseDashboardAccessGuard();
 app.UseExceptionHandler();
 
 if (!isDocGeneration)
 {
+    app.Services.GetRequiredService<AccessKey>();
     app.Services.GetRequiredService<HandlerDedupIdentityRegistry>().Validate();
 
     SqliteDataDirectory.EnsureExists(foundryConnectionString);
@@ -224,9 +230,12 @@ if (app.Environment.IsDevelopment())
 // Ingress ports are plain HTTP (the webhook port sits behind the operator's tunnel or reverse proxy, and workers reach the
 // package source proxy over the Docker host gateway); never redirect them.
 app.UseWhen(context => !IngressPortGuard.IsIngressPortRequest(context), branch => branch.UseHttpsRedirection());
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseStatusCodePages();
 
 app.MapDefaultEndpoints();
+app.MapOperatorSessionEndpoints();
 app.MapCredentialsEndpoints();
 app.MapIssuesEndpoints();
 app.MapMonitoringEndpoints();

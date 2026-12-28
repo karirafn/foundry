@@ -221,3 +221,55 @@ describe('barView', () => {
     expect(segments.filter((s) => s.motion !== null)).toEqual([]);
   });
 });
+
+describe('barView tips', () => {
+  it('names each step with its status, with no elapsed time', () => {
+    // Act
+    const segments = barView(IMPLEMENTING, null);
+
+    // Assert
+    expect(segments.map((s) => s.tip)).toEqual([
+      'Detected · Done',
+      'Triage · Done',
+      'Implement · Running',
+      'Publish · Upcoming',
+      'Rebase · Upcoming',
+      'Checks · Upcoming',
+      'Review · Off for this repository',
+      'Your review · Skipped',
+      'Merge · Upcoming',
+      'Resolved · Upcoming',
+    ]);
+  });
+
+  it('reads the post-mortem step off because Self-improvement is off', () => {
+    // Act
+    const segments = barView([step('postmortem', 'off', { actor: 'claude' })], null);
+
+    // Assert
+    expect(segments[0].tip).toBe('Post-mortem · Off: Self-improvement is off');
+  });
+
+  it('reads the step after a current queue wait as queued', () => {
+    // Act
+    const segments = barView(
+      withStatus(
+        withStatus(IMPLEMENTING, 'queued', { status: 'current', phase: 'waiting' }),
+        'implement',
+        { status: 'upcoming', phase: null },
+      ),
+      null,
+    );
+
+    // Assert
+    expect(segment(segments, 'implement').tip).toBe('Implement · Queued');
+  });
+
+  it('reads a finished issue as Resolved · Done', () => {
+    // Act
+    const segments = barView([step('done', 'current')], null);
+
+    // Assert
+    expect(segments[0].tip).toBe('Resolved · Done');
+  });
+});

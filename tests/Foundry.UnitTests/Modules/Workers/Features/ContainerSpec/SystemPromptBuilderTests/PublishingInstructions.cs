@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
@@ -181,17 +184,74 @@ public sealed class PublishingInstructions
             () => section.ShouldContain("DOCKER_HOST"));
     }
 
+    [Theory]
+    [InlineData("fresh")]
+    [InlineData("review-feedback")]
+    public void WhenBuilt_ThePublishingSectionStatesTheDiffGateRule(string variant)
+    {
+        // Act
+        string prompt = BuildPrompt(variant);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("Foundry's diff gate reverts every file you add or change that is binary or larger than 5 MiB. Git detects binary by a NUL byte in a file's first 8000 bytes"),
+            () => prompt.ShouldContain("or compiled output. Text formats such as SVG, CSS or JSON pass."),
+            () => prompt.ShouldContain("Do not commit such a file."),
+            () => prompt.ShouldContain("`- [ ] A person commits <path> before merge`. Put the file's source, size and sha256 (when known) in `notes`"),
+            () => prompt.ShouldContain("Never commit again a file that a `chore: revert files blocked by the Foundry diff gate` commit on the branch reverted; carry its `attention` item instead."));
+    }
+
+    [Fact]
+    public void WhenBuilt_TheDiffGateConstantsMatchThePublisherScript()
+    {
+        // Arrange
+        string script = File.ReadAllText(Path.Combine(RepositoryRoot.WorkersDirectory, "publisher", "publisher.sh"));
+        Match bytes = Regex.Match(script, @"^DIFF_GATE_MAX_FILE_BYTES=(\d+)\s*$", RegexOptions.Multiline);
+        Match subject = Regex.Match(script, "^DIFF_GATE_REVERT_SUBJECT=\"([^\"]+)\"\\s*$", RegexOptions.Multiline);
+
+        // Assert
+        (bytes.Success && subject.Success).ShouldBeTrue();
+        SystemPromptBuilder.DiffGateMaxFileBytes.ShouldBe(long.Parse(bytes.Groups[1].Value, CultureInfo.InvariantCulture));
+        SystemPromptBuilder.DiffGateRevertSubject.ShouldBe(subject.Groups[1].Value);
+    }
+
     [Fact]
     public void WhenBuilt_ThePublishingSectionCarriesTheTimeoutBudget()
     {
         // Act
         Result<string> result = SystemPromptBuilder.Build(
             Principles, 1, Template, ContextsByVariant["fresh"], Issue,
-            timeoutMinutes: 90, toolchain: ToolchainFixtures.With(docker: false, csharpLs: false));
+            timeoutMinutes: 90, toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead);
         string prompt = result.ShouldBeOfType<Result<string>.Success>().Value;
 
         // Assert
         prompt.ShouldContain("roughly 90 minutes of wall-clock budget");
+    }
+
+    private static readonly CommitSha DefaultBranchHead = CommitSha.From("9aaa1d3" + new string('0', 33));
+
+    [Theory]
+    [InlineData("fresh")]
+    [InlineData("review-feedback")]
+    [InlineData("rebase-conflict")]
+    public void WhenBuilt_ThePromptStatesOriginHeadAndForbidsFetching(string variant)
+    {
+        // Act
+        string prompt = BuildPrompt(variant);
+
+        // Assert
+        prompt.ShouldContain(SystemPromptBuilder.RenderNoFetchFact(DefaultBranchHead.Value));
+    }
+
+    [Fact]
+    public void WhenBuiltForRebaseConflict_TheConflictSectionCarriesTheStatement()
+    {
+        // Act
+        string prompt = BuildPrompt("rebase-conflict");
+
+        // Assert
+        string section = prompt[prompt.IndexOf(SystemPromptBuilder.RebaseConflictSectionMarker, StringComparison.Ordinal)..];
+        section.ShouldContain(SystemPromptBuilder.RenderNoFetchFact(DefaultBranchHead.Value));
     }
 
     private static string BuildPrompt(string variant, bool hasDocker = true)
@@ -204,7 +264,8 @@ public sealed class PublishingInstructions
             Issue,
             timeoutMinutes: 120,
             toolchain: ToolchainFixtures.With(docker: hasDocker, csharpLs: true),
-            clarifications: [new Clarification.Asked([new InputQuestion.Legacy("Which?", "Context.", "This one.")], ClarificationInput.FromComments("This one."), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, [])]);
+            clarifications: [new Clarification.Asked([new InputQuestion.Legacy("Which?", "Context.", "This one.")], ClarificationInput.FromComments("This one."), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, [])],
+            defaultBranchHead: DefaultBranchHead);
 
         return result.ShouldBeOfType<Result<string>.Success>().Value;
     }

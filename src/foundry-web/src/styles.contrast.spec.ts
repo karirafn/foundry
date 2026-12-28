@@ -104,6 +104,17 @@ describe('WCAG contrast — every --fd-text-* and --fd-graphic-* token', () => {
   }
 });
 
+describe('WCAG 1.4.11 Non-text Contrast — started bar segments against --fd-progress-track', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles.scss'), 'utf-8');
+  const track = parseHex(css, '--fd-progress-track');
+
+  for (const token of ['--fd-text-warning', '--fd-text-secondary']) {
+    it(`${token} meets 3:1 against --fd-progress-track`, () => {
+      expect(contrastRatio(parseHex(css, token), track)).toBeGreaterThanOrEqual(3);
+    });
+  }
+});
+
 // Machado, Oliveira & Fernandes (2009) simulation matrices at severity 1.0, applied to linear RGB.
 const CVD_SIMULATIONS: Record<string, number[][]> = {
   protanopia: [

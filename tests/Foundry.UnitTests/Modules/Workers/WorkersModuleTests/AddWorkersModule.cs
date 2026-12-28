@@ -20,9 +20,11 @@ using Foundry.Modules.Workers.Features.Runs;
 using Foundry.Modules.Workers.Infrastructure;
 using Foundry.Shared;
 using Foundry.UnitTests.Fakes.Workers;
+using Foundry.WebApi.Persistence;
 
 using DomainWorkerRunFailed = Foundry.Modules.Workers.Domain.Events.WorkerRunFailed;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.FileProviders;
@@ -151,6 +153,8 @@ public sealed class AddWorkersModule
         services.AddSingleton<ILoginSessionBroadcaster>(NullLoginSessionBroadcaster.Instance);
         services.AddSingleton<ILoginSessionState, NullLoginSessionState>();
         services.AddSingleton<IAgentActivityBroadcaster, NullAgentActivityBroadcaster>();
+        services.AddScoped<DbContext>(_ => new FoundryDbContext(
+            new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite("Data Source=:memory:").Options));
 
         // Act
         services.AddWorkersModule();
@@ -502,6 +506,8 @@ public sealed class AddWorkersModule
         // Arrange
         ServiceCollection services = new();
         services.AddScoped<IIntegrationEventDispatcher, NullIntegrationEventDispatcher>();
+        services.AddScoped<DbContext>(_ => new FoundryDbContext(
+            new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite("Data Source=:memory:").Options));
 
         // Act
         services.AddWorkersModule();

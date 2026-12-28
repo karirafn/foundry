@@ -11,9 +11,10 @@ permissions:
   contents: read
 
 jobs:
-  api:
+  api-changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    outputs:
+      api: ${{ steps.changes.outputs.api }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -33,30 +34,57 @@ jobs:
               - 'Directory.Packages.props'
               - '*.slnx'
 
+  api-tests:
+    needs: api-changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # The other leg excludes exactly the namespaces the monitoring and
+        # issues-workers legs select, so a new test namespace runs there
+        # without editing this workflow.
+        include:
+          - leg: unit
+            project: tests/Foundry.UnitTests
+            filter: ''
+          - leg: monitoring
+            project: tests/Foundry.IntegrationTests
+            filter: "--filter-namespace 'Foundry.IntegrationTests.Modules.Monitoring*'"
+          - leg: issues-workers
+            project: tests/Foundry.IntegrationTests
+            filter: "--filter-namespace 'Foundry.IntegrationTests.Modules.Issues*' 'Foundry.IntegrationTests.Modules.Workers*'"
+          - leg: other
+            project: tests/Foundry.IntegrationTests
+            filter: "--filter-not-namespace 'Foundry.IntegrationTests.Modules.Monitoring*' 'Foundry.IntegrationTests.Modules.Issues*' 'Foundry.IntegrationTests.Modules.Workers*'"
+    name: api-tests (${{ matrix.leg }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
       - name: Setup .NET
-        if: github.event_name == 'push' || steps.changes.outputs.api == 'true'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
         with:
           dotnet-version: 10.0.x
 
       - name: Restore
-        if: github.event_name == 'push' || steps.changes.outputs.api == 'true'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true'
         run: dotnet restore
 
       - name: Build
-        if: github.event_name == 'push' || steps.changes.outputs.api == 'true'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true'
         run: dotnet build --no-restore
 
       - name: Verify OpenAPI document is up to date
-        if: github.event_name == 'push' || steps.changes.outputs.api == 'true'
+        if: matrix.leg == 'unit' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true')
         run: git diff --exit-code -- src/Foundry.WebApi/openapi/v1.json
 
       - name: Test
-        if: github.event_name == 'push' || steps.changes.outputs.api == 'true'
-        run: dotnet test --no-build --hangdump --hangdump-timeout 20m --hangdump-type None --results-directory TestResults
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true'
+        run: dotnet test --project ${{ matrix.project }} --no-build --hangdump --hangdump-timeout 20m --hangdump-type None --results-directory TestResults ${{ matrix.filter }}
 
       - name: Print hang logs
-        if: failure() && (github.event_name == 'push' || steps.changes.outputs.api == 'true')
+        if: failure() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true')
         run: |
           shopt -s nullglob
           for log in TestResults/*_hang.log; do
@@ -64,6 +92,20 @@ jobs:
             cat "$log"
             echo "::endgroup::"
           done
+
+  # Branch protection requires a check named api. A job whose needed job fails
+  # is skipped, and a skipped required check does not block merging, so this
+  # gate runs always and fails on any failed or cancelled needed job.
+  api:
+    needs: [api-changes, api-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check API test results
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "A needed job failed or was cancelled: api-changes=${{ needs.api-changes.result }}, api-tests=${{ needs.api-tests.result }}"
+          exit 1
 
   web:
     runs-on: ubuntu-latest
@@ -145,11 +187,14 @@ jobs:
       - name: Install bats
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
         # npm-registry pin is reproducible across runner-image updates; apt version pins are not
-        run: sudo npm install -g "bats@$(node -p "require('./workers/package.json').dependencies.bats")"
+        run: |
+          sudo npm install -g "bats@$(node -p "require('./workers/package.json').dependencies.bats")"
+          # bats --jobs needs GNU parallel
+          command -v parallel >/dev/null || { sudo apt-get update && sudo apt-get install -y parallel; }
 
       - name: Run BATS suite
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
-        run: bats workers/tests/entrypoint.bats workers/tests/shared-hooks.bats workers/tests/language-rules-hook.bats workers/tests/toolchain.bats workers/tests/install_dotnet_sdks.bats workers/tests/scan.bats
+        run: bats --jobs "$(nproc)" workers/tests/entrypoint.bats workers/tests/shared-hooks.bats workers/tests/language-rules-hook.bats workers/tests/toolchain.bats workers/tests/install_dotnet_sdks.bats workers/tests/scan.bats
 
       - name: Build publisher image
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
@@ -169,7 +214,7 @@ jobs:
 
       - name: Run publisher BATS suite
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
-        run: bats workers/tests/publisher.bats
+        run: bats --jobs "$(nproc)" workers/tests/publisher.bats
 
       - name: Build base image
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
@@ -191,6 +236,10 @@ jobs:
           docker run --rm foundry-worker:ci bash -c '[ "$DISABLE_AUTOUPDATER" = "1" ] && [ "$CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" = "1" ]' \
             || { echo "FAIL: DISABLE_AUTOUPDATER and CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC must both be 1"; exit 1; }
           echo "PASS: auto-updater and nonessential traffic disabled"
+
+          docker run --rm foundry-worker:ci bash -c '[ "$BASH_DEFAULT_TIMEOUT_MS" = "1200000" ] && [ "$BASH_MAX_TIMEOUT_MS" = "2700000" ]' \
+            || { echo "FAIL: BASH_DEFAULT_TIMEOUT_MS must be 1200000 and BASH_MAX_TIMEOUT_MS 2700000"; exit 1; }
+          echo "PASS: Bash command timeouts raised"
 
       - name: Image contract check — playwright-core matches workers/package.json and drives the image's Chromium
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
@@ -610,6 +659,10 @@ jobs:
       - name: Check every path-filter pattern matches a tracked file
         if: github.event_name == 'push' || steps.changes.outputs.docs == 'true'
         run: bash scripts/check-ci-path-filters.sh
+
+      - name: Run dependency-PR update BATS suite
+        if: github.event_name == 'push' || steps.changes.outputs.docs == 'true'
+        run: bats scripts/tests/update-dependency-pr.bats
 
   login-integration:
     runs-on: ubuntu-latest

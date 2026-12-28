@@ -15,6 +15,9 @@ public abstract record BranchRebaseOutcome
     /// <summary>The branch already held the default-branch head; nothing was pushed.</summary>
     public sealed record UpToDate : BranchRebaseOutcome;
 
+    /// <summary>A conflict check found the branch rebases cleanly onto the default branch; nothing was pushed.</summary>
+    public sealed record Clean : BranchRebaseOutcome;
+
     /// <summary>The branch was rebased and pushed; <paramref name="HeadSha"/> is its new head.</summary>
     public sealed record Rebased(CommitSha HeadSha) : BranchRebaseOutcome;
 

@@ -37,19 +37,25 @@
 #             reached (the package-proxy pause's probe); see proxy_probe() below for its FOUNDRY_PROXY_PROBE line.
 #   rebase  — rebase a pull request's branch onto the default-branch head and push it with a lease, with no
 #             worker run and no Hand-off volume; see rebase() below for its FOUNDRY_REBASE line.
+#   restore — restore files the diff gate reverted, from the branch's own history, in one commit pushed with a lease on
+#             the head a person approved them against, with no worker run; its request lines are uploaded to
+#             <handoff>/in/restore/files.tsv. See restore() below for its FOUNDRY_RESTORE lines.
 #   audit   — for a run with no issue (the retrospective), whose input files Foundry uploads to <handoff>/in/audit/
 #             before the container starts (ADR 0138): with SOURCE_COMMIT, bundle that commit to <handoff>/in/source.bundle as refs/foundry/source, with
-#             Prepare's retries and FOUNDRY_BOOTSTRAP_FAILED sentinels. Prints one line per blob path, then:
+#             Prepare's retries and FOUNDRY_BOOTSTRAP_FAILED sentinels. With TARGET_CLONE_URL, then bundle that
+#             repository's default branch to <handoff>/in/target.bundle as refs/foundry/target, the same way. Prints:
 #               FOUNDRY_SOURCE_PATH <path>   (per blob path at SOURCE_COMMIT)
 #               FOUNDRY_SOURCE_READY         (or FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote, still exit 0)
+#               FOUNDRY_TARGET_PATH <path>   (per blob path at the target's default branch)
+#               FOUNDRY_TARGET_READY         (or FOUNDRY_TARGET_UNAVAILABLE no_default_branch, still exit 0)
 #               FOUNDRY_AUDIT_READY          (always last on success)
 #             See audit() below.
 #
-# Environment (prepare, publish, probe and rebase; audit only with SOURCE_COMMIT):
+# Environment (prepare, publish, probe, rebase and restore; audit only with SOURCE_COMMIT):
 #   CLONE_URL   — the repository's https clone URL (required)
 #   GIT_PAT     — the provider token, delivered to git only through GIT_ASKPASS (required)
 #   RUN_BRANCH  — the run's branch (prepare: existing branches only; publish: required; probe: unused;
-#                 rebase: the pull request's branch, required)
+#                 rebase and restore: the pull request's branch, required)
 # Proxy-probe mode only:
 #   PROXY_URL   — the proxy's base URL as a worker sees it (required); no token is used
 # Prepare mode only, both or neither:
@@ -60,7 +66,10 @@
 #   BASE_DEFAULT_SHA — the default-branch head recorded at Prepare (D)
 #   BASE_BRANCH_SHA  — the run-branch head recorded at Prepare; empty for a Fresh run
 #   AUTHOR_NAME, AUTHOR_EMAIL — the account identity every Run commit is rewritten to (rebase mode too: the
-#                    committer of every rebased commit, each of which keeps its author)
+#                    committer of every rebased commit, each of which keeps its author; restore mode too: the author
+#                    and committer of the restore commit)
+# Restore mode only:
+#   EXPECTED_HEAD    — the branch head the person approved the files against, 40 or 64 lowercase hex digits (required)
 #   CONFIRMED_FINDINGS — optional: the secret findings an operator confirmed as false positives (#899), one gitleaks
 #                    fingerprint per line, <commit>:<path>:<ruleId>:<line>. The scan suppresses exactly these; any
 #                    other finding still blocks the push. Unset or empty suppresses nothing.
@@ -70,6 +79,9 @@
 #                    <api>/projects/<url-encoded path>); with SCREENSHOTS only
 # Audit mode only:
 #   SOURCE_COMMIT    — optional: the source commit to bundle, 40 lowercase hex digits (needs CLONE_URL and GIT_PAT)
+#   TARGET_CLONE_URL — optional: the https clone URL of a repository whose default branch is bundled as the target
+#                    (needs TARGET_GIT_PAT; independent of SOURCE_COMMIT, CLONE_URL and GIT_PAT)
+#   TARGET_GIT_PAT   — the target repository's token, delivered to git only through GIT_ASKPASS
 # FOUNDRY_HANDOFF_DIR, FOUNDRY_WORK_DIR and FOUNDRY_SCREENSHOTS_DIR redirect /handoff, /work and /screenshots for the
 # bats suite only.
 set -eu
@@ -82,7 +94,7 @@ WORK_DIR="${FOUNDRY_WORK_DIR:-/work}"
 # redirects it for the bats suite only.
 GITLEAKS_CONFIG_FILE="${FOUNDRY_GITLEAKS_CONFIG:-/etc/foundry/gitleaks.toml}"
 ZERO_SHA=0000000000000000000000000000000000000000
-# The tag of the result line publish_failed prints; rebase mode sets FOUNDRY_REBASE, so the shared failure helpers
+# The tag of the result line publish_failed prints; rebase and restore modes set their own, so the shared failure helpers
 # (fail_git and those built on publish_failed) report on its own line.
 result_tag=FOUNDRY_PUBLISH
 
@@ -231,8 +243,8 @@ provider_attempt() {
     provider_git fetch --quiet --no-tags "$auth_url" $refspecs 2> "$git_err"
 }
 
-# fetch_from_provider [attempt] — runs <attempt> (default provider_attempt; audit passes source_attempt, which keeps
-# the same contract) until it succeeds, retrying an unreachable or transient failure (see
+# fetch_from_provider [attempt] — runs <attempt> (default provider_attempt; audit passes source_attempt and
+# target_attempt, which keep the same contract) until it succeeds, retrying an unreachable or transient failure (see
 # classify_error) after each of PROVIDER_RETRY_DELAYS. A permanent failure ends Prepare at stage=clone at once, a
 # rejected one at stage=rejected, and a refused one at stage=refused. When
 # every attempt failed, the last attempt's classification chooses the stage: unreachable, or fetch for transient.
@@ -443,6 +455,38 @@ source_attempt() {
     return 1
 }
 
+# target_attempt — one attempt at fetching the target repository's default branch as refs/foundry/target, with
+# provider_attempt's contract. A repository with no default branch (an empty one, or a branch deleted between the
+# ls-remote and the fetch) is not a failure here: it sets $target_missing and returns 0, so the run goes on without
+# the target.
+target_attempt() {
+    failed_step="could not reach the target repository"
+    target_refs="$(provider_git ls-remote --symref "$target_auth_url" HEAD 2> "$git_err")" || return 1
+
+    target_branch="$(printf '%s\n' "$target_refs" \
+        | awk -F '\t' '$2 == "HEAD" && sub(/^ref: refs\/heads\//, "", $1) { print $1; exit }')"
+    target_head="$(printf '%s\n' "$target_refs" | awk -F '\t' '$2 == "HEAD" && $1 ~ /^[0-9a-f]+$/ { print $1; exit }')"
+    if [ -z "$target_branch" ] || [ -z "$target_head" ]; then
+        target_missing=1
+        return 0
+    fi
+    if ! is_branch_name "$target_branch"; then
+        fail "the target repository's default branch name has unsupported characters"
+    fi
+
+    failed_step="fetching the target's default branch failed"
+    if provider_git fetch --quiet --no-tags "$target_auth_url" "+refs/heads/$target_branch:refs/foundry/target" 2> "$git_err"; then
+        return 0
+    fi
+    case "$(tr '[:upper:]' '[:lower:]' < "$git_err")" in
+        *"couldn't find remote ref"*)
+            target_missing=1
+            return 0
+            ;;
+    esac
+    return 1
+}
+
 # audit — the input files of a run with no issue are already in <handoff>/in/audit/ (packet.json, suggestions.json,
 # repositories.json and, optionally, track-record.json and friction.json): Foundry uploads them, owned by this uid, before the container
 # starts (ADR 0138), so this mode reads no input from the environment. With SOURCE_COMMIT (40 lowercase hex; needs
@@ -453,7 +497,15 @@ source_attempt() {
 #   FOUNDRY_SOURCE_READY
 # When the provider does not have the commit it writes no bundle and prints, still exiting 0:
 #   FOUNDRY_SOURCE_UNAVAILABLE commit_not_on_remote
-# Without SOURCE_COMMIT it prints the ready line only. On success the last stdout line is:
+# With TARGET_CLONE_URL (https; needs TARGET_GIT_PAT, which reaches git only through GIT_ASKPASS) it then fetches
+# that repository's default branch the same way, into its own fresh repository, writes <handoff>/in/target.bundle
+# holding it as refs/foundry/target, and prints one stdout line per blob path, then the ready line:
+#   FOUNDRY_TARGET_PATH <path>
+#   FOUNDRY_TARGET_READY
+# When the repository has no default branch it writes no bundle and prints, still exiting 0:
+#   FOUNDRY_TARGET_UNAVAILABLE no_default_branch
+# Each fetch gets the whole PROVIDER_RETRY_DELAYS schedule, so a target retry never repeats the finished source fetch.
+# Without SOURCE_COMMIT or TARGET_CLONE_URL it prints the ready line only. On success the last stdout line is:
 #   FOUNDRY_AUDIT_READY
 audit() {
     source_commit="${SOURCE_COMMIT:-}"
@@ -462,12 +514,23 @@ audit() {
         : "${CLONE_URL:?CLONE_URL is required with SOURCE_COMMIT}"
         : "${GIT_PAT:?GIT_PAT is required with SOURCE_COMMIT}"
         auth_url="$(make_clone_url "$CLONE_URL")" || fail "CLONE_URL must be an https:// URL"
+    fi
+    target_clone_url="${TARGET_CLONE_URL:-}"
+    if [ -n "$target_clone_url" ]; then
+        [ -n "${TARGET_GIT_PAT:-}" ] || fail "TARGET_GIT_PAT is required with TARGET_CLONE_URL"
+        target_auth_url="$(make_clone_url "$target_clone_url")" || fail "TARGET_CLONE_URL must be an https:// URL"
+    fi
 
+    if [ -n "$source_commit" ] || [ -n "$target_clone_url" ]; then
         ASKPASS_FILE="$(mktemp)"
         git_err="$(mktemp)"
         trap 'rm -f "$ASKPASS_FILE" "$git_err"' EXIT
-
+    fi
+    if [ -n "$source_commit" ]; then
         audit_source
+    fi
+    if [ -n "$target_clone_url" ]; then
+        audit_target
     fi
     printf 'FOUNDRY_AUDIT_READY\n'
 }
@@ -507,6 +570,39 @@ audit_source() {
     printf 'FOUNDRY_SOURCE_READY\n'
 }
 
+# audit_target — fetches the target's default branch, writes in/target.bundle and prints the target lines (see audit).
+audit_target() {
+    # The target has its own token: the helper prints $TARGET_GIT_PAT, never the source's $GIT_PAT.
+    printf '%s\n' "#!/bin/sh" 'printf "%s" "$TARGET_GIT_PAT"' > "$ASKPASS_FILE"
+    chmod 700 "$ASKPASS_FILE"
+
+    REPO_DIR="$WORK_DIR/target-repo"
+    rm -rf "$REPO_DIR"
+    git init --quiet --bare --template= "$REPO_DIR" 2> "$git_err" \
+        || fail "could not create the target's scratch repository: $(last_error)"
+    git -C "$REPO_DIR" config core.hooksPath /dev/null
+
+    target_missing=""
+    fetch_from_provider target_attempt
+    if [ -n "$target_missing" ]; then
+        echo "The target repository has no default branch to bundle (is it empty?)" >&2
+        printf 'FOUNDRY_TARGET_UNAVAILABLE no_default_branch\n'
+        return 0
+    fi
+
+    bundle_tmp="$HANDOFF_DIR/in/.target.bundle.tmp"
+    git -C "$REPO_DIR" bundle create "$bundle_tmp" refs/foundry/target > /dev/null 2> "$git_err" \
+        || fail "writing the target bundle failed: $(last_error)"
+    chmod 0644 "$bundle_tmp"
+    mv -f "$bundle_tmp" "$HANDOFF_DIR/in/target.bundle"
+
+    git -C "$REPO_DIR" -c core.quotePath=false ls-tree -r refs/foundry/target > "$WORK_DIR/target.tree" 2> "$git_err" \
+        || fail "listing the target paths failed: $(last_error)"
+    awk '{ tab = index($0, "\t"); split(substr($0, 1, tab - 1), meta, " ") }
+        meta[2] == "blob" { printf "FOUNDRY_TARGET_PATH %s\n", substr($0, tab + 1) }' "$WORK_DIR/target.tree"
+    printf 'FOUNDRY_TARGET_READY\n'
+}
+
 # ===========================================================================
 # Publish mode (ADR 0100, ADR 0101)
 #
@@ -524,7 +620,7 @@ audit_source() {
 # merge and revert commits excluded), then one line per file the Diff gate reverted, then one line per generic
 # finding (a match of a rule tagged foundry-generic, which is pushed for review; #956), sorted:
 #   FOUNDRY_RUN_COMMIT <sha> <subject>
-#   FOUNDRY_REVERTED_FILE reason=binary|oversized size=<bytes> path=<path>
+#   FOUNDRY_REVERTED_FILE reason=binary|oversized size=<bytes> blob=<blob id> sha256=<hex> mode=<mode> restored=<blob id>|none commit=<sha> path=<path>
 #   FOUNDRY_GENERIC_FINDING commit=<sha> line=<n> rule=<rule id> path=<path>
 # and, for published only, by one line per screenshot SCREENSHOTS names (see upload_screenshots):
 #   FOUNDRY_SCREENSHOT file=<name> url=<url>|error=<kind>
@@ -1130,8 +1226,9 @@ is_binary_blob() {
 # before them, in one commit on top of new_tip, and sets publish_tip to it (new_tip when nothing is blocked). The
 # content before the run is <D> for a rebased tip and <base> otherwise: restoring a rebased tip to <base> would undo
 # the default branch's own change to the path. A file that did not exist there is deleted; a deletion is never
-# gated. Each reverted file is listed for the result:
-#   FOUNDRY_REVERTED_FILE reason=binary|oversized size=<bytes> path=<path; the last field, may hold spaces>
+# gated. Each reverted file is listed for the result, identifying the reverted bytes (blob, sha256 and mode of the path
+# at new_tip, and commit=new_tip, which holds them) and the blob the revert put back (none when it deleted the path):
+#   FOUNDRY_REVERTED_FILE reason=binary|oversized size=<bytes> blob=<blob id> sha256=<hex> mode=<mode> restored=<blob id>|none commit=<sha> path=<path; the last field, may hold spaces>
 revert_blocked_files() {
     publish_tip="$new_tip"
     : > "$reverted_lines"
@@ -1152,6 +1249,7 @@ revert_blocked_files() {
         # shellcheck disable=SC2086 # entry is "<mode> <type> <sha>".
         set -- $entry
         [ "$2" = blob ] || continue
+        mode="$1"
         blob="$3"
         before="$(tree_entry "$restore_point" "$path")"
         # Unchanged from the content before the run (changed, then changed back).
@@ -1168,14 +1266,20 @@ revert_blocked_files() {
             continue
         fi
 
-        printf 'FOUNDRY_REVERTED_FILE reason=%s size=%s path=%s\n' "$reason" "$size" "$path" >> "$reverted_lines"
+        sha256="$(scratch_git cat-file blob "$blob" | sha256sum)" \
+            || publish_failed transient "hashing the blocked file $path failed"
+        sha256="${sha256%% *}"
         # shellcheck disable=SC2086 # before is "<mode> <type> <sha>".
         set -- $before
         if [ "${2:-}" = blob ]; then
+            restored="$3"
             printf '%s %s\t%s\000' "$1" "$3" "$path" >> "$gate_index_info"
         else
+            restored=none
             printf '0 %s\t%s\000' "$ZERO_SHA" "$path" >> "$gate_index_info"
         fi
+        printf 'FOUNDRY_REVERTED_FILE reason=%s size=%s blob=%s sha256=%s mode=%s restored=%s commit=%s path=%s\n' \
+            "$reason" "$size" "$blob" "$sha256" "$mode" "$restored" "$new_tip" "$path" >> "$reverted_lines"
     done < "$gate_paths"
 
     if [ ! -s "$reverted_lines" ]; then
@@ -1194,7 +1298,7 @@ revert_blocked_files() {
     {
         printf '%s\n\n' "$DIFF_GATE_REVERT_SUBJECT"
         printf '%s\n\n' "Foundry's diff gate restored these files to their content before the run:"
-        sed 's/^FOUNDRY_REVERTED_FILE reason=\([a-z]*\) size=\([0-9]*\) path=\(.*\)$/- \3 (\1, \2 bytes)/' "$reverted_lines"
+        sed 's/^FOUNDRY_REVERTED_FILE reason=\([a-z]*\) size=\([0-9]*\) blob=[0-9a-f]* sha256=\([0-9a-f]*\) mode=[0-7]* restored=[0-9a-fnoe]* commit=[0-9a-f]* path=\(.*\)$/- \4 (\1, \2 bytes, sha256 \3)/' "$reverted_lines"
     } > "$gate_message"
 
     # Dated like the run tip, so publishing the same Run bundle again builds the same commit.
@@ -1518,8 +1622,14 @@ proxy_probe() {
 # AUTHOR_NAME <AUTHOR_EMAIL>. Nothing is pushed anywhere but the branch itself: a rebase carries no new work, so
 # there is no side branch.
 #
+# REBASE_CHECK_ONLY=1 asks only whether the branch would rebase cleanly: every step runs as above, but nothing is
+# pushed, so a check starts no CI. A clean rebase, or one whose every commit is already upstream, reports clean;
+# up_to_date, conflict, not_found and failed keep their meaning, and rebased, stale_head and force_push_protected never
+# occur.
+#
 # Stdout carries, last, exactly one result line Foundry parses:
 #   FOUNDRY_REBASE result=up_to_date
+#   FOUNDRY_REBASE result=clean (check only)
 #   FOUNDRY_REBASE result=rebased head=<sha>
 #   FOUNDRY_REBASE result=conflict
 #   FOUNDRY_REBASE result=already_upstream
@@ -1609,6 +1719,11 @@ rebase() {
     fi
     new_head="$(worktree_git rev-parse --verify HEAD)"
 
+    if [ "${REBASE_CHECK_ONLY:-}" = 1 ]; then
+        echo "Rebasing $run_branch onto $default_branch is clean; this is a check, so nothing is pushed" >&2
+        rebase_result clean
+    fi
+
     if [ "$new_head" = "$default_sha" ]; then
         echo "Every commit on $run_branch is already on $default_branch; nothing is pushed" >&2
         rebase_result already_upstream
@@ -1627,15 +1742,211 @@ rebase() {
     fail_git "pushing $run_branch failed"
 }
 
+# ===========================================================================
+# Restore mode (run-less, like rebase)
+#
+# Restores files the diff gate reverted, once a person allowed them: their bytes are taken only from the branch's own
+# history, where the run commit that the gate reverted still holds them, so the Publisher reaches nothing but the
+# provider's git host. The request is <handoff>/in/restore/files.tsv, one line per file:
+#   <blob id><TAB><sha256><TAB><mode><TAB><restored blob id|none><TAB><path; the last field, may hold spaces>
+# as the gate's FOUNDRY_REVERTED_FILE line reported it. The branch (RUN_BRANCH) is fetched into a fresh repository and
+# each file is checked: its blob must be reachable from the branch with content of that sha256, and its path at the head
+# must still hold what the gate restored (nothing for none). The head must be EXPECTED_HEAD, the head the person saw.
+# Only when every check passes is one commit made on the head with each blob at its path and mode, authored and
+# committed as AUTHOR_NAME <AUTHOR_EMAIL>, and pushed leased on EXPECTED_HEAD. It is never retried: the person approved
+# the files against that head.
+#
+# Stdout carries one refusal line per failing check, then, last, exactly one result line Foundry parses:
+#   FOUNDRY_RESTORE_REFUSED reason=stale_head
+#   FOUNDRY_RESTORE_REFUSED reason=blob_unreachable path=<path; the last field>
+#   FOUNDRY_RESTORE_REFUSED reason=path_changed path=<path; the last field>
+#   FOUNDRY_RESTORE result=pushed head=<sha> files=<n>
+#   FOUNDRY_RESTORE result=refused
+#   FOUNDRY_RESTORE result=failed kind=permanent|transient|unreachable|rejected|refused reason=<one line; the last field>
+# Exit status: 1 for failed, 0 otherwise.
+# ===========================================================================
+
+RESTORE_SUBJECT="chore: allow files reverted by the Foundry diff gate"
+
+restore_refused() {
+    printf 'FOUNDRY_RESTORE result=refused\n'
+    exit 0
+}
+
+# read_restore_request — validates every line of the request file into $restore_lines, one
+# "<blob>\t<sha256>\t<mode>\t<restored>\t<path>" per line, before any network call.
+read_restore_request() {
+    request_file="$HANDOFF_DIR/in/restore/files.tsv"
+    [ -f "$request_file" ] || publish_invalid "the restore request file is missing"
+    : > "$restore_lines"
+    : > "$restore_paths"
+    count=0
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%"$CARRIAGE_RETURN"}"
+        [ -n "$line" ] || continue
+        count=$((count + 1))
+        blob="${line%%"$TAB"*}"
+        rest="${line#*"$TAB"}"
+        sha256="${rest%%"$TAB"*}"
+        rest="${rest#*"$TAB"}"
+        mode="${rest%%"$TAB"*}"
+        rest="${rest#*"$TAB"}"
+        restored="${rest%%"$TAB"*}"
+        path="${rest#*"$TAB"}"
+        if [ "$path" = "$rest" ]; then
+            publish_invalid "restore request line $count does not have five fields"
+        fi
+        is_sha "$blob" || publish_invalid "restore request line $count has an invalid blob id"
+        printf '%s' "$sha256" | grep -Eqx '[0-9a-f]{64}' || publish_invalid "restore request line $count has an invalid sha256"
+        case "$mode" in
+            100644|100755) ;;
+            *) publish_invalid "restore request line $count has an unsupported mode" ;;
+        esac
+        if [ "$restored" != none ] && ! is_sha "$restored"; then
+            publish_invalid "restore request line $count has an invalid restored blob id"
+        fi
+        [ -n "$path" ] || publish_invalid "restore request line $count has an empty path"
+        if grep -Fqx -- "$path" "$restore_paths"; then
+            publish_invalid "restore request line $count lists a path twice"
+        fi
+        printf '%s\n' "$path" >> "$restore_paths"
+        printf '%s\t%s\t%s\t%s\t%s\n' "$blob" "$sha256" "$mode" "$restored" "$path" >> "$restore_lines"
+    done < "$request_file"
+    [ "$count" -gt 0 ] || publish_invalid "the restore request lists no file"
+}
+
+# restore_check <blob> <sha256> <restored> <path> — prints the refusal line for one file whose check fails; nothing for
+# a file that passes.
+restore_check() {
+    if [ "$(scratch_git cat-file -t "$1" 2> /dev/null)" != blob ]; then
+        printf 'FOUNDRY_RESTORE_REFUSED reason=blob_unreachable path=%s\n' "$4"
+        return 0
+    fi
+    actual="$(scratch_git cat-file blob "$1" | sha256sum)" \
+        || publish_failed transient "hashing $4 failed"
+    if [ "${actual%% *}" != "$2" ]; then
+        printf 'FOUNDRY_RESTORE_REFUSED reason=blob_unreachable path=%s\n' "$4"
+        return 0
+    fi
+    entry="$(tree_entry "$branch_sha" "$4")"
+    if [ "$3" = none ]; then
+        [ -z "$entry" ] && return 0
+    else
+        # shellcheck disable=SC2086 # entry is "<mode> <type> <sha>".
+        set -- "$@" $entry
+        [ "${6:-}" = blob ] && [ "${7:-}" = "$3" ] && return 0
+    fi
+    printf 'FOUNDRY_RESTORE_REFUSED reason=path_changed path=%s\n' "$4"
+}
+
+restore() {
+    NEWLINE='
+'
+    TAB="$(printf '\t')"
+    CARRIAGE_RETURN="$(printf '\r')"
+    result_tag=FOUNDRY_RESTORE
+    run_branch="${RUN_BRANCH:-}"
+    expected_head="${EXPECTED_HEAD:-}"
+
+    [ -n "${CLONE_URL:-}" ] || publish_invalid "CLONE_URL is required"
+    [ -n "${GIT_PAT:-}" ] || publish_invalid "GIT_PAT is required"
+    if ! is_branch_name "$run_branch" || ! git check-ref-format "refs/heads/$run_branch"; then
+        publish_invalid "RUN_BRANCH is not a valid branch name"
+    fi
+    is_sha "$expected_head" || publish_invalid "EXPECTED_HEAD is not a commit sha"
+    is_identity "${AUTHOR_NAME:-}" || publish_invalid "AUTHOR_NAME is empty or has unsupported characters"
+    is_identity "${AUTHOR_EMAIL:-}" || publish_invalid "AUTHOR_EMAIL is empty or has unsupported characters"
+    case "$AUTHOR_EMAIL" in
+        *' '*) publish_invalid "AUTHOR_EMAIL is empty or has unsupported characters" ;;
+    esac
+    auth_url="$(make_clone_url "$CLONE_URL" 2> /dev/null)" || publish_invalid "CLONE_URL must be an https:// URL"
+
+    REPO_DIR="$WORK_DIR/repo"
+    ASKPASS_FILE="$(mktemp)"
+    git_err="$(mktemp)"
+    restore_lines="$(mktemp)"
+    restore_paths="$(mktemp)"
+    restore_index="$(mktemp -u)"
+    restore_message="$(mktemp)"
+    trap 'rm -f "$ASKPASS_FILE" "$git_err" "$restore_lines" "$restore_paths" "$restore_index" "$restore_message"' EXIT
+
+    read_restore_request
+
+    printf '%s\n' "#!/bin/sh" "$(make_askpass_script)" > "$ASKPASS_FILE"
+    chmod 700 "$ASKPASS_FILE"
+
+    rm -rf "$REPO_DIR"
+    git init --quiet --bare --template= "$REPO_DIR" 2> "$git_err" \
+        || publish_failed transient "could not create the scratch repository: $(last_error)"
+    git -C "$REPO_DIR" config core.hooksPath /dev/null
+
+    refs="$(provider_git ls-remote "$auth_url" "refs/heads/$run_branch" 2> "$git_err")" \
+        || fail_git "could not reach the repository"
+    if [ -z "$(remote_sha "refs/heads/$run_branch")" ]; then
+        publish_failed permanent "$run_branch does not exist on the remote"
+    fi
+    provider_git fetch --quiet --no-tags "$auth_url" "+refs/heads/$run_branch:refs/foundry/branch" 2> "$git_err" \
+        || fail_git "fetching the repository failed"
+    branch_sha="$(scratch_git rev-parse --verify "refs/foundry/branch^{commit}")"
+
+    if [ "$branch_sha" != "$expected_head" ]; then
+        echo "$run_branch is at $branch_sha, not the expected $expected_head; nothing is pushed" >&2
+        printf 'FOUNDRY_RESTORE_REFUSED reason=stale_head\n'
+        restore_refused
+    fi
+
+    refused=""
+    while IFS="$TAB" read -r blob sha256 mode restored path; do
+        refusal="$(restore_check "$blob" "$sha256" "$restored" "$path")"
+        if [ -n "$refusal" ]; then
+            printf '%s\n' "$refusal"
+            refused=1
+        fi
+    done < "$restore_lines"
+    if [ -n "$refused" ]; then
+        echo "A requested file failed its check; nothing is pushed" >&2
+        restore_refused
+    fi
+
+    GIT_INDEX_FILE="$restore_index" scratch_git read-tree "$branch_sha" 2> "$git_err" \
+        || publish_failed transient "reading the branch head failed: $(last_error)"
+    {
+        printf '%s\n\n' "$RESTORE_SUBJECT"
+        while IFS="$TAB" read -r blob sha256 mode restored path; do
+            GIT_INDEX_FILE="$restore_index" scratch_git update-index --add --cacheinfo "$mode,$blob,$path" 2> "$git_err" \
+                || publish_failed permanent "restoring $path failed: $(last_error)"
+            printf -- '- %s (sha256 %s)\n' "$path" "$sha256"
+        done < "$restore_lines"
+    } > "$restore_message"
+    restore_tree="$(GIT_INDEX_FILE="$restore_index" scratch_git write-tree 2> "$git_err")" \
+        || publish_failed transient "writing the restore tree failed: $(last_error)"
+    new_head="$(GIT_AUTHOR_NAME="$AUTHOR_NAME" GIT_AUTHOR_EMAIL="$AUTHOR_EMAIL" \
+        GIT_COMMITTER_NAME="$AUTHOR_NAME" GIT_COMMITTER_EMAIL="$AUTHOR_EMAIL" \
+        scratch_git commit-tree "$restore_tree" -p "$branch_sha" -F "$restore_message" 2> "$git_err")" \
+        || publish_failed transient "creating the restore commit failed: $(last_error)"
+
+    if push_ref "$new_head" "$run_branch" "$expected_head"; then
+        printf 'FOUNDRY_RESTORE result=pushed head=%s files=%s\n' "$new_head" "$count"
+        exit 0
+    fi
+    if grep -q '\[rejected\]' "$git_err"; then
+        echo "$run_branch moved after the fetch; nothing is pushed" >&2
+        printf 'FOUNDRY_RESTORE_REFUSED reason=stale_head\n'
+        restore_refused
+    fi
+    fail_push "pushing $run_branch failed"
+}
+
 case "${1:-}" in
     prepare) prepare ;;
     publish) publish ;;
     probe) probe ;;
     proxy-probe) proxy_probe ;;
     rebase) rebase ;;
+    restore) restore ;;
     audit) audit ;;
     *)
-        echo "usage: publisher.sh prepare|publish|probe|proxy-probe|rebase|audit" >&2
+        echo "usage: publisher.sh prepare|publish|probe|proxy-probe|rebase|restore|audit" >&2
         exit 64
         ;;
 esac

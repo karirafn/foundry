@@ -9,7 +9,7 @@ namespace Foundry.UnitTests.Modules.Issues.Features.StateChanges.IssueStateRegis
 public sealed class WhenPartition_IsInspected
 {
     [Fact]
-    public void Active_ContainsExactly28Names()
+    public void Active_ContainsExactly29Names()
     {
         // Arrange
         // (registry is the system under test)
@@ -18,7 +18,7 @@ public sealed class WhenPartition_IsInspected
         IReadOnlySet<string> active = IssueStateRegistry.Active;
 
         // Assert
-        active.Count.ShouldBe(28);
+        active.Count.ShouldBe(29);
     }
 
     [Fact]
@@ -52,6 +52,7 @@ public sealed class WhenPartition_IsInspected
     [InlineData("checks_pending")]
     [InlineData("rebase_pending")]
     [InlineData("merge_pending")]
+    [InlineData("mark_ready_pending")]
     [InlineData("triage_queued")]
     [InlineData("triage_in_progress")]
     [InlineData("triage_failed")]

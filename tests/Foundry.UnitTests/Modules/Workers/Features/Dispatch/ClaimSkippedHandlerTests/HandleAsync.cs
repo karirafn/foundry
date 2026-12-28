@@ -2,6 +2,7 @@ using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
+using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
 using Foundry.Modules.Workers.Domain.Entities;
@@ -55,13 +56,16 @@ public sealed class HandleAsync : IAsyncDisposable
         bool selfImprovementEnabled = true,
         IDispatchPauseQueries? dispatchPauseQueries = null,
         IRepositoryEligibilityQuery? eligibilityQuery = null,
-        IRetrospectiveInputQueries? retrospectiveInputQueries = null)
+        IRetrospectiveInputQueries? retrospectiveInputQueries = null,
+        IVettingInputQueries? vettingInputQueries = null,
+        FoundryRepositorySetting? foundryRepository = null)
         => new(
             _dbContext,
-            new NullGlobalSettingsQueries(selfImprovementEnabled),
+            new NullGlobalSettingsQueries(selfImprovementEnabled, foundryRepository: foundryRepository),
             dispatchPauseQueries ?? new NullDispatchPauseQueries(),
             eligibilityQuery ?? new EveryRepositoryEligibleQuery(),
             retrospectiveInputQueries ?? new NullRetrospectiveInputQueries(),
+            vettingInputQueries ?? new StubVettingInputQueries(),
             StubWorkerRoleCatalogStore.Empty(),
             new WorkerRunStartSignal(),
             _activitySignal,
@@ -305,6 +309,175 @@ public sealed class HandleAsync : IAsyncDisposable
             () => _dbContext.Set<PendingPostmortem>().Any().ShouldBeTrue(),
             () => _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse());
     }
+
+    [Fact]
+    public async Task WhenAVettingAndARetrospectiveWait_StartsTheVettingAndKeepsTheRetrospectiveWaiting()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        PendingVetting vetting = PendingVetting.Request(Guid.NewGuid(), 1, Guid.NewGuid(), Now.AddMinutes(-1));
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingRetrospective>().Add(PendingRetrospective.Request(Guid.NewGuid(), Now.AddMinutes(-9)));
+        _dbContext.Set<PendingVetting>().Add(vetting);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler().HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        StartingRun run = await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken);
+        PendingVetting served = await _dbContext.Set<PendingVetting>().SingleAsync(TestContext.Current.CancellationToken);
+        run.ShouldSatisfyAllConditions(
+            () => run.Id.ShouldBe(workerRunId),
+            () => run.Role.ShouldBe(WorkerRole.Vetting),
+            () => run.Role.ClaimsIssue.ShouldBeFalse(),
+            () => run.IssueId.ShouldBeNull(),
+            () => run.AuditId.ShouldBeNull(),
+            () => run.SuggestionId.ShouldBe(vetting.SuggestionId),
+            () => run.VettingId.ShouldBe(vetting.VettingId),
+            () => served.WorkerRunId.ShouldBe(workerRunId),
+            () => _dbContext.Set<PendingRetrospective>().Count().ShouldBe(1),
+            () => _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse());
+    }
+
+    [Fact]
+    public async Task WhenTwoVettingsWait_StartsTheOldestRequest()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        PendingVetting newer = PendingVetting.Request(Guid.NewGuid(), 0, Guid.NewGuid(), Now.AddMinutes(-1));
+        PendingVetting older = PendingVetting.Request(Guid.NewGuid(), 0, Guid.NewGuid(), Now.AddMinutes(-5));
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingVetting>().AddRange(newer, older);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler().HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        (await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken)).VettingId.ShouldBe(older.VettingId);
+    }
+
+    [Fact]
+    public async Task WhenTheOnlyVettingIsAlreadyRunning_StartsTheRetrospective()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        PendingVetting running = PendingVetting.Request(Guid.NewGuid(), 0, Guid.NewGuid(), Now.AddMinutes(-5));
+        running.Start(WorkerRunId.New());
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingVetting>().Add(running);
+        _dbContext.Set<PendingRetrospective>().Add(PendingRetrospective.Request(Guid.NewGuid(), Now.AddMinutes(-1)));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Act
+        await BuildHandler().HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        (await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken)).Role.ShouldBe(WorkerRole.Retrospective);
+    }
+
+    [Fact]
+    public async Task WhenSelfImprovementIsOff_KeepsTheVettingWaitingAndReleasesTheReservation()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        await SeedVettingAsync(workerRunId);
+
+        // Act
+        await BuildHandler(selfImprovementEnabled: false).HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
+        (await _dbContext.Set<PendingVetting>().SingleAsync(TestContext.Current.CancellationToken)).WorkerRunId.ShouldBeNull();
+        _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenTheVettingsTargetHostIsPaused_KeepsItWaitingAndStartsTheRetrospective()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        Guid targetRepositoryId = Guid.NewGuid();
+        await SeedVettingAsync(workerRunId);
+        _dbContext.Set<PendingRetrospective>().Add(PendingRetrospective.Request(Guid.NewGuid(), Now.AddMinutes(-1)));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+        PausedHostsDispatchPauseQueries pauses = new(new PausedHost("gitlab.example", Now, 1, Now.AddMinutes(1)));
+        EveryRepositoryEligibleQuery eligibility = new(hostByRepository: new Dictionary<Guid, string> { [targetRepositoryId] = "gitlab.example" });
+
+        // Act
+        await BuildHandler(
+                dispatchPauseQueries: pauses,
+                eligibilityQuery: eligibility,
+                vettingInputQueries: VettingInputTargeting(targetRepositoryId))
+            .HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        (await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken)).Role.ShouldBe(WorkerRole.Retrospective);
+        (await _dbContext.Set<PendingVetting>().SingleAsync(TestContext.Current.CancellationToken)).WorkerRunId.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenTheFoundryRepositorysHostIsPaused_KeepsTheVettingWaitingAndReleasesTheReservation()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        await SeedVettingAsync(workerRunId);
+        PausedHostsDispatchPauseQueries pauses = new(new PausedHost("github.com", Now, 1, Now.AddMinutes(1)));
+
+        // Act
+        await BuildHandler(
+                dispatchPauseQueries: pauses,
+                vettingInputQueries: VettingInputTargeting(targetRepositoryId: null),
+                foundryRepository: new FoundryRepositorySetting.Monitored(Guid.NewGuid()))
+            .HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        _dbContext.Set<WorkerRun>().Any().ShouldBeFalse();
+        (await _dbContext.Set<PendingVetting>().SingleAsync(TestContext.Current.CancellationToken)).WorkerRunId.ShouldBeNull();
+        _dbContext.Set<DispatchReservation>().Any().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhenAnotherHostIsPaused_StartsTheVetting()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        await SeedVettingAsync(workerRunId);
+        PausedHostsDispatchPauseQueries pauses = new(new PausedHost("paused.example", Now, 1, Now.AddMinutes(1)));
+
+        // Act
+        await BuildHandler(
+                dispatchPauseQueries: pauses,
+                vettingInputQueries: VettingInputTargeting(Guid.NewGuid()),
+                foundryRepository: new FoundryRepositorySetting.Monitored(Guid.NewGuid()))
+            .HandleAsync(new ClaimSkipped(workerRunId), TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+
+        // Assert
+        (await _dbContext.Set<StartingRun>().SingleAsync(TestContext.Current.CancellationToken)).Role.ShouldBe(WorkerRole.Vetting);
+    }
+
+    private async Task SeedVettingAsync(WorkerRunId workerRunId)
+    {
+        _dbContext.Set<DispatchReservation>().Add(new DispatchReservationBuilder().WithWorkerRunId(workerRunId).Build());
+        _dbContext.Set<PendingVetting>().Add(PendingVetting.Request(Guid.NewGuid(), 0, Guid.NewGuid(), Now.AddMinutes(-3)));
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _dbContext.ChangeTracker.Clear();
+    }
+
+    private static StubVettingInputQueries VettingInputTargeting(Guid? targetRepositoryId) =>
+        new(new VettingInput(Guid.Empty, Guid.Empty, 0, targetRepositoryId, "{}", "[]"));
 
     private async Task SeedRetrospectiveAsync(WorkerRunId workerRunId)
     {

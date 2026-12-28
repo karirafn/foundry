@@ -4,6 +4,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap');
 
 :root {
+  color-scheme: dark;
+
   /* Background */
   --fd-bg-page: #0f1117;
   --fd-bg-card: #161b22;
@@ -157,6 +159,18 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--fd-text-link);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -179,8 +193,7 @@ body {
   border: 0;
 }
 
-/* Global utility keyframe — shared by skeleton components (board page, history page, etc.) */
-@keyframes fd-skeleton-shimmer {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+/* Spinner of the system banners; the system-banner mixins reference it by name. */
+@keyframes fd-banner-spin {
+  to { transform: rotate(360deg); }
 }

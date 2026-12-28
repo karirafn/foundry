@@ -21,6 +21,7 @@ namespace Foundry.Modules.Workers.Domain.ValueObjects;
 [JsonDerivedType(typeof(PackageRestoreFailed), typeDiscriminator: FailureReason.PackageRestoreFailedToken)]
 [JsonDerivedType(typeof(TransientApiError), typeDiscriminator: FailureReason.TransientApiErrorToken)]
 [JsonDerivedType(typeof(StartInterrupted), typeDiscriminator: FailureReason.StartInterruptedToken)]
+[JsonDerivedType(typeof(AgentKilled), typeDiscriminator: FailureReason.AgentKilledToken)]
 [JsonDerivedType(typeof(CreditsExhausted), typeDiscriminator: FailureReason.CreditsExhaustedToken)]
 [JsonDerivedType(typeof(ModelUnavailable), typeDiscriminator: FailureReason.ModelUnavailableToken)]
 [JsonDerivedType(typeof(Cancelled), typeDiscriminator: FailureReason.CancelledToken)]
@@ -48,6 +49,7 @@ public abstract record FailureReason
     public const string PackageRestoreFailedToken = FailureCategory.PackageRestoreFailedToken;
     public const string TransientApiErrorToken = FailureCategory.TransientApiErrorToken;
     public const string StartInterruptedToken = FailureCategory.StartInterruptedToken;
+    public const string AgentKilledToken = FailureCategory.AgentKilledToken;
     public const string CreditsExhaustedToken = FailureCategory.CreditsExhaustedToken;
     public const string ModelUnavailableToken = FailureCategory.ModelUnavailableToken;
     public const string CancelledToken = FailureCategory.CancelledToken;
@@ -80,6 +82,7 @@ public abstract record FailureReason
         PackageRestoreFailed => PackageRestoreFailedToken,
         TransientApiError => TransientApiErrorToken,
         StartInterrupted => StartInterruptedToken,
+        AgentKilled => AgentKilledToken,
         CreditsExhausted => CreditsExhaustedToken,
         ModelUnavailable => ModelUnavailableToken,
         Cancelled => CancelledToken,
@@ -111,6 +114,7 @@ public abstract record FailureReason
         PackageRestoreFailed packageRestoreFailed => $"Could not restore packages: {packageRestoreFailed.Detail}",
         TransientApiError => "Transient Anthropic API fault",
         StartInterrupted startInterrupted => startInterrupted.Message,
+        AgentKilled agentKilled => $"Worker's agent was killed by signal {agentKilled.Signal} from inside the container",
         CreditsExhausted => "Credits exhausted",
         ModelUnavailable { Demand: { } demand } modelUnavailable =>
             $"The selected model is unavailable to this account. Pick another model in the '{modelUnavailable.Role}' worker role's '{TierSettingName(demand)}' setting",
@@ -194,6 +198,12 @@ public abstract record FailureReason
     /// or the start deadline).
     /// </summary>
     public sealed record StartInterrupted(string Message) : FailureReason;
+
+    /// <summary>
+    /// The run's Claude process died of <see cref="Signal"/>, sent from inside the container: neither the kernel OOM
+    /// killer nor a container stop.
+    /// </summary>
+    public sealed record AgentKilled(int Signal) : FailureReason;
 
     public sealed record CreditsExhausted : FailureReason;
 

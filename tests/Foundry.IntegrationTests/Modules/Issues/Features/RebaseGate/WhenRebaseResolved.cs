@@ -90,6 +90,7 @@ public sealed class WhenRebaseResolved : IAsyncDisposable
         RebasePendingIssue rebasePending = await SeedRebasePendingIssueAsync();
         await HandleAsync(new RebaseResolved(RepositoryId, 1, "skipped", RebaseSkipReasons.ProviderError));
         await HandleAsync(new ChecksVerdictResolved(RepositoryId, 1, "passed", [], "4f2c9e1a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e"));
+        await HandleAsync(new PullRequestMarkedReady(RepositoryId, 1, "https://github.com/owner/repo/pull/1"));
 
         // Act
         await HandleAsync(new RebaseResolved(RepositoryId, 1, "skipped", RebaseSkipReasons.FellBehind));
@@ -100,6 +101,28 @@ public sealed class WhenRebaseResolved : IAsyncDisposable
             () => review.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.FellBehind)),
             () => review.ChecksOutcome.ShouldBeOfType<ChecksOutcome.Passed>(),
             () => review.VerifiedHeadSha.ShouldBe("4f2c9e1a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e"),
+            () => review.BeforeReadyRounds.ShouldBe(1));
+    }
+
+    [Fact]
+    public async Task BeforeReadyRebaseOnAnUnmarkedPullRequest_IsPersistedIntoMarkReadyPendingThenReview()
+    {
+        // Arrange
+        RebasePendingIssue rebasePending = await SeedRebasePendingIssueAsync();
+        await HandleAsync(new RebaseResolved(RepositoryId, 1, "skipped", RebaseSkipReasons.ProviderError));
+        await HandleAsync(new ChecksVerdictResolved(RepositoryId, 1, "passed", [], "4f2c9e1a7b3d5f6e8a0c2b4d6f8e0a1c3b5d7f9e"));
+        await HandleAsync(new RebaseResolved(RepositoryId, 1, "skipped", RebaseSkipReasons.FellBehind));
+        MarkReadyPendingIssue pending = (await LoadAsync(rebasePending)).ShouldBeOfType<MarkReadyPendingIssue>();
+
+        // Act
+        await HandleAsync(new MarkReadyResolved(RepositoryId, 1, Marked: true));
+
+        // Assert
+        ReviewIssue review = (await LoadAsync(rebasePending)).ShouldBeOfType<ReviewIssue>();
+        review.ShouldSatisfyAllConditions(
+            () => pending.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.FellBehind)),
+            () => review.RebaseOutcome.ShouldBe(new RebaseOutcome.Skipped(RebaseSkipReasons.FellBehind)),
+            () => review.IsPullRequestMarkedReady.ShouldBeTrue(),
             () => review.BeforeReadyRounds.ShouldBe(1));
     }
 

@@ -61,9 +61,13 @@ public sealed class AddIssuesModule : IAsyncDisposable
         services.AddScoped<IWorkerRunQueries, NullWorkerRunQueries>();
         services.AddScoped<IGlobalSettingsQueries, NullGlobalSettingsQueries>();
         services.AddScoped<IMergeQueueQueries, NullMergeQueueQueries>();
+        services.AddScoped<IReviewConflictQueries, NullReviewConflictQueries>();
         services.AddScoped<IRepositoryLifecycleSettingsQueries, NullRepositoryLifecycleSettingsQueries>();
         services.AddScoped<IPostmortemStatusQueries, StubPostmortemStatusQueries>();
         services.AddScoped<IPendingPostmortemQueries, StubPendingPostmortemQueries>();
+        services.AddScoped<IRevertedFileRestoreQueries, StubRevertedFileRestoreQueries>();
+        services.AddScoped<IChecksRunQueries, NullChecksRunQueries>();
+        services.AddScoped<IChecksRunWaitQueries, NullChecksRunQueries>();
         services.AddScoped<IIssueBroadcaster, NullIssueBroadcaster>();
         services.AddIssuesModule();
 
@@ -88,6 +92,17 @@ public sealed class AddIssuesModule : IAsyncDisposable
         // Assert
         IIssueQueries queries = scope.ServiceProvider.GetRequiredService<IIssueQueries>();
         queries.ShouldBeOfType<IssueQueries>();
+    }
+
+    [Fact]
+    public void WhenServicesRegistered_IIssuePollQueriesResolvable()
+    {
+        // Arrange & Act
+        using IServiceScope scope = _serviceProvider.CreateScope();
+
+        // Assert
+        IIssuePollQueries queries = scope.ServiceProvider.GetRequiredService<IIssuePollQueries>();
+        queries.ShouldBeOfType<IssuePollQueries>();
     }
 
     [Fact]

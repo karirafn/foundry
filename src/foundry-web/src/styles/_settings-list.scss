@@ -51,36 +51,6 @@ $settings-list-narrow-width: 32.5rem;
   gap: var(--fd-spacing-sm);
 }
 
-/// Secondary text button; 44px tall under a coarse pointer.
-@mixin settings-list-button {
-  background: var(--fd-border-muted);
-  border: 1px solid var(--fd-border-default);
-  border-radius: var(--fd-radius-sm);
-  color: var(--fd-text-primary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  min-height: 2rem;
-  padding: 0 var(--fd-spacing-md);
-  white-space: nowrap;
-
-  &:hover:not(:disabled) { border-color: var(--fd-border-control); }
-  &:disabled { cursor: not-allowed; opacity: 0.6; }
-  &:focus-visible { @include focus-ring; }
-
-  @media (any-pointer: coarse) { min-height: 2.75rem; }
-}
-
-/// Primary modifier; include alongside settings-list-button.
-@mixin settings-list-button-primary {
-  background: var(--fd-text-link);
-  border-color: var(--fd-text-link);
-  color: var(--fd-bg-page);
-
-  &:hover:not(:disabled) { border-color: var(--fd-text-link); filter: brightness(1.1); }
-}
-
 /// The one bordered list; rows are separated by hairlines, not gaps.
 @mixin settings-list-container {
   border: 1px solid var(--fd-border-muted);
@@ -211,28 +181,3 @@ $settings-list-narrow-width: 32.5rem;
   overflow-wrap: anywhere;
 }
 
-/// Muted icon button; 44px square under a coarse pointer. Add its hover colour with settings-list-icon-button-tone.
-@mixin settings-list-icon-button {
-  align-items: center;
-  background: none;
-  border: 0;
-  border-radius: var(--fd-radius-sm);
-  color: var(--fd-graphic-muted);
-  cursor: pointer;
-  display: inline-flex;
-  height: 28px;
-  justify-content: center;
-  padding: 0;
-  width: 28px;
-
-  svg { height: 15px; width: 15px; }
-  &:disabled, &[aria-disabled='true'] { cursor: not-allowed; opacity: 0.5; }
-  &:focus-visible { @include focus-ring; }
-
-  @media (any-pointer: coarse) { height: 2.75rem; width: 2.75rem; }
-}
-
-@mixin settings-list-icon-button-tone($color, $fill) {
-  &:not(:disabled):not([aria-disabled='true']):hover,
-  &:focus-visible { background: $fill; color: $color; }
-}

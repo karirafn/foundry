@@ -101,7 +101,7 @@ public abstract class IssueMetricsQueriesFixture : IAsyncDisposable
     }
 
     protected Task<ReviewIssue> ToReviewAsync(ChecksPendingIssue checksPending, ChecksOutcome outcome, DateTimeOffset at) =>
-        StepAsync(checksPending, checksPending.ToReview(outcome, HeadSha, at));
+        StepAsync(checksPending, checksPending.ToReviewMarkedReady(outcome, HeadSha, at));
 
     protected Task<RevisionQueuedIssue> FixChecksAsync(ChecksPendingIssue checksPending, DateTimeOffset at) =>
         StepAsync(checksPending, checksPending.FixChecks([new FailingCheck("ci/build", "failure", null)], at));

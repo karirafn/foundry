@@ -90,12 +90,16 @@ internal sealed class SuggestionSummaries(
         Suggestion suggestion,
         Dictionary<MonitoredRepositoryId, string> slugs,
         Sighting origin,
-        Dictionary<Guid, int> issueNumbers) =>
-        new(
+        Dictionary<Guid, int> issueNumbers)
+    {
+        SuggestionStateChange? stateChange = CurrentStateChangeOf(suggestion);
+
+        return new(
             suggestion.Id.Value,
             suggestion.Title.Value,
             SuggestionStateTokens.Table.ToToken(suggestion.State),
-            StateReasonOf(suggestion),
+            stateChange?.Reason ?? string.Empty,
+            stateChange?.WorkerRunId,
             suggestion.StateChangedAt,
             suggestion.TargetRepositoryId?.Value,
             TargetNameOf(suggestion.TargetRepositoryId, slugs),
@@ -116,14 +120,24 @@ internal sealed class SuggestionSummaries(
                     && issueNumbers.TryGetValue(runId, out int issueNumber)
                     ? issueNumber
                     : null),
-            suggestion.State == SuggestionState.Vetting ? suggestion.VettingFailureReason : null);
+            suggestion.State == SuggestionState.Vetting ? suggestion.VettingFailureReason : null,
+            [.. suggestion.Versions
+                .OrderBy(v => v.Round)
+                .Select(v => new SuggestionVersionSummary(
+                    v.Round,
+                    v.Title.Value,
+                    v.Summary.Value,
+                    v.VetterReason,
+                    v.VettingRunId,
+                    v.CreatedAt))]);
+    }
 
-    private static string StateReasonOf(Suggestion suggestion) =>
+    private static SuggestionStateChange? CurrentStateChangeOf(Suggestion suggestion) =>
         suggestion.StateHistory
             .Where(c => c.To == suggestion.State)
             .OrderBy(c => c.ChangedAt)
             .ThenBy(c => c.Id)
-            .LastOrDefault()?.Reason ?? string.Empty;
+            .LastOrDefault();
 
     private static string TargetNameOf(MonitoredRepositoryId? repositoryId, Dictionary<MonitoredRepositoryId, string> slugs) =>
         repositoryId is not { } id ? FoundryTargetName

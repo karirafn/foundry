@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, Signal, inject } from '@angular/core';
-import { SpinnerComponent } from '../../../shared/components/spinner/spinner';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { RoleListComponent } from './role-list/role-list';
 import { RoleImageComponent } from './role-shared/role-image';
 import { WorkerRoleCatalog, WorkerRoleService } from './worker-role.service';
@@ -8,7 +9,7 @@ import { WorkerRoleCatalog, WorkerRoleService } from './worker-role.service';
 @Component({
   selector: 'fd-settings-worker-roles',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SpinnerComponent, RoleListComponent, RoleImageComponent],
+  imports: [LoadErrorComponent, SkeletonComponent, RoleListComponent, RoleImageComponent],
   template: `
     <div class="general-settings">
       <section class="general-settings__section" aria-labelledby="worker-roles-title">
@@ -51,23 +52,10 @@ import { WorkerRoleCatalog, WorkerRoleService } from './worker-role.service';
               </div>
             }
             @case ('error') {
-              <div class="general-settings__image-status" role="alert">
-                <span class="general-settings__save-error worker-roles__error">{{
-                  roleService.loadError()
-                }}</span>
-                <button class="general-settings__retry-btn" type="button" (click)="reload()">
-                  Retry
-                </button>
-              </div>
+              <fd-load-error [message]="roleService.loadError() ?? ''" (retry)="reload()" />
             }
             @default {
-              <div
-                class="general-settings__image-status"
-                role="status"
-                aria-label="Loading worker roles"
-              >
-                <fd-spinner [size]="20" />
-              </div>
+              <fd-skeleton label="Loading worker roles…" [count]="3" />
             }
           }
         }

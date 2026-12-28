@@ -143,6 +143,8 @@ public sealed class InfrastructureChecksRetry
         ChecksPendingIssue retried = new IssueBuilder().ChecksPending().RecordInfrastructureChecksRetried(RedHead, Now);
         ChecksOutcome.InfrastructureFailed failed = new(InfrastructureFailing);
 
+        retried.RecordPullRequestMarkedReady(retried.PullRequestUrl);
+
         // Act
         Issue next = retried.ResolveVerdict(failed, autoMerge: true, reviewPullRequests: false, RedHead, Now);
 
@@ -188,6 +190,7 @@ public sealed class InfrastructureChecksRetry
         ReviewIssue review = (ReviewIssue)new IssueBuilder()
             .ChecksPending()
             .RecordInfrastructureChecksRetried(RedHead, Now)
+            .MarkedReady()
             .ResolveVerdict(new ChecksOutcome.InfrastructureFailed(InfrastructureFailing), false, false, RedHead, Now);
 
         // Act

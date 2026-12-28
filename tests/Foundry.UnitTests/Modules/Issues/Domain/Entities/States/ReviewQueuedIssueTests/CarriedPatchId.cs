@@ -118,6 +118,7 @@ public sealed class CarriedPatchId
         ChecksPendingIssue checksPending = reviewed switch
         {
             RebasePendingIssue beforeReady => ((ReviewIssue)beforeReady
+                    .MarkedReady()
                     .ResolveRebase(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow))
                 .RecheckAfterHeadMoved(DateTimeOffset.UtcNow),
             ReviewIssue review => review.RecheckAfterHeadMoved(DateTimeOffset.UtcNow),

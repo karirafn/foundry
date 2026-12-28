@@ -47,7 +47,7 @@ public sealed partial class HandleAsync
         scan.ShouldSatisfyAllConditions(
             () => scanner.Requests.ShouldBeEmpty(),
             () => scan.ShouldBe(DependencyScanFacts.Unchanged()),
-            () => orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"]
+            () => orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt()
                 .ShouldContain("- dotnet: unchanged (no dependency manifest changed)"));
     }
 
@@ -113,7 +113,7 @@ public sealed partial class HandleAsync
 
         // Assert
         (await ReadActiveRunAsync()).SuppliedReviewFacts.ShouldNotBeNull().DependencyScan.ShouldBe(facts);
-        orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"]
+        orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt()
             .ShouldContain("SF1: High Newtonsoft.Json 12.0.1 https://github.com/advisories/GHSA-5crp-9r3c-p9vr in src/App/App.csproj");
     }
 

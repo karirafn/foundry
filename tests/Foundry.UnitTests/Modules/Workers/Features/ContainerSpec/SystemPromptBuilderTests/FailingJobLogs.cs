@@ -32,7 +32,7 @@ public sealed class FailingJobLogs
                 new RevisionTrigger.FailedChecks(checks)),
             new IssueContent("Fix", "Body.", [], SpecHashFixtures.Any),
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
             failingJobLogs: logs);
 
     private static string BuildPromptText(IReadOnlyList<FailingCheck> checks, IReadOnlyList<FailingJobLog> logs) =>

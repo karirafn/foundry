@@ -17,16 +17,17 @@ import { Subscription } from 'rxjs';
 import { LogViewComponent } from '../../../shared/components/log-view/log-view';
 import { WorkerRunService } from '../../workers/worker-run.service';
 import { syncModalDialog } from '../modal-dialog';
-import { ImprovementRole } from '../suggestion.model';
+import { TranscriptRole } from '../suggestion.model';
 
 let nextId = 0;
 
 /** Loading, loaded lines, or none because retention pruned the transcript. */
 type Transcript = { readonly kind: 'loading' } | { readonly kind: 'removed' } | { readonly kind: 'loaded'; readonly lines: string[] };
 
-const TITLES: Readonly<Record<ImprovementRole, string>> = {
+const TITLES: Readonly<Record<TranscriptRole, string>> = {
   postmortem: 'Post-mortem transcript',
   retrospective: 'Audit transcript',
+  vetting: 'Vetting transcript',
 };
 
 /**
@@ -42,7 +43,7 @@ const TITLES: Readonly<Record<ImprovementRole, string>> = {
 })
 export class TranscriptLinkComponent {
   readonly workerRunId: InputSignal<string> = input.required<string>();
-  readonly runRole: InputSignal<ImprovementRole> = input.required<ImprovementRole>();
+  readonly runRole: InputSignal<TranscriptRole> = input.required<TranscriptRole>();
 
   private readonly _runs = inject(WorkerRunService);
   protected readonly titleId = `fd-transcript-title-${nextId++}`;

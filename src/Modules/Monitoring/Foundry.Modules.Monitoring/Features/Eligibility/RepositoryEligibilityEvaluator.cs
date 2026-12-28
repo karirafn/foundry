@@ -98,12 +98,12 @@ internal sealed class RepositoryEligibilityEvaluator(
                 with { PermissionListVersion = permissionListVersion };
             repo.SetWriteProbeVerdict(verdict);
 
-            eligibility = await _composer.ComposeAsync(
+            eligibility = RecordBranchRulesRead(repo, await _composer.ComposeAsync(
                 repo.Slug,
                 verdict,
                 credential,
                 token,
-                cancellationToken);
+                cancellationToken));
         }
 #pragma warning disable CA1031 // Provider calls may fail with any exception type (network, serialization, etc.) — treat all as unreachable
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -168,12 +168,12 @@ internal sealed class RepositoryEligibilityEvaluator(
         RepositoryEligibility eligibility;
         try
         {
-            eligibility = await _composer.ComposeAsync(
+            eligibility = RecordBranchRulesRead(repo, await _composer.ComposeAsync(
                 repo.Slug,
                 repo.WriteProbeVerdict,
                 credential,
                 token,
-                cancellationToken);
+                cancellationToken));
         }
 #pragma warning disable CA1031 // Provider calls may fail with any exception type (network, serialization, etc.) — treat all as unreachable
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -187,6 +187,19 @@ internal sealed class RepositoryEligibilityEvaluator(
         }
 
         repo.SetEligibility(await WithPackageSourceViolationsAsync(repo, credential, eligibility, cancellationToken));
+    }
+
+    // Only a successful read says whether the plan offers branch rules; a failed or skipped read keeps the last value.
+    private static RepositoryEligibility RecordBranchRulesRead(MonitoredRepository repo, ComposedEligibility composed)
+    {
+        if (composed.BranchRulesRead is { } read)
+        {
+            repo.RecordBranchRulesAvailability(
+                unavailableOnPlan: read.IsUnavailableOnPlan,
+                rulesMissing: read.Violations.Count > 0);
+        }
+
+        return composed.Eligibility;
     }
 
     /// <summary>

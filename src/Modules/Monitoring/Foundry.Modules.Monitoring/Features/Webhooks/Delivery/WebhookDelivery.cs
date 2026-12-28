@@ -93,16 +93,16 @@ internal static class WebhookDelivery
     /// when <paramref name="isIssueEvent"/> is set (GitHub and GitLab issue events), since they cost extra queries.
     /// </summary>
     internal static async Task<WebhookTrackingContext> LoadTrackingContextAsync(
-        IIssueQueries issueQueries,
+        IIssuePollQueries issuePollQueries,
         ITriageFailedIssueQueries triageFailedQueries,
         ISpecWatchedIssueQueries specWatchedQueries,
         MonitoredRepositoryId repositoryId,
         bool isIssueEvent,
         CancellationToken cancellationToken)
     {
-        IReadOnlySet<int> known = await issueQueries.GetKnownIssueNumbersAsync(repositoryId, cancellationToken);
-        IReadOnlyList<ReviewIssueInfo> review = await issueQueries.GetReviewIssuesAsync(repositoryId, cancellationToken);
-        IReadOnlyList<ChecksPendingIssueInfo> checksPending = await issueQueries.GetChecksPendingIssuesAsync(
+        IReadOnlySet<int> known = await issuePollQueries.GetKnownIssueNumbersAsync(repositoryId, cancellationToken);
+        IReadOnlyList<ReviewIssueInfo> review = await issuePollQueries.GetReviewIssuesAsync(repositoryId, cancellationToken);
+        IReadOnlyList<ChecksPendingIssueInfo> checksPending = await issuePollQueries.GetChecksPendingIssuesAsync(
             repositoryId,
             cancellationToken);
 
@@ -111,7 +111,7 @@ internal static class WebhookDelivery
         IReadOnlySet<int>? specWatched = null;
         if (isIssueEvent)
         {
-            IReadOnlyList<DependencyEdge> edges = await issueQueries.GetDependencyGraphAsync(repositoryId, cancellationToken);
+            IReadOnlyList<DependencyEdge> edges = await issuePollQueries.GetDependencyGraphAsync(repositoryId, cancellationToken);
             blockers = edges.Select(e => e.BlockedByIssueNumber).ToHashSet();
             triageFailed = await triageFailedQueries.GetTriageFailedIssueNumbersAsync(repositoryId, cancellationToken);
             specWatched = (await specWatchedQueries.GetSpecWatchedIssuesAsync(repositoryId, cancellationToken))
@@ -119,7 +119,7 @@ internal static class WebhookDelivery
                 .ToHashSet();
         }
 
-        IReadOnlyList<AwaitingInputThread> awaitingInput = [.. (await issueQueries.GetAwaitingInputIssuesAsync(repositoryId, cancellationToken))
+        IReadOnlyList<AwaitingInputThread> awaitingInput = [.. (await issuePollQueries.GetAwaitingInputIssuesAsync(repositoryId, cancellationToken))
             .Select(i => new AwaitingInputThread(i.IssueNumber, i.PullRequestUrl, i.BranchName))];
 
         return new WebhookTrackingContext(known, review, checksPending, blockers, awaitingInput, triageFailed, specWatched);

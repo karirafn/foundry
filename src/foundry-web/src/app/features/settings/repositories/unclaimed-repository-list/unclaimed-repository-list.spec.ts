@@ -145,12 +145,12 @@ describe('UnclaimedRepositoryListComponent', () => {
     });
 
     // Act
-    el.querySelector<HTMLButtonElement>('.unclaimed-repository-list__retry-btn')?.click();
+    el.querySelector<HTMLButtonElement>('.load-error__retry')?.click();
 
     // Assert
-    const error = el.querySelector('.unclaimed-repository-list__error');
+    const error = el.querySelector('fd-load-error [role="alert"]');
     expect(error?.getAttribute('role')).toBe('alert');
-    expect(error?.querySelector('.unclaimed-repository-list__error-message')?.textContent?.trim()).toBe('Database unavailable.');
+    expect(error?.querySelector('.load-error__message')?.textContent?.trim()).toBe('Database unavailable.');
     expect(host.retries).toBe(1);
   });
 

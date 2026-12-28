@@ -21,7 +21,7 @@
       "required": ["summary", "changes", "verification"],
       "properties": {
         "summary": {
-          "description": "One line summarising the change, without a type prefix; Foundry adds it.",
+          "description": "One line of at most 72 characters, without a type prefix; Foundry adds it.",
           "type": "string",
           "minLength": 1,
           "maxLength": 72,
@@ -52,7 +52,7 @@
           }
         },
         "cause": {
-          "description": "Only for a run that fixes something, such as failing checks, review feedback or a conflict: what failed and why, in one or two sentences.",
+          "description": "Only for a run that fixes something, such as failing checks, review feedback or a conflict: what failed and why, in one or two sentences, in at most 300 characters.",
           "type": "string",
           "minLength": 1,
           "maxLength": 300
@@ -70,7 +70,7 @@
           }
         },
         "notes": {
-          "description": "Implementation details a reviewer may want, such as a migration or a design choice, in Markdown. Foundry shows them collapsed.",
+          "description": "Implementation details a reviewer may want, such as a migration or a design choice, in Markdown. Foundry shows them collapsed, in at most 1500 characters.",
           "type": "string",
           "minLength": 1,
           "maxLength": 1500
@@ -91,7 +91,7 @@
                 "pattern": "^[a-z0-9][a-z0-9-]{0,62}\\.png$"
               },
               "caption": {
-                "description": "What the screenshot shows, on one line.",
+                "description": "What the screenshot shows, on one line, in at most 120 characters.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 120,

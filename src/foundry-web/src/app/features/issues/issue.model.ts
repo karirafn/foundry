@@ -110,6 +110,16 @@ export interface IssueSummary {
   blockedBy?: readonly number[];
   /** True while a completed issue's post-mortem is still pending, so the board can keep its row; false otherwise. */
   awaitsPostmortem?: boolean;
+  /**
+   * The issue number of the pull request whose conflict fix a review issue's own conflict fix waits for; null or
+   * absent (an older server) when it waits for none.
+   */
+  conflictWaitsFor?: number | null;
+  /**
+   * Whether Foundry marked the issue's current pull request ready for review; absent from an older server, which the
+   * dashboard reads as marked so it keeps its earlier copy.
+   */
+  pullRequestMarkedReady?: boolean;
 }
 
 export interface EligibilityViolation {
@@ -308,7 +318,28 @@ export interface IssueStateDetails {
   beforeReadyRoundLimit?: number | null;
   /** Set when the state is merge_pending and the PR/MR waits in the catch-up queue: its place and what it waits for. */
   mergeWait?: MergeWaitDetails | null;
+  /** The head a request to allow reverted files names; a null head never matches on the server. */
+  verifiedHeadSha?: string | null;
 }
+
+/** A file the diff gate reverted that a person can allow. */
+export interface RevertedFileOffer {
+  path: string;
+  reason: string;
+  sizeBytes: number;
+  sha256: string;
+  fileUrl: string | null;
+}
+
+export interface RevertedFileRestoreReason {
+  reason: string;
+  path: string | null;
+}
+
+/** The newest request to allow reverted files: running, or ended without a push. */
+export type RevertedFileRestore =
+  | { status: 'pending'; requestedAt: string; files: number }
+  | { status: 'refused' | 'failed'; reasons: RevertedFileRestoreReason[] };
 
 /** Why the Publisher pushed a run's work to a side branch: the branch moved during the run, or it is protected from force pushes. */
 export type DivergenceReason = 'branch-moved' | 'force-push-protected';
@@ -325,7 +356,39 @@ export interface MergeWaitDetails {
   waitingForIssueNumber: number | null;
 }
 
-export interface IssueDetail extends IssueSummary {
+/** What a queued checks run waits for; `checks_run` names the run ahead of it. */
+export interface ChecksRunWait {
+  reason: 'docker' | 'worker_image' | 'provider_host' | 'checks_run' | 'starting_shortly';
+  repositorySlug: string | null;
+  issueNumber: number | null;
+}
+
+/**
+ * The checks run Foundry ran itself for a repository whose plan offers no branch rules (ADR 0146). `result`,
+ * `durationSeconds` and `logTail` are set once it finished; `exitCode` only for `failed` (null there at the 30-minute
+ * limit); `fault` only for `could_not_run`; `wait` only while queued.
+ */
+export interface ChecksRun {
+  commit: string;
+  state: 'queued' | 'running' | 'finished';
+  startedAt: string | null;
+  result: 'passed' | 'failed' | 'could_not_run' | 'no_checks_script' | null;
+  exitCode: number | null;
+  fault: string | null;
+  durationSeconds: number | null;
+  logTail: string | null;
+  wait: ChecksRunWait | null;
+}
+
+export interface IssueDetail {
+  id: string;
+  issueNumber: number;
+  title: string;
+  state: IssueState;
+  repositorySlug: string;
+  detectedAt: string;
+  url: string;
+  runKind: RunKind | null;
   author: string;
   labels: string[];
   stateDetails: IssueStateDetails | null;
@@ -340,6 +403,13 @@ export interface IssueDetail extends IssueSummary {
   demandEscalated: boolean;
   /** The clarification log, oldest round first; empty when no run asked. */
   clarifications: Clarification[];
+  /** The issue as the board lists it, so a detail loaded without the board's lists still has its lifecycle and PR/MR. */
+  summary: IssueSummary;
+  /** Files a person can allow; empty unless the issue is in review. */
+  revertedFileOffers?: RevertedFileOffer[];
+  revertedFileRestore?: RevertedFileRestore | null;
+  /** Foundry's own checks run behind the checks verdict; null for a repository whose provider runs the checks. */
+  checksRun?: ChecksRun | null;
 }
 
 // Live states: a worker is running: implementing, revising, triaging or reviewing.

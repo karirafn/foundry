@@ -159,6 +159,8 @@ public sealed class RecheckAfterChecksPassed
         ChecksPendingIssue checksPending = review.RecheckAfterChecksPassed(TransitionedAt).ShouldNotBeNull();
         IReadOnlyList<FailingCheck> failing = [new FailingCheck("test", "failed", "https://ci.example/2")];
 
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
+
         // Act
         Issue next = checksPending.ResolveVerdict(new ChecksOutcome.StillFailing(failing), autoMerge: true, reviewPullRequests: false, "0a1b2c3d", TransitionedAt);
 

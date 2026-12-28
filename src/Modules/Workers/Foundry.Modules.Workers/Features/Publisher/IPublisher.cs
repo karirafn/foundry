@@ -4,6 +4,7 @@ using Foundry.Modules.Workers.Features.Publisher.Prepare;
 using Foundry.Modules.Workers.Features.Publisher.Publish;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Publisher.Rebase;
+using Foundry.Modules.Workers.Features.Publisher.Restore;
 
 namespace Foundry.Modules.Workers.Features.Publisher;
 
@@ -42,4 +43,11 @@ internal interface IPublisher
     /// worker run. Never throws for a Docker or provider failure; it returns <see cref="RebaseOutcome.Failed"/>.
     /// </summary>
     Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Restore mode: restores files the Diff gate reverted from the branch's history, in one commit pushed with a lease
+    /// on the head a person allowed them against, with no worker run. Never throws for a Docker or provider failure; it
+    /// returns <see cref="RestoreOutcome.Failed"/>.
+    /// </summary>
+    Task<RestoreOutcome> RestoreAsync(RestoreRequest request, CancellationToken cancellationToken);
 }

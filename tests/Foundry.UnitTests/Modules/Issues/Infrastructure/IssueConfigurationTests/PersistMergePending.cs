@@ -86,7 +86,7 @@ public sealed class PersistMergePending : IAsyncDisposable
     public async Task WhenReviewFromMergePending_MergeOutcomeRoundTrips(MergeOutcome mergeOutcome)
     {
         // Arrange
-        ReviewIssue review = new IssueBuilder().MergePending().ToReview(mergeOutcome, DateTimeOffset.UtcNow);
+        ReviewIssue review = new IssueBuilder().MergePending().ToReviewMarkedReady(mergeOutcome, DateTimeOffset.UtcNow);
         _dbContext.Set<Issue>().Add(review);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();

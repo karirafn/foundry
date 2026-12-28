@@ -3,6 +3,7 @@ using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Suggestions;
 using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Shared;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -11,12 +12,14 @@ namespace Foundry.Modules.Improvement.Features.Intake;
 
 /// <summary>
 /// Takes an improvement role's verdict in: loads the suggestions it may touch, asks Workers when the cited runs ended,
-/// applies <see cref="SuggestionIntake"/>, stores the outcome and logs every drop with its reason.
+/// applies <see cref="SuggestionIntake"/>, stores the outcome with the vetting requests it raised and logs every drop with
+/// its reason.
 /// </summary>
 internal sealed partial class VerdictIntake(
     DbContext dbContext,
     IWorkerRunQueries workerRunQueries,
     SuggestionUpdates updates,
+    IIntegrationEventDispatcher integrationEventDispatcher,
     TimeProvider timeProvider,
     ILogger<VerdictIntake> logger)
 {
@@ -47,6 +50,14 @@ internal sealed partial class VerdictIntake(
             new IntakeContext(role, workerRunId, suppliedEntries, givenSuggestionIds, stored, runEndTimes, timeProvider.GetUtcNow()));
 
         dbContext.Set<Suggestion>().AddRange(result.Raised);
+
+        // Raised and re-raised suggestions request vetting; the requests are saved with them through the outbox.
+        foreach (Suggestion suggestion in result.Raised.Concat(stored))
+        {
+            await integrationEventDispatcher.DispatchAsync(suggestion.IntegrationEvents, cancellationToken);
+            suggestion.ClearIntegrationEvents();
+        }
+
         await updates.SaveAsync(cancellationToken);
 
         string roleToken = ImprovementRoleTokens.Table.ToToken(role);

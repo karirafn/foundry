@@ -1,0 +1,16 @@
+<div class="started-bar">
+  <div class="started-bar__track" aria-hidden="true">
+    @if (needs() > 0) {
+      <i class="started-bar__segment started-bar__segment--needs" [style.flex-grow]="needs()"></i>
+    }
+    @if (started() > 0) {
+      <i class="started-bar__segment started-bar__segment--started" [style.flex-grow]="started()"></i>
+    }
+    @if (queue() > 0) {
+      <i class="started-bar__segment started-bar__segment--queue" [style.flex-grow]="queue()"></i>
+    }
+  </div>
+  <span class="started-bar__text"
+    ><b>{{ startedCount() }}</b> of <b>{{ total() }}</b> started@if (needsText()) {<span class="sr-only">{{ needsText() }}</span>}</span
+  >
+</div>

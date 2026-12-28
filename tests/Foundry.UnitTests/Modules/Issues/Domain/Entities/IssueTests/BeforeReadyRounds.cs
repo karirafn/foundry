@@ -194,6 +194,7 @@ public sealed class BeforeReadyRounds
         ReviewIssue review = (ReviewIssue)new IssueBuilder()
             .WithChecksOutcome(new ChecksOutcome.NoneDetected())
             .RebasePendingBeforeReady()
+            .MarkedReady()
             .ResolveRebase(new RebaseOutcome.Disabled(), Now);
 
         // Act
@@ -222,6 +223,6 @@ public sealed class BeforeReadyRounds
             .ResolveRebase(new RebaseOutcome.Rebased(), Now);
 
     private static ReviewIssue ReviewWithARoundSpent() =>
-        (ReviewIssue)new IssueBuilder().WithVerifiedHeadSha(Head).RebasePendingBeforeReady()
+        (ReviewIssue)new IssueBuilder().WithVerifiedHeadSha(Head).RebasePendingBeforeReady().MarkedReady()
             .ResolveRebase(new RebaseOutcome.Disabled(), Now);
 }

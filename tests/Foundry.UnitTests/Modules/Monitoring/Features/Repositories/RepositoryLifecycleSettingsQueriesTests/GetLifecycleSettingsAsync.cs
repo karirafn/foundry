@@ -113,4 +113,27 @@ public sealed class GetLifecycleSettingsAsync : IAsyncDisposable
         // Assert
         result.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task WhenThePlanOffersNoBranchRules_ReportsTheChecksAsRunByFoundry()
+    {
+        // Arrange
+        MonitoredRepository planLimited = await AddRepositoryAsync(
+            "owner/plan-limited",
+            1,
+            r => r.RecordBranchRulesAvailability(unavailableOnPlan: true, rulesMissing: true));
+        MonitoredRepository protectedRepository = await AddRepositoryAsync(
+            "owner/protected",
+            2,
+            r => r.RecordBranchRulesAvailability(unavailableOnPlan: false, rulesMissing: false));
+
+        // Act
+        IReadOnlyDictionary<MonitoredRepositoryId, RepositoryLifecycleSettings> result = await _sut.GetLifecycleSettingsAsync(
+            new HashSet<MonitoredRepositoryId> { planLimited.Id, protectedRepository.Id },
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        result[planLimited.Id].ChecksRunByFoundry.ShouldBeTrue();
+        result[protectedRepository.Id].ChecksRunByFoundry.ShouldBeFalse();
+    }
 }

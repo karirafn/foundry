@@ -33,6 +33,8 @@ public sealed class BeforeReady
             .WithVerifiedHeadSha(Head)
             .RebasePendingBeforeReady();
 
+        rebasePending.RecordPullRequestMarkedReady(rebasePending.PullRequestUrl);
+
         // Act
         Issue next = rebasePending.ResolveRebase(new RebaseOutcome.UpToDate(), Now);
 
@@ -57,6 +59,8 @@ public sealed class BeforeReady
             .WithAutoMerge(true)
             .RebasePendingBeforeReadyFromSkippedReview();
 
+        rebasePending.RecordPullRequestMarkedReady(rebasePending.PullRequestUrl);
+
         // Act
         Issue next = rebasePending.ResolveRebase(new RebaseOutcome.UpToDate(), Now);
 
@@ -74,6 +78,8 @@ public sealed class BeforeReady
     {
         // Arrange
         RebasePendingIssue rebasePending = new IssueBuilder().WithVerifiedHeadSha(Head).RebasePendingBeforeReady();
+
+        rebasePending.RecordPullRequestMarkedReady(rebasePending.PullRequestUrl);
 
         // Act
         Issue next = rebasePending.ResolveRebase(new RebaseOutcome.Disabled(), Now);
@@ -131,6 +137,8 @@ public sealed class BeforeReady
                 .ResolveRebase(new RebaseOutcome.Conflict(), Now))
             .ResolveVerdict(new ChecksOutcome.Passed(), autoMerge: false, reviewPullRequests: false, Head, Now);
 
+        rebasePending.RecordPullRequestMarkedReady(rebasePending.PullRequestUrl);
+
         // Act
         Issue next = rebasePending.ResolveRebase(new RebaseOutcome.Conflict(), Now);
 
@@ -148,6 +156,8 @@ public sealed class BeforeReady
     {
         // Arrange
         RebasePendingIssue rebasePending = new IssueBuilder().RebasePendingBeforeReady();
+
+        rebasePending.RecordPullRequestMarkedReady(rebasePending.PullRequestUrl);
 
         // Act
         Issue next = rebasePending.ResolveRebase(new RebaseOutcome.Skipped(RebaseSkipReasons.ProviderError), Now);
@@ -206,6 +216,8 @@ public sealed class BeforeReady
         // Arrange
         RebasePendingIssue rebasePending = RebasedTimes(Issue.MaxBeforeReadyRounds);
 
+        rebasePending.RecordPullRequestMarkedReady(rebasePending.PullRequestUrl);
+
         // Act
         Issue next = rebasePending.ResolveRebase(new RebaseOutcome.UpToDate(), Now);
 
@@ -221,6 +233,8 @@ public sealed class BeforeReady
     {
         // Arrange
         RebasePendingIssue rebasePending = RebasedTimes(Issue.MaxBeforeReadyRounds);
+
+        rebasePending.RecordPullRequestMarkedReady(rebasePending.PullRequestUrl);
 
         // Act
         Issue next = rebasePending.ResolveRebase(new RebaseOutcome.Skipped(RebaseSkipReasons.FellBehind), Now);
@@ -249,6 +263,8 @@ public sealed class BeforeReady
         ChecksPendingIssue afterSecondRebase = (ChecksPendingIssue)PassChecks(afterConflictFix)
             .ResolveRebase(new RebaseOutcome.Rebased(), Now);
         RebasePendingIssue checkOnly = PassChecks(afterSecondRebase);
+
+        checkOnly.RecordPullRequestMarkedReady(checkOnly.PullRequestUrl);
 
         // Act
         Issue next = checkOnly.ResolveRebase(new RebaseOutcome.Skipped(RebaseSkipReasons.FellBehind), Now);

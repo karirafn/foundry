@@ -18,7 +18,7 @@ public sealed class TrackRecordDocument
 
     internal static Suggestion Measured(decimal afterValue, DateTimeOffset measuredAt)
     {
-        Suggestion suggestion = Raise(Entry("e1"), benefit: 4, target: Foundry.Modules.Monitoring.Contracts.MonitoredRepositoryId.New());
+        Suggestion suggestion = RaiseOpen(Entry("e1"), benefit: 4, target: Foundry.Modules.Monitoring.Contracts.MonitoredRepositoryId.New());
         suggestion.MarkIssueCreated(7, "https://github.com/owner/repo/issues/7", triggerLabelApplied: true, RaisedAt.AddDays(1)).ShouldBeTrue();
         suggestion.MarkMerged(MergedAt, pullRequestUrl: null).ShouldBeTrue();
         MeasuredEntry entry = MeasuredEntry.Compare(
@@ -34,7 +34,7 @@ public sealed class TrackRecordDocument
     public void WhenNoSuggestionIsMeasured_IsNull()
     {
         // Act & Assert
-        TrackRecord.ToJson([Raise(Entry("e1"))]).ShouldBeNull();
+        TrackRecord.ToJson([RaiseOpen(Entry("e1"))]).ShouldBeNull();
     }
 
     [Fact]

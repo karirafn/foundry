@@ -32,7 +32,7 @@ public sealed class StateChangeRuns
     public void WhenAVerdictWithdrawsASuggestion_TheWithdrawalRecordsTheVerdictsRun()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         // Act
         TakeIn(
@@ -52,7 +52,7 @@ public sealed class StateChangeRuns
     public void WhenAVerdictMakesASuggestionStale_TheChangeRecordsThatVerdictsRun()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         for (int verdict = 1; verdict < ImprovementThresholds.RetrospectivesUntilStale; verdict++)
         {
@@ -71,7 +71,7 @@ public sealed class StateChangeRuns
     public void WhenAVerdictReopensADismissedSuggestion_TheReopeningRecordsTheVerdictsRun()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         suggestion.Dismiss(Text("Not now"), RaisedAt.AddDays(1));
 
         // Act
@@ -86,14 +86,14 @@ public sealed class StateChangeRuns
 
         // Assert
         SuggestionStateChange change = suggestion.StateHistory[^1];
-        (change.To, change.WorkerRunId).ShouldBe((SuggestionState.Open, (Guid?)VerdictRun));
+        (change.To, change.WorkerRunId).ShouldBe((SuggestionState.Vetting, (Guid?)VerdictRun));
     }
 
     [Fact]
     public void WhenTheOperatorDismissesASuggestion_TheChangeRecordsNoRun()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         // Act
         suggestion.Dismiss(Text("Not now"), RaisedAt.AddDays(1));

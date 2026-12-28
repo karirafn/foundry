@@ -16,6 +16,7 @@ $badge-state-backgrounds: (
   rebase-pending: var(--fd-state-queued),
   checks-pending: var(--fd-state-queued),
   merge-pending: var(--fd-state-queued),
+  mark-ready-pending: var(--fd-state-queued),
   awaiting-input: var(--fd-state-review),
   unchanged: var(--fd-state-unchanged),
   failed: var(--fd-state-failed),

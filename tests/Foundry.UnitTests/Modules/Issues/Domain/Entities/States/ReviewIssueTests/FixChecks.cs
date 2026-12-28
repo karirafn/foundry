@@ -54,7 +54,7 @@ public sealed class FixChecks
         ReviewIssue review = new IssueBuilder()
             .WithFailingChecks([ScriptFailure])
             .ChecksPendingAtCap()
-            .ToReview(new ChecksOutcome.StillFailing([ScriptFailure]), VerifiedHead, DateTimeOffset.UtcNow);
+            .ToReviewMarkedReady(new ChecksOutcome.StillFailing([ScriptFailure]), VerifiedHead, DateTimeOffset.UtcNow);
 
         // Act
         RevisionQueuedIssue? queued = review.FixChecks(DateTimeOffset.UtcNow);

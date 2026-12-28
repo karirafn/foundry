@@ -60,7 +60,7 @@ public sealed class RetryReview
             patchId: null,
             new RevisionTrigger.ReviewFindings([], [], ReviewTestsAssessment.Adequate, "Covered."),
             DateTimeOffset.UtcNow);
-        ReviewIssue review = (ReviewIssue)beforeReady.ResolveRebase(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow);
+        ReviewIssue review = (ReviewIssue)beforeReady.MarkedReady().ResolveRebase(new RebaseOutcome.UpToDate(), DateTimeOffset.UtcNow);
 
         // Act
         ReviewQueuedIssue? queued = review.RetryReview(DateTimeOffset.UtcNow);

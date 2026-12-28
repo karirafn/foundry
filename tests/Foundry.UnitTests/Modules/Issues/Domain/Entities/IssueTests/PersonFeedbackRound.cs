@@ -168,7 +168,7 @@ public sealed class PersonFeedbackRound
         inProgress.MarkRebasePending(Now, Now).MarkChecksPending(new RebaseOutcome.UpToDate(), Now);
 
     private static ReviewIssue ToReview(RevisionInProgressIssue inProgress) =>
-        ToChecksPending(inProgress).ToReview(new ChecksOutcome.Passed(), Head, Now);
+        ToChecksPending(inProgress).ToReviewMarkedReady(new ChecksOutcome.Passed(), Head, Now);
 
     private static Issue AnswerQuestion(RevisionInProgressIssue inProgress)
     {

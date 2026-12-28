@@ -22,6 +22,8 @@ internal static class WorkerSettingsBuilder
         // ADR 0101: the branch catches up only by rebase; a merge commit leaves a rebase-only repository's pull request unmergeable.
         "Bash(git merge:*)",
         "Bash(git pull:*)",
+        // ADR 0100: no worker holds a provider credential, so a fetch cannot succeed; origin/HEAD is already the default-branch head Prepare recorded.
+        "Bash(git fetch:*)",
     ];
 
     private static readonly JsonSerializerOptions SerializerOptions = new()

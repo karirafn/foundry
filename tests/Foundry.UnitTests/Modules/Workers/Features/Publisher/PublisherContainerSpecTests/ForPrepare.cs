@@ -47,7 +47,7 @@ public sealed class ForPrepare
 
     private static PrepareRequest Request(ReviewTarget? review) =>
         new(
-            WorkerRunId.New(),
+            HandOffVolume.ForRun(WorkerRunId.New()),
             new Uri("https://github.com/owner/repo.git"),
             "ghp_token",
             RunBranch: null,

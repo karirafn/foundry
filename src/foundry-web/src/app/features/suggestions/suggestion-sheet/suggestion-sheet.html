@@ -4,7 +4,7 @@
     <p class="suggestion-sheet__subtitle">
       <span class="suggestion-sheet__target">{{ h.targetName }}</span>
       <span class="suggestion-sheet__tag" [attr.data-state]="h.state">{{
-        stateLabels[h.state]
+        stateLabel(h.state)
       }}</span>
       @if (h.reRaised) {
         <span class="suggestion-sheet__tag suggestion-sheet__tag--reraised">Re-raised</span>
@@ -21,14 +21,11 @@
 </header>
 
 @if (loadError(); as error) {
-  <div class="suggestion-sheet__error" role="alert">
-    @if (missing()) {
-      <span>This suggestion no longer exists.</span>
-    } @else {
-      <span>{{ error }}</span>
-      <button type="button" class="suggestion-sheet__button" (click)="retry()">Retry</button>
-    }
-  </div>
+  @if (missing()) {
+    <div class="suggestion-sheet__error" role="alert">This suggestion no longer exists.</div>
+  } @else {
+    <fd-load-error class="suggestion-sheet__load-error" [message]="error" (retry)="retry()" />
+  }
 }
 
 @if (heading(); as h) {
@@ -60,7 +57,7 @@
     <div class="suggestion-sheet__fact suggestion-sheet__fact--wide">
       <dt>State</dt>
       <dd>
-        {{ stateLabels[h.state] }} since {{ h.stateChangedAt | date: 'medium' }}
+        {{ stateLabel(h.state) }} since {{ h.stateChangedAt | date: 'medium' }}
         @if (h.stateReason) {
           <span class="suggestion-sheet__state-reason">{{ h.stateReason }}</span>
         }
@@ -268,12 +265,7 @@
     </section>
   }
 } @else if (loadError() === null) {
-  <div class="suggestion-sheet__loading" role="status" aria-busy="true">
-    <span class="sr-only">Loading suggestion…</span>
-    <span class="suggestion-sheet__bar" aria-hidden="true"></span>
-    <span class="suggestion-sheet__bar suggestion-sheet__bar--short" aria-hidden="true"></span>
-    <span class="suggestion-sheet__bar" aria-hidden="true"></span>
-  </div>
+  <fd-skeleton label="Loading suggestion…" [count]="3" />
 }
 
 <fd-issue-preview-dialog

@@ -377,6 +377,8 @@ public sealed class WhenRelayedBacklogExceedsMaxConcurrent : IAsyncDisposable
 
         public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
 
+        public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 

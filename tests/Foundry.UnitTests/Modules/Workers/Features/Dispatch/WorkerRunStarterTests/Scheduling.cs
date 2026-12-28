@@ -86,7 +86,8 @@ public sealed class Scheduling
         publisher.Observe = async request =>
         {
             await using FoundryDbContext db = host.CreateDbContext();
-            StartingRun run = await db.Set<StartingRun>().SingleAsync(candidate => candidate.Id == request.RunId);
+            WorkerRunId runId = WorkerRunId.From(request.HandOff.OwnerId);
+            StartingRun run = await db.Set<StartingRun>().SingleAsync(candidate => candidate.Id == runId);
             attemptedAtPrepare = run.StartAttemptedAt;
         };
         await host.ClaimAsync(StarterTestHost.BuildEvent(), TestContext.Current.CancellationToken);
@@ -275,6 +276,11 @@ public sealed class Scheduling
 
         public Task<RebaseOutcome> RebaseAsync(RebaseRequest request, CancellationToken cancellationToken) =>
             Task.FromResult<RebaseOutcome>(new RebaseOutcome.UpToDate());
+
+        public Task<Foundry.Modules.Workers.Features.Publisher.Restore.RestoreOutcome> RestoreAsync(
+            Foundry.Modules.Workers.Features.Publisher.Restore.RestoreRequest request,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class ThrowingForIssueContentQueries(int issueNumber) : IIssueContentQueries

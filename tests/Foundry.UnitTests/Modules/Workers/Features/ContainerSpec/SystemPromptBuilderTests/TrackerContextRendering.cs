@@ -38,7 +38,7 @@ public sealed class TrackerContextRendering
             new DispatchContext.Fresh("feat/42-fix-the-bug"),
             Issue,
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
             trackerContext: trackerContext)
             .ShouldBeOfType<Result<string>.Success>().Value;
 
@@ -274,7 +274,7 @@ public sealed class TrackerContextRendering
             new DispatchContext.Fresh("feat/42-fix-the-bug"),
             Issue,
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false))
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead)
             .ShouldBeOfType<Result<string>.Success>().Value;
 
         // Act

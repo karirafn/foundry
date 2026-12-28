@@ -31,6 +31,8 @@ public sealed class TriageFailedIssue : Issue, IAutoRetryableFailedState
 
     public override string? TransitionCause => FailureCategory.Value;
 
+    public override TimeBucket TimeBucket => TimeBucket.You;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Triage;
 
     public override RunKind? RunKind => null;

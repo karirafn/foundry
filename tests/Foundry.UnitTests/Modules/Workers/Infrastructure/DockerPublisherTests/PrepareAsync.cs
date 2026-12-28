@@ -32,7 +32,7 @@ public sealed class PrepareAsync
 
     private PrepareRequest Request(BranchName? runBranch = null) =>
         new(
-            _runId,
+            HandOffVolume.ForRun(_runId),
             new Uri("https://github.com/owner/repo.git"),
             "ghp_publisher_token",
             runBranch,
@@ -106,6 +106,27 @@ public sealed class PrepareAsync
             () => volume.Name.ShouldBe(WorkerVolumeNames.HandOffVolumeName(_runId)),
             () => volume.Labels["foundry.worker-run-id"].ShouldBe(_runId.Value.ToString()),
             () => volume.Labels["foundry.managed"].ShouldBe("true"));
+    }
+
+    [Fact]
+    public async Task ForAChecksRun_CreatesItsOwnHandOffVolumeLabelledWithTheChecksRunAndNoWorkerRun()
+    {
+        // Arrange
+        FakeDockerContainerRuntime runtime = Exiting(0, $"FOUNDRY_BASE default_sha={DefaultSha}\n");
+        ChecksRunId checksRunId = ChecksRunId.New();
+        PrepareRequest request = Request() with { HandOff = HandOffVolume.ForChecksRun(checksRunId) };
+
+        // Act
+        await BuildSut(runtime).PrepareAsync(request, CancellationToken.None);
+
+        // Assert
+        VolumesCreateParameters volume = runtime.LastCreateVolumeParameters.ShouldNotBeNull();
+        CreateContainerParameters create = runtime.LastCreateAndStartParameters.ShouldNotBeNull();
+        volume.ShouldSatisfyAllConditions(
+            () => volume.Name.ShouldBe(WorkerVolumeNames.HandOffVolumeName(checksRunId)),
+            () => volume.Labels["foundry.checks-run-id"].ShouldBe(checksRunId.Value.ToString()),
+            () => volume.Labels.ShouldNotContainKey("foundry.worker-run-id"),
+            () => create.HostConfig.Mounts.ShouldContain(mount => mount.Source == WorkerVolumeNames.HandOffVolumeName(checksRunId)));
     }
 
     [Fact]

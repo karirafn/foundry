@@ -19,8 +19,8 @@ public sealed class KeptCounts
     {
         // Arrange
         MetricEntry entry = Entry("e1", [Guid.NewGuid()]);
-        Suggestion first = Raise(entry);
-        Suggestion second = Raise(entry);
+        Suggestion first = RaiseOpen(entry);
+        Suggestion second = RaiseOpen(entry);
         ImprovementVerdict verdict = Citing(
             new SuggestionCitation(first.Id.Value, ["e1"], null),
             new SuggestionCitation(second.Id.Value, ["e1"], null),
@@ -40,8 +40,8 @@ public sealed class KeptCounts
     {
         // Arrange
         MetricEntry entry = Entry("e1");
-        Suggestion open = Raise(entry);
-        Suggestion dismissed = Raise(entry);
+        Suggestion open = RaiseOpen(entry);
+        Suggestion dismissed = RaiseOpen(entry);
         dismissed.Dismiss(Text("Not now"), RaisedAt.AddDays(1)).ShouldBeTrue();
         ImprovementVerdict verdict = Withdrawing(
             new SuggestionWithdrawalRequest(open.Id.Value, WithdrawalKind.Resolved, ["e1"], null),

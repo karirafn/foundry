@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { page } from 'vitest/browser';
@@ -80,6 +81,7 @@ class HostComponent {
 function render(): HTMLElement {
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
       {
         provide: WorkerSignalRService,
         useValue: { activeAgentCount: signal(0), agentActivityForIssue: () => null },

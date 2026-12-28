@@ -28,6 +28,8 @@ public sealed class TriageQueuedIssue : QueuedIssue
 
     public override string? TransitionCause => null;
 
+    public override TimeBucket TimeBucket => TimeBucket.Waiting;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.TriageQueued;
 
     public override RunKind? RunKind => ValueObjects.RunKind.Triage;

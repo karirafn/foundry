@@ -51,6 +51,7 @@ public sealed class HandleAsync : IAsyncDisposable
             new BranchRuleEnforcer(
                 new NoOpEligibilityEvaluator(),
                 new ThrowingProviderFactory(),
+                new FixedCredentialResolver(null),
                 NullLogger<BranchRuleEnforcer>.Instance),
             new StubGlobalSettingsQueries([]));
 

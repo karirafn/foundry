@@ -1,0 +1,202 @@
+@use '../../../../styles/controls' as *;
+
+:host {
+  display: block;
+}
+
+.timeline-run {
+  padding: var(--fd-spacing-sm) 0;
+  scroll-margin-top: calc(var(--fd-app-header-height) + var(--fd-spacing-lg));
+}
+
+.timeline-run--carried {
+  align-items: baseline;
+  color: var(--fd-text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  gap: var(--fd-spacing-xs) var(--fd-spacing-md);
+  padding: var(--fd-spacing-xs) 0;
+
+  .timeline-run__meta {
+    margin-left: auto;
+  }
+}
+
+.timeline-run__head {
+  align-items: baseline;
+  background: none;
+  border: 0;
+  border-radius: var(--fd-radius-sm);
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  font: inherit;
+  gap: var(--fd-spacing-xs) var(--fd-spacing-sm);
+  padding: 0;
+  text-align: left;
+  width: 100%;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.timeline-run__title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.timeline-run__outcome {
+  border: 1px solid var(--fd-border-default);
+  border-radius: 999px;
+  color: var(--fd-text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  padding: 0 var(--fd-spacing-sm);
+
+  &--success {
+    background: var(--fd-bg-success-subtle);
+    border-color: transparent;
+    color: var(--fd-text-success);
+  }
+
+  &--error {
+    background: var(--fd-bg-error-subtle);
+    border-color: transparent;
+    color: var(--fd-text-error);
+  }
+
+  &--warning {
+    border-color: var(--fd-border-warning);
+    color: var(--fd-text-warning);
+  }
+
+  &--working {
+    background: var(--fd-bg-working-subtle);
+    border-color: transparent;
+    color: var(--fd-text-activity);
+  }
+}
+
+.timeline-run__meta {
+  color: var(--fd-text-secondary);
+  display: flex;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  gap: var(--fd-spacing-lg);
+  margin-left: auto;
+}
+
+.timeline-run__body {
+  background: var(--fd-bg-card);
+  border: 1px solid var(--fd-border-muted);
+  border-radius: var(--fd-radius-md);
+  font-size: 0.8125rem;
+  margin: var(--fd-spacing-sm) 0 var(--fd-spacing-xs);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: var(--fd-spacing-md) var(--fd-spacing-lg) var(--fd-spacing-lg);
+}
+
+.timeline-run__failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-spacing-xs);
+  margin: 0 0 var(--fd-spacing-md);
+}
+
+.timeline-run__failure-category {
+  color: var(--fd-text-error);
+  font-weight: 600;
+}
+
+.timeline-run__label {
+  color: var(--fd-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin: var(--fd-spacing-md) 0 var(--fd-spacing-xs);
+}
+
+.timeline-run__rows {
+  display: grid;
+  gap: var(--fd-spacing-xs) var(--fd-spacing-md);
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 0;
+
+  dt {
+    color: var(--fd-text-secondary);
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+  }
+}
+
+.timeline-run__commits,
+.timeline-run__list {
+  margin: 0;
+  padding-left: var(--fd-spacing-lg);
+}
+
+.timeline-run__line {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fd-spacing-xs) var(--fd-spacing-sm);
+  margin: var(--fd-spacing-sm) 0 0;
+}
+
+.timeline-run__text {
+  line-height: 1.55;
+  margin: 0;
+  max-width: 72ch;
+  white-space: pre-line;
+}
+
+.timeline-run__mono {
+  font-family: var(--fd-font-mono);
+  font-size: 0.75rem;
+}
+
+.timeline-run__secondary,
+.timeline-run__note {
+  color: var(--fd-text-secondary);
+}
+
+.timeline-run__note {
+  margin: var(--fd-spacing-sm) 0 0;
+}
+
+.timeline-run__link {
+  color: var(--fd-text-link);
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.timeline-run__details {
+  border-top: 1px solid var(--fd-border-muted);
+  margin-top: var(--fd-spacing-lg);
+  padding-top: var(--fd-spacing-sm);
+
+  > summary {
+    color: var(--fd-text-link);
+    cursor: pointer;
+    margin-bottom: var(--fd-spacing-sm);
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+  }
+}
+
+@media (width < 760px) {
+  .timeline-run__meta {
+    margin-left: 0;
+    width: 100%;
+  }
+}

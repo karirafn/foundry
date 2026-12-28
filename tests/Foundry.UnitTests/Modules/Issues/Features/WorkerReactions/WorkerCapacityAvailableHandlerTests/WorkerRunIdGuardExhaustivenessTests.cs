@@ -53,6 +53,7 @@ public sealed class WorkerRunIdGuardExhaustivenessTests : IAsyncDisposable
         typeof(ChecksPendingIssue),
         typeof(RebasePendingIssue),
         typeof(MergePendingIssue),
+        typeof(MarkReadyPendingIssue),
         typeof(AwaitingInputIssue),
         typeof(TriageInProgressIssue),
         typeof(TriageFailedIssue),

@@ -53,6 +53,28 @@ public sealed class AutomaticRetry
     }
 
     [Fact]
+    public void AgentKilled_AllowsTwoRetries()
+    {
+        // Act
+        AutomaticRetrySchedule? schedule = FailureCategory.AgentKilled.AutomaticRetry;
+
+        // Assert
+        schedule.ShouldNotBeNull().MaxRetries.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AgentKilled_BacksOffOneMinuteBeforeEachRetry(int consecutiveFailures)
+    {
+        // Act
+        TimeSpan backoff = FailureCategory.AgentKilled.AutomaticRetry!.BackoffAfter(consecutiveFailures);
+
+        // Assert
+        backoff.ShouldBe(TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
     public void ProviderUnreachable_AllowsFiveRetries()
     {
         // Act
@@ -230,6 +252,7 @@ public sealed class AutomaticRetry
                 FailureCategory.PackageRestoreFailed,
                 FailureCategory.TransientApiError,
                 FailureCategory.StartInterrupted,
+                FailureCategory.AgentKilled,
             ],
             ignoreOrder: true);
     }
@@ -243,6 +266,7 @@ public sealed class AutomaticRetry
     [InlineData(FailureCategory.PackageSourceUnreachableToken, true)]
     [InlineData(FailureCategory.PackageRestoreFailedToken, true)]
     [InlineData(FailureCategory.StartInterruptedToken, true)]
+    [InlineData(FailureCategory.AgentKilledToken, true)]
     [InlineData(FailureCategory.NonZeroExitToken, false)]
     [InlineData("not_a_category", false)]
     public void IsAutoRetryableToken_IsTrueOnlyForATokenWhoseCategoryHasASchedule(string token, bool expected)

@@ -31,6 +31,12 @@ internal interface IContainerOutputParser
     LanguageLoads? ParseLanguageRules(string? fullLog);
 
     /// <summary>
+    /// Returns what the last <c>FOUNDRY_CLAUDE_SIGNALED</c> line in <paramref name="log"/> reported, or
+    /// <see langword="null"/> when no line is well formed.
+    /// </summary>
+    ClaudeSignaled? ParseClaudeSignaled(string? log);
+
+    /// <summary>
     /// The plan usage the first and the last <c>rate_limit_event</c> in <paramref name="fullLog"/> reported;
     /// <see langword="null"/> when no event reported it. Reads the whole log, not its tail: a long run's tail no longer
     /// holds its first event.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# Image test: the worker base image carries python3 for multi-line edits and conflict resolution, and
+# Image test: the worker base image carries python3 for multi-line edits and conflict resolution, pip and
+# venv for repositories' own Checks Scripts, and
 # ruby and the Aspire CLI for repositories' own checks, all runnable by node.
 #
 # Run against a built image: WORKER_IMAGE=foundry-worker:ci bats workers/tests/base_image.bats
@@ -29,6 +30,11 @@ in_worker_shape() {
         printf "import re\np = \"/tmp/in.txt\"\ns = open(p).read()\nopen(p, \"w\").write(re.sub(r\"[0-9]+\", \"two\", s))\n" > /tmp/edit.py &&
         python3 /tmp/edit.py &&
         [ "$(cat /tmp/in.txt)" = "alpha two" ]'
+    [ "$status" -eq 0 ]
+}
+
+@test "python3 creates a venv and runs pip as node in a read-only worker root" {
+    run in_worker_shape 'python3 -m venv /tmp/venv && /tmp/venv/bin/pip --version && python3 -m pip --version'
     [ "$status" -eq 0 ]
 }
 

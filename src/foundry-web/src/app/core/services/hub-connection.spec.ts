@@ -1,7 +1,14 @@
 import { TestBed } from '@angular/core/testing';
-import { HubConnection, HubConnectionBuilder } from '@microsoft/signalr';
-import { HUB_TRANSPORT_FACTORY, HubConnections, STABLE_CONNECTION_MS } from './hub-connection';
+import {
+  HttpClient as SignalRHttpClient,
+  HttpResponse,
+  HubConnection,
+  HubConnectionBuilder,
+  LogLevel,
+} from '@microsoft/signalr';
+import { HUB_TRANSPORT_FACTORY, HubConnections, STABLE_CONNECTION_MS, isSessionRefusal } from './hub-connection';
 import { FakeHubTransport, provideFakeHubs } from '../testing/fake-hub-transport';
+import { FakeBrowserLocation, provideFakeBrowserLocation } from '../testing/fake-browser-location';
 
 function setup(hub = new FakeHubTransport()) {
   TestBed.resetTestingModule();
@@ -481,5 +488,99 @@ describe('SharedHubConnection', () => {
     // Assert
     expect(result).toBe(42);
     expect(hub.invocations).toEqual([{ methodName: 'GetAnswer', args: ['x'] }]);
+  });
+});
+
+/** Answers every request with one status, so SignalR's own negotiate code builds the error it throws. */
+class FixedStatusHttpClient extends SignalRHttpClient {
+  constructor(
+    private readonly _status: number,
+    private readonly _statusText: string
+  ) {
+    super();
+  }
+
+  send(): Promise<HttpResponse> {
+    return Promise.resolve(new HttpResponse(this._status, this._statusText, ''));
+  }
+}
+
+/** The error a real SignalR connection rejects its start with when negotiate answers `status`. */
+async function negotiateError(status: number, statusText: string): Promise<unknown> {
+  const connection = new HubConnectionBuilder()
+    .withUrl('http://localhost/hubs/issues', { httpClient: new FixedStatusHttpClient(status, statusText) })
+    .configureLogging(LogLevel.None)
+    .build();
+  return connection.start().then(
+    () => null,
+    (error: unknown) => error
+  );
+}
+
+describe('isSessionRefusal', () => {
+  it.each([
+    ['Unauthorized'],
+    [''],
+  ])('recognises a negotiate refused with 401 (status text %j)', async (statusText) => {
+    // Arrange
+    const error = await negotiateError(401, statusText);
+
+    // Act
+    const refused = isSessionRefusal(error);
+
+    // Assert
+    expect(refused).toBe(true);
+  });
+
+  it.each([
+    [403, 'Forbidden'],
+    [500, 'Internal Server Error'],
+    [502, ''],
+  ])('does not treat a negotiate answered %i as a refused session', async (status, statusText) => {
+    // Arrange
+    const error = await negotiateError(status, statusText);
+
+    // Act
+    const refused = isSessionRefusal(error);
+
+    // Assert
+    expect(refused).toBe(false);
+  });
+});
+
+describe('SharedHubConnection when the session is refused', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  function setupRefusing(error: unknown) {
+    const location = new FakeBrowserLocation('/board');
+    const hub = new FakeHubTransport();
+    hub.startResult = () => Promise.reject(error);
+    TestBed.configureTestingModule({ providers: [provideFakeHubs({ issues: hub }), provideFakeBrowserLocation(location)] });
+    return { connection: TestBed.inject(HubConnections).get('issues'), location };
+  }
+
+  it('sends the browser to sign in instead of only retrying', async () => {
+    // Arrange
+    const { connection, location } = setupRefusing(await negotiateError(401, 'Unauthorized'));
+
+    // Act
+    await connection.start().catch(() => undefined);
+
+    // Assert
+    expect(location.assigned).toEqual(['/sign-in?returnUrl=%2Fboard']);
+    connection.dispose();
+  });
+
+  it('keeps retrying without a redirect when the hub is down for another reason', async () => {
+    // Arrange
+    const { connection, location } = setupRefusing(await negotiateError(502, 'Bad Gateway'));
+
+    // Act
+    await connection.start().catch(() => undefined);
+
+    // Assert
+    expect(location.assigned).toEqual([]);
+    expect(connection.status()).toBe('reconnecting');
+    connection.dispose();
   });
 });

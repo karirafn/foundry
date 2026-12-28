@@ -24,6 +24,8 @@ public sealed class ReviewIssue : Issue
     // The newest outcome explains why the issue reached review: a review runs after the merge, the merge after the checks.
     public override string? TransitionCause => ReviewOutcome?.Discriminator ?? MergeOutcome?.Discriminator ?? ChecksOutcome.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.You;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.YourReview;
 
     public override RunKind? RunKind => null;
@@ -194,6 +196,30 @@ public sealed class ReviewIssue : Issue
     }
 
     /// <summary>
+    /// The mark-ready step resolved (ADR 0120): the issue enters review with everything it carried while its pull
+    /// request was being marked ready, unchanged.
+    /// </summary>
+    internal static ReviewIssue FromMarkReadyPending(
+        MarkReadyPendingIssue source,
+        DateTimeOffset transitionedAt)
+    {
+        ReviewIssue review = new(source.Id, transitionedAt);
+        review.CopySharedPropertiesFrom(source);
+        review.WorkerRunId = source.WorkerRunId;
+        review.BranchName = source.BranchName;
+        review.PullRequestUrl = source.PullRequestUrl;
+        review.FeedbackCutoffAt = source.FeedbackCutoffAt;
+        review.ChecksOutcome = source.ChecksOutcome;
+        review.RebaseOutcome = source.RebaseOutcome;
+        review.RebaseConflictAttempts = source.RebaseConflictAttempts;
+        review.VerifiedHeadSha = source.VerifiedHeadSha;
+        review.ReviewOutcome = source.ReviewOutcome;
+        review.MergeOutcome = source.MergeOutcome;
+        review.AutoMerge = source.AutoMerge;
+        return review;
+    }
+
+    /// <summary>
     /// New commits reached the pull request after its checks verdict: the issue goes back to the checks gate,
     /// which reads the verdict again against the new head.
     /// </summary>
@@ -264,6 +290,29 @@ public sealed class ReviewIssue : Issue
         }
 
         RevisionQueuedIssue queued = RevisionQueuedIssue.FromReviewChecksFix(this, fixable, VerifiedHeadSha, transitionedAt);
+        AddDomainEvent(new Events.IssueRevisionQueued(Id, MonitoredRepositoryId));
+        return queued;
+    }
+
+    /// <summary>
+    /// The pull request conflicts with the default branch while waiting in review: a <see cref="RevisionTrigger.RebaseConflict"/>
+    /// revision resolves it, so only the agent's fix pushes. Returns <see langword="null"/> when the pull request's head is not
+    /// the Verified Head (it moved after the conflict check, or is unknown) or the conflict attempts reached
+    /// <see cref="RebasePendingIssue.MaxRebaseConflictAttempts"/>, the one bound every rebase-conflict revision shares.
+    /// </summary>
+    public RevisionQueuedIssue? ReviseForConflict(string pullRequestHeadSha, DateTimeOffset transitionedAt)
+    {
+        if (VerifiedHeadSha is null || !string.Equals(VerifiedHeadSha, pullRequestHeadSha, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (RebaseConflictAttempts >= RebasePendingIssue.MaxRebaseConflictAttempts)
+        {
+            return null;
+        }
+
+        RevisionQueuedIssue queued = RevisionQueuedIssue.FromReviewConflict(this, transitionedAt);
         AddDomainEvent(new Events.IssueRevisionQueued(Id, MonitoredRepositoryId));
         return queued;
     }

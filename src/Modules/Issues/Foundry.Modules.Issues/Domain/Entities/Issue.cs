@@ -159,6 +159,14 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     public int ReviewFixAttempts { get; private set; }
 
     /// <summary>
+    /// The files the Diff gate reverted in the issue's runs since the last person-started round. No run can restore a
+    /// reverted file, so while any is recorded a review that requests changes goes to a person instead of a fix run
+    /// (ADR 0113). Carried through every transition with the shared properties; cleared with
+    /// <see cref="ReviewFixAttempts"/> when a person starts a new round.
+    /// </summary>
+    public IReadOnlyList<string> GateRevertedPaths { get; private set; } = [];
+
+    /// <summary>
     /// How many checks fix runs (<see cref="RevisionTrigger.FailedChecks"/>) the current pushed code has spent, capped
     /// by <see cref="ChecksPendingIssue.ChecksMaxFixPushes"/>. Carried through every transition with the shared
     /// properties, so no detour drops it; only new code (a fresh run, a person's push or feedback, a findings fix)
@@ -275,6 +283,9 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
     /// </summary>
     public abstract string? TransitionCause { get; }
 
+    /// <summary>The time bucket this state's time counts toward when time is attributed by state.</summary>
+    public abstract TimeBucket TimeBucket { get; }
+
     /// <summary>
     /// Who caused the issue to enter this state, and the worker run that did, recorded on the step transition log.
     /// Not persisted on the issue: a state carries it only from its transition to the save that adds it.
@@ -379,6 +390,7 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
         Round = source.Round;
         MarkedReadyPullRequestUrl = source.MarkedReadyPullRequestUrl;
         ReviewFixAttempts = source.ReviewFixAttempts;
+        GateRevertedPaths = source.GateRevertedPaths;
         ChecksFixAttempts = source.ChecksFixAttempts;
         BaseMovedFixBudgetGranted = source.BaseMovedFixBudgetGranted;
         BeforeReadyRounds = source.BeforeReadyRounds;
@@ -496,10 +508,26 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
         DemandEscalationCause = cause.Discriminator;
     }
 
-    /// <summary>A person started a new round of review: the reviewer gets its full fix budget again.</summary>
+    /// <summary>The Diff gate reverted <paramref name="paths"/> in a run of the issue; each path is kept once.</summary>
+    internal void RecordGateRevertedPaths(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        GateRevertedPaths = [.. GateRevertedPaths.Union(paths, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// A person started a new round of review: the reviewer gets its full fix budget again, and files the Diff gate
+    /// reverted before it no longer hold a findings fix back, since the person's round may have restored them.
+    /// </summary>
     private protected void ResetReviewFixAttempts()
     {
         ReviewFixAttempts = 0;
+        GateRevertedPaths = [];
     }
 
     /// <summary>

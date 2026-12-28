@@ -27,7 +27,7 @@ public sealed class Staleness
     public void WhenFourRetrospectivesInARowDoNotCiteIt_MovesItToStaleOnTheFourth()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         TakeInUncited(ImprovementRole.Retrospective, suggestion, 3);
 
         // Act
@@ -45,7 +45,7 @@ public sealed class Staleness
     public void WhenThreeRetrospectivesDoNotCiteIt_KeepsItOpen()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         // Act
         TakeInUncited(ImprovementRole.Retrospective, suggestion, 3);
@@ -58,7 +58,7 @@ public sealed class Staleness
     public void WhenAnAcceptedCitationComesBetween_RestartsTheCount()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         TakeInUncited(ImprovementRole.Retrospective, suggestion, 3);
         TakeIn(ImprovementRole.Postmortem, Citing(new SuggestionCitation(suggestion.Id.Value, ["e1"], null)), [E1], stored: [suggestion]);
 
@@ -73,7 +73,7 @@ public sealed class Staleness
     public void WhenARetrospectiveCitesIt_DoesNotCountTowardsStale()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
         TakeInUncited(ImprovementRole.Retrospective, suggestion, 3);
 
         // Act
@@ -89,7 +89,7 @@ public sealed class Staleness
     public void WhenPostmortemsDoNotCiteIt_DoesNotCountTowardsStale()
     {
         // Arrange
-        Suggestion suggestion = Raise(E1);
+        Suggestion suggestion = RaiseOpen(E1);
 
         // Act
         TakeInUncited(ImprovementRole.Postmortem, suggestion, ImprovementThresholds.RetrospectivesUntilStale);

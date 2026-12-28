@@ -17,7 +17,7 @@ import { SuggestionsPageComponent } from './suggestions-page';
 import { AccountService } from '../../settings/accounts/account.service';
 import { RepositoryService } from '../../settings/repositories/repository.service';
 import { SuggestionListItem, SuggestionPage } from '../suggestion.model';
-import { buildDetail, buildItem } from '../testing/suggestion.fixture';
+import { buildDetail, buildItem, buildVersion } from '../testing/suggestion.fixture';
 import {
   FakeSuggestionSignalR,
   provideFakeSuggestionSignalR,
@@ -139,7 +139,7 @@ describe('SuggestionsPageComponent', () => {
     fixture.detectChanges();
 
     // Assert
-    expect(el.querySelector('.suggestions-page__skeletons[aria-busy="true"]')).not.toBeNull();
+    expect(el.querySelector('fd-skeleton [role="status"][aria-busy="true"]')).not.toBeNull();
     expectList(http).flush({ items: [FIRST], nextCursor: null, total: 1 });
   });
 
@@ -217,6 +217,7 @@ describe('SuggestionsPageComponent', () => {
     ).map((o) => o.value);
     expect(values).toEqual([
       'all',
+      'vetting',
       'issue_created',
       'merged',
       'measured',
@@ -256,11 +257,11 @@ describe('SuggestionsPageComponent', () => {
     // Assert
     const total = http.expectOne((r) => r.url === '/api/suggestions' && !r.params.has('state'));
     expect(total.request.params.get('limit')).toBe('1');
-    expect(el.querySelector('.suggestions-page__empty-title')?.textContent).toBe(
-      'Nothing waiting on you.',
+    expect(el.querySelector('fd-empty-state h2')?.textContent).toBe(
+      'Nothing waiting on you',
     );
-    expect(el.querySelector('.suggestions-page__empty-detail')).toBeNull();
-    expect(announcer(el)).toBe('Nothing waiting on you.');
+    expect(el.querySelector('fd-empty-state .empty-state__detail')).toBeNull();
+    expect(announcer(el)).toBe('Nothing waiting on you');
     total.flush({ items: [], nextCursor: null, total: 0 });
   });
 
@@ -273,8 +274,8 @@ describe('SuggestionsPageComponent', () => {
     await ctx.fixture.whenStable();
 
     // Act
-    const detail = ctx.el.querySelector('.suggestions-page__empty-detail')?.textContent;
-    ctx.el.querySelector<HTMLButtonElement>('.suggestions-page__empty button')!.click();
+    const detail = ctx.el.querySelector('fd-empty-state .empty-state__detail')?.textContent;
+    ctx.el.querySelector<HTMLButtonElement>('fd-empty-state button')!.click();
     expectList(ctx.http).flush({ items: [FIRST], nextCursor: null, total: 3 });
     await ctx.fixture.whenStable();
 
@@ -297,7 +298,7 @@ describe('SuggestionsPageComponent', () => {
 
     // Assert
     expect(total.request.params.get('target')).toBe('repo-1');
-    expect(ctx.el.querySelector('.suggestions-page__empty-detail')?.textContent).toBe(
+    expect(ctx.el.querySelector('fd-empty-state .empty-state__detail')?.textContent).toBe(
       '1 suggestion for acme/api is under All',
     );
   });
@@ -311,10 +312,10 @@ describe('SuggestionsPageComponent', () => {
     await fixture.whenStable();
 
     // Assert
-    expect(el.querySelector('.suggestions-page__empty-detail')?.textContent).toBe(
+    expect(el.querySelector('fd-empty-state .empty-state__detail')?.textContent).toBe(
       'No suggestions yet. The improvement roles raise them as they review finished work.',
     );
-    expect(el.querySelector('.suggestions-page__empty button')).toBeNull();
+    expect(el.querySelector('fd-empty-state button')).toBeNull();
   });
 
   it('shows the target copy when nothing exists for the target', async () => {
@@ -330,7 +331,7 @@ describe('SuggestionsPageComponent', () => {
     await ctx.fixture.whenStable();
 
     // Assert
-    expect(ctx.el.querySelector('.suggestions-page__empty-detail')?.textContent).toBe(
+    expect(ctx.el.querySelector('fd-empty-state .empty-state__detail')?.textContent).toBe(
       'No suggestions for Foundry yet.',
     );
   });
@@ -344,9 +345,9 @@ describe('SuggestionsPageComponent', () => {
     await fixture.whenStable();
 
     // Assert
-    expect(el.querySelector('.suggestions-page__empty-title')).not.toBeNull();
-    expect(el.querySelector('.suggestions-page__empty-detail')).toBeNull();
-    expect(el.querySelector('.suggestions-page__empty button')).toBeNull();
+    expect(el.querySelector('fd-empty-state h2')).not.toBeNull();
+    expect(el.querySelector('fd-empty-state .empty-state__detail')).toBeNull();
+    expect(el.querySelector('fd-empty-state button')).toBeNull();
   });
 
   it('refetches the all-states total on an update and on a reconnect while pending is empty', async () => {
@@ -367,7 +368,7 @@ describe('SuggestionsPageComponent', () => {
     await fixture.whenStable();
 
     // Assert
-    expect(el.querySelector('.suggestions-page__empty-detail')?.textContent).toBe(
+    expect(el.querySelector('fd-empty-state .empty-state__detail')?.textContent).toBe(
       '4 suggestions are under All',
     );
   });
@@ -385,10 +386,10 @@ describe('SuggestionsPageComponent', () => {
     await fixture.whenStable();
 
     // Assert
-    expect(el.querySelector('.suggestions-page__empty-title')?.textContent).toBe(
-      'Nothing waiting on you.',
+    expect(el.querySelector('fd-empty-state h2')?.textContent).toBe(
+      'Nothing waiting on you',
     );
-    expect(el.querySelector('.suggestions-page__empty-detail')?.textContent).toBe(
+    expect(el.querySelector('fd-empty-state .empty-state__detail')?.textContent).toBe(
       '1 suggestion is under All',
     );
   });
@@ -441,7 +442,7 @@ describe('SuggestionsPageComponent', () => {
     await fixture.whenStable();
 
     // Act
-    el.querySelector<HTMLButtonElement>('.suggestions-page__error button')!.click();
+    el.querySelector<HTMLButtonElement>('fd-load-error button')!.click();
     expectList(http).flush({ items: [FIRST], nextCursor: null, total: 1 });
     await fixture.whenStable();
 
@@ -474,6 +475,80 @@ describe('SuggestionsPageComponent', () => {
     expect(el.querySelector('.suggestion-row__reason')?.textContent?.trim()).toBe(
       'Not seen for 90 days',
     );
+  });
+
+  describe('vetting', () => {
+    const VETTING = buildItem({ id: 'v', title: 'Under vetting', state: 'vetting' });
+
+    async function showVetting(items: SuggestionListItem[] = [VETTING]) {
+      const ctx = await loaded();
+      await showAll(ctx);
+      select(ctx.el, 'suggestion-state-filter', 'vetting');
+      const req = expectList(ctx.http);
+      req.flush({ items, nextCursor: null, total: items.length });
+      await ctx.fixture.whenStable();
+      return { ...ctx, req };
+    }
+
+    it('lists vetting suggestions under the Vetting filter with a Vetting chip', async () => {
+      // Act
+      const { el, req } = await showVetting();
+
+      // Assert
+      expect(req.request.params.getAll('state')).toEqual(['vetting']);
+      expect(titles(el)).toEqual(['Under vetting']);
+      expect(el.querySelector('.suggestion-row__tag--state')?.textContent?.trim()).toBe('Vetting');
+    });
+
+    it('shows a rework pushed live without a reload', async () => {
+      // Arrange
+      const { fixture, hub, el, http } = await showVetting();
+
+      // Act
+      hub.updated.next({
+        ...VETTING,
+        title: 'Reworked title',
+        versions: [
+          buildVersion({ round: 0, title: 'Under vetting' }),
+          buildVersion({ round: 1, title: 'Reworked title', vetterReason: 'Narrower', vettingRunId: 'vet-1' }),
+        ],
+      });
+      await fixture.whenStable();
+
+      // Assert
+      http.expectNone((r) => r.url === '/api/suggestions');
+      expect(titles(el)).toEqual(['Reworked title']);
+      expect(el.querySelector('.suggestion-row__tag--reworked')?.textContent?.trim()).toBe('Reworked 1×');
+    });
+
+    it('drops a suggestion a verdict opens from the Vetting filter', async () => {
+      // Arrange
+      const { fixture, hub, el } = await showVetting();
+
+      // Act
+      hub.updated.next({ ...VETTING, state: 'open' });
+      await fixture.whenStable();
+      await foldDone(fixture);
+
+      // Assert
+      expect(titles(el)).toEqual([]);
+    });
+
+    it('updates the row with the suggestion a retry returns', async () => {
+      // Arrange
+      const { fixture, http, el } = await showVetting([
+        { ...VETTING, vettingFailure: 'crash: exit 1' },
+      ]);
+
+      // Act
+      el.querySelector<HTMLButtonElement>('.suggestion-vetting__failure button')!.click();
+      http.expectOne('/api/suggestions/v/vetting/retry').flush({ ...VETTING, vettingFailure: null });
+      await fixture.whenStable();
+
+      // Assert
+      expect(el.querySelector('.suggestion-vetting__failure')).toBeNull();
+      expect(titles(el)).toEqual(['Under vetting']);
+    });
   });
 
   it('offers All, Foundry and each monitored repository as targets', async () => {
@@ -823,8 +898,8 @@ describe('SuggestionsPageComponent', () => {
       await ctx.fixture.whenStable();
 
       // Assert
-      expect(ctx.el.querySelector('.suggestions-page__empty-title')?.textContent).toBe(
-        "No suggestions match this audit's changes.",
+      expect(ctx.el.querySelector('fd-empty-state h2')?.textContent).toBe(
+        "No suggestions match this audit's changes",
       );
       expect(chip(ctx.el)).toBe('Changed by one audit');
     });

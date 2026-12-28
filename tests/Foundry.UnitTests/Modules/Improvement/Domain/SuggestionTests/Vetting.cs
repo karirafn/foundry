@@ -25,13 +25,13 @@ public sealed class Vetting
 
     private static Suggestion RaiseInVetting(MetricEntry? entry = null)
     {
-        Suggestion suggestion = Raise(entry ?? Entry("e1"));
+        Suggestion suggestion = RaiseOpen(entry ?? Entry("e1"));
         suggestion.EnterVetting(VettingAt, "routed through vetting", workerRunId: null).ShouldBeTrue();
         suggestion.ClearIntegrationEvents();
         return suggestion;
     }
 
-    // A Foundry-wide suggestion citing one entry from each given repository, entered into vetting.
+    // A Foundry-wide suggestion citing one entry from each given repository, in vetting as intake raised it.
     private static Suggestion RaiseCitingRepositories(params MonitoredRepositoryId?[] repositories)
     {
         MetricEntry[] entries = [.. repositories.Select((repository, i) => Entry($"e{i + 1}", repositoryId: repository))];
@@ -40,7 +40,6 @@ public sealed class Vetting
                 Proposing(Proposal(entryIds: [.. entries.Select(e => e.Id.Value)])),
                 entries)
             .Raised.ShouldHaveSingleItem();
-        suggestion.EnterVetting(VettingAt, "routed through vetting", workerRunId: null).ShouldBeTrue();
         suggestion.ClearIntegrationEvents();
         return suggestion;
     }
@@ -76,7 +75,7 @@ public sealed class Vetting
     public void WhenRaised_KeepsExactlyOneRoundZeroVersionOfTheIntakeText()
     {
         // Act
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
 
         // Assert
         SuggestionVersion version = suggestion.Versions.ShouldHaveSingleItem();
@@ -94,7 +93,7 @@ public sealed class Vetting
     public void WhenEnteringVetting_RaisesARequestForRoundZero()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
 
         // Act
         bool entered = suggestion.EnterVetting(VettingAt, "routed through vetting", workerRunId: null);
@@ -113,7 +112,7 @@ public sealed class Vetting
     public void WhenAFilingRequestIsPending_EnteringVettingIsRefused()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
         IssueText text = IssueText.Create("Title", "Body").ShouldBeOfType<Result<IssueText>.Success>().Value;
         suggestion.RequestIssue(text, RepositoryA, VettingAt).IsSuccess.ShouldBeTrue();
 
@@ -293,7 +292,7 @@ public sealed class Vetting
     public void WhenAReworkTargetsFoundry_TheRepositoryIsCleared()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1", repositoryId: RepositoryA), target: RepositoryA);
+        Suggestion suggestion = RaiseOpen(Entry("e1", repositoryId: RepositoryA), target: RepositoryA);
         suggestion.EnterVetting(VettingAt, "routed through vetting", workerRunId: null).ShouldBeTrue();
 
         // Act
@@ -390,7 +389,7 @@ public sealed class Vetting
     public void WhenNotInVetting_ARetryIsRefused()
     {
         // Arrange
-        Suggestion suggestion = Raise(Entry("e1"));
+        Suggestion suggestion = RaiseOpen(Entry("e1"));
 
         // Act
         bool retried = suggestion.RetryVetting();

@@ -1,0 +1,5 @@
+{
+  "name": "foundry-role-vetting",
+  "description": "Tries to prove one suggestion wrong against Foundry's source and its target repository. Keeps only supported claims and returns a verdict only.",
+  "version": "1.0.0"
+}

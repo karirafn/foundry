@@ -13,6 +13,10 @@
     font-weight: 600;
     color: var(--fd-text-primary);
     margin: 0;
+
+    &:focus-visible {
+      @include focus-ring;
+    }
   }
 
   &__description {
@@ -69,12 +73,9 @@
   }
 
   &__api-key-input {
-    @include input-control;
+    @include field-control;
     color: var(--fd-text-primary);
     font-family: var(--fd-font-mono);
-    font-size: 0.875rem;
-    min-height: 40px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
     width: 100%;
 
     &::placeholder {
@@ -135,29 +136,8 @@
   }
 
   &__next-btn {
+    @include action-button;
+    @include action-button-primary;
     align-self: flex-end;
-    background: var(--fd-text-link);
-    border: none;
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-bg-page);
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 500;
-    min-height: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-xl);
-    transition: opacity 0.15s ease;
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.5;
-    }
-
-    &:not(:disabled):hover {
-      opacity: 0.85;
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
   }
 }

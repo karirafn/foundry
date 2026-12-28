@@ -22,10 +22,10 @@ namespace Foundry.UnitTests.Modules.Workers.Features.Dispatch.WorkerDispatchServ
 public sealed class UsageLimitDetection : WorkerDispatchServiceTestBase
 {
     // Usage-limited output that produces a future reset time
-    private const string UsageLimitedFutureOutput =
-        """
+    private static readonly string UsageLimitedFutureOutput =
+        $$"""
         Some prior output
-        {"type":"result","terminal_reason":"blocking_limit","result":"resets at 2099-01-01T00:00:00Z"}
+        {"type":"result","terminal_reason":"blocking_limit","result":"resets at {{DateTimeOffset.UtcNow.AddDays(3):yyyy-MM-ddTHH:mm:ssZ}}"}
         """;
 
     // 429-only output — no terminal_reason, no parseable reset time.
@@ -41,7 +41,7 @@ public sealed class UsageLimitDetection : WorkerDispatchServiceTestBase
         WorkerStatus exitedStatus,
         IIntegrationEventDispatcher? integrationEventDispatcher = null)
     {
-        IContainerOutputParser outputParser = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader());
+        IContainerOutputParser outputParser = new ContainerOutputParser(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
         ExitedWorkerOrchestrator orchestrator = new(exitedStatus, containerLogs);
 
         return base.BuildService(

@@ -748,6 +748,34 @@ public sealed class RepositoryRoles
     }
 
     [Fact]
+    public void TheReviewSystemPrompt_SaysTheDiffGateRevertsBinaryAndOversizedFilesNoRunCanDeliver()
+    {
+        // Arrange
+        string prompt = ReadSystemPrompt(WorkerRole.Review.Name);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("Foundry's diff gate reverts every file a run adds or changes that is binary or larger than 5 MiB"),
+            () => prompt.ShouldContain($"({SystemPromptBuilder.DiffGateMaxFileBytes} bytes)"),
+            () => prompt.ShouldContain("a NUL byte in its first 8000 bytes"),
+            () => prompt.ShouldContain("No run can deliver such a file, so never ask a fix run to commit it."));
+    }
+
+    [Fact]
+    public void TheReviewSystemPrompt_RaisesAChangeThatWeakensTheChecksScriptAsAFinding()
+    {
+        // Arrange
+        string prompt = ReadSystemPrompt(WorkerRole.Review.Name);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain($"A change that weakens `{ChecksScript.Path}` or drops tests from it is a finding."),
+            () => prompt.ShouldContain("removing or skipping a build, test or lint step"),
+            () => prompt.ShouldContain("masking an exit code"),
+            () => prompt.ShouldContain("letting a missing tool pass instead of exiting 127"));
+    }
+
+    [Fact]
     public void TheReviewSystemPrompt_JudgesEachCriterionAsTheClarificationLogLeavesItOnce()
     {
         // Arrange
@@ -980,7 +1008,7 @@ public sealed class RepositoryRoles
             new DispatchContext.Fresh("feat/42-title"),
             new IssueContent("Add retry", "Retry webhook delivery.", [], SpecHashFixtures.Any),
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false));
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead);
 
         // Assert
         string prompt = result.ShouldBeOfType<Result<string>.Success>().Value;
@@ -1074,7 +1102,7 @@ public sealed class RepositoryRoles
         framing.ShouldSatisfyAllConditions(
             () => framing.ShouldContain("Private package sources restore through Foundry"),
             () => framing.ShouldContain("never edit `nuget.config` to fix a restore failure"),
-            () => framing.ShouldContain("`dotnet tool restore` from a private package source is not supported in this worker"),
+            () => framing.ShouldContain("Foundry restores the repository's dotnet tools before your run starts."),
             () => framing.ShouldContain("--config \"$RestoreConfigFile\""));
     }
 
@@ -1207,7 +1235,7 @@ public sealed class RepositoryRoles
                 new DispatchContext.Fresh("feat/42-title"),
                 issue,
                 timeoutMinutes: 120,
-                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+                toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
                 decisionRule: catalog.DecisionRuleFor(role));
 
         // Assert

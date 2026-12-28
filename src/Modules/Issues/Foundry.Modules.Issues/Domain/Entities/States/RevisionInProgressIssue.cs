@@ -21,6 +21,8 @@ public sealed class RevisionInProgressIssue : Issue
 
     public override string? TransitionCause => Trigger.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.ClaudeWorking;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Implement;
 
     public override RunKind? RunKind => RevisionRunKind.Of(Trigger);

@@ -60,9 +60,31 @@ public sealed class WhenEligibilityIsEligible : IAsyncDisposable
         reloaded.EligibilityStatus.ShouldBe("eligible");
     }
 
+    [Fact]
+    public async Task BranchRulesUnavailableOnPlanRoundTripsOnTheEligibilityAndTheRepository()
+    {
+        // Arrange
+        Guid accountId = await AccountSeeder.SeedGitHubAccountAsync(_factory, name: "My GitHub 3");
+        MonitoredRepositoryId repositoryId = await SeedRepositoryWithEligibilityAsync(
+            accountId,
+            new RepositoryEligibility.Eligible(branchRulesUnavailableOnPlan: true),
+            branchRulesUnavailableOnPlan: true);
+
+        // Act
+        MonitoredRepository? reloaded = await ReloadRepositoryAsync(repositoryId);
+
+        // Assert
+        reloaded.ShouldNotBeNull();
+        reloaded.ShouldSatisfyAllConditions(
+            () => reloaded.Eligibility.ShouldBeOfType<RepositoryEligibility.Eligible>()
+                .BranchRulesUnavailableOnPlan.ShouldBeTrue(),
+            () => reloaded.BranchRulesUnavailableOnPlan.ShouldBeTrue());
+    }
+
     private async Task<MonitoredRepositoryId> SeedRepositoryWithEligibilityAsync(
         Guid accountId,
-        RepositoryEligibility eligibility)
+        RepositoryEligibility eligibility,
+        bool branchRulesUnavailableOnPlan = false)
     {
         // No endpoint exists to set eligibility — seed directly through DbContext.
         using IServiceScope scope = _factory.Services.CreateScope();
@@ -71,6 +93,10 @@ public sealed class WhenEligibilityIsEligible : IAsyncDisposable
         RepositorySlug slug = RepositorySlug.Create("owner/eligible-repo").ValueOrThrow();
         MonitoredRepository repository = MonitoredRepository.Create(slug, "github.com", pollInterval: null).ValueOrThrow();
         repository.SetEligibility(eligibility);
+        if (branchRulesUnavailableOnPlan)
+        {
+            repository.RecordBranchRulesAvailability(unavailableOnPlan: true, rulesMissing: false);
+        }
 
         dbContext.Set<MonitoredRepository>().Add(repository);
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);

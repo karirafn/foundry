@@ -50,7 +50,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         Confidence = draft.Confidence;
         Files = draft.Files;
         RevertOf = draft.RevertOf;
-        State = SuggestionState.Open;
+        State = SuggestionState.Vetting;
         StateChangedAt = raisedAt;
         CreatedAt = raisedAt;
     }
@@ -159,6 +159,10 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     /// <summary>The round of the latest version: how many reworks vetting has made.</summary>
     public int Round => _versions.Count == 0 ? 0 : _versions.Max(v => v.Round);
 
+    /// <summary>Whether a vetting run ever upheld it: the only way out of vetting into open.</summary>
+    public bool UpheldByVetting =>
+        _stateHistory.Exists(c => c.From == SuggestionState.Vetting && c.To == SuggestionState.Open);
+
     /// <summary>The vetting request whose result is acted on; <see langword="null"/> when none is awaited.</summary>
     public Guid? CurrentVettingId { get; private set; }
 
@@ -168,6 +172,7 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
     /// <summary>The last failure's category and reason; set only while the vetting attempt budget is spent.</summary>
     public string? VettingFailureReason { get; private set; }
 
+    /// <summary>Raises a suggestion into vetting and raises <see cref="SuggestionVettingRequested"/> for its intake text.</summary>
     /// <exception cref="ArgumentException"><paramref name="evidence"/> is empty: a suggestion needs at least one cited entry.</exception>
     public static Suggestion Raise(
         SuggestionDraft draft,
@@ -195,18 +200,20 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
         suggestion._sightings.Add(Sighting.Record(role, workerRunId, evidence, counted: true, reRaiseReason: null, raisedAt));
         suggestion._stateHistory.Add(SuggestionStateChange.Record(
             from: null,
-            SuggestionState.Open,
+            SuggestionState.Vetting,
             raisedAt,
             $"raised by {ImprovementRoleTokens.Table.ToToken(role)}",
             workerRunId));
+        suggestion.RequestVetting();
         return suggestion;
     }
 
     /// <summary>
-    /// Records a verdict's citation of this suggestion. An open, filed, merged or measured suggestion records it as a
-    /// sighting, counted when it brings a run id no earlier sighting cited. A dismissed, closed-unmerged, withdrawn or stale
-    /// suggestion reopens only when every new run ended after it entered that state and <paramref name="reRaiseReason"/>
-    /// says why its reason no longer holds; a run with no end time in <paramref name="runEndTimes"/> has not ended.
+    /// Records a verdict's citation of this suggestion. A suggestion in vetting, or an open, filed, merged or measured one,
+    /// records it as a sighting, counted when it brings a run id no earlier sighting cited. A dismissed, closed-unmerged,
+    /// withdrawn or stale suggestion reopens into vetting, raising <see cref="SuggestionVettingRequested"/>, only when every
+    /// new run ended after it entered that state and <paramref name="reRaiseReason"/> says why its reason no longer holds;
+    /// a run with no end time in <paramref name="runEndTimes"/> has not ended.
     /// </summary>
     public CitationOutcome Cite(
         ImprovementRole role,
@@ -244,7 +251,8 @@ internal sealed class Suggestion : AggregateRoot<SuggestionId>
 
         string reason = reRaiseReason.Trim();
         _sightings.Add(Sighting.Record(role, workerRunId, evidence, counted: true, reason, citedAt));
-        MoveTo(SuggestionState.Open, citedAt, $"re-raised: {reason}", workerRunId);
+        MoveTo(SuggestionState.Vetting, citedAt, $"re-raised: {reason}", workerRunId);
+        RequestVetting();
         ReRaised = true;
         UncitedRetrospectiveVerdicts = 0;
         return CitationOutcome.Reopened;

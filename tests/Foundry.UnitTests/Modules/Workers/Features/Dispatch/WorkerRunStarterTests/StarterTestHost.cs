@@ -68,7 +68,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<ICredentialQueries>(new HandleAsync.StubCredentialQueries(("ANTHROPIC_API_KEY", "test-api-key")));
         services.AddSingleton<IPostExitProviderQueries>(new HandleAsync.StubPostExitProviderQueries(branchCreationSucceeds: true));
         services.AddSingleton<IFailingJobLogQueries>(new StubFailingJobLogQueries());
-        services.AddSingleton<IReviewImageQueries>(new StubReviewImageQueries());
+        services.AddSingleton<IIssueImageQueries>(new StubIssueImageQueries());
         services.AddSingleton<IWorkerRoleCatalogStore>(StubWorkerRoleCatalogStore.With());
         services.AddSingleton<IRepositoryDispatchQueries>(StubRepositoryDispatchQueries.WithToken("ghp_test_token"));
         services.AddSingleton(issueContentQueries ?? new StubIssueContentQueries());
@@ -78,12 +78,16 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<IDependencyScanner>(new FakeDependencyScanner());
         services.AddSingleton<IPipelineResultQueries>(new StubPipelineResultQueries());
         services.AddSingleton<ILogger<WorkerRunStart>>(NullLogger<WorkerRunStart>.Instance);
+        services.AddSingleton<ILogger<RunEvidenceReader>>(NullLogger<RunEvidenceReader>.Instance);
         services.AddSingleton<WorkerRunStartSignal>();
         services.AddSingleton<StartingRunOwnership>();
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
         services.AddScoped<Foundry.Modules.Improvement.Contracts.Queries.IRetrospectiveInputQueries, Foundry.UnitTests.Fakes.Improvement.NullRetrospectiveInputQueries>();
+        services.AddScoped<Foundry.Modules.Improvement.Contracts.Queries.IVettingInputQueries>(_ => new Foundry.UnitTests.Fakes.Improvement.StubVettingInputQueries());
         services.AddSingleton<Foundry.Modules.Improvement.Contracts.Queries.IPostmortemSuggestionQueries>(new Foundry.UnitTests.Fakes.Improvement.StubPostmortemSuggestionQueries());
+        services.AddScoped<Foundry.Modules.Workers.Contracts.Queries.IChecksRunQueries, Foundry.Modules.Workers.Features.Checks.ChecksRunQueries>();
         services.AddScoped<WorkerRunStart>();
+        services.AddScoped<RunEvidenceReader>();
         _services = services.BuildServiceProvider();
 
         Starter = new WorkerRunStarter(

@@ -19,7 +19,7 @@ public sealed class GetUnpublishedRunIssueNumbersAsync : IAsyncDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly FoundryDbContext _dbContext;
-    private readonly IIssueQueries _sut;
+    private readonly IIssuePollQueries _sut;
 
     public GetUnpublishedRunIssueNumbersAsync()
     {
@@ -32,18 +32,7 @@ public sealed class GetUnpublishedRunIssueNumbersAsync : IAsyncDisposable
 
         _dbContext = new FoundryDbContext(options);
         _dbContext.Database.EnsureCreated();
-        _sut = new IssueQueries(
-            _dbContext,
-            new NullRepositorySlugQueries(),
-            new NullRepositoryEligibilityQuery(),
-            new NullWorkerRunQueries(),
-            new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
-            new NullGlobalSettingsQueries(),
-            new NullMergeQueueQueries(),
-            new NullRepositoryLifecycleSettingsQueries(),
-            new StubPostmortemStatusQueries(),
-            new StubPendingPostmortemQueries(),
-            TimeProvider.System);
+        _sut = new IssuePollQueries(_dbContext, new NullGlobalSettingsQueries());
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()

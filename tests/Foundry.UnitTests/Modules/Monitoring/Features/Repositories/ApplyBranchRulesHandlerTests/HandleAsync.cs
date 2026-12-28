@@ -54,6 +54,7 @@ public sealed class HandleAsync : IAsyncDisposable
                 new RecordingBranchRulesProviderFactory().WithResult(
                     "owner/repo",
                     Result.Fail(new Error(BranchRuleWriteErrors.InsufficientPermissionCode, "forbidden"))),
+                new FixedCredentialResolver(null),
                 NullLogger<BranchRuleEnforcer>.Instance),
             new StubGlobalSettingsQueries([]));
 

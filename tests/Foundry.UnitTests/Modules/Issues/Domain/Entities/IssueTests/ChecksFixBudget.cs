@@ -64,7 +64,7 @@ public sealed class ChecksFixBudget
     public void WhenThePullRequestHeadMovesInReview_TheChecksFixBudgetStartsOver()
     {
         // Arrange
-        ReviewIssue review = SpentBudget().ToReview(new ChecksOutcome.Passed(), Head, Now);
+        ReviewIssue review = SpentBudget().ToReviewMarkedReady(new ChecksOutcome.Passed(), Head, Now);
 
         // Act
         ChecksPendingIssue checksPending = review.RecheckAfterHeadMoved(Now);
@@ -77,7 +77,7 @@ public sealed class ChecksFixBudget
     public void WhenAPersonsReviewFeedbackInReviewDrivesARevision_TheChecksFixBudgetStartsOver()
     {
         // Arrange
-        ReviewIssue review = SpentBudget().ToReview(new ChecksOutcome.Passed(), Head, Now);
+        ReviewIssue review = SpentBudget().ToReviewMarkedReady(new ChecksOutcome.Passed(), Head, Now);
 
         // Act
         RevisionQueuedIssue revision = review.Revise([new ReviewComment("Please rename this.")], Now);

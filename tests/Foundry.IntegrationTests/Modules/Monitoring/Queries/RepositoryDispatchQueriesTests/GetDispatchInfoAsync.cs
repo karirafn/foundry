@@ -79,6 +79,29 @@ public sealed class GetDispatchInfoAsync : IAsyncDisposable
             () => info.Host.ShouldBe("gitlab.com"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhenDispatchInfoIsRead_CarriesWhetherTheRepositorysPlanOffersNoBranchRules(bool unavailableOnPlan)
+    {
+        // Arrange
+        Guid accountId = await AccountSeeder.SeedGitHubAccountAsync(_factory);
+        Guid repositoryId = await RepositorySeeder.SeedRepositoryAsync(_factory, accountId);
+        await AccountSeeder.SetOwnerNamespacesAsync(_factory, accountId, "owner");
+        await RecordBranchRulesAvailabilityAsync(MonitoredRepositoryId.From(repositoryId), unavailableOnPlan);
+
+        using IServiceScope scope = _factory.Services.CreateScope();
+        IRepositoryDispatchQueries sut = scope.ServiceProvider.GetRequiredService<IRepositoryDispatchQueries>();
+
+        // Act
+        RepositoryDispatchInfo? result = await sut.GetDispatchInfoAsync(
+            MonitoredRepositoryId.From(repositoryId),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldNotBeNull().BranchRulesUnavailableOnPlan.ShouldBe(unavailableOnPlan);
+    }
+
     [Fact]
     public async Task WhenRepositoryDoesNotExist_ReturnsNull()
     {
@@ -93,6 +116,18 @@ public sealed class GetDispatchInfoAsync : IAsyncDisposable
 
         // Assert
         result.ShouldBeNull();
+    }
+
+    // No endpoint records a branch-rules read; the poller does, through the same entity method.
+    private async Task RecordBranchRulesAvailabilityAsync(MonitoredRepositoryId repositoryId, bool unavailableOnPlan)
+    {
+        using IServiceScope scope = _factory.Services.CreateScope();
+        DbContext dbContext = scope.ServiceProvider.GetRequiredService<DbContext>();
+
+        MonitoredRepository repository = await dbContext.Set<MonitoredRepository>()
+            .SingleAsync(r => r.Id == repositoryId, TestContext.Current.CancellationToken);
+        repository.RecordBranchRulesAvailability(unavailableOnPlan, rulesMissing: false);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
     // Uses DbContext directly because the GitLab account does not support repository creation

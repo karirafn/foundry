@@ -1,6 +1,8 @@
+using Foundry.Modules.Improvement.Contracts.Events;
 using Foundry.Modules.Improvement.Domain.Entities;
 using Foundry.Modules.Improvement.Domain.Intake;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
+using Foundry.Modules.Improvement.Domain.Vetting;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Shared;
 
@@ -15,6 +17,9 @@ internal static class IntakeBuilder
 
     /// <summary>The role run whose verdict intake takes in, unless a test names another.</summary>
     public static readonly Guid RoleRunId = Guid.Parse("0196f0a2-0000-7000-8000-000000000001");
+
+    /// <summary>The vetting run whose <c>holds</c> verdict <see cref="Uphold"/> records.</summary>
+    public static readonly Guid UpholdingRunId = Guid.Parse("0196f0a2-0000-7000-8000-0000000000f0");
 
     public static MetricEntry Entry(string id, Guid[]? runIds = null, MonitoredRepositoryId? repositoryId = null, decimal? value = 3m, decimal? denominator = 10m)
     {
@@ -68,15 +73,43 @@ internal static class IntakeBuilder
                 at ?? RaisedAt));
     }
 
-    /// <summary>Raises one suggestion through a postmortem verdict citing <paramref name="entry"/>.</summary>
-    public static Suggestion Raise(MetricEntry entry, int benefit = 4, DateTimeOffset? at = null, MonitoredRepositoryId? target = null)
+    /// <summary>
+    /// Raises one suggestion through a postmortem verdict citing <paramref name="entry"/> and opens it with a <c>holds</c>
+    /// vetting verdict, leaving no integration event pending.
+    /// </summary>
+    public static Suggestion RaiseOpen(MetricEntry entry, int benefit = 4, DateTimeOffset? at = null, MonitoredRepositoryId? target = null)
     {
+        DateTimeOffset raisedAt = at ?? RaisedAt;
         IntakeResult result = TakeIn(
             ImprovementRole.Postmortem,
             Proposing(Proposal(benefit, [entry.Id.Value], target)),
             [entry],
+            at: raisedAt);
+        Suggestion suggestion = result.Raised.ShouldHaveSingleItem();
+        Uphold(suggestion, raisedAt);
+        return suggestion;
+    }
+
+    /// <summary>Raises one suggestion through a postmortem verdict citing <paramref name="entry"/>, in vetting as intake leaves it.</summary>
+    public static Suggestion RaiseInVetting(MetricEntry entry, DateTimeOffset? at = null)
+    {
+        IntakeResult result = TakeIn(
+            ImprovementRole.Postmortem,
+            Proposing(Proposal(entryIds: [entry.Id.Value])),
+            [entry],
             at: at ?? RaisedAt);
-        return result.Raised.ShouldHaveSingleItem();
+        Suggestion suggestion = result.Raised.ShouldHaveSingleItem();
+        suggestion.ClearIntegrationEvents();
+        return suggestion;
+    }
+
+    /// <summary>Opens a suggestion in vetting with a <c>holds</c> verdict for its current request, clearing its events.</summary>
+    public static void Uphold(Suggestion suggestion, DateTimeOffset at)
+    {
+        VettingVerdict holds = VettingVerdict.Parse(SuggestionVettingVerdicts.Holds, "The premise holds.", reworked: null)
+            .ShouldBeOfType<Result<VettingVerdict>.Success>().Value;
+        suggestion.ApplyVettingVerdict(suggestion.CurrentVettingId.ShouldNotBeNull(), UpholdingRunId, holds, at).ShouldBeTrue();
+        suggestion.ClearIntegrationEvents();
     }
 
     public static SuggestionText Text(string value) =>

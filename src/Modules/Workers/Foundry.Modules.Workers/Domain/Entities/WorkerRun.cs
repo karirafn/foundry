@@ -294,6 +294,40 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         AuditId = auditId;
     }
 
+    /// <summary>The suggestion a vetting run judges; <see langword="null"/> for any other run.</summary>
+    public Guid? SuggestionId { get; private set; }
+
+    /// <summary>The vetting request a vetting run serves, carried back on its verdict or failure; <see langword="null"/> for any other run.</summary>
+    public Guid? VettingId { get; private set; }
+
+    protected void StoreVetting(Guid suggestionId, Guid vettingId)
+    {
+        SuggestionId = suggestionId;
+        VettingId = vettingId;
+    }
+
+    /// <summary>
+    /// The <c>entry_id</c> values of the evidence a vetting run was supplied, which a rework may cite;
+    /// <see langword="null"/> for any other run.
+    /// </summary>
+    public IReadOnlyList<string>? SuppliedEvidenceIds { get; private set; }
+
+    protected void StoreSuppliedEvidenceIds(IReadOnlyList<string>? evidenceIds)
+    {
+        SuppliedEvidenceIds = evidenceIds;
+    }
+
+    /// <summary>
+    /// Why a vetting run read no checkout of the repository its suggestion targets (e.g. <c>repository_removed</c>);
+    /// <see langword="null"/> when it read one, when the suggestion targets Foundry, and for any other run.
+    /// </summary>
+    public string? TargetUnavailableReason { get; private set; }
+
+    protected void StoreTargetUnavailableReason(string? reason)
+    {
+        TargetUnavailableReason = reason;
+    }
+
     /// <summary>
     /// The Foundry source a retrospective run read: the commit and the paths of its tree, against which the verdict's
     /// <c>files</c> are checked. <see langword="null"/> for any other run and for a retrospective that read the packet only.
@@ -502,6 +536,10 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         StoreSuppliedPostmortemFacts(source.SuppliedPostmortemFacts);
         StoreSuppliedPostmortemSuggestions(source.SuppliedPostmortemSuggestions);
         AuditId = source.AuditId;
+        SuggestionId = source.SuggestionId;
+        VettingId = source.VettingId;
+        SuppliedEvidenceIds = source.SuppliedEvidenceIds;
+        TargetUnavailableReason = source.TargetUnavailableReason;
         SuppliedSource = source.SuppliedSource;
         StoreSuppliedSpecHash(source.SuppliedSpecHash);
         SourceTokenHash = source.SourceTokenHash;

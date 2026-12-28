@@ -154,6 +154,7 @@ internal sealed class SuggestionConfiguration : IEntityTypeConfiguration<Suggest
 
         builder.Ignore(s => s.CitedEntries);
         builder.Ignore(s => s.Round);
+        builder.Ignore(s => s.UpheldByVetting);
 
         builder.Property(s => s.CurrentVettingId)
             .HasColumnName("current_vetting_id");

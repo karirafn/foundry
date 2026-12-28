@@ -148,7 +148,7 @@ public sealed class HasPersonFeedback
             "RevisionInProgress" => inProgress,
             "RebasePending" => inProgress.MarkRebasePending(Now, Now),
             "ChecksPending" => ToChecksPending(inProgress),
-            "Review" => ToChecksPending(inProgress).ToReview(new ChecksOutcome.Passed(), Head, Now),
+            "Review" => ToChecksPending(inProgress).ToReviewMarkedReady(new ChecksOutcome.Passed(), Head, Now),
             "FixChecksRevision" => ToChecksPending(inProgress).FixChecks(Failing, Now),
             "RebaseConflictRevision" => inProgress.MarkRebasePending(Now, Now).ResolveConflict(Now),
             "RevisionFailedRetried" => inProgress.MarkFailed("boom", FailureCategory.NonZeroExit, Now).Retry(Now),
@@ -170,7 +170,7 @@ public sealed class HasPersonFeedback
         inProgress.MarkRebasePending(Now, Now).MarkChecksPending(new RebaseOutcome.UpToDate(), Now);
 
     private static ReviewIssue ToReview(RevisionInProgressIssue inProgress) =>
-        ToChecksPending(inProgress).ToReview(new ChecksOutcome.Passed(), Head, Now);
+        ToChecksPending(inProgress).ToReviewMarkedReady(new ChecksOutcome.Passed(), Head, Now);
 
     private static Issue AnswerQuestion(RevisionInProgressIssue inProgress)
     {

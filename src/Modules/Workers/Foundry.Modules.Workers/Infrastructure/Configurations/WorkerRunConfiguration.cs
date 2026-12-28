@@ -29,6 +29,40 @@ file static class WorkerRunValueConverters
     internal const string ExitedAtColumn = "exited_at";
     internal const string PublishedAtColumn = "published_at";
 
+    // Shared by UnpublishedRun and by CompletedRun and FailedRun, which keep what the run published.
+    internal const string PullRequestSummaryColumn = "pull_request_summary";
+    internal const int PullRequestSummaryMaxLength = 1000;
+
+    private static readonly JsonSerializerOptions SubjectsJsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static readonly ValueConverter<IReadOnlyList<string>, string> SubjectsConverter = new(
+        subjects => JsonSerializer.Serialize(subjects, SubjectsJsonOptions),
+        json => JsonSerializer.Deserialize<List<string>>(json, SubjectsJsonOptions) ?? new List<string>());
+
+    private static readonly ValueComparer<IReadOnlyList<string>> SubjectsComparer = new(
+        (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+        subjects => subjects.Aggregate(0, (hash, subject) => HashCode.Combine(hash, subject)),
+        subjects => subjects.ToList());
+
+    internal static void ConfigurePublishedCommitSubjects(PropertyBuilder<IReadOnlyList<string>> property) =>
+        property
+            .HasConversion(SubjectsConverter, SubjectsComparer)
+            .HasMaxLength(int.MaxValue)
+            .HasColumnType("TEXT")
+            .HasColumnName("published_commit_subjects");
+
+    private static readonly ValueConverter<RunPullRequestDescription?, string?> PullRequestDescriptionConverter = new(
+        description => description == null ? null : JsonSerializer.Serialize(description, SubjectsJsonOptions),
+        json => json == null ? null : JsonSerializer.Deserialize<RunPullRequestDescription>(json, SubjectsJsonOptions));
+
+    // Shared by UnpublishedRun and by CompletedRun and FailedRun, which keep the draft for a later revision run.
+    internal static void ConfigurePullRequestDescriptionDraft(PropertyBuilder<RunPullRequestDescription?> property) =>
+        property
+            .HasConversion(PullRequestDescriptionConverter)
+            .HasMaxLength(int.MaxValue)
+            .HasColumnType("TEXT")
+            .HasColumnName("pull_request_description");
+
     internal static readonly ValueConverter<BranchName, string> BranchNameConverter = new(
         bn => bn.Value,
         value => BranchName.From(value));
@@ -104,6 +138,7 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
     private const int SourceTokenHashMaxLength = 64;
 
     private const int SpecHashMaxLength = 64;
+    private const int TargetUnavailableReasonMaxLength = 200;
     private const int PullRequestBodyHashMaxLength = 64;
 
     private static readonly ValueConverter<BranchDivergenceReason, string> DivergenceReasonConverter = new(
@@ -176,6 +211,28 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
 
         builder.Property(r => r.AuditId)
             .HasColumnName("audit_id");
+
+        builder.Property(r => r.SuggestionId)
+            .HasColumnName("suggestion_id");
+
+        builder.Property(r => r.VettingId)
+            .HasColumnName("vetting_id");
+
+        builder.Property(r => r.SuppliedEvidenceIds)
+            .HasConversion(new ValueConverter<IReadOnlyList<string>?, string?>(
+                ids => ids == null ? null : JsonSerializer.Serialize(ids, OutboxSerializerOptions.Default),
+                value => value == null ? null : JsonSerializer.Deserialize<List<string>>(value, OutboxSerializerOptions.Default)))
+            .Metadata.SetValueComparer(new ValueComparer<IReadOnlyList<string>?>(
+                (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+                ids => ids == null ? 0 : ids.Count,
+                ids => ids));
+        builder.Property(r => r.SuppliedEvidenceIds)
+            .HasColumnType("TEXT")
+            .HasColumnName("supplied_evidence_ids");
+
+        builder.Property(r => r.TargetUnavailableReason)
+            .HasMaxLength(TargetUnavailableReasonMaxLength)
+            .HasColumnName("target_unavailable_reason");
 
         builder.Property(r => r.SuppliedSource)
             .HasConversion(new ValueConverter<RetrospectiveSourceFacts?, string?>(
@@ -601,6 +658,14 @@ public sealed class CompletedRunConfiguration : IEntityTypeConfiguration<Complet
         builder.Property(r => r.PublishedAt)
             .HasColumnName(WorkerRunValueConverters.PublishedAtColumn);
 
+        WorkerRunValueConverters.ConfigurePublishedCommitSubjects(builder.Property(r => r.PublishedCommitSubjects));
+
+        builder.Property(r => r.PullRequestSummary)
+            .HasMaxLength(WorkerRunValueConverters.PullRequestSummaryMaxLength)
+            .HasColumnName(WorkerRunValueConverters.PullRequestSummaryColumn);
+
+        WorkerRunValueConverters.ConfigurePullRequestDescriptionDraft(builder.Property(r => r.PullRequestDescriptionDraft));
+
         builder.OwnsOne(r => r.ResultSummary, summary =>
         {
             summary.Property(s => s.ResultText)
@@ -690,6 +755,14 @@ public sealed class FailedRunConfiguration : IEntityTypeConfiguration<FailedRun>
         builder.Property(r => r.PublishedAt)
             .HasColumnName(WorkerRunValueConverters.PublishedAtColumn);
 
+        WorkerRunValueConverters.ConfigurePublishedCommitSubjects(builder.Property(r => r.PublishedCommitSubjects));
+
+        builder.Property(r => r.PullRequestSummary)
+            .HasMaxLength(WorkerRunValueConverters.PullRequestSummaryMaxLength)
+            .HasColumnName(WorkerRunValueConverters.PullRequestSummaryColumn);
+
+        WorkerRunValueConverters.ConfigurePullRequestDescriptionDraft(builder.Property(r => r.PullRequestDescriptionDraft));
+
         builder.OwnsOne(r => r.ResultSummary, summary =>
         {
             summary.Property(s => s.ResultText)
@@ -735,26 +808,10 @@ public sealed class FailedRunConfiguration : IEntityTypeConfiguration<FailedRun>
 public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<UnpublishedRun>
 {
     private const int StopReasonMaxLength = 20;
-    private const int PullRequestSummaryMaxLength = 1000;
-
-    private static readonly JsonSerializerOptions SubjectsJsonOptions = new(JsonSerializerDefaults.Web);
 
     private static readonly ValueConverter<RunStopReason, string> StopReasonConverter = new(
         reason => ToStored(reason),
         value => FromStored(value));
-
-    private static readonly ValueConverter<IReadOnlyList<string>, string> SubjectsConverter = new(
-        subjects => JsonSerializer.Serialize(subjects, SubjectsJsonOptions),
-        json => JsonSerializer.Deserialize<List<string>>(json, SubjectsJsonOptions) ?? new List<string>());
-
-    private static readonly ValueComparer<IReadOnlyList<string>> SubjectsComparer = new(
-        (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
-        subjects => subjects.Aggregate(0, (hash, subject) => HashCode.Combine(hash, subject)),
-        subjects => subjects.ToList());
-
-    private static readonly ValueConverter<RunPullRequestDescription?, string?> PullRequestDescriptionConverter = new(
-        description => description == null ? null : JsonSerializer.Serialize(description, SubjectsJsonOptions),
-        json => json == null ? null : JsonSerializer.Deserialize<RunPullRequestDescription>(json, SubjectsJsonOptions));
 
     public void Configure(EntityTypeBuilder<UnpublishedRun> builder)
     {
@@ -796,14 +853,10 @@ public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<Unpub
             .HasColumnName("container_output");
 
         builder.Property(r => r.PullRequestSummary)
-            .HasMaxLength(PullRequestSummaryMaxLength)
-            .HasColumnName("pull_request_summary");
+            .HasMaxLength(WorkerRunValueConverters.PullRequestSummaryMaxLength)
+            .HasColumnName(WorkerRunValueConverters.PullRequestSummaryColumn);
 
-        builder.Property(r => r.PullRequestDescriptionDraft)
-            .HasConversion(PullRequestDescriptionConverter)
-            .HasMaxLength(int.MaxValue)
-            .HasColumnType("TEXT")
-            .HasColumnName("pull_request_description");
+        WorkerRunValueConverters.ConfigurePullRequestDescriptionDraft(builder.Property(r => r.PullRequestDescriptionDraft));
 
         builder.Property(r => r.ListedScreenshots)
             .HasConversion(ScreenshotValueConverters.ListedConverter, ScreenshotValueConverters.ListedComparer)
@@ -816,11 +869,7 @@ public sealed class UnpublishedRunConfiguration : IEntityTypeConfiguration<Unpub
         builder.Property(r => r.FailedPublishAttempts)
             .HasColumnName("failed_publish_attempts");
 
-        builder.Property(r => r.PublishedCommitSubjects)
-            .HasConversion(SubjectsConverter, SubjectsComparer)
-            .HasMaxLength(int.MaxValue)
-            .HasColumnType("TEXT")
-            .HasColumnName("published_commit_subjects");
+        WorkerRunValueConverters.ConfigurePublishedCommitSubjects(builder.Property(r => r.PublishedCommitSubjects));
 
         builder.Property(r => r.PublishedAt)
             .HasColumnName(WorkerRunValueConverters.PublishedAtColumn);
@@ -962,7 +1011,12 @@ file static class DiffGateValueConverters
             RevertedFileReason.Binary => "binary",
             _ => throw new ArgumentOutOfRangeException(nameof(file), file.Reason, "Unknown reverted-file reason."),
         },
-        file.SizeBytes);
+        file.SizeBytes,
+        file.BlobId,
+        file.Sha256,
+        file.Mode,
+        file.RestoredBlobId,
+        file.Commit?.Value);
 
     private static List<RevertedFile> FromRows(List<RevertedFileRow>? rows) =>
         rows?.Select(row => new RevertedFile(
@@ -973,7 +1027,19 @@ file static class DiffGateValueConverters
                 "binary" => RevertedFileReason.Binary,
                 _ => throw new InvalidOperationException($"Unknown stored reverted-file reason: {row.Reason}"),
             },
-            row.SizeBytes)).ToList() ?? [];
+            row.SizeBytes,
+            IdentityOf(row))).ToList() ?? [];
+
+    // A row stored before the Publisher reported the identity has none of its fields.
+    private static RevertedFileIdentity? IdentityOf(RevertedFileRow row) =>
+        row.BlobId is null
+            ? null
+            : new RevertedFileIdentity(
+                row.BlobId,
+                row.Sha256 ?? throw new InvalidOperationException("A stored reverted file with a blob id has no sha256."),
+                row.Mode ?? throw new InvalidOperationException("A stored reverted file with a blob id has no mode."),
+                row.RestoredBlobId,
+                CommitSha.From(row.Commit ?? throw new InvalidOperationException("A stored reverted file with a blob id has no commit.")));
 
     private static SecretFindingRow ToRow(SecretFinding finding) =>
         new(finding.Path, finding.Line, finding.Commit.Value, finding.RuleId);
@@ -981,7 +1047,15 @@ file static class DiffGateValueConverters
     private static List<SecretFinding> FromRows(List<SecretFindingRow>? rows) =>
         rows?.Select(row => new SecretFinding(row.Path, row.Line, CommitSha.From(row.Commit), row.RuleId)).ToList() ?? [];
 
-    private sealed record RevertedFileRow(string Path, string Reason, long SizeBytes);
+    private sealed record RevertedFileRow(
+        string Path,
+        string Reason,
+        long SizeBytes,
+        string? BlobId = null,
+        string? Sha256 = null,
+        string? Mode = null,
+        string? RestoredBlobId = null,
+        string? Commit = null);
 
     private sealed record SecretFindingRow(string Path, int Line, string Commit, string RuleId);
 }

@@ -1,0 +1,98 @@
+<section class="timeline" [attr.aria-labelledby]="headingId">
+  <!-- Always mounted, and filled only when a clarification round opens or closes. -->
+  <span class="timeline__announcement sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement() }}</span>
+  <div class="timeline__head">
+    <h2 class="timeline__heading" [id]="headingId">Timeline</h2>
+    <!-- Each entry names who held the issue in text, so the legend only explains the colours. -->
+    <ul class="timeline__legend" aria-hidden="true">
+      @for (l of legend; track l.tone) {
+        <li [class]="'timeline__legend-item timeline__tone--' + l.tone">{{ l.label }}</li>
+      }
+    </ul>
+  </div>
+
+  @if (timeline() === null) {
+    @if (failed()) {
+      <p class="timeline__note">The Timeline could not be loaded.</p>
+    } @else {
+      <p class="timeline__note" aria-busy="true">Loading the Timeline…</p>
+    }
+  } @else {
+    @for (r of rounds(); track r.key) {
+      @if (r.seam) {
+        <p class="timeline__seam">
+          Steps before {{ timeline()!.recordedSince | date: 'mediumDate' }} weren't recorded; runs are shown alone.
+        </p>
+      }
+      <div class="timeline__round" [class.timeline__round--folded]="!r.expanded">
+        <h3 class="timeline__round-heading">
+          <button
+            type="button"
+            class="timeline__round-head"
+            [attr.aria-expanded]="r.expanded"
+            (click)="toggleRound(r.key)"
+          >
+            <svg class="timeline__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <path d="m9 6 6 6-6 6" />
+            </svg>
+            <span class="timeline__round-title">{{ r.title }}</span>&ngsp;
+            <span class="timeline__round-cause">{{ r.cause }}</span>&ngsp;
+            <span class="timeline__round-stats">
+              @for (s of r.stats; track $index) {
+                <span>{{ s }}</span>&ngsp;
+              }
+            </span>
+          </button>
+        </h3>
+
+        @if (r.expanded) {
+          <ol class="timeline__entries">
+            @for (e of r.entries; track e.key) {
+              <li [class]="'timeline__entry timeline__tone--' + e.tone" [class.timeline__entry--node]="e.kind !== 'steps'">
+                @switch (e.kind) {
+                  @case ('run') {
+                    <!-- The run head names its role; this names who held the issue, which the spine shows in colour. -->
+                    <span class="timeline__holder sr-only">{{ e.holder }}</span>
+                    <fd-timeline-run
+                      [entry]="e.entry"
+                      [open]="isOpen(e.entry.workerRunId)"
+                      [live]="e.live"
+                      [issueId]="issueId()"
+                      [detail]="detail()"
+                      [newestTriage]="e.entry.workerRunId === newestTriageId()"
+                      [now]="now()"
+                      (toggled)="toggleRun(e.entry.workerRunId)"
+                      (revealRun)="revealRun($event)"
+                    />
+                  }
+                  @case ('steps') {
+                    <div class="timeline__steps">
+                      <span class="timeline__steps-text">{{ e.line.text }}</span>&ngsp;
+                      @if (e.line.count; as count) {
+                        <span class="timeline__count">×{{ count }}</span>&ngsp;
+                      }
+                      <span class="timeline__holder">{{ e.holder }}</span>&ngsp;
+                      <span class="timeline__duration">{{ e.duration }}</span>
+                    </div>
+                  }
+                  @case ('person') {
+                    <div class="timeline__person">
+                      <div class="timeline__person-head">
+                        <span class="timeline__person-title">{{ e.title }}</span>&ngsp;
+                        <span class="timeline__you">You</span>&ngsp;
+                        <time class="timeline__duration" [attr.datetime]="e.at">{{ e.at | date: 'medium' }}</time>
+                      </div>
+                      @if (e.rounds.length > 0) {
+                        <fd-pane-clarifications [rounds]="e.rounds" [issueNumber]="detail()?.issueNumber ?? null" />
+                      }
+                    </div>
+                  }
+                }
+              </li>
+            }
+          </ol>
+        }
+      </div>
+    }
+  }
+</section>

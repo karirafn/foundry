@@ -1,3 +1,4 @@
+@use '../../../../../styles/controls' as *;
 @use '../../../../../styles/settings-list' as *;
 
 :host {
@@ -5,26 +6,8 @@
 }
 
 .unclaimed-repository-list {
-  &__error {
-    align-items: center;
-    background: var(--fd-bg-error-subtle);
-    border: 1px solid var(--fd-state-failed);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-state-failed);
-    display: flex;
-    font-size: 0.875rem;
-    gap: var(--fd-spacing-md);
-    margin-block-end: var(--fd-spacing-md);
-    padding: var(--fd-spacing-sm) var(--fd-spacing-md);
-  }
-
-  &__error-message {
-    flex: 1;
-  }
-
-  &__retry-btn,
   &__recheck-btn {
-    @include settings-list-button;
+    @include action-button(nowrap);
   }
 
   &__list {
@@ -53,11 +36,13 @@
   }
 
   &__icon-btn {
-    @include settings-list-icon-button;
-  }
+    @include action-button;
+    @include action-button-icon;
 
-  &__delete-btn {
-    @include settings-list-icon-button-tone(var(--fd-text-error), var(--fd-bg-error-subtle));
+    svg {
+      height: 15px;
+      width: 15px;
+    }
   }
 
   &__problem {

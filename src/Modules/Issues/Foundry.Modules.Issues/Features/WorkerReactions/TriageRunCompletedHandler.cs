@@ -27,7 +27,7 @@ namespace Foundry.Modules.Issues.Features.WorkerReactions;
 [IntegrationEventHandlerIdentity("Issues.TriageRunCompleted")]
 internal sealed class TriageRunCompletedHandler(
     DbContext db,
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     IDomainEventDispatcher domainEventDispatcher,
     TimeProvider timeProvider,
     ILogger<TriageRunCompletedHandler> logger) : IIntegrationEventHandler<TriageRunCompleted>
@@ -90,7 +90,7 @@ internal sealed class TriageRunCompletedHandler(
             return triaging.MarkFailed(rejection, FailureCategory.VerdictInvalid, decidedAt);
         }
 
-        IReadOnlyList<DependencyEdge> storedEdges = await issueQueries.GetDependencyGraphAsync(
+        IReadOnlyList<DependencyEdge> storedEdges = await issuePollQueries.GetDependencyGraphAsync(
             triaging.MonitoredRepositoryId,
             cancellationToken);
 

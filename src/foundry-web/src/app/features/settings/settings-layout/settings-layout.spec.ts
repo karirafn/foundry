@@ -194,7 +194,7 @@ describe('SettingsLayoutComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const loadingEl = el.querySelector('.settings-layout__loading');
+    const loadingEl = el.querySelector('fd-skeleton [role="status"]');
     expect(loadingEl).toBeTruthy();
     expect(loadingEl?.getAttribute('role')).toBe('status');
 
@@ -212,7 +212,7 @@ describe('SettingsLayoutComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const loadingEl = el.querySelector('.settings-layout__loading');
+    const loadingEl = el.querySelector('fd-skeleton');
     expect(loadingEl).toBeFalsy();
   });
 
@@ -228,7 +228,7 @@ describe('SettingsLayoutComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const errorEl = el.querySelector('.settings-layout__load-error');
+    const errorEl = el.querySelector('fd-load-error [role="alert"]');
     expect(errorEl).toBeTruthy();
     expect(errorEl?.getAttribute('role')).toBe('alert');
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/settings' }));
@@ -244,7 +244,7 @@ describe('SettingsLayoutComponent', () => {
 
     // Act
     const el = fixture.nativeElement as HTMLElement;
-    const retryBtn = el.querySelector('.settings-layout__retry-btn') as HTMLButtonElement;
+    const retryBtn = el.querySelector('.load-error__retry') as HTMLButtonElement;
 
     // Assert
     expect(retryBtn).toBeTruthy();
@@ -262,7 +262,7 @@ describe('SettingsLayoutComponent', () => {
 
     // Act
     const el = fixture.nativeElement as HTMLElement;
-    const retryBtn = el.querySelector('.settings-layout__retry-btn') as HTMLButtonElement;
+    const retryBtn = el.querySelector('.load-error__retry') as HTMLButtonElement;
     retryBtn.click();
 
     // Assert — retry triggers both endpoints again

@@ -1,0 +1,93 @@
+<dl class="side-group__list">
+  @for (r of rows(); track r.key) {
+    @switch (r.type) {
+      @case ('text') {
+        <dt>{{ r.key }}</dt>
+        <dd [class.side-group__mono]="r.mono">{{ r.value }}</dd>
+      }
+      @case ('link') {
+        <dt>{{ r.key }}</dt>
+        <dd>
+          @if (r.href | safeHref; as href) {
+            <a
+              class="side-group__link"
+              [class.side-group__mono]="r.mono"
+              [href]="href"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.title]="r.title"
+              [attr.aria-label]="r.mono && r.title ? 'Head commit ' + r.title : null"
+            >{{ r.label || linkLabel() }}</a>
+          } @else {
+            <span [class.side-group__mono]="r.mono" [attr.title]="r.title">{{ r.label }}</span>
+          }
+        </dd>
+      }
+      @case ('date') {
+        <dt>{{ r.key }}</dt>
+        <dd><time [attr.datetime]="r.iso">{{ r.iso | date: 'medium' }}</time></dd>
+      }
+      @case ('kind') {
+        <dt>{{ r.key }}</dt>
+        <dd>
+          <span class="side-group__line">
+            <span [class.side-group__note]="!r.known">{{ r.label }}</span>
+            <span class="side-group__note">{{ r.sourceNote }}</span>
+          </span>
+          @if (r.triageDiffers; as sentence) {
+            <span class="side-group__line side-group__differs">
+              <span class="side-group__chip side-group__chip--warning">Triage differs</span>
+              <span>{{ sentence }}</span>
+            </span>
+          }
+        </dd>
+      }
+      @case ('demand') {
+        <dt>{{ r.key }}</dt>
+        <dd>
+          <span class="side-group__line">
+            <span class="side-group__chip" [class]="'side-group__chip--' + r.tone">{{ r.tier }}</span>
+            @if (r.escalated) {
+              <span class="side-group__chip side-group__chip--neutral">Escalated</span>
+              <span class="side-group__note">Raised by a review or CI finding</span>
+            }
+          </span>
+          @if (r.reason) {
+            <p class="side-group__reason side-group__note">Triage: {{ r.reason }}</p>
+          }
+        </dd>
+      }
+      @case ('labels') {
+        <dt>{{ r.key }}</dt>
+        <dd>
+          <span class="side-group__line">
+            @for (label of r.labels; track label) {
+              <span class="side-group__pill">{{ label }}</span>
+            }
+          </span>
+        </dd>
+      }
+      @case ('issues') {
+        <dt>{{ r.key }}</dt>
+        <dd>
+          <ul class="side-group__issues">
+            @for (i of r.issues; track i.label) {
+              <li>
+                @if (i.route; as route) {
+                  <a class="side-group__link side-group__mono" [routerLink]="route">{{ i.label }}</a>
+                } @else if (i.href | safeHref; as href) {
+                  <a class="side-group__link side-group__mono" [href]="href" target="_blank" rel="noopener noreferrer">{{ i.label }}</a>
+                } @else {
+                  <span class="side-group__mono">{{ i.label }}</span>
+                }
+                @if (i.reason) {
+                  <span class="side-group__note">{{ i.reason }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </dd>
+      }
+    }
+  }
+</dl>

@@ -76,7 +76,7 @@ public sealed partial class HandleAsync
             () => publisher.Requests.ShouldHaveSingleItem().RunBranch.ShouldBeNull(),
             () => env["WORKER_ROLE"].ShouldBe("postmortem"),
             () => env["WORKER_CODE_INTELLIGENCE"].ShouldBe("false"),
-            () => env["SYSTEM_PROMPT"].ShouldContain("<postmortem-input issue=\"7\">"),
+            () => orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt().ShouldContain("<postmortem-input issue=\"7\">"),
             () => env.ShouldNotContainKey("BRANCH_NAME"));
     }
 
@@ -100,7 +100,7 @@ public sealed partial class HandleAsync
         run.ShouldSatisfyAllConditions(
             () => suggestions.RequestedRepositoryIds.ShouldBe([finished.MonitoredRepositoryId.Value]),
             () => run.SuppliedPostmortemSuggestions.ShouldBe([new PostmortemSuggestionRef("s1", suggestionId)]),
-            () => orchestrator.LastSpec.ShouldNotBeNull().EnvironmentVariables["SYSTEM_PROMPT"]
+            () => orchestrator.LastSpec.ShouldNotBeNull().SystemPrompt()
                 .ShouldContain("<suggestion id=\"s1\" state=\"dismissed\">"));
     }
 

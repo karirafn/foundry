@@ -35,7 +35,7 @@ public sealed class EmptyTestSuites
             new DispatchContext.Revision("feat/1-fix", "https://github.com/o/r/pull/1", new RevisionTrigger.FailedChecks(checks)),
             new IssueContent("Fix", "Body.", [], SpecHashFixtures.Any),
             timeoutMinutes: 120,
-            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false),
+            toolchain: ToolchainFixtures.With(docker: false, csharpLs: false), defaultBranchHead: CommitShaFixtures.DefaultBranchHead,
             failingJobLogs: logs,
             testReport: testReport).ShouldBeOfType<Result<string>.Success>().Value;
 

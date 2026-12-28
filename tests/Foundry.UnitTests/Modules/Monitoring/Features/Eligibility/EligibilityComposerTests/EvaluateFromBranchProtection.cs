@@ -54,4 +54,30 @@ public sealed class EvaluateFromBranchProtection
         RepositoryEligibility.Ineligible ineligible = eligibility.ShouldBeOfType<RepositoryEligibility.Ineligible>();
         ineligible.Violations.ShouldContain(v => v.Rule == EligibilityViolation.AllowDirectPushesRule);
     }
+
+    [Fact]
+    public void WhenThePlanOffersNoBranchRules_ReturnsEligibleWithBranchRulesUnavailableOnPlan()
+    {
+        // Arrange
+        Result<BranchProtection> result = Result<BranchProtection>.Ok(BranchProtection.UnavailableOnPlan("main"));
+
+        // Act
+        RepositoryEligibility eligibility = EligibilityComposer.EvaluateFromBranchProtection(result);
+
+        // Assert
+        eligibility.ShouldBeOfType<RepositoryEligibility.Eligible>().BranchRulesUnavailableOnPlan.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WhenAllProtected_ReturnsEligibleWithBranchRulesOffered()
+    {
+        // Arrange
+        Result<BranchProtection> result = Result<BranchProtection>.Ok(new BranchProtection("main", true, true, true));
+
+        // Act
+        RepositoryEligibility eligibility = EligibilityComposer.EvaluateFromBranchProtection(result);
+
+        // Assert
+        eligibility.ShouldBeOfType<RepositoryEligibility.Eligible>().BranchRulesUnavailableOnPlan.ShouldBeFalse();
+    }
 }

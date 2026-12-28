@@ -89,6 +89,25 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
     public bool ApplyBranchRules { get; private set; }
 
     /// <summary>
+    /// Whether the last successful branch-rules read found that the repository's plan offers no branch rules
+    /// (a private GitHub repository on GitHub Free). Such a repository is accepted without them.
+    /// </summary>
+    public bool BranchRulesUnavailableOnPlan { get; private set; }
+
+    /// <summary>
+    /// Whether Foundry owes the one automatic branch-rules write (ADR 0084): set only when a successful read finds
+    /// that the plan now offers branch rules on a repository recorded as plan-limited, the rules are missing and
+    /// <see cref="ApplyBranchRules"/> is on. Persisted so the write is retried across a restart.
+    /// </summary>
+    public bool BranchRulesWriteOwed { get; private set; }
+
+    /// <summary>When the owed branch-rules write last failed transiently; the next attempt waits <see cref="WriteProbeCooldown"/>.</summary>
+    public DateTimeOffset? BranchRulesWriteFailedAt { get; private set; }
+
+    /// <summary>When the provider refused the owed branch-rules write for permission; no further automatic attempt is made.</summary>
+    public DateTimeOffset? BranchRulesWriteRefusedAt { get; private set; }
+
+    /// <summary>
     /// Whether Foundry rebases a worker branch onto the default branch through the Publisher after each run
     /// that leaves an open pull request (ADR 0087). Read when the rebase step runs, not snapshotted.
     /// Defaults to <see langword="true"/>: the rebase writes only Foundry-owned branches.
@@ -267,6 +286,8 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
         WebhookRegistrationFailedAt = null;
         LastPolledAt = null;
         UntrackSuppressedSince = null;
+        ClearOwedBranchRulesWrite();
+        BranchRulesWriteRefusedAt = null;
         RecordRootListing(new RootNuGetConfig.Absent(), listingETag: null);
         return Result.Ok();
     }
@@ -616,6 +637,58 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
         {
             AddDomainEvent(new RepositoryEligibilityChanged(Id));
         }
+    }
+
+    /// <summary>
+    /// Records what a successful branch-rules read found: whether the plan offers branch rules and, when it does,
+    /// whether the rules eligibility requires are missing. Rules becoming offered while missing on a plan-limited,
+    /// opted-in repository owe the one automatic write; sufficient rules or the plan limit returning drop it.
+    /// </summary>
+    internal void RecordBranchRulesAvailability(bool unavailableOnPlan, bool rulesMissing)
+    {
+        bool becameOffered = BranchRulesUnavailableOnPlan && !unavailableOnPlan;
+        BranchRulesUnavailableOnPlan = unavailableOnPlan;
+
+        if (unavailableOnPlan || !rulesMissing)
+        {
+            ClearOwedBranchRulesWrite();
+            BranchRulesWriteRefusedAt = null;
+            return;
+        }
+
+        if (becameOffered && ApplyBranchRules)
+        {
+            BranchRulesWriteOwed = true;
+            BranchRulesWriteFailedAt = null;
+        }
+    }
+
+    /// <summary>
+    /// Whether the owed branch-rules write may be attempted now: it is owed, the opt-in is on, and no transient
+    /// failure happened within <see cref="WriteProbeCooldown"/> (strict &lt; boundary, as <see cref="IsDueForWriteProbe"/>).
+    /// </summary>
+    internal bool IsDueForBranchRulesWrite(DateTimeOffset now) =>
+        BranchRulesWriteOwed
+        && ApplyBranchRules
+        && HasCooldownElapsed(BranchRulesWriteFailedAt, WriteProbeCooldown, now);
+
+    /// <summary>The owed write failed transiently or did not take effect: it stays owed and is retried after the cooldown.</summary>
+    internal void RecordBranchRulesWriteFailed(DateTimeOffset now)
+    {
+        BranchRulesWriteFailedAt = now;
+    }
+
+    /// <summary>The provider refused the owed write for permission: it is dropped and the refusal is kept for the operator.</summary>
+    internal void RecordBranchRulesWriteRefused(DateTimeOffset now)
+    {
+        ClearOwedBranchRulesWrite();
+        BranchRulesWriteRefusedAt = now;
+    }
+
+    private void ClearOwedBranchRulesWrite()
+    {
+        BranchRulesWriteOwed = false;
+        BranchRulesWriteFailedAt = null;
     }
 
     internal void SetWriteProbeVerdict(WriteProbeVerdict verdict)

@@ -13,6 +13,7 @@ namespace Foundry.Modules.Workers.Contracts;
 public sealed class BranchRebaseOutcomeJsonConverter : JsonConverter<BranchRebaseOutcome>
 {
     public const string UpToDateToken = "up_to_date";
+    public const string CleanToken = "clean";
     public const string RebasedToken = "rebased";
     public const string ConflictToken = "conflict";
     public const string StaleHeadToken = "stale_head";
@@ -66,6 +67,7 @@ public sealed class BranchRebaseOutcomeJsonConverter : JsonConverter<BranchRebas
         return kind switch
         {
             UpToDateToken => new BranchRebaseOutcome.UpToDate(),
+            CleanToken => new BranchRebaseOutcome.Clean(),
             RebasedToken when CommitSha.TryFrom(headSha, out CommitSha head) => new BranchRebaseOutcome.Rebased(head),
             RebasedToken => throw new JsonException($"A '{RebasedToken}' outcome needs a commit SHA in '{HeadShaProperty}'."),
             ConflictToken => new BranchRebaseOutcome.Conflict(),
@@ -107,6 +109,7 @@ public sealed class BranchRebaseOutcomeJsonConverter : JsonConverter<BranchRebas
     private static string KindOf(BranchRebaseOutcome value) => value switch
     {
         BranchRebaseOutcome.UpToDate => UpToDateToken,
+        BranchRebaseOutcome.Clean => CleanToken,
         BranchRebaseOutcome.Rebased => RebasedToken,
         BranchRebaseOutcome.Conflict => ConflictToken,
         BranchRebaseOutcome.StaleHead => StaleHeadToken,

@@ -179,6 +179,22 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenTheCompletionIsACheck_LeavesThePendingEpisodeUnresolved()
+    {
+        // Arrange — a check completion that even names the pending episode's key.
+        SeedRequestedEpisode();
+        BranchRebaseCompleted check = Completed(new BranchRebaseOutcome.Conflict()) with { CheckKey = "pr-head:default-head" };
+
+        // Act
+        await BuildSut().HandleAsync(check, TestContext.Current.CancellationToken);
+
+        // Assert
+        _dispatcher.DispatchedEvents.ShouldBeEmpty();
+        LoadProgress().IsResolved.ShouldBeFalse();
+        DrainNudges().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task WhenTheRowIsGone_IgnoresTheOutcome()
     {
         // Act

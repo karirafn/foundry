@@ -16,11 +16,13 @@ export type IssueActionRequest =
   | { readonly kind: 'retry_post' }
   | { readonly kind: 'retry_review' }
   | { readonly kind: 'fix_checks' }
+  | { readonly kind: 'run_checks_again' }
   | { readonly kind: 'stop_worker'; readonly workerRunId: string; readonly triageRun: boolean }
   // A null run id is read from the issue's detail once confirmed: a board row holds no run.
   | { readonly kind: 'retry_publish'; readonly workerRunId: string | null; readonly branchName: string | null }
   | { readonly kind: 'discard_run'; readonly workerRunId: string; readonly providerType: string }
-  | { readonly kind: 'confirm_false_positives'; readonly workerRunId: string; readonly publishBlockedAt: string };
+  | { readonly kind: 'confirm_false_positives'; readonly workerRunId: string; readonly publishBlockedAt: string }
+  | { readonly kind: 'allow_reverted_files'; readonly paths: readonly string[]; readonly headSha: string };
 
 export type IssueActionKind = IssueActionRequest['kind'];
 
@@ -96,8 +98,8 @@ export class IssueActionsService {
 
   /**
    * Confirms the action where it needs it, then runs it. Ignored while another action on the
-   * issue is pending. `confirm_false_positives` is confirmed by its caller, whose dialog lists the
-   * findings, so it runs straight away.
+   * issue is pending. `confirm_false_positives` and `allow_reverted_files` are confirmed by their
+   * caller's dialog, so they run straight away.
    */
   perform(issueId: string, action: IssueActionRequest): void {
     if (this.pending(issueId)()) {
@@ -147,6 +149,8 @@ export class IssueActionsService {
         return this._issueService.retryReview(issueId);
       case 'fix_checks':
         return this._issueService.fixChecks(issueId);
+      case 'run_checks_again':
+        return this._issueService.runChecksAgain(issueId);
       case 'stop_worker':
         return this._workerRunService.requestCancel(action.workerRunId);
       case 'retry_publish':
@@ -157,6 +161,8 @@ export class IssueActionsService {
         return this._workerRunService.requestDiscard(action.workerRunId);
       case 'confirm_false_positives':
         return this._workerRunService.requestConfirmFalsePositives(action.workerRunId, action.publishBlockedAt);
+      case 'allow_reverted_files':
+        return this._issueService.allowRevertedFiles(issueId, action.paths, action.headSha);
     }
   }
 

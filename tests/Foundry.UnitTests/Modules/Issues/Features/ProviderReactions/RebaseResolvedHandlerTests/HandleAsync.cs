@@ -203,7 +203,8 @@ public sealed class HandleAsync : IAsyncDisposable
         RebasePendingIssue catchUp = new IssueBuilder()
             .WithMonitoredRepositoryId(repositoryId)
             .WithIssueNumber(1)
-            .RebasePendingForCatchUp();
+            .RebasePendingForCatchUp()
+            .MarkedReady();
         _dbContext.Set<Issue>().Add(catchUp);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         _dbContext.ChangeTracker.Clear();

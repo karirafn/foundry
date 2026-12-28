@@ -1,0 +1,1 @@
+Vet the supplied suggestion. Try to prove its premise false by tracing the mechanism it blames through the source. Check its change against `docs/adr/` and the supplied dismissals. Keep only claims the source and the supplied facts support, and return your verdict.

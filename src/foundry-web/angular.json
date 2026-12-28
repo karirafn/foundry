@@ -53,6 +53,26 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "layout": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "styles": [
+                "src/styles.scss",
+                "src/testing/layout-font.css"
+              ]
+            },
+            "mock": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/app/core/mock/mock-providers.ts",
+                  "with": "src/app/core/mock/mock-providers.mock.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -69,6 +89,10 @@
             },
             "development": {
               "buildTarget": "foundry-web:build:development"
+            },
+            "mock": {
+              "buildTarget": "foundry-web:build:mock",
+              "proxyConfig": ""
             }
           },
           "defaultConfiguration": "development"
@@ -87,6 +111,7 @@
         "test-layout": {
           "builder": "@angular/build:unit-test",
           "options": {
+            "buildTarget": "foundry-web:build:layout",
             "setupFiles": [
               "src/test-setup.ts"
             ],

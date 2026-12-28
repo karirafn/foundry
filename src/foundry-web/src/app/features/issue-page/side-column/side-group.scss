@@ -1,0 +1,203 @@
+@use '../../../../styles/controls' as *;
+@use '../../../../styles/pane' as *;
+
+:host {
+  display: block;
+}
+
+:host(:empty) {
+  display: none;
+}
+
+// On the group's section, not :host: fd-side-rows shares this stylesheet and must not add its own space.
+section {
+  margin-bottom: var(--fd-spacing-xl);
+}
+
+.side-group__heading {
+  @include pane-section-heading;
+}
+
+.side-group__list {
+  display: grid;
+  gap: var(--fd-spacing-xs) var(--fd-spacing-md);
+  grid-template-columns: minmax(5.5rem, max-content) 1fr;
+  margin: 0;
+
+  dt {
+    color: var(--fd-text-secondary);
+    font-size: 0.8125rem;
+  }
+
+  dd {
+    color: var(--fd-text-primary);
+    font-size: 0.8125rem;
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.side-group__mono {
+  font-family: var(--fd-font-mono);
+}
+
+.side-group__line {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fd-spacing-xs) var(--fd-spacing-sm);
+}
+
+.side-group__differs {
+  margin-top: var(--fd-spacing-xs);
+}
+
+.side-group__reason {
+  line-height: 1.5;
+  margin: var(--fd-spacing-xs) 0 0;
+}
+
+.side-group__note {
+  color: var(--fd-text-secondary);
+}
+
+.side-group__chip {
+  border: 1px solid var(--fd-text-secondary);
+  border-radius: 999px;
+  color: var(--fd-text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  padding: 0 0.45rem;
+
+  &--warning {
+    border-color: var(--fd-text-warning);
+    color: var(--fd-text-warning);
+  }
+}
+
+.side-group__link {
+  color: var(--fd-text-link);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.side-group__issues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-spacing-xs);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--fd-spacing-sm);
+  }
+}
+
+.side-group__pill {
+  background: var(--fd-border-default);
+  border-radius: var(--fd-radius-sm);
+  font-size: 0.75rem;
+  padding: 2px 8px;
+}
+
+.side-group__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fd-spacing-xs) var(--fd-spacing-xl);
+  margin: 0 0 var(--fd-spacing-md);
+
+  dd {
+    font-size: 1.125rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  dt {
+    color: var(--fd-text-secondary);
+    font-size: 0.75rem;
+    order: 1;
+  }
+
+  div {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.side-group__bar {
+  border-radius: 4px;
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+
+  i {
+    background: var(--segment);
+    display: block;
+    flex: var(--grow) 1 0;
+    min-width: 2px;
+  }
+}
+
+.side-group__time {
+  display: grid;
+  font-size: 0.8125rem;
+  gap: var(--fd-spacing-xs);
+  list-style: none;
+  margin: var(--fd-spacing-sm) 0 0;
+  padding: 0;
+
+  li {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  b {
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+}
+
+.side-group__swatch {
+  background: var(--segment);
+  border-radius: 2px;
+  display: inline-block;
+  height: 8px;
+  margin-right: var(--fd-spacing-sm);
+  width: 8px;
+}
+
+.side-group__tone--claude {
+  --segment: var(--fd-accent-working);
+}
+
+.side-group__tone--code {
+  --segment: var(--fd-text-link);
+}
+
+.side-group__tone--you {
+  --segment: var(--fd-text-warning);
+}
+
+// Waiting is dotted, so the bar carries it without colour alone.
+.side-group__tone--waiting {
+  --segment: repeating-linear-gradient(90deg, var(--fd-graphic-muted) 0 2px, transparent 2px 4px);
+}
+
+.side-group__downtime {
+  color: var(--fd-text-secondary);
+  font-size: 0.75rem;
+  margin: var(--fd-spacing-sm) 0 0;
+}

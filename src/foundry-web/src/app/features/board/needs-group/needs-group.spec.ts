@@ -1,10 +1,11 @@
+import { Router, provideRouter } from '@angular/router';
 import { Component, WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { WorkerSignalRService } from '../../../core/services/worker-signalr.service';
 import { IssueActionsService } from '../../issues/issue-actions.service';
 import { IssueSummary } from '../../issues/issue.model';
 import { ItemView } from '../board-state.service';
-import { CardOpened, NeedsItem, buildBoardGroups } from '../board.model';
+import { NeedsItem, buildBoardGroups } from '../board.model';
 import { NeedsGroupComponent } from './needs-group';
 
 const NOW = Date.parse('2026-01-01T12:00:00Z');
@@ -53,18 +54,20 @@ function view(issues: readonly IssueSummary[]): ItemView<NeedsItem>[] {
     [alerts]="[]"
     [items]="items()"
     [now]="now"
-    (open)="opened.push($event)"
   />`,
 })
 class HostComponent {
   readonly items: WritableSignal<readonly ItemView<NeedsItem>[]> = signal([]);
   readonly now = NOW;
-  readonly opened: CardOpened[] = [];
 }
+
+@Component({ template: '' })
+class BlankComponent {}
 
 function render(issues: readonly IssueSummary[]): ComponentFixture<HostComponent> {
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([{ path: 'issues/:id', component: BlankComponent }]),
       {
         provide: WorkerSignalRService,
         useValue: { activeAgentCount: signal(0), agentActivityForIssue: () => null },
@@ -196,7 +199,7 @@ describe('NeedsGroupComponent', () => {
     expect(described).toContain(explanation);
   });
 
-  it('opens a ready pull request in a new tab from the row action without opening the pane', () => {
+  it('opens a ready pull request in a new tab from the row action without opening the issue page', async () => {
     // Arrange
     const fixture = render([issue('i7')]);
     const link = reviewRow(fixture).querySelector<HTMLAnchorElement>('a.row-action__btn')!;
@@ -206,8 +209,9 @@ describe('NeedsGroupComponent', () => {
     link.click();
 
     // Assert
+    await fixture.whenStable();
     expect([link.href, link.target, link.textContent?.trim()]).toEqual([PR, '_blank', 'Open PR ↗']);
-    expect(fixture.componentInstance.opened).toEqual([]);
+    expect(TestBed.inject(Router).url).toBe('/');
   });
 
   it('shows no action when a review failed', () => {
@@ -220,16 +224,18 @@ describe('NeedsGroupComponent', () => {
     expect(row.querySelector('.needs-group__why')?.textContent?.trim()).not.toBe('');
   });
 
-  it('opens the pane when the row is clicked elsewhere', () => {
+  it("opens the issue's page when the row is clicked elsewhere", async () => {
     // Arrange
     const fixture = render([issue('i7')]);
-    const title = reviewRow(fixture).querySelector<HTMLButtonElement>('.board-row__title')!;
+    const title = reviewRow(fixture).querySelector<HTMLAnchorElement>('.board-row__title')!;
 
     // Act
     title.click();
+    await fixture.whenStable();
 
     // Assert
-    expect(fixture.componentInstance.opened).toEqual([{ id: 'i7', invoker: title }]);
+    expect(title.getAttribute('href')).toBe('/issues/i7');
+    expect(TestBed.inject(Router).url).toBe('/issues/i7');
   });
 
   it('shows no line 2 on a row that is collapsing', () => {

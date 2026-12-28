@@ -69,7 +69,7 @@ const CONFLICT_PANEL_HEADING_ID = 'account-form-conflict-heading';
       </button>
 
       <h2 class="account-form__heading" #formHeading tabindex="-1">
-        {{ _isEditMode() ? (_tokenUnreadable() ? 'Re-enter token for ' + account()!.name : (_tokenInvalid() ? 'Enter a new token for ' + account()!.name : 'Edit Account')) : 'Add Account' }}
+        {{ _isEditMode() ? (_tokenUnreadable() ? 'Re-enter token for ' + account()!.name : (_tokenInvalid() ? 'Enter a new token for ' + account()!.name : 'Edit account')) : 'Add account' }}
       </h2>
 
       @if (_isEditMode()) {
@@ -562,7 +562,7 @@ export class AccountFormComponent implements OnInit {
 
   protected readonly _saveLabel: Signal<string> = computed(() => {
     if (this.saving()) {
-      return 'Saving...';
+      return 'Saving…';
     }
     if (this._visibleConflicts().length === 0) {
       return 'Save';

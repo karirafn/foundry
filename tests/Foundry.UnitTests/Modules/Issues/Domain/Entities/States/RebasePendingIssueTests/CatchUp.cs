@@ -104,6 +104,8 @@ public sealed class CatchUp
         // Arrange
         RebasePendingIssue rebasePending = new IssueBuilder().WithVerifiedHeadSha(Head).RebasePendingForCatchUp();
 
+        rebasePending.RecordPullRequestMarkedReady(rebasePending.PullRequestUrl);
+
         // Act
         Issue next = rebasePending.ResolveRebase(outcome, DateTimeOffset.UtcNow);
 
@@ -131,6 +133,8 @@ public sealed class CatchUp
             .ResolveVerdict(new ChecksOutcome.Passed(), autoMerge: true, reviewPullRequests: false, Head, DateTimeOffset.UtcNow)
             .ShouldBeOfType<MergePendingIssue>();
         RebasePendingIssue rebasePending = mergePending.CatchUp(DateTimeOffset.UtcNow);
+
+        rebasePending.RecordPullRequestMarkedReady(rebasePending.PullRequestUrl);
 
         // Act
         Issue next = rebasePending.ResolveRebase(new RebaseOutcome.Conflict(), DateTimeOffset.UtcNow);

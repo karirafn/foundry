@@ -64,6 +64,24 @@ public sealed class FailedRun : WorkerRun
     /// <summary>When Foundry last finished publishing the run's commits; <see langword="null"/> for a run that never did.</summary>
     public DateTimeOffset? PublishedAt { get; private set; }
 
+    /// <summary>
+    /// The subjects of the commits the Publisher pushed, oldest first, kept from the unpublished state that reached this
+    /// one; empty for a run that pushed none or ended before runs kept them.
+    /// </summary>
+    public IReadOnlyList<string> PublishedCommitSubjects { get; private set; } = [];
+
+    /// <summary>
+    /// The verdict's <c>pullRequest.summary</c> as the run wrote it, kept from the unpublished state that reached this one;
+    /// <see langword="null"/> when it wrote none or ended without publishing.
+    /// </summary>
+    public string? PullRequestSummary { get; private set; }
+
+    /// <summary>
+    /// The verdict's <c>pullRequest</c> description fields as the run wrote them, kept from the unpublished state that
+    /// reached this one so a later revision run of the issue is shown them; <see langword="null"/> when it wrote none.
+    /// </summary>
+    public RunPullRequestDescription? PullRequestDescriptionDraft { get; private set; }
+
     internal static FailedRun FromStarting(StartingRun starting, FailureReason reason)
     {
         FailedRun failed = new(
@@ -104,6 +122,9 @@ public sealed class FailedRun : WorkerRun
             StartedAt = unpublished.StartedAt,
             ExitedAt = unpublished.ExitedAt,
             PublishedAt = unpublished.PublishedAt,
+            PublishedCommitSubjects = unpublished.PublishedCommitSubjects,
+            PullRequestSummary = unpublished.PullRequestSummary,
+            PullRequestDescriptionDraft = unpublished.PullRequestDescriptionDraft,
         };
 
         failed.RecordVerdict(verdict);

@@ -80,6 +80,28 @@ public sealed class ForAudit
     }
 
     [Fact]
+    public void AVetting_DeclaresTheSuggestionAndDismissalsFilesOnly()
+    {
+        // Arrange
+        AuditPrepareRequest request = Request(trackRecordJson: null) with
+        {
+            Input = new AuditInputFiles.Vetting("{\"title\":\"t\"}", "[{\"id\":\"d\"}]"),
+        };
+
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForAudit(request);
+
+        // Assert
+        spec.Files.ShouldBe(
+        [
+            new ContainerFile.Directory("/handoff/in", 10001, 10001, DirectoryMode),
+            new ContainerFile.Directory("/handoff/in/audit", 10001, 10001, DirectoryMode),
+            new ContainerFile.Regular("/handoff/in/audit/suggestion.json", "{\"title\":\"t\"}", 10001, 10001, FileMode),
+            new ContainerFile.Regular("/handoff/in/audit/dismissals.json", "[{\"id\":\"d\"}]", 10001, 10001, FileMode),
+        ]);
+    }
+
+    [Fact]
     public void AnAudit_SetsNoAuditInputEnvironmentVariable()
     {
         // Act
@@ -108,14 +130,39 @@ public sealed class ForAudit
             () => spec.Command.ShouldBe(["audit"]));
     }
 
+    [Fact]
+    public void AnAuditWithATarget_SetsTheTargetVariablesWithoutTheSourceOnes()
+    {
+        // Arrange
+        AuditTargetRequest target = new(new Uri("https://gitlab.example.com/group/app.git"), "target-token");
+
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForAudit(Request(trackRecordJson: null) with { Target = target });
+
+        // Assert
+        spec.ShouldSatisfyAllConditions(
+            () => spec.EnvironmentVariables["TARGET_CLONE_URL"].ShouldBe("https://gitlab.example.com/group/app.git"),
+            () => spec.EnvironmentVariables["TARGET_GIT_PAT"].ShouldBe("target-token"),
+            () => spec.EnvironmentVariables.Keys.ShouldNotContain("GIT_PAT"),
+            () => spec.EnvironmentVariables.Keys.ShouldNotContain("CLONE_URL"),
+            () => spec.Command.ShouldBe(["audit"]));
+    }
+
+    [Fact]
+    public void AnAuditWithoutATarget_SetsNoTargetVariable()
+    {
+        // Act
+        WorkerContainerSpec spec = PublisherContainerSpec.ForAudit(Request(trackRecordJson: null));
+
+        // Assert
+        spec.EnvironmentVariables.Keys.ShouldNotContain(key => key.StartsWith("TARGET_", StringComparison.Ordinal));
+    }
+
     private static AuditPrepareRequest Request(string? trackRecordJson, string? frictionJson = null) =>
         new(
             WorkerRunId.New(),
-            "{\"packet\":1}",
-            "[\"s\"]",
-            "[\"r\"]",
-            trackRecordJson,
-            frictionJson,
+            new AuditInputFiles.Retrospective("{\"packet\":1}", "[\"s\"]", "[\"r\"]", trackRecordJson, frictionJson),
             Source: null,
+            Target: null,
             new WorkerResourceLimitsSnapshot(2048, 2, 512));
 }

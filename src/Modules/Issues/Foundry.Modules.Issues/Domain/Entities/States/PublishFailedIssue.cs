@@ -28,6 +28,8 @@ public sealed class PublishFailedIssue : Issue
 
     public override string? TransitionCause => Trigger?.Discriminator;
 
+    public override TimeBucket TimeBucket => TimeBucket.You;
+
     public override IssueLifecycleStep LifecycleStep => IssueLifecycleStep.Publish;
 
     public override RunKind? RunKind => null;

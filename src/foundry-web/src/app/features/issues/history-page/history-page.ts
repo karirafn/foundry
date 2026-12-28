@@ -1,41 +1,35 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnInit, Signal, computed, inject, viewChild } from '@angular/core';
+import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { IssueService } from '../issue.service';
 import { DatePipe } from '@angular/common';
 import { BoardRowComponent } from '../../board/board-row/board-row';
 import { LifecycleBarComponent } from '../../../shared/components/lifecycle-bar/lifecycle-bar';
-import { postmortemLine, postmortemState } from '../../issue-pane/pane-postmortem/postmortem-line';
+import { postmortemLine, postmortemState } from '../../issue-page/pane-postmortem/postmortem-line';
 import { IssueSummary } from '../issue.model';
 import { formatHistoryMarker } from './history-marker.format';
-import { SideSheetComponent } from '../../../shared/components/side-sheet/side-sheet';
-import { IssuePaneComponent, ISSUE_PANE_TITLE_ID } from '../../issue-pane/issue-pane';
-import { IssueSelection, provideIssueSelection } from '../../issue-pane/issue-selection';
 
-const SKELETON_COUNT = 4;
-const EMPTY_MESSAGE = 'No resolved issues yet. Completed issues appear here.';
+const EMPTY_MESSAGE = 'No completed issues yet. Issues appear here once Foundry finishes them.';
 
-/** Resolved history: completed issues, newest first, each as the board's row. */
+/** History: completed issues, newest first, each as the board's row. */
 @Component({
   selector: 'fd-history-page',
   imports: [
     BoardRowComponent,
     LifecycleBarComponent,
     DatePipe,
-    SideSheetComponent,
-    IssuePaneComponent,
+    EmptyStateComponent,
+    LoadErrorComponent,
+    SkeletonComponent,
   ],
-  providers: [provideIssueSelection('history')],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './history-page.html',
   styleUrl: './history-page.scss',
 })
 export class HistoryPageComponent implements OnInit {
   protected readonly issueService = inject(IssueService);
-  protected readonly selection = inject(IssueSelection);
   private readonly _resolvedHeading = viewChild.required<ElementRef<HTMLHeadingElement>>('resolvedHeading');
-
-  protected readonly skeletonPlaceholders = Array.from({ length: SKELETON_COUNT }, (_, i) => i);
-  protected readonly emptyMessage = EMPTY_MESSAGE;
-  protected readonly paneTitleId = ISSUE_PANE_TITLE_ID;
 
   // The count before the latest Load more, so the announcement can name how many it added.
   private _preLoadMoreCount = 0;
@@ -59,7 +53,11 @@ export class HistoryPageComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.issueService.loadResolved();
+    // Back from an issue's page finds the pages already loaded (live completions keep them current),
+    // so the list keeps its length and the router can restore its scroll position.
+    if (this.issueService.resolvedIssues().length === 0 || this.issueService.resolvedError() !== null) {
+      this.issueService.loadResolved();
+    }
   }
 
   protected marker(issue: IssueSummary): string {

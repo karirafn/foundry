@@ -39,6 +39,16 @@ describe('TranscriptLinkComponent', () => {
     expect(text(button)).toBe('Post-mortem transcript');
   });
 
+  it('names a vetting run\'s link as its transcript', () => {
+    // Act
+    const { fixture, button } = setup(of('line'));
+    fixture.componentRef.setInput('runRole', 'vetting');
+    fixture.detectChanges();
+
+    // Assert
+    expect(text(button)).toBe('Vetting transcript');
+  });
+
   it('opens a modal with the run\'s transcript', () => {
     // Arrange
     const { fixture, el, button, getLog } = setup(of('first line\nsecond line'));

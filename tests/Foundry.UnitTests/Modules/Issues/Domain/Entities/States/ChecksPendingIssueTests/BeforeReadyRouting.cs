@@ -84,6 +84,8 @@ public sealed class BeforeReadyRouting
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
 
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
+
         // Act
         Issue next = checksPending.ResolveVerdict(new ChecksOutcome.Passed(), autoMerge: false, reviewPullRequests: false, headSha, Now);
 
@@ -98,6 +100,8 @@ public sealed class BeforeReadyRouting
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPendingAtCap();
         ChecksOutcome red = new ChecksOutcome.StillFailing([new FailingCheck("ci/build", "FAILURE", null)]);
 
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
+
         // Act
         Issue next = checksPending.ResolveVerdict(red, autoMerge: false, reviewPullRequests: false, Head, Now);
 
@@ -111,6 +115,8 @@ public sealed class BeforeReadyRouting
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
 
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
+
         // Act
         Issue next = checksPending.ResolveVerdict(new ChecksOutcome.Unfinished(), autoMerge: false, reviewPullRequests: false, Head, Now);
 
@@ -123,6 +129,8 @@ public sealed class BeforeReadyRouting
     {
         // Arrange
         ChecksPendingIssue checksPending = new IssueBuilder().ChecksPending();
+
+        checksPending.RecordPullRequestMarkedReady(checksPending.PullRequestUrl);
 
         // Act
         Issue next = checksPending.ResolveVerdict(new ChecksOutcome.Unreadable(), autoMerge: false, reviewPullRequests: false, Head, Now);
