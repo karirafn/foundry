@@ -43,6 +43,7 @@ public sealed class UpdatePullRequestBodyAsync
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
             WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             ValidToken,
             ValidBaseUrl);
     }

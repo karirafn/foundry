@@ -62,6 +62,7 @@ public sealed class WriteAccessRule
             gitLabHttpClient,
             new ActionableFeedbackPolicy(new FakeTimeProvider(Now)),
             WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             Token,
             ApiBaseUrl);
     }

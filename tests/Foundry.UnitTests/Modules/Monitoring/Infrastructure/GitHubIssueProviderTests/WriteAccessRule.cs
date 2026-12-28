@@ -66,6 +66,7 @@ public sealed class WriteAccessRule
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(new FakeTimeProvider(Now)),
             filter ?? WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             Token,
             ApiBaseUrl);
     }

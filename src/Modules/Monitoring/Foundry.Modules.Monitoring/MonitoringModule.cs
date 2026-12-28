@@ -84,6 +84,7 @@ public static class MonitoringModule
         services.TryAddSingleton<TimeProvider>(_ => TimeProvider.System);
         services.TryAddSingleton<ActionableFeedbackPolicy>();
         services.TryAddSingleton<WriteAccessCommentFilter>();
+        services.TryAddSingleton<IssueTextAcceptance>();
         services.AddScoped<ProviderHostGuard>();
         services.AddScoped<PostedCommentRegistry>();
 

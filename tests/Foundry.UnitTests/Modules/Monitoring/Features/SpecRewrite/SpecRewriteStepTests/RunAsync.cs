@@ -198,6 +198,95 @@ public sealed class RunAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenARewriteIsNotAccepted_RecordsNothingAndRaisesNothingPastTheQuietPeriod()
+    {
+        // Arrange
+        SeedReview();
+        await RunStepAtAsync(Start);
+        _provider.IssueBody = RewrittenBody;
+        _provider.TextAccepted = false;
+        await RunStepAtAsync(Start.AddMinutes(1));
+
+        // Act
+        await RunStepAtAsync(Start.AddMinutes(5));
+
+        // Assert
+        IssueWatch watch = LoadWatch().ShouldNotBeNull();
+        watch.ShouldSatisfyAllConditions(
+            () => watch.BaselineBodyHash.ShouldBe(IssueBodyHash.OfSpec(OriginalBody)),
+            () => watch.PendingBodyChange.ShouldBeNull(),
+            () => _dispatcher.Events.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenTheSpecDiffersFromTheTriagedOneAndIsNotAccepted_StartsTheWatchWithNothingPending()
+    {
+        // Arrange
+        SeedReview();
+        _provider.IssueBody = RewrittenBody;
+        _provider.TextAccepted = false;
+
+        // Act
+        await RunStepAtAsync(Start);
+
+        // Assert
+        IssueWatch watch = LoadWatch().ShouldNotBeNull();
+        watch.ShouldSatisfyAllConditions(
+            () => watch.BaselineBodyHash.ShouldBe(IssueBodyHash.OfSpec(OriginalBody)),
+            () => watch.PendingBodyChange.ShouldBeNull());
+    }
+
+    [Fact]
+    public async Task WhenTheAcceptanceReadFails_RecordsNothing()
+    {
+        // Arrange
+        SeedReview();
+        await RunStepAtAsync(Start);
+        _provider.IssueBody = RewrittenBody;
+        _provider.TextAcceptanceFails = true;
+
+        // Act
+        await RunStepAtAsync(Start.AddMinutes(1));
+
+        // Assert
+        LoadWatch().ShouldNotBeNull().PendingBodyChange.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenAnUnacceptedRewriteIsThenAccepted_RaisesItAfterTheQuietPeriod()
+    {
+        // Arrange
+        SeedReview();
+        await RunStepAtAsync(Start);
+        _provider.IssueBody = RewrittenBody;
+        _provider.TextAccepted = false;
+        await RunStepAtAsync(Start.AddMinutes(1));
+        _provider.TextAccepted = true;
+        await RunStepAtAsync(Start.AddMinutes(2));
+
+        // Act
+        await RunStepAtAsync(Start.AddMinutes(4));
+
+        // Assert
+        _dispatcher.Events.ShouldHaveSingleItem()
+            .ShouldBe(new IssueSpecRewritten(_repository.Id, 1, Start.AddMinutes(2)));
+    }
+
+    [Fact]
+    public async Task WhenTheSpecEqualsTheBaseline_DoesNotAskWhetherTheTextIsAccepted()
+    {
+        // Arrange
+        SeedReview();
+        await RunStepAtAsync(Start);
+
+        // Act
+        await RunStepAtAsync(Start.AddMinutes(1));
+
+        // Assert
+        _provider.TextAcceptanceReads.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task WhenARewriteReturnsToTheBaselineWithinTheQuietPeriod_RaisesNothing()
     {
         // Arrange
@@ -546,6 +635,20 @@ public sealed class RunAsync : IAsyncDisposable
         public bool IssueStatusFails { get; set; }
 
         public int IssueStatusReads { get; private set; }
+
+        public bool TextAccepted { get; set; } = true;
+
+        public bool TextAcceptanceFails { get; set; }
+
+        public int TextAcceptanceReads { get; private set; }
+
+        public Task<Result<bool>> IsIssueTextAcceptedAsync(RepositorySlug slug, int issueNumber, CancellationToken cancellationToken)
+        {
+            TextAcceptanceReads++;
+            return Task.FromResult(TextAcceptanceFails
+                ? Result<bool>.Fail(new Error("Test.Unavailable", "503"))
+                : Result<bool>.Ok(TextAccepted));
+        }
 
         public Task<Result<IssueStatus>> GetIssueStatusAsync(RepositorySlug slug, int issueNumber, CancellationToken cancellationToken)
         {
