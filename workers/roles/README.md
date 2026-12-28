@@ -152,7 +152,20 @@ is still decided from facts (merge request, commits, exit code).
 `outcome` is `needs_input`, and `pullRequest` otherwise (`done`), expressed as one top-level
 `if`/`then`/`else`. `pullRequest.screenshotsSkipped` is optional: one line of 1 to 200 characters
 naming the step that failed, or saying that the run changed no rendered UI, for a run that attaches
-no screenshots.
+no screenshots. `pullRequest.descriptionItems` is optional: at most 8 `{id, text}` objects, `id`
+matching `^D[1-8]$` and `text` 1 to 600 characters of Markdown, each answering one of the
+description items triage listed.
+
+### Description items
+
+Triage lists what an issue's pull request description must record (`descriptionItems` in the
+triage verdict). A full-capability implement run whose claim carries items gets the "What the pull
+request description must record" prompt section, listing item `Dn` as the n-th entry, XML-encoded
+inside a `<description-items>` tag. The run answers each in `pullRequest.descriptionItems`, saying
+plainly what could not be done and why. Foundry stores the item texts on the run
+(`worker_runs.description_items`), shows each answer to a listed id under **Required by the issue**
+after **Verified**, and adds "Not recorded: <item text>" to the alert for each item left unanswered.
+A restricted run, or a claim without items, gets none of this.
 
 ### End-of-run description check
 
@@ -170,14 +183,16 @@ last `claude` call's output, and lists these gaps, in this order:
 | `no_verdict` | No result event carries a `structured_output` object, or the last result has `is_error: true` |
 | `no_screenshots` | `WORKER_OWES_SCREENSHOTS=1`, outcome `done`, no listed screenshot and no `screenshotsSkipped` |
 | `unusable_screenshot` | Outcome `done`, and a listed file under `/handoff/out/screenshots/` is missing, not a regular file (a symlink included), lacks the PNG signature or is over 10 MiB |
+| `missing_description_item` | `WORKER_DESCRIPTION_ITEMS` is 1 to 8, outcome `done`, and an id from `D1` to `D<count>` has no `pullRequest.descriptionItems` entry with a non-empty `text` |
 
 A `needs_input` verdict has no gaps. Foundry sets `WORKER_OWES_SCREENSHOTS=1` exactly for a run whose
-prompt carried the "Screenshots for the pull request" section, and `WORKER_TIMEOUT_MINUTES` for every
-run with a branch.
+prompt carried the "Screenshots for the pull request" section, `WORKER_DESCRIPTION_ITEMS=<count>`
+exactly for a run whose prompt listed description items, and `WORKER_TIMEOUT_MINUTES` for every run
+with a branch.
 
 On a gap the entrypoint writes one stderr line, `FOUNDRY_DESCRIPTION_CHECK gaps=<names> resumed=<yes|no>`,
 and runs `claude -c -p` once with the transient-error resume's flags and a prompt naming each gap (each
-unusable file with why). The prompt tells the agent to fix only those and to give its complete verdict
+unusable file with why, and each unanswered description item by its id). The prompt tells the agent to fix only those and to give its complete verdict
 again. No resume starts when less than 20 minutes of `WORKER_TIMEOUT_MINUTES` remain, or when that
 variable is missing or not a positive integer. A watchdog stops the resume through `stop_claude_group`
 after `FOUNDRY_DESCRIPTION_RESUME_SECONDS` (default 900); the post-result idle stop stays armed.
@@ -187,7 +202,7 @@ bundled with the rest. On any other end (an error, either stop, no result), the 
 last result line from before the resume again, byte for byte, and keeps exit status 0, so Foundry reads
 the run as it would have without the resume. The working tree is not reset. No second check follows. A
 run that still falls short is published as usual and never fails or re-queues for it: the pull request
-alert names the missing set, and review judges it.
+alert names the missing set and each unanswered description item, and review judges them.
 
 `triage/verdict.schema.json` requires `outcome` (`ready`, `needs_input` or `blocked`) and `kind` (`feature`, `bug`,
 `refactor` or `documentation`), and `questions` when `outcome` is `needs_input`. A `blocked` verdict carries `blockedBy`:

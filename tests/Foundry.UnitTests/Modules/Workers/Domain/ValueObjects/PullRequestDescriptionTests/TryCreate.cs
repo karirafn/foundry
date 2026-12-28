@@ -208,4 +208,53 @@ public sealed class TryCreate
     public void WhenTheScreenshotsSkippedReasonIsAnAttributionLine_DropsIt() =>
         PullRequestDescription.TryCreate(Draft(screenshotsSkipped: "Co-Authored-By: Claude <noreply@anthropic.com>"))
             .ShouldNotBeNull().ScreenshotsSkipped.ShouldBeNull();
+
+    private static RunPullRequestDescription WithAnswers(params (string Id, string Text)[] answers) =>
+        Draft() with { DescriptionItems = [.. answers.Select(answer => new RunDescriptionItemAnswer(answer.Id, answer.Text))] };
+
+    private static (string Id, string Text)[] Kept(PullRequestDescription? description) =>
+        [.. description.ShouldNotBeNull().DescriptionItems.Select(answer => (answer.Id.ToString(), answer.Text))];
+
+    [Fact]
+    public void WhenADraftHasNoAnswers_HasNone() =>
+        Kept(PullRequestDescription.TryCreate(Draft())).ShouldBeEmpty();
+
+    [Fact]
+    public void WhenAnswersAreWithinTheirLimits_KeepsThemTrimmedInIdOrder()
+    {
+        // Act
+        PullRequestDescription? description = PullRequestDescription.TryCreate(WithAnswers(
+            ("D3", "Ran `make smoke`.\n\nIt passed.\n"),
+            ("D1", new string('a', PullRequestDescription.DescriptionItemMaxLength))));
+
+        // Assert
+        Kept(description).ShouldBe([("D1", new string('a', PullRequestDescription.DescriptionItemMaxLength)), ("D3", "Ran `make smoke`.\n\nIt passed.")]);
+    }
+
+    [Theory]
+    [InlineData("D0")]
+    [InlineData("D9")]
+    [InlineData("1")]
+    public void WhenAnAnswerHasAnIdThatCannotBeListed_DropsIt(string id) =>
+        Kept(PullRequestDescription.TryCreate(WithAnswers((id, "Done."), ("D1", "Kept.")))).ShouldBe([("D1", "Kept.")]);
+
+    [Fact]
+    public void WhenAnIdIsAnsweredTwice_KeepsTheFirstAnswer() =>
+        Kept(PullRequestDescription.TryCreate(WithAnswers(("D1", "First."), ("D1", "Second.")))).ShouldBe([("D1", "First.")]);
+
+    [Theory]
+    [InlineData("  \n ")]
+    [InlineData("Co-Authored-By: Claude <noreply@anthropic.com>")]
+    public void WhenAnAnswerIsBlankOnceScrubbed_DropsIt(string text) =>
+        Kept(PullRequestDescription.TryCreate(WithAnswers(("D1", text)))).ShouldBeEmpty();
+
+    [Fact]
+    public void WhenAnAnswerIsOverItsLimit_ReturnsNull() =>
+        PullRequestDescription.TryCreate(WithAnswers(("D1", new string('a', PullRequestDescription.DescriptionItemMaxLength + 1)))).ShouldBeNull();
+
+    [Fact]
+    public void WhenThereAreMoreAnswersThanItems_ReturnsNull() =>
+        PullRequestDescription.TryCreate(WithAnswers(
+            [.. Enumerable.Range(1, PullRequestDescription.MaxDescriptionItems + 1).Select(number => ("D1", $"Answer {number}."))]))
+            .ShouldBeNull();
 }

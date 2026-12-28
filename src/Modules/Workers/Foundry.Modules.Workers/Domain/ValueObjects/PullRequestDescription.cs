@@ -20,6 +20,8 @@ public sealed partial record PullRequestDescription
     public const int CauseMaxLength = 300;
     public const int NotesMaxLength = 1500;
     public const int ScreenshotsSkippedMaxLength = 200;
+    public const int MaxDescriptionItems = DescriptionItemId.MaxNumber;
+    public const int DescriptionItemMaxLength = 600;
 
     private PullRequestDescription(
         string? cause,
@@ -27,7 +29,8 @@ public sealed partial record PullRequestDescription
         IReadOnlyList<string> verification,
         IReadOnlyList<string> attention,
         string? notes,
-        string? screenshotsSkipped)
+        string? screenshotsSkipped,
+        IReadOnlyList<DescriptionItemAnswer> descriptionItems)
     {
         Cause = cause;
         Changes = changes;
@@ -35,6 +38,7 @@ public sealed partial record PullRequestDescription
         Attention = attention;
         Notes = notes;
         ScreenshotsSkipped = screenshotsSkipped;
+        DescriptionItems = descriptionItems;
     }
 
     /// <summary>For a run that fixes something: what failed and why.</summary>
@@ -55,6 +59,9 @@ public sealed partial record PullRequestDescription
     /// <summary>Why a run that attached no screenshots took none: the step that failed, or that it changed no rendered UI.</summary>
     public string? ScreenshotsSkipped { get; }
 
+    /// <summary>The answers to the description items triage listed, one per id, in id order; often empty.</summary>
+    public IReadOnlyList<DescriptionItemAnswer> DescriptionItems { get; }
+
     /// <summary>
     /// Returns the scrubbed description, or <see langword="null"/> when <paramref name="draft"/> is missing or breaks a
     /// limit, or when no change or no verification is left once attribution is removed, so the caller falls back to a
@@ -68,12 +75,40 @@ public sealed partial record PullRequestDescription
             || ScrubItems(draft.Attention, MaxAttention, AttentionItemMaxLength) is not { } attention
             || !TryScrubText(draft.Cause, CauseMaxLength, out string? cause)
             || !TryScrubText(draft.Notes, NotesMaxLength, out string? notes)
-            || !TryScrubLine(draft.ScreenshotsSkipped, ScreenshotsSkippedMaxLength, out string? screenshotsSkipped))
+            || !TryScrubLine(draft.ScreenshotsSkipped, ScreenshotsSkippedMaxLength, out string? screenshotsSkipped)
+            || ScrubDescriptionItems(draft.DescriptionItems) is not { } descriptionItems)
         {
             return null;
         }
 
-        return new PullRequestDescription(cause, changes, verification, attention, notes, screenshotsSkipped);
+        return new PullRequestDescription(cause, changes, verification, attention, notes, screenshotsSkipped, descriptionItems);
+    }
+
+    // Returns null when the answers break a limit. An answer with an unknown id, or blank once scrubbed, is dropped, and a
+    // repeated id keeps its first answer.
+    private static List<DescriptionItemAnswer>? ScrubDescriptionItems(IReadOnlyList<RunDescriptionItemAnswer> answers)
+    {
+        if (answers.Count > MaxDescriptionItems)
+        {
+            return null;
+        }
+
+        List<DescriptionItemAnswer> kept = [];
+
+        foreach (RunDescriptionItemAnswer answer in answers)
+        {
+            if (!TryScrubText(answer.Text, DescriptionItemMaxLength, out string? text))
+            {
+                return null;
+            }
+
+            if (DescriptionItemId.TryParse(answer.Id) is { } id && text is not null && kept.TrueForAll(item => item.Id != id))
+            {
+                kept.Add(new DescriptionItemAnswer(id, text));
+            }
+        }
+
+        return [.. kept.OrderBy(item => item.Id.Number)];
     }
 
     // Returns null when the list breaks a limit; a blank or attribution item is dropped.

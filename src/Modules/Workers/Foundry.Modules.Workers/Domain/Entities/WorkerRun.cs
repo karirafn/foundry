@@ -399,6 +399,12 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     public ScreenshotRequirement? ScreenshotRequirement { get; private set; }
 
     /// <summary>
+    /// The description items triage listed that the run's prompt asked it to answer, item <c>Dn</c> at index n - 1.
+    /// <see langword="null"/> for a run that owed none and for runs recorded before runs kept them.
+    /// </summary>
+    public IReadOnlyList<string>? DescriptionItems { get; private set; }
+
+    /// <summary>
     /// The model written to the run's managed settings, empty when none was written so the account default applied;
     /// <see langword="null"/> for runs recorded before runs kept it.
     /// </summary>
@@ -436,6 +442,11 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
     protected void StoreScreenshotRequirement(ScreenshotRequirement screenshotRequirement)
     {
         ScreenshotRequirement = screenshotRequirement;
+    }
+
+    protected void StoreDescriptionItems(IReadOnlyList<string> descriptionItems)
+    {
+        DescriptionItems = descriptionItems;
     }
 
     protected void StorePlanUsage(RunPlanUsage? planUsage)
@@ -548,6 +559,7 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         StoreLanguageLoads(source.LanguageLoads);
         Demand = source.Demand;
         ScreenshotRequirement = source.ScreenshotRequirement;
+        DescriptionItems = source.DescriptionItems;
         Model = source.Model;
         Effort = source.Effort;
         PlanUsageAtStart = source.PlanUsageAtStart;

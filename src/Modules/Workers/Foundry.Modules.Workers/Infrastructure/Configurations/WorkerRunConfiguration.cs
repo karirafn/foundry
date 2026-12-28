@@ -376,6 +376,11 @@ public sealed class WorkerRunConfiguration : IEntityTypeConfiguration<WorkerRun>
             .IsUnicode(false)
             .HasColumnName("screenshot_requirement");
 
+        builder.Property(r => r.DescriptionItems)
+            .HasConversion(LanguageLoadsValueConverters.OptionalNamesConverter, LanguageLoadsValueConverters.OptionalNamesComparer)
+            .HasColumnType("TEXT")
+            .HasColumnName("description_items");
+
         builder.Property(r => r.Model)
             .HasMaxLength(WorkerRoleSettings.MaxModelLength)
             .IsUnicode(false)

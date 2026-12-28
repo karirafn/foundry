@@ -146,6 +146,8 @@ internal static partial class SystemPromptBuilder
     /// run and never shed; ignored for any other run.</param>
     /// <param name="checksRunByFoundry">Whether the repository's Checks Source is Foundry, so the run is told to add,
     /// keep and run its Checks Script.</param>
+    /// <param name="descriptionItems">What triage listed that the pull request description must record, item <c>Dn</c>
+    /// at index n - 1; the run is told to answer each one.</param>
     public static Result<string> Build(
         string principles,
         int issueNumber,
@@ -165,7 +167,8 @@ internal static partial class SystemPromptBuilder
         PipelineInput? pipeline = null,
         PullRequestDescription? previousDescription = null,
         IReadOnlyList<RevertedFile>? revertedFiles = null,
-        bool checksRunByFoundry = false)
+        bool checksRunByFoundry = false,
+        IReadOnlyList<string>? descriptionItems = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -180,6 +183,9 @@ internal static partial class SystemPromptBuilder
             : string.Empty;
         string pullRequestScreenshotsSection = OwesScreenshots(toolchain, context, screenshots)
             ? "\n\n" + BuildPullRequestScreenshotsSection()
+            : string.Empty;
+        string descriptionItemsSection = descriptionItems is { Count: > 0 }
+            ? "\n\n" + BuildDescriptionItemsSection(descriptionItems)
             : string.Empty;
         string checksScriptSection = checksRunByFoundry ? "\n\n" + BuildChecksScriptSection() : string.Empty;
         IssueImages images = commentImages ?? IssueImages.None;
@@ -216,7 +222,7 @@ internal static partial class SystemPromptBuilder
 
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
                 + "\n\n" + TaskListInstruction
-                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + checksScriptSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value)
+                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + descriptionItemsSection + checksScriptSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value)
                 + gateRevertedFilesSection + pipelineSection
                 + previousDescriptionSection
                 + clarificationSection;
@@ -741,6 +747,11 @@ internal static partial class SystemPromptBuilder
                 "Screenshots for the pull request",
                 PromptSectionCondition.ScreenshotsRequired,
                 BuildPullRequestScreenshotsSection()),
+            new(
+                "pull-request-description-items",
+                "What the pull request description must record",
+                PromptSectionCondition.DescriptionItemsListed,
+                BuildDescriptionItemsSection(["{descriptionItem}"])),
             new("checks-script", "Foundry runs your checks", PromptSectionCondition.ChecksRunByFoundry, BuildChecksScriptSection()),
             new("pre-pr", "Before you exit", PromptSectionCondition.DockerImage, BuildPrePrSection()),
             new(

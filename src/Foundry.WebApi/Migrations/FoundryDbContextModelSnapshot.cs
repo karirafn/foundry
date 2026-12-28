@@ -2090,6 +2090,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("dependency_scan_ms");
 
+                    b.Property<string>("DescriptionItems")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("description_items");
+
                     b.Property<string>("DivergedSideBranch")
                         .HasMaxLength(500)
                         .IsUnicode(false)
