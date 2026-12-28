@@ -603,6 +603,14 @@ internal sealed partial class GitHubIssueProvider(
         return jobLogClient.GetJobLogAsync(apiBaseUrl, slug, jobId, token, cancellationToken);
     }
 
+    public Task<Result<ChangedPaths>> GetChangedPathsAsync(
+        RepositorySlug slug,
+        string pullRequestUrl,
+        CancellationToken cancellationToken)
+    {
+        return httpClient.GetChangedPathsAsync(apiBaseUrl, slug, pullRequestUrl, token, cancellationToken);
+    }
+
     public Task<Result<MergeRequestOutcome>> MergePullRequestAsync(
         RepositorySlug slug,
         string pullRequestUrl,

@@ -1942,6 +1942,12 @@ describe('buildCallout', () => {
 
       for (const [reason, rebaseSkippedReason, line] of [
         [
+          'ci_files',
+          null,
+          "Checks passed, but the pull request changes CI files, or its full file list couldn't be read. "
+            + 'Review it on GitHub and merge it yourself.',
+        ],
+        [
           'fell_behind',
           null,
           'Checks passed, but the pull request kept falling behind the default branch as other merges landed, so '

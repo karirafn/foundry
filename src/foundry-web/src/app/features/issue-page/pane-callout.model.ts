@@ -810,6 +810,9 @@ function mergeSkippedLine(src: CalloutSource): string {
       return `Checks passed, but the ${pr} fell behind the default branch and Foundry couldn't rebase it${reason}. `
         + `Update the branch on ${provider} and merge the ${pr} yourself.`;
     }
+    case 'ci_files':
+      return `Checks passed, but the ${pr} changes CI files, or its full file list couldn't be read. `
+        + `Review it on ${provider} and merge it yourself.`;
     default:
       return `Checks passed, but Foundry didn't merge the ${pr}. Review it on ${provider}.`;
   }

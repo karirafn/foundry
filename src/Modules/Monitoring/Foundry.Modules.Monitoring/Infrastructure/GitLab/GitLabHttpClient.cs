@@ -1382,6 +1382,13 @@ internal static class GitLabErrors
         "GitLab.InvalidMergeRequestUrl",
         "The merge request URL does not contain a valid MR IID.");
 
+    public static readonly Error DiffNotReady = new(
+        "GitLab.DiffNotReady",
+        "GitLab has not generated the merge request's diff for its head commit yet.")
+    {
+        Kind = ErrorKind.Transient,
+    };
+
     public static readonly Error MissingMergeRequestState = new(
         "GitLab.MissingMergeRequestState",
         "A merge request in the response has a missing or empty state field.");

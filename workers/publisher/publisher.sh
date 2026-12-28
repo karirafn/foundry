@@ -1109,7 +1109,8 @@ map_sha() {
 #     pushed and reported for review (scan_secrets);
 #   - a file they added or changed that is binary by git's detection, or larger than
 #     DIFF_GATE_MAX_FILE_BYTES, is restored by one code-authored commit (revert_blocked_files).
-# CI/CD files are not treated specially: human review of the pull request is their gate.
+# CI/CD files are not treated specially here: human review of the pull request is their gate, and the merge step
+# enforces it by never merging a pull request that changes CI files itself (ADR 0105).
 # ===========================================================================
 
 # The largest file a run may add or change; a larger one is reverted.
