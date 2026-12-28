@@ -37,6 +37,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
 
     internal const string MissingScreenshotsLine = "Screenshots were required but none were attached.";
     internal const string ScreenshotsSkippedPrefix = "Screenshots were not taken: ";
+    internal const string NotRecordedPrefix = "Not recorded: ";
+    internal const string RequiredByTheIssueLabel = "**Required by the issue**";
 
     public static PullRequestText Build(
         PullRequestKind kind,
@@ -51,7 +53,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<Screenshot>? screenshots = null,
         ScreenshotRequirement? screenshotRequirement = null,
         IReadOnlyList<Screenshot.Attached>? shownImages = null,
-        string? pullRequestUrl = null)
+        string? pullRequestUrl = null,
+        IReadOnlyList<string>? descriptionItems = null)
     {
         ArgumentNullException.ThrowIfNull(issueTitle);
         ArgumentNullException.ThrowIfNull(commitSubjects);
@@ -69,7 +72,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
                 screenshots ?? [],
                 screenshotRequirement ?? ScreenshotRequirement.None,
                 shownImages ?? [.. (screenshots ?? []).OfType<Screenshot.Attached>()],
-                pullRequestUrl)
+                pullRequestUrl,
+                descriptionItems ?? [])
             + "\n\nCloses #" + issueNumber.ToString(CultureInfo.InvariantCulture);
 
         return new PullRequestText(title, body);
@@ -89,7 +93,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         FalsePositiveConfirmation? confirmation = null,
         IReadOnlyList<Screenshot>? screenshots = null,
         ScreenshotRequirement? screenshotRequirement = null,
-        string? pullRequestUrl = null)
+        string? pullRequestUrl = null,
+        IReadOnlyList<string>? descriptionItems = null)
     {
         ArgumentNullException.ThrowIfNull(commitSubjects);
         ArgumentNullException.ThrowIfNull(revertedFiles);
@@ -105,7 +110,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
             screenshots ?? [],
             screenshotRequirement ?? ScreenshotRequirement.None,
             [.. (screenshots ?? []).OfType<Screenshot.Attached>()],
-            pullRequestUrl);
+            pullRequestUrl,
+            descriptionItems ?? []);
     }
 
     // One alert leads with everything a reviewer must check; the diff gate's lists sit collapsed below, as their alert
@@ -121,11 +127,12 @@ internal sealed partial record PullRequestText(string Title, string Body)
         IReadOnlyList<Screenshot> screenshots,
         ScreenshotRequirement screenshotRequirement,
         IReadOnlyList<Screenshot.Attached> shownImages,
-        string? pullRequestUrl)
+        string? pullRequestUrl,
+        IReadOnlyList<string> descriptionItems)
     {
         List<string> blocks = [];
 
-        if (Alert(description, revertedFiles.Count, genericFindings.Count, screenshots, screenshotRequirement) is { } alert)
+        if (Alert(description, revertedFiles.Count, genericFindings.Count, screenshots, screenshotRequirement, descriptionItems) is { } alert)
         {
             blocks.Add(alert);
         }
@@ -145,6 +152,7 @@ internal sealed partial record PullRequestText(string Title, string Body)
         {
             blocks.Add(BulletList("**Changes**", description.Changes));
             blocks.Add(BulletList("**Verified**", description.Verification));
+            AddRequiredByTheIssue(blocks, description, descriptionItems);
             AddScreenshots(blocks, shownImages);
 
             if (description.Notes is { } notes)
@@ -181,7 +189,8 @@ internal sealed partial record PullRequestText(string Title, string Body)
         int revertedFileCount,
         int genericFindingCount,
         IReadOnlyList<Screenshot> screenshots,
-        ScreenshotRequirement screenshotRequirement)
+        ScreenshotRequirement screenshotRequirement,
+        IReadOnlyList<string> descriptionItems)
     {
         List<string> lines = [];
 
@@ -209,11 +218,38 @@ internal sealed partial record PullRequestText(string Title, string Body)
                 : MissingScreenshotsLine);
         }
 
+        lines.AddRange(ListedItems(descriptionItems)
+            .Where(item => AnswerTo(description, item.Id) is null)
+            .Select(item => NotRecordedPrefix + ModelMarkdown.Inline(item.Text)));
+
         lines.AddRange((description?.Attention ?? []).Select(ModelMarkdown.Inline));
 
         // GitHub recognises the alert tag only on a line of its own.
         return lines.Count == 0 ? null : "> [!WARNING]\n" + string.Join('\n', lines.Select(line => "> - " + line));
     }
+
+    // Only the ids the run was dispatched with count: an answer to any other id has no item to sit under.
+    private static void AddRequiredByTheIssue(List<string> blocks, PullRequestDescription description, IReadOnlyList<string> descriptionItems)
+    {
+        string[] entries = [.. ListedItems(descriptionItems)
+            .Select(item => (item.Text, Answer: AnswerTo(description, item.Id)))
+            .Where(entry => entry.Answer is not null)
+            .Select(entry => $"**{ModelMarkdown.Inline(entry.Text)}**\n\n{ModelMarkdown.Block(entry.Answer!)}")];
+
+        if (entries.Length > 0)
+        {
+            blocks.Add(RequiredByTheIssueLabel + "\n\n" + string.Join("\n\n", entries));
+        }
+    }
+
+    private static IEnumerable<(DescriptionItemId Id, string Text)> ListedItems(IReadOnlyList<string> descriptionItems) =>
+        descriptionItems
+            .Select((text, index) => (Id: DescriptionItemId.For(index + 1), Text: text))
+            .Where(item => item.Id is not null)
+            .Select(item => (item.Id!.Value, item.Text));
+
+    private static string? AnswerTo(PullRequestDescription? description, DescriptionItemId id) =>
+        description?.DescriptionItems.FirstOrDefault(answer => answer.Id == id)?.Text;
 
     // Every screenshot the run attached stays visible, whatever triage asked for: the images exist for the person reviewing.
     // The caption is model text, so it goes through Inline and sits in its own paragraph, where nothing it leaves open can

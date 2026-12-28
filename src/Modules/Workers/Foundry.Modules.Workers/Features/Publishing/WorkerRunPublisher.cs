@@ -350,7 +350,8 @@ internal sealed class WorkerRunPublisher(
             run.FalsePositiveConfirmation,
             run.Screenshots,
             run.ScreenshotRequirement,
-            pullRequestUrl);
+            pullRequestUrl,
+            run.DescriptionItems);
 
         Result posted = await runPublishingCommands.PostRunSummaryAsync(
             run.MonitoredRepositoryId,
@@ -477,7 +478,8 @@ internal sealed class WorkerRunPublisher(
             run.Screenshots,
             run.ScreenshotRequirement,
             shownImages,
-            pullRequestUrl);
+            pullRequestUrl,
+            run.DescriptionItems);
 
     // The body keeps the latest images when this run attached none (a checks_fix run changes no UI). Branches are not
     // filtered, so a pull request opened after a closed one still finds the set. An earlier run's failed uploads are not
