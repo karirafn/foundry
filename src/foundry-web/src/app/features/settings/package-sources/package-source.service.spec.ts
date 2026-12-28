@@ -64,7 +64,7 @@ describe('PackageSourceService', () => {
       httpMock.expectOne(API).flush(null, { status: 500, statusText: 'Server Error' });
 
       expect(await loaded).toBe('failed');
-      expect(service.loadError()).toBe('Failed to load package sources');
+      expect(service.loadError()).toBe("Couldn't load package sources.");
       expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: API }));
     });
   });

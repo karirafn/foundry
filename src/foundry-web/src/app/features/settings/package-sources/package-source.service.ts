@@ -21,7 +21,7 @@ const RELOAD_DEBOUNCE_MS = 300;
 export const PENDING_CHECK_TIMEOUT_MS = 60_000;
 const SAVE_ERROR = 'Failed to save credential';
 const REMOVE_ERROR = 'Failed to remove credential';
-const LOAD_ERROR = 'Failed to load package sources';
+const LOAD_ERROR = "Couldn't load package sources.";
 
 interface ValidationProblem {
   errors?: Record<string, string[] | undefined>;

@@ -24,7 +24,6 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
     private Exception? _removeVolumeException;
     private IList<ContainerListResponse> _listResponse = [];
     private IReadOnlyList<(string Name, IReadOnlyDictionary<string, string> Labels)> _volumeListResponse = [];
-    private string? _getLogsResult;
     private string? _getAllLogsResult;
     private Func<CancellationToken, string?>? _getAllLogs;
     private string _execCaptureStdout = "";
@@ -65,8 +64,6 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
     public IReadOnlyList<string>? LastExecAsyncCommand { get; private set; }
     public IReadOnlyList<string>? LastExecAsyncEnvironment { get; private set; }
     public string? LastStreamLogsContainerId { get; private set; }
-    public string? LastGetLogsContainerId { get; private set; }
-    public int LastGetLogsTailLines { get; private set; }
     public string? LastGetAllLogsContainerId { get; private set; }
     public string? LastWaitContainerId { get; private set; }
 
@@ -133,12 +130,6 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
     public FakeDockerContainerRuntime WithListResponse(IList<ContainerListResponse> response)
     {
         _listResponse = response;
-        return this;
-    }
-
-    public FakeDockerContainerRuntime WithGetLogsResult(string? result)
-    {
-        _getLogsResult = result;
         return this;
     }
 
@@ -281,16 +272,6 @@ internal sealed class FakeDockerContainerRuntime : IDockerContainerRuntime
             yield return line;
             await Task.Yield();
         }
-    }
-
-    public Task<string?> GetLogsAsync(
-        string containerId,
-        int tailLines,
-        CancellationToken cancellationToken)
-    {
-        LastGetLogsContainerId = containerId;
-        LastGetLogsTailLines = tailLines;
-        return Task.FromResult(_getLogsResult);
     }
 
     public Task<string?> GetAllLogsAsync(

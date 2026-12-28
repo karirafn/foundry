@@ -90,6 +90,20 @@ public sealed class Resolve
     }
 
     [Fact]
+    public void WhenAVerdictIsFollowedByAVerdictLessSuccessfulResult_ResolvesAsTheVerdict()
+    {
+        // Arrange
+        string output = ResultLine(ValidVerdict) + "\n"
+            + """{"type":"result","subtype":"success","is_error":false,"result":"Background task finished."}""";
+
+        // Act
+        WorkerOutcome outcome = _sut.Resolve(CreatePostmortemRun(), Exited(0), output);
+
+        // Assert
+        outcome.ShouldBeOfType<WorkerOutcome.PostmortemCompleted>().Verdict.Diagnosis.Category.ShouldBe("unclear_spec");
+    }
+
+    [Fact]
     public void WhenTheRunHasNoVerdict_FailsAsAMissingVerdict()
     {
         // Act

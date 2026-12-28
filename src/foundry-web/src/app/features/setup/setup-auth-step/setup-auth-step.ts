@@ -25,7 +25,7 @@ import { OAuthPanelComponent } from '../../settings/oauth-panel/oauth-panel';
   imports: [FormsModule, OAuthPanelComponent],
   template: `
     <div class="setup-auth-step">
-      <h2 class="setup-auth-step__title" #authHeading tabindex="-1">Worker Authentication</h2>
+      <h2 class="setup-auth-step__title" #authHeading tabindex="-1">Worker authentication</h2>
       <p class="setup-auth-step__description">
         Configure how worker containers authenticate with Claude.
       </p>
@@ -42,7 +42,7 @@ import { OAuthPanelComponent } from '../../settings/oauth-panel/oauth-panel';
                 [checked]="_selectedMode() === 'api_key'"
                 (change)="onModeChange('api_key')"
               />
-              <span class="setup-auth-step__mode-label">API Key</span>
+              <span class="setup-auth-step__mode-label">API key</span>
             </label>
             <label class="setup-auth-step__mode-option">
               <input
@@ -59,7 +59,7 @@ import { OAuthPanelComponent } from '../../settings/oauth-panel/oauth-panel';
 
         @if (_selectedMode() === 'api_key') {
           <div class="setup-auth-step__field">
-            <label class="setup-auth-step__field-label" for="apiKey">API Key</label>
+            <label class="setup-auth-step__field-label" for="apiKey">API key</label>
             <input
               class="setup-auth-step__api-key-input"
               type="password"

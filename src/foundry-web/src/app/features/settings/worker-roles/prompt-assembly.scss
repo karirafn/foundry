@@ -23,23 +23,7 @@
   }
 
   &__toggle-all {
-    background: transparent;
-    border: 1px solid var(--fd-border-default);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-primary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    min-block-size: 44px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-
-    &:hover {
-      background: var(--fd-bg-card-hover);
-      border-color: var(--fd-text-secondary);
-    }
-
-    &:focus-visible {
-      @include focus-ring;
-    }
+    @include action-button;
   }
 
   &__hint {

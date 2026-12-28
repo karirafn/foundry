@@ -1,0 +1,122 @@
+/// Shared rules of the system banners. Each banner component includes the mixins it needs,
+/// because emulated view encapsulation scopes a stylesheet to its own component's template.
+
+@mixin system-banner-host {
+  :host {
+    display: contents;
+  }
+}
+
+@mixin system-banner-container {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  max-height: 30vh;
+  overflow-y: auto;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+@mixin system-banner-bar(
+  $wrap: false,
+  $align: center,
+  $background: var(--fd-bg-warning-subtle),
+  $border-color: var(--fd-border-warning),
+  $color: var(--fd-text-warning)
+) {
+  display: flex;
+  @if $wrap {
+    flex-wrap: wrap;
+  }
+  align-items: $align;
+  gap: var(--fd-spacing-sm);
+  @if $wrap {
+    row-gap: var(--fd-spacing-xs);
+  }
+  padding: var(--fd-spacing-sm) var(--fd-spacing-xl);
+  background: $background;
+  border-bottom: 1px solid $border-color;
+  color: $color;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+@mixin system-banner-icon($color: var(--fd-text-warning), $margin-top: null) {
+  flex-shrink: 0;
+  color: $color;
+  @if $margin-top {
+    margin-top: $margin-top;
+  }
+}
+
+@mixin system-banner-message($flex: 1) {
+  flex: $flex;
+}
+
+@mixin system-banner-action-btn(
+  $color: var(--fd-text-warning),
+  $border-color: var(--fd-border-warning),
+  $hover-background: rgba(210, 153, 34, 0.1)
+) {
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid $border-color;
+  border-radius: var(--fd-radius-sm);
+  color: $color;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  min-height: 44px;
+  padding: 0 var(--fd-spacing-md);
+  transition: background-color 150ms ease;
+
+  &:hover:not(:disabled) {
+    background: $hover-background;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $color;
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+/// `$touch-target` makes the link a 44px target, matching the action button.
+@mixin system-banner-details-link($touch-target: false) {
+  @if $touch-target {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  color: inherit;
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+
+  &:focus-visible {
+    outline: 2px solid currentcolor;
+    outline-offset: 2px;
+  }
+}
+
+/// Uses the global `fd-banner-spin` keyframes from styles.scss.
+@mixin system-banner-spinner($color: null, $margin-top: null) {
+  animation: fd-banner-spin 1s linear infinite;
+  flex-shrink: 0;
+  @if $color {
+    color: $color;
+  }
+  @if $margin-top {
+    margin-top: $margin-top;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

@@ -80,22 +80,7 @@ public sealed class RunAsync : IAsyncDisposable
 
     private AwaitingInputStep BuildSut() =>
         new(
-            new IssueQueries(
-                _dbContext,
-                new NullRepositorySlugQueries(),
-                new NullRepositoryEligibilityQuery(),
-                new NullWorkerRunQueries(),
-                new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
-                new NullGlobalSettingsQueries(),
-                new NullMergeQueueQueries(),
-                new NullReviewConflictQueries(),
-                new NullRepositoryLifecycleSettingsQueries(),
-                new StubPostmortemStatusQueries(),
-                new StubPendingPostmortemQueries(),
-                new StubRevertedFileRestoreQueries(),
-                new NullChecksRunQueries(),
-                new NullChecksRunQueries(),
-                TimeProvider.System),
+            new IssuePollQueries(_dbContext, new NullGlobalSettingsQueries()),
             new AwaitingInputCommands(_dbContext, NullLogger<AwaitingInputCommands>.Instance),
             _dbContext,
             _dispatcher,

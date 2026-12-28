@@ -6,7 +6,7 @@ reaches: structure
 
 ## Context
 
-Foundry discovers every provider change by polling (`MonitoringService` every 30 s, `WorkerDispatchService` every 10 s), which spends provider request budget in proportion to time rather than change, and delays every change by up to one poll interval. GitHub and GitLab webhooks can signal those changes as they happen, but deliveries can be lost, arrive out of order, carry no aggregate state (GitHub's check rollup), and do not exist for every polled concept (GitLab issue links and protected branches have no webhook event). The WebApi is unauthenticated, so any public ingress must expose only the webhook surface.
+Foundry discovers every provider change by polling (`MonitoringService` every 30 s, `WorkerDispatchService` every 10 s), which spends provider request budget in proportion to time rather than change, and delays every change by up to one poll interval. GitHub and GitLab webhooks can signal those changes as they happen, but deliveries can be lost, arrive out of order, carry no aggregate state (GitHub's check rollup), and do not exist for every polled concept (GitLab issue links and protected branches have no webhook event). Every other WebApi endpoint is for the operator alone and requires the operator session ([ADR 0147](0147-the-operator-signs-in-with-a-host-generated-access-key.md)), while a provider's delivery carries no session, so any public ingress must expose only the webhook surface and verify each delivery itself.
 
 ## Decision
 
@@ -23,7 +23,7 @@ A verified webhook delivery is a **nudge**: a request to run one existing poll p
 
 - **Apply payloads directly** — lowest traffic, rejected: it forks change detection into a second path that must re-implement the feedback cutoff, label-scope classification and complete-listing untrack guard, handle out-of-order delivery, and still cannot compute GitHub's check rollup, while the backstop poll remains anyway.
 - **Hybrid (apply cheap events, nudge the rest)** — rejected for the same second-path drift at smaller scale.
-- **Expose the existing WebApi publicly** — rejected while the API is unauthenticated; it makes public exposure the default.
+- **Expose the existing WebApi publicly** — rejected: it makes public exposure of the operator's API the default, guarded only by the access key, and deliveries carry no session to pass that check.
 - **Process the delivery inside the HTTP request** — rejected: concurrent deliveries race the same pass and a slow provider call risks the provider's delivery timeout.
 - **Persist nudges in an outbox-style table** — rejected: the backstop already covers lost nudges.
 - **Gate health by querying the provider's hook status** — deferred: costs a call per repository and misses a down tunnel; missed-change detection costs nothing.
@@ -40,3 +40,4 @@ A verified webhook delivery is a **nudge**: a request to run one existing poll p
 - 2026-11-09 — The per-key nudge cap governs event-triggered nudges only; deadline nudges run at their deadline, correcting the claim that a CI-less repository left `ChecksPending` on time, which a recent `Checks` run could defer by a full interval (#796)
 - 2026-11-18 — Webhook ingress is required rather than optional: the webhook port is always bound and the public base URL is required and verified by a self-probe ([ADR 0116](0116-webhook-ingress-is-required-and-verified-by-a-self-probe.md))
 - 2026-11-27 — The per-key cap is a fixed Nudge Floor (10 s) rather than the repository's normal poll interval, so webhook-triggered changes appear within seconds (#1369)
+- 2026-12-25 — The WebApi requires the operator session; the webhook routes opt out and verify their own callers, rather than relying on the API being unauthenticated ([ADR 0147](0147-the-operator-signs-in-with-a-host-generated-access-key.md))

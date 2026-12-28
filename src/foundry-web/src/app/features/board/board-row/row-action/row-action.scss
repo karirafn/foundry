@@ -27,12 +27,6 @@
   justify-content: center;
   text-decoration: none;
   transition: background 150ms ease;
-
-  &[aria-disabled='true'] {
-    cursor: not-allowed;
-    filter: none;
-    opacity: 0.6;
-  }
 }
 
 .row-action__error {

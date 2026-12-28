@@ -45,16 +45,16 @@ internal sealed partial class ContainerOutputParser(
 
         log = Tail(log);
 
-        (string Line, JsonObject Node)? resultLine = ExtractLastResultLine(log);
+        JsonObject? lastResult = ResultEventsNewestFirst(log).FirstOrDefault();
 
-        if (resultLine is null)
+        if (lastResult is null)
         {
             return ContainsAgentEvent(log)
                 ? new ContainerOutputParseResult.AgentStartedNoResultLine()
                 : BootstrapSentinelOrNoResultLine(log);
         }
 
-        JsonObject node = resultLine.Value.Node;
+        JsonObject node = lastResult;
 
         string? terminalReason = ReadString(node["terminal_reason"]);
         int? apiErrorStatus = ReadApiErrorStatus(node);
@@ -112,22 +112,26 @@ internal sealed partial class ContainerOutputParser(
 
         log = Tail(log);
 
-        (string Line, JsonObject Node)? resultLine = ExtractLastResultLine(log);
+        List<JsonObject> events = [.. ResultEventsNewestFirst(log)];
 
-        if (resultLine is null)
+        if (events.Count == 0)
         {
             return null;
         }
 
-        JsonObject node = resultLine.Value.Node;
+        JsonObject node = events[0];
 
         string? resultText = ReadString(node["result"]);
         string? subtype = ReadString(node["subtype"]);
         bool isError = ReadBool(node["is_error"]);
-        long durationMs = ReadLong(node["duration_ms"]);
-        int numTurns = ReadInt(node["num_turns"]);
-        decimal? totalCostUsd = ReadDecimal(node["total_cost_usd"]);
-        TokenUsage tokens = ModelUsageReader.Read(node);
+
+        events.Reverse();
+        (long durationMs, int numTurns) = SumDurationAndTurns(events);
+
+        // total_cost_usd and modelUsage are running totals, so they are never summed: both come from one event.
+        JsonObject costNode = events.LastOrDefault(HasNonZeroCost) ?? node;
+        decimal? totalCostUsd = ReadDecimal(costNode["total_cost_usd"]);
+        TokenUsage tokens = ModelUsageReader.Read(costNode);
 
         return RunResultSummary.Create(
             resultText,
@@ -148,10 +152,61 @@ internal sealed partial class ContainerOutputParser(
 
         log = Tail(log);
 
-        // Only the last result event is read, so a transient-retry resume's verdict wins over the first run's.
-        (string Line, JsonObject Node)? resultLine = ExtractLastResultLine(log);
+        // The newest result event that carries a structured_output object wins, so a later verdict-less turn (a
+        // background task ending after the answer) keeps the earlier verdict. A newest result that is an error
+        // yields no verdict, whatever earlier events carry.
+        bool first = true;
 
-        return resultLine?.Node["structured_output"] as JsonObject;
+        foreach (JsonObject node in ResultEventsNewestFirst(log))
+        {
+            if (first && ReadBool(node["is_error"]))
+            {
+                return null;
+            }
+
+            first = false;
+
+            if (node["structured_output"] is JsonObject verdict)
+            {
+                return verdict;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool HasNonZeroCost(JsonObject node)
+    {
+        JsonNode? cost = node["total_cost_usd"];
+
+        return cost is not null
+            && cost.GetValueKind() == JsonValueKind.Number
+            && cost.GetValue<decimal>() != 0m;
+    }
+
+    // duration_ms and num_turns restart with each result event, so they are summed. A re-printed event repeats
+    // its uuid and counts once.
+    private static (long DurationMs, int NumTurns) SumDurationAndTurns(IEnumerable<JsonObject> eventsOldestFirst)
+    {
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        long durationMs = 0;
+        long numTurns = 0;
+
+        foreach (JsonObject node in eventsOldestFirst)
+        {
+            string? uuid = ReadString(node["uuid"]);
+
+            if (!string.IsNullOrEmpty(uuid) && !seen.Add(uuid))
+            {
+                continue;
+            }
+
+            long duration = ReadLong(node["duration_ms"]);
+            durationMs = long.MaxValue - durationMs < duration ? long.MaxValue : durationMs + duration;
+            numTurns = Math.Min(int.MaxValue, numTurns + ReadInt(node["num_turns"]));
+        }
+
+        return (durationMs, (int)numTurns);
     }
 
     public Toolchain? ParseToolchain(string? fullLog) => ToolchainLineParser.Parse(fullLog);
@@ -371,47 +426,50 @@ internal sealed partial class ContainerOutputParser(
         return null;
     }
 
-    // Walks the log backward and returns the last line that parses as a JSON object whose
-    // "type" is "result". stream-json emits one event per line; every other event type, unknown
-    // types, and partial lines (a container killed mid-event) are skipped. One run can emit
-    // several result events (a transient-retry resume, or a background subagent re-waking the
-    // session), and the last one wins.
-    private static (string Line, JsonObject Node)? ExtractLastResultLine(string log)
+    // Walks the log backward and yields every line that parses as a JSON object whose "type" is "result",
+    // newest first. stream-json emits one event per line; every other event type, unknown types, and partial
+    // lines (a container killed mid-event) are skipped. One run can emit several result events (a
+    // transient-retry resume, or a background task re-waking the session).
+    private static IEnumerable<JsonObject> ResultEventsNewestFirst(string log)
     {
-        return FindLastEvent(log, TryParseResultEvent);
+        return EventsNewestFirst(log, TryParseResultEvent).Select(e => e.Node);
     }
 
     // claude is the last process the entrypoint starts and bootstrap output goes to stderr, so any
     // stream-json event in the output proves bootstrap passed.
     private static bool ContainsAgentEvent(string log)
     {
-        return FindLastEvent(log, TryParseEvent) is not null;
+        return EventsNewestFirst(log, TryParseEvent).Any();
     }
 
-    private static (string Line, JsonObject Node)? FindLastEvent(string log, Func<string, JsonObject?> tryParse)
+    private static IEnumerable<(string Line, JsonObject Node)> EventsNewestFirst(
+        string log,
+        Func<string, JsonObject?> tryParse)
     {
-        ReadOnlySpan<char> span = log.AsSpan().TrimEnd();
-        int end = span.Length;
+        int end = log.AsSpan().TrimEnd().Length;
 
-        for (int i = span.Length - 1; i >= -1; i--)
+        for (int i = end - 1; i >= -1; i--)
         {
-            if (i >= 0 && span[i] != '\n')
+            if (i >= 0 && log[i] != '\n')
             {
                 continue;
             }
 
-            ReadOnlySpan<char> candidate = span[(i + 1)..end].Trim();
+            string? jsonLine = StripDockerTimestampAndExtractJson(log.AsSpan()[(i + 1)..end].Trim());
             end = i;
-
-            string? jsonLine = StripDockerTimestampAndExtractJson(candidate);
 
             if (jsonLine is not null && tryParse(jsonLine) is { } node)
             {
-                return (jsonLine, node);
+                yield return (jsonLine, node);
             }
         }
+    }
 
-        return null;
+    internal static bool IsResultEventLine(ReadOnlySpan<char> line)
+    {
+        string? jsonLine = StripDockerTimestampAndExtractJson(line.Trim());
+
+        return jsonLine is not null && TryParseResultEvent(jsonLine) is not null;
     }
 
     private static JsonObject? TryParseResultEvent(string jsonLine)

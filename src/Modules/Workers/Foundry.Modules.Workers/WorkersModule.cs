@@ -143,6 +143,7 @@ public static class WorkersModule
         services.AddScoped<WorkerOutcomeApplier>();
         services.AddScoped<WorkerRunMonitor>();
         services.AddScoped<WorkerRunStart>();
+        services.AddScoped<RunEvidenceReader>();
         services.AddSingleton<WorkerRunStartSignal>();
         services.AddSingleton<StartingRunOwnership>();
         services.AddSingleton<AgentActivityReconcileSignal>();

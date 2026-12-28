@@ -1,57 +1,30 @@
-:host {
-  display: contents;
-}
+@use '../../../../../../styles/system-banner' as *;
+
+@include system-banner-host;
 
 .system-banner {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  max-height: 30vh;
-  overflow-y: auto;
-
-  &[hidden] {
-    display: none;
-  }
+  @include system-banner-container;
 }
 
 .system-banner__bar--credits {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--fd-spacing-sm);
-  padding: var(--fd-spacing-sm) var(--fd-spacing-xl);
-  background: color-mix(in srgb, var(--fd-state-blocked) 12%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--fd-state-blocked) 70%, transparent);
-  color: var(--fd-text-ineligible);
-  font-size: 0.875rem;
-  line-height: 1.4;
+  @include system-banner-bar(
+    $align: flex-start,
+    $background: color-mix(in srgb, var(--fd-state-blocked) 12%, transparent),
+    $border-color: color-mix(in srgb, var(--fd-state-blocked) 70%, transparent),
+    $color: var(--fd-text-ineligible)
+  );
 }
 
 .system-banner__icon {
-  flex-shrink: 0;
-  color: var(--fd-text-ineligible);
-  margin-top: 2px;
+  @include system-banner-icon($color: var(--fd-text-ineligible), $margin-top: 2px);
 }
 
 .system-banner__spinner-icon {
-  animation: system-banner-spin 1s linear infinite;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-@keyframes system-banner-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .system-banner__spinner-icon {
-    animation: none;
-  }
+  @include system-banner-spinner($margin-top: 2px);
 }
 
 .system-banner__message {
-  flex: 1;
+  @include system-banner-message;
   display: flex;
   flex-direction: column;
   gap: var(--fd-spacing-xs, 0.25rem);
@@ -67,30 +40,10 @@
 }
 
 .system-banner__action-btn {
-  flex-shrink: 0;
+  @include system-banner-action-btn(
+    $color: var(--fd-text-ineligible),
+    $border-color: var(--fd-text-ineligible),
+    $hover-background: color-mix(in srgb, var(--fd-state-blocked) 12%, transparent)
+  );
   align-self: center;
-  background: transparent;
-  border: 1px solid var(--fd-text-ineligible);
-  border-radius: var(--fd-radius-sm);
-  color: var(--fd-text-ineligible);
-  cursor: pointer;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  min-height: 44px;
-  padding: 0 var(--fd-spacing-md);
-  transition: background-color 150ms ease;
-
-  &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--fd-state-blocked) 12%, transparent);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--fd-text-ineligible);
-    outline-offset: 2px;
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
 }

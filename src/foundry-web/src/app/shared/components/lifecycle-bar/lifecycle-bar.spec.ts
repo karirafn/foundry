@@ -115,4 +115,31 @@ describe('LifecycleBarComponent', () => {
     // Assert
     expect(fixture.nativeElement.querySelector('.bar').classList).toContain('bar--arriving');
   });
+
+  it('names a step in a tooltip when the mouse enters it', () => {
+    // Arrange
+    const fixture = setup(IMPLEMENTING);
+    const step = fixture.nativeElement.querySelectorAll('.bar__step')[1] as HTMLElement;
+
+    // Act
+    step.dispatchEvent(new Event('mouseenter'));
+
+    // Assert
+    expect(document.querySelector('.fd-tooltip-panel')?.textContent?.trim()).toBe(
+      'Implement · Running',
+    );
+  });
+
+  it('opens no tooltip on a touch pointerdown', () => {
+    // Arrange
+    const fixture = setup(IMPLEMENTING);
+    document.querySelectorAll('.fd-tooltip-panel').forEach((e) => e.remove());
+    const step = fixture.nativeElement.querySelectorAll('.bar__step')[2] as HTMLElement;
+
+    // Act
+    step.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+
+    // Assert
+    expect(document.querySelector('.fd-tooltip-panel')).toBeNull();
+  });
 });

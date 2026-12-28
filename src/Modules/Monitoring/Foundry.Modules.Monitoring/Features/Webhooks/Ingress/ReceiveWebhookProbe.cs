@@ -16,6 +16,7 @@ internal static class ReceiveWebhookProbe
         {
             routes.MapGet(WebhookIngressProbe.ProbePathPrefix + "{code}", static (string code, WebhookIngressProbe probe) =>
                     probe.TryRecordArrival(code) ? Results.NoContent() : Results.NotFound())
+                .AllowAnonymous()
                 .ExcludeFromDescription();
         }
     }

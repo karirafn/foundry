@@ -369,4 +369,54 @@ public sealed class Convert
         read.ShouldBeOfType<TriageVerdict.NeedsInput>().Questions
             .ShouldBe([new InputQuestion.Legacy("Which endpoint?", "Two match.", null)]);
     }
+
+    [Fact]
+    public void AReadyVerdict_RoundTripsItsDescriptionItemsInOrder()
+    {
+        // Arrange
+        TriageVerdict verdict = new TriageVerdict.Ready(
+            IssueKind.Feature, DecidedAt, descriptionItems: ["The post-merge steps under Notes.", "The commands run (AC 8)."]);
+
+        // Act
+        TriageVerdict read = Deserialize(Serialize(verdict));
+
+        // Assert
+        read.ShouldBeOfType<TriageVerdict.Ready>().DescriptionItems
+            .ShouldBe(["The post-merge steps under Notes.", "The commands run (AC 8)."]);
+    }
+
+    [Fact]
+    public void AReadyVerdictWithDescriptionItems_StoresTheDocumentedShape()
+    {
+        // Arrange
+        TriageVerdict verdict = new TriageVerdict.Ready(
+            IssueKind.Feature,
+            DecidedAt,
+            ImplementDemand.Routine,
+            "none",
+            ScreenshotRequirement.None,
+            "Back-end only.",
+            ["The post-merge steps under Notes."]);
+
+        // Act
+        string stored = Serialize(verdict);
+
+        // Assert
+        stored.ShouldBe(
+            """{"outcome":"ready","kind":"feature","decidedAt":"2026-11-11T10:00:00+00:00","demand":"routine","demandReason":"none","screenshots":"none","screenshotsReason":"Back-end only.","descriptionItems":["The post-merge steps under Notes."]}""");
+    }
+
+    [Fact]
+    public void AReadyVerdictStoredBeforeDescriptionItemsExisted_ReadsNone()
+    {
+        // Arrange
+        const string Stored =
+            """{"outcome":"ready","kind":"bug","decidedAt":"2026-11-11T10:00:00+00:00","demand":"routine","demandReason":"none","screenshots":"none","screenshotsReason":"none"}""";
+
+        // Act
+        TriageVerdict read = Deserialize(Stored);
+
+        // Assert
+        read.ShouldBeOfType<TriageVerdict.Ready>().DescriptionItems.ShouldBeEmpty();
+    }
 }

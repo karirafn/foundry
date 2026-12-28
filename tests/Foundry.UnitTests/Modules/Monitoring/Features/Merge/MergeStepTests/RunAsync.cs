@@ -1229,6 +1229,195 @@ public sealed class RunAsync : IAsyncDisposable
         SingleResolved().Outcome.ShouldBe("merged");
     }
 
+    // --- CI files wait for a person ---
+
+    private void ReadChangedPaths(string head = VerifiedHead, bool isComplete = true, params string[] paths) =>
+        _provider.ChangedPaths = Result<ChangedPaths>.Ok(new ChangedPaths(head, paths, isComplete));
+
+    [Theory]
+    [InlineData(".github/workflows/ci.yml")]
+    [InlineData(".gitlab-ci.yml")]
+    [InlineData(".foundry/checks.sh")]
+    public async Task WhenPullRequestChangesACiFile_ResolvesSkippedCiFilesWithoutMerging(string ciPath)
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ReadChangedPaths(paths: ["src/Program.cs", ciPath]);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        MergeResolved resolved = SingleResolved();
+        resolved.ShouldSatisfyAllConditions(
+            () => resolved.Outcome.ShouldBe("skipped"),
+            () => resolved.Reason.ShouldBe("ci_files"),
+            () => _provider.MergeCalls.ShouldBeEmpty(),
+            () => _provider.ChangedPathsReads.ShouldBe([PrUrl]));
+    }
+
+    [Fact]
+    public async Task WhenAnUnmarkedDraftChangesACiFile_DoesNotMarkItReadyItself()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ReadDraft(isDraft: true);
+        ReadChangedPaths(paths: [".github/actions/setup/action.yml"]);
+
+        // Act
+        await BuildSut(Pending(isMarkedReady: false))
+            .RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        _provider.MarkReadyCalls.ShouldBeEmpty();
+        _dispatcher.DispatchedEvents.OfType<PullRequestMarkedReady>().ShouldBeEmpty();
+        SingleResolved().Reason.ShouldBe("ci_files");
+    }
+
+    [Fact]
+    public async Task WhenTheChangedFileListIsIncomplete_ResolvesSkippedCiFilesWithoutMerging()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ReadChangedPaths(isComplete: false, paths: ["src/Program.cs"]);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        SingleResolved().Reason.ShouldBe("ci_files");
+        _provider.MergeCalls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenTheChangedPathsDescribeAnotherHead_ResolvesSkippedHeadMovedWithoutMerging()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ReadChangedPaths(head: new string('2', 40), paths: ["src/Program.cs"]);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        SingleResolved().Reason.ShouldBe("head_moved");
+        _provider.MergeCalls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenTheChangedPathsHeadDiffersOnlyInCase_Merges()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ReadChangedPaths(head: VerifiedHead.ToUpperInvariant(), paths: ["src/Program.cs"]);
+        _provider.Merges.Enqueue(Result<MergeRequestOutcome>.Ok(new MergeRequestOutcome.Merged()));
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        SingleResolved().Outcome.ShouldBe("merged");
+    }
+
+    [Fact]
+    public async Task WhenTheChangedPathsReadFails_CountsATransientFailureWithoutMerging()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        _provider.ChangedPaths = Result<ChangedPaths>.Fail(new Error("GitHub.ServerError", "502 Bad Gateway"));
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        _dispatcher.DispatchedEvents.OfType<MergeResolved>().ShouldBeEmpty();
+        _provider.MergeCalls.ShouldBeEmpty();
+        LoadProgress().TransientFailures.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task WhenTheChangedPathsReadKeepsFailing_ResolvesSkippedProviderError()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        _provider.ChangedPaths = Result<ChangedPaths>.Fail(new Error("GitLab.DiffNotReady", "not generated yet"));
+        DateTimeOffset at = Now;
+
+        // Act
+        for (int attempt = 0; attempt < PendingMerge.MaxTransientFailures; attempt++)
+        {
+            await BuildSut().RunAsync(repository, _provider, null, at, TestContext.Current.CancellationToken);
+            at = at.AddHours(1);
+        }
+
+        // Assert
+        SingleResolved().Reason.ShouldBe("provider_error");
+        _provider.MergeCalls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenBackFromACatchUpWithACiFile_ChecksTheNewHeadAgainAndResolvesSkippedCiFiles()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        RefuseBehind();
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+        await BuildSut().RunAsync(repository, _provider, null, Now.AddMinutes(1), TestContext.Current.CancellationToken);
+        ReadChangedPaths(paths: [".gitlab/ci/build.yml"]);
+
+        // Act
+        await BuildSut(Pending(enteredAt: EnteredAt.AddHours(1)))
+            .RunAsync(repository, _provider, null, Now.AddHours(1), TestContext.Current.CancellationToken);
+
+        // Assert
+        _dispatcher.DispatchedEvents.OfType<MergeResolved>().Select(e => e.Reason ?? e.Outcome)
+            .ShouldBe(["catch_up", "ci_files"]);
+        _provider.ChangedPathsReads.Count.ShouldBe(2);
+        _provider.MergeCalls.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task WhenSettingIsOff_DoesNotReadChangedPaths()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository(mergeWhenChecksPass: false);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        _provider.ChangedPathsReads.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenPullRequestClosed_DoesNotReadChangedPaths()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        _provider.PullRequestState = Result<PullRequestState>.Ok(new PullRequestState.Closed());
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        _provider.ChangedPathsReads.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenPersonLeftFeedback_DoesNotReadChangedPaths()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        _provider.Feedback = Result<ReviewFeedback>.Ok(new ReviewFeedback([new ReviewComment("Rename this.")], 0, Now));
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        _provider.ChangedPathsReads.ShouldBeEmpty();
+        SingleResolved().Outcome.ShouldBe("feedback");
+    }
+
     private sealed class CapturingIntegrationEventProcessor : IIntegrationEventProcessor
     {
         public List<IIntegrationEvent> Events { get; } = [];
@@ -1249,7 +1438,7 @@ public sealed class RunAsync : IAsyncDisposable
 
     private sealed class StubIssueQueries(
         IReadOnlyList<MergePendingIssueInfo> mergePendingIssues,
-        IReadOnlyList<MergeQueueIssueInfo> mergeQueueIssues) : IIssueQueries
+        IReadOnlyList<MergeQueueIssueInfo> mergeQueueIssues) : IIssuePollQueries
     {
         public Task<IReadOnlyList<MergeQueueIssueInfo>> GetMergeQueueIssuesAsync(
             MonitoredRepositoryId repositoryId,
@@ -1320,40 +1509,6 @@ public sealed class RunAsync : IAsyncDisposable
             MonitoredRepositoryId repositoryId,
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<IssueSummary>>([]);
-
-        public Task<IssueSummary?> GetIssueSummaryAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IssueSummary?>(null);
-
-        public Task<Result<IssueDetail>> GetIssueDetailAsync(
-            IssueId issueId,
-            CancellationToken cancellationToken)
-            => Task.FromResult(Result<IssueDetail>.Fail(IssueErrors.NotFound(issueId)));
-
-        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string>? states,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string> states,
-            string? cursor,
-            int limit,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<IssueStateCounts> GetIssueStateCountsAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
     }
 
     private sealed class ScriptedProvider : IIssueProvider
@@ -1369,6 +1524,20 @@ public sealed class RunAsync : IAsyncDisposable
         {
             MarkReadyCalls.Add(pullRequestUrl);
             return Task.FromResult(MarkReadyResults.TryDequeue(out Result? result) ? result : Result.Ok());
+        }
+
+        public Result<ChangedPaths> ChangedPaths { get; set; } =
+            Result<ChangedPaths>.Ok(new ChangedPaths(VerifiedHead, ["src/Program.cs"], IsComplete: true));
+
+        public List<string> ChangedPathsReads { get; } = [];
+
+        public Task<Result<ChangedPaths>> GetChangedPathsAsync(
+            RepositorySlug slug,
+            string pullRequestUrl,
+            CancellationToken cancellationToken)
+        {
+            ChangedPathsReads.Add(pullRequestUrl);
+            return Task.FromResult(ChangedPaths);
         }
 
         public Queue<Result<MergeRequestOutcome>> Merges { get; } = new();

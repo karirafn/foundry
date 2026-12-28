@@ -105,6 +105,33 @@ public sealed class PreviousDescriptionRendering
     }
 
     [Fact]
+    public void ADescriptionWithAScreenshotsSkippedReason_ShowsItLastAsData()
+    {
+        // Act
+        string prompt = BuildRevisionPrompt(
+            new RevisionTrigger.InputProvided(),
+            Describe(Minimal() with { ScreenshotsSkipped = "Chromium <failed> & stopped" }));
+
+        // Assert
+        prompt.ShouldContain(
+            "### Notes\n\nNotes.\n\n### Screenshots skipped\n\nChromium &lt;failed&gt; &amp; stopped\n</previous-pull-request-description>");
+    }
+
+    [Fact]
+    public void ADescriptionWithNoScreenshotsSkippedReason_HasNoScreenshotsSkippedHeading()
+    {
+        // Act
+        string prompt = BuildRevisionPrompt(new RevisionTrigger.InputProvided(), Describe(Minimal()));
+
+        // Assert
+        prompt.ShouldNotContain("### Screenshots skipped");
+    }
+
+    [Fact]
+    public void TheCarryForwardInstruction_NamesTheScreenshotsSkippedReason() =>
+        SystemPromptBuilder.PreviousDescriptionUseText.ShouldContain("`screenshotsSkipped` reason");
+
+    [Fact]
     public void ADescriptionWhoseEncodedFormExceedsTheCap_IsCutToItAndEndsInTheOmissionNote()
     {
         // Arrange

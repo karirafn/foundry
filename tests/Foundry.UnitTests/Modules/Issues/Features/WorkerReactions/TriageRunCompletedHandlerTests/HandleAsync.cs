@@ -45,22 +45,7 @@ public sealed class HandleAsync : IAsyncDisposable
         _dispatcher = new CapturingDomainEventDispatcher();
         _sut = new TriageRunCompletedHandler(
             _dbContext,
-            new IssueQueries(
-                _dbContext,
-                new NullRepositorySlugQueries(),
-                new NullRepositoryEligibilityQuery(),
-                new NullWorkerRunQueries(),
-                new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
-                new NullGlobalSettingsQueries(),
-                new NullMergeQueueQueries(),
-                new NullReviewConflictQueries(),
-                new NullRepositoryLifecycleSettingsQueries(),
-                new StubPostmortemStatusQueries(),
-                new StubPendingPostmortemQueries(),
-                new StubRevertedFileRestoreQueries(),
-                new NullChecksRunQueries(),
-                new NullChecksRunQueries(),
-                TimeProvider.System),
+            new IssuePollQueries(_dbContext, new NullGlobalSettingsQueries()),
             _dispatcher,
             TimeProvider.System,
             NullLogger<TriageRunCompletedHandler>.Instance);
@@ -167,6 +152,34 @@ public sealed class HandleAsync : IAsyncDisposable
         verdict.ShouldSatisfyAllConditions(
             () => verdict.Screenshots.ShouldBe(ScreenshotRequirement.Required),
             () => verdict.ScreenshotsReason.ShouldBe("Adds a dialog."));
+    }
+
+    [Fact]
+    public async Task WhenReadyWithDescriptionItems_TheRecordedVerdictCarriesThemInOrder()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        TriageInProgressIssue triaging = Seed(new IssueBuilder().WithWorkerRunId(workerRunId).TriageInProgress());
+
+        // Act
+        await _sut.HandleAsync(
+            new TriageRunCompleted(
+                triaging.Id.Value,
+                workerRunId,
+                new TriageResult.Ready(
+                    TriageKind.Feature,
+                    [],
+                    ImplementDemand.Routine,
+                    "none",
+                    ScreenshotRequirement.None,
+                    "none",
+                    ["The post-merge steps under Notes.", "The commands run (AC 8)."]),
+                DecidedAt),
+            CancellationToken.None);
+
+        // Assert
+        (await ReloadAsync(triaging)).TriageVerdict.ShouldBeOfType<TriageVerdict.Ready>().DescriptionItems
+            .ShouldBe(["The post-merge steps under Notes.", "The commands run (AC 8)."]);
     }
 
     [Fact]

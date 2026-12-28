@@ -599,7 +599,8 @@ internal sealed partial class GitLabHttpClient(
                         FilePath: sanitizedPath,
                         Line: line,
                         Origin: origin,
-                        ThreadResolved: threadResolved));
+                        ThreadResolved: threadResolved,
+                        AuthorId: note.Author?.Id));
                 }
             }
 
@@ -1303,7 +1304,7 @@ internal sealed partial class GitLabHttpClient(
         string WebUrl,
         IReadOnlyList<string> Labels);
 
-    private sealed record GitLabAuthorDto(string Username);
+    private sealed record GitLabAuthorDto(string Username, long? Id = null);
 
     private sealed record GitLabIssueLinkDto(
         int Iid,
@@ -1380,6 +1381,13 @@ internal static class GitLabErrors
     public static readonly Error InvalidMergeRequestUrl = new(
         "GitLab.InvalidMergeRequestUrl",
         "The merge request URL does not contain a valid MR IID.");
+
+    public static readonly Error DiffNotReady = new(
+        "GitLab.DiffNotReady",
+        "GitLab has not generated the merge request's diff for its head commit yet.")
+    {
+        Kind = ErrorKind.Transient,
+    };
 
     public static readonly Error MissingMergeRequestState = new(
         "GitLab.MissingMergeRequestState",

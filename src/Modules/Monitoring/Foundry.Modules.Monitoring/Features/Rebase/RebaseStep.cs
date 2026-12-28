@@ -26,7 +26,7 @@ namespace Foundry.Modules.Monitoring.Features.Rebase;
 /// persisted in <see cref="PendingRebase"/>.
 /// </summary>
 internal sealed class RebaseStep(
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     DbContext dbContext,
     IIntegrationEventDispatcher integrationEventDispatcher,
     IBranchRebaser branchRebaser,
@@ -53,7 +53,7 @@ internal sealed class RebaseStep(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<RebasePendingIssueInfo> pendingIssues = await issueQueries.GetRebasePendingIssuesAsync(
+        IReadOnlyList<RebasePendingIssueInfo> pendingIssues = await issuePollQueries.GetRebasePendingIssuesAsync(
             repository.Id,
             cancellationToken);
 

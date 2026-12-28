@@ -77,7 +77,20 @@ public sealed class ChecksScriptSection
             () => prompt.ShouldContain("Keep it current when your change adds or changes a build, test or lint step."),
             () => prompt.ShouldContain("It runs with `bash` from the repository root in this worker image, with no provider token and no Claude credential."),
             () => prompt.ShouldContain("A tool it needs that is missing must make it exit 127; never skip a step."),
-            () => prompt.ShouldContain("Run `bash .foundry/checks.sh` before you finish and fix the failures it reports."));
+            () => prompt.ShouldContain("Foundry's run of this script counts as the CI that runs the whole test suite. Run `bash .foundry/checks.sh` yourself only when this run adds or changes it, and fix the failures it reports."));
+    }
+
+    [Theory]
+    [MemberData(nameof(FullRunKinds))]
+    public void WhenTheImageHasDocker_EveryFullRunKindSelectsTestsByChange(string runKind)
+    {
+        // Act
+        string prompt = BuildPrompt(ContextOf(runKind), checksRunByFoundry: false, ToolchainFixtures.With(docker: true));
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("Then run the tests that exercise the code this branch changes"),
+            () => prompt.ShouldNotContain("full test suite"));
     }
 
     [Fact]

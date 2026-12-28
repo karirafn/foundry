@@ -24,6 +24,7 @@ The rule moves out of both HTTP clients into one provider-agnostic `ActionableFe
   (`system: true` on GitLab), self in — a comment authored by the credential's own login is
   actionable, so the policy never filters on login. GitLab exposes no bot flag on discussion-note
   authors, so GitLab bot exclusion rests on `system` plus the worker self-comment prompt instruction.
+  In a public or internal repository the author must also have write access ([ADR 0148](0148-only-people-with-write-access-give-foundry-input.md)).
 - **`createdAt` semantics.** The cutoff compares `createdAt`, never `updatedAt` — a comment created
   before the cutoff but edited after it stays excluded.
 - **Cutoff advance.** A revision run started by review feedback advances `FeedbackCutoffAt` to the
@@ -52,3 +53,4 @@ GitLab bot comments other than system notes are not filtered.
 ## Revisions
 - 2026-11-23 — The cutoff advances to the newest consumed comment; the deferred option is built (#925).
 - 2026-11-25 — Consumed feedback is also recorded on the issue's clarification log as a `Requested` round, where it supersedes the issue text for every later run ([ADR 0126](0126-a-persons-pull-request-feedback-is-recorded-on-the-clarification-log-and-supersedes-the-issue.md)).
+- 2026-12-28 — In a public or internal repository, only authors with write access are actionable (ADR 0148).

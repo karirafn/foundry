@@ -1,7 +1,7 @@
 namespace Foundry.Modules.Workers.Domain.ValueObjects;
 
 /// <summary>
-/// Parsed summary from the last "result" event emitted by a claude --output-format stream-json run.
+/// Parsed summary of a claude --output-format stream-json run's "result" events: text, subtype and error flag from the last, duration and turns summed over all, cost and tokens from one.
 /// </summary>
 public sealed record RunResultSummary
 {

@@ -23,7 +23,7 @@ namespace Foundry.Modules.Monitoring.Features.MarkReady;
 /// No other pass reads mark-ready-pending issues, so the step raises the closure events itself, as the rebase step does.
 /// </summary>
 internal sealed class MarkReadyStep(
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     DbContext dbContext,
     IIntegrationEventDispatcher integrationEventDispatcher,
     WebhookNudgeQueue nudgeQueue,
@@ -40,7 +40,7 @@ internal sealed class MarkReadyStep(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<MarkReadyPendingIssueInfo> pendingIssues = await issueQueries.GetMarkReadyPendingIssuesAsync(
+        IReadOnlyList<MarkReadyPendingIssueInfo> pendingIssues = await issuePollQueries.GetMarkReadyPendingIssuesAsync(
             repository.Id,
             cancellationToken);
 

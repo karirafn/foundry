@@ -72,9 +72,6 @@ internal sealed class FakeWorkerContainers : IWorkerOrchestrator
             [.. _containers.Select(pair => (ContainerId.From(pair.Key), pair.Value.WorkerRunId))]);
 
     public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-        => Task.FromResult<string?>(null);
-
-    public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
         => Task.FromResult(_containers.TryGetValue(containerId, out Container? container) ? container.Log : null);
 
     public Task StopContainerAsync(string containerId, CancellationToken cancellationToken) => Task.CompletedTask;

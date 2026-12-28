@@ -176,7 +176,7 @@ public sealed class PublishingInstructions
         // Assert
         int commitIndex = section.IndexOf(PrePrSection.CommitInstruction, StringComparison.Ordinal);
         int exitIndex = section.IndexOf(PrePrSection.NothingToPublishExit, StringComparison.Ordinal);
-        int testIndex = section.IndexOf("run the repository's full test suite", StringComparison.Ordinal);
+        int testIndex = section.IndexOf("Then run the tests that exercise the code this branch changes", StringComparison.Ordinal);
         section.ShouldSatisfyAllConditions(
             () => commitIndex.ShouldBeGreaterThan(-1),
             () => exitIndex.ShouldBeGreaterThan(commitIndex),

@@ -2780,6 +2780,12 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("feedback_cutoff_at");
 
+                    b.Property<string>("FixChecksRetryHeadSha")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("fix_checks_retry_head_sha");
+
                     b.Property<string>("InfrastructureChecksRetryHeadSha")
                         .HasMaxLength(64)
                         .IsUnicode(false)

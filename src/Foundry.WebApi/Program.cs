@@ -24,12 +24,17 @@ using Foundry.Shared.Infrastructure.DataProtection;
 using Foundry.Shared.Infrastructure.Http.Ingress;
 using Foundry.Shared.Infrastructure.Outbox;
 using Foundry.WebApi;
+using Foundry.WebApi.Access;
 using Foundry.WebApi.Hubs;
 using Foundry.WebApi.Persistence;
 
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 
 const string AngularDevServerPolicy = "AngularDevServer";
@@ -39,7 +44,8 @@ const string DocGenerationEntryAssemblyName = "GetDocument.Insider";
 
 // GetDocument.Insider is the build-time OpenAPI doc generation tool entry point.
 // When running under it, skip startup logic that requires a live database or filesystem:
-// DataProtection key persistence, the OutboxRelayService background job, and startup migrations.
+// DataProtection key persistence, reading or creating the access key file, the OutboxRelayService background job,
+// and startup migrations.
 bool isDocGeneration = Assembly.GetEntryAssembly()?.GetName().Name == DocGenerationEntryAssemblyName;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -86,6 +92,18 @@ builder.Services.AddScoped<IOutboxDeadLetterQueries, OutboxDeadLetterQueries>();
 if (!isDocGeneration)
 {
     builder.Services.AddHostedService<OutboxRelayService>();
+
+    // Read from the host's configuration when first resolved, which startup does before migrating, so a test host's
+    // settings apply and an invalid value still stops startup.
+    builder.Services.AddSingleton(sp => BackupOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
+    builder.Services.TryAddSingleton(TimeProvider.System);
+    builder.Services.AddSingleton(sp => new DatabaseBackupWriter(
+        sp.GetRequiredService<BackupOptions>(),
+        sp.GetRequiredService<IOptions<KeyManagementOptions>>(),
+        sp.GetRequiredService<TimeProvider>(),
+        DatabaseBackupWriter.ReadAvailableFreeSpace,
+        sp.GetRequiredService<ILogger<DatabaseBackupWriter>>()));
+    builder.Services.AddHostedService<DailyDatabaseBackupService>();
 }
 
 // Settings first: hosted lifecycle services start in registration order, and the startup image rebuild
@@ -179,17 +197,18 @@ builder.Services.AddSingleton<IAgentActivityBroadcaster, SignalRAgentActivityBro
 // Must be registered AFTER AddCredentialsModule — the last AddSingleton wins for GetRequiredService.
 builder.Services.AddSingleton<IUsageSnapshotBroadcaster, SignalRUsageSnapshotBroadcaster>();
 
-builder.Services.AddCors(options =>
-{
+builder.Services.AddOperatorSession();
+builder.Services.AddDashboardOrigins();
+builder.Services.AddCors();
+builder.Services.AddOptions<CorsOptions>().Configure<DashboardOrigins>((options, dashboardOrigins) =>
     options.AddPolicy(AngularDevServerPolicy, policy =>
     {
         policy
-            .WithOrigins("http://localhost:4200")
+            .WithOrigins([.. dashboardOrigins.Origins])
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
-    });
-});
+    }));
 
 WebApplication app = builder.Build();
 
@@ -198,16 +217,26 @@ GlobalExceptionLogging.Install(app.Services.GetRequiredService<ILoggerFactory>()
 // Ingress port guard (ADR 0085): first in the pipeline so each ingress port (the public webhook port) exposes
 // nothing but its own path prefix, and no other port serves that prefix.
 app.UseIngressPortGuard();
+app.UseDashboardAccessGuard();
 app.UseExceptionHandler();
 
 if (!isDocGeneration)
 {
+    app.Services.GetRequiredService<AccessKey>();
     app.Services.GetRequiredService<HandlerDedupIdentityRegistry>().Validate();
+    app.Services.GetRequiredService<BackupOptions>();
 
     SqliteDataDirectory.EnsureExists(foundryConnectionString);
 
     await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
     FoundryDbContext dbContext = scope.ServiceProvider.GetRequiredService<FoundryDbContext>();
+    await MigrationHistoryGuard.EnsureNoUnknownMigrationsAsync(dbContext.Database, app.Lifetime.ApplicationStopping);
+    await PreMigrationBackup.RunAsync(
+        dbContext.Database,
+        app.Services.GetRequiredService<BackupOptions>(),
+        app.Services.GetRequiredService<DatabaseBackupWriter>(),
+        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(PreMigrationBackup)),
+        app.Lifetime.ApplicationStopping);
     await dbContext.Database.MigrateAsync(app.Lifetime.ApplicationStopping);
     await scope.ServiceProvider.ReEncryptLegacyCiphertextAsync(
         dbContext,
@@ -224,9 +253,12 @@ if (app.Environment.IsDevelopment())
 // Ingress ports are plain HTTP (the webhook port sits behind the operator's tunnel or reverse proxy, and workers reach the
 // package source proxy over the Docker host gateway); never redirect them.
 app.UseWhen(context => !IngressPortGuard.IsIngressPortRequest(context), branch => branch.UseHttpsRedirection());
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseStatusCodePages();
 
 app.MapDefaultEndpoints();
+app.MapOperatorSessionEndpoints();
 app.MapCredentialsEndpoints();
 app.MapIssuesEndpoints();
 app.MapMonitoringEndpoints();

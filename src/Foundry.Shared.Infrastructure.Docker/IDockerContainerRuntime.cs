@@ -50,11 +50,6 @@ public interface IDockerContainerRuntime
         string containerId,
         CancellationToken cancellationToken);
 
-    Task<string?> GetLogsAsync(
-        string containerId,
-        int tailLines,
-        CancellationToken cancellationToken);
-
     /// <summary>Reads the container's whole log, not limited to a tail; <c>null</c> when the container is gone.</summary>
     Task<string?> GetAllLogsAsync(
         string containerId,

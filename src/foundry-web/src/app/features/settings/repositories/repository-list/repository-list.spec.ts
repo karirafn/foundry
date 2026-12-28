@@ -231,45 +231,20 @@ describe('RepositoryListComponent', () => {
     const { el } = setup({ repositories: [] });
 
     // Assert
-    const emptyState = el.querySelector('.repository-list__empty');
+    const emptyState = el.querySelector('fd-empty-state');
     expect(emptyState).toBeTruthy();
     expect(emptyState?.textContent).toContain('No repositories monitored');
   });
 
-  it('should render loading state with accessible role and label', () => {
-    // Arrange
-
+  it('should render a labelled skeleton with three rows while loading', () => {
     // Act
     const { el } = setup({ loading: true });
 
     // Assert
-    const loadingEl = el.querySelector('[role="status"]');
-    expect(loadingEl).toBeTruthy();
-    expect(loadingEl?.getAttribute('aria-label')).toBe('Loading repositories');
-  });
-
-  it('should render fd-spinner inside the loading region when loading is true', () => {
-    // Arrange
-
-    // Act
-    const { el } = setup({ loading: true });
-
-    // Assert
-    const spinner = el.querySelector('fd-spinner');
-    expect(spinner).toBeTruthy();
-  });
-
-  it('should render fd-spinner with size 24 when loading is true', () => {
-    // Arrange
-
-    // Act
-    const { el } = setup({ loading: true });
-
-    // Assert
-    const spinnerSpan = el.querySelector('fd-spinner .spinner') as HTMLElement;
-    expect(spinnerSpan).toBeTruthy();
-    expect(spinnerSpan.style.width).toBe('24px');
-    expect(spinnerSpan.style.height).toBe('24px');
+    expect(el.querySelector('fd-skeleton [role="status"]')).toBeTruthy();
+    expect(el.querySelector('fd-skeleton .sr-only')?.textContent).toBe('Loading repositories…');
+    expect(el.querySelectorAll('fd-skeleton .skeleton__item').length).toBe(3);
+    expect(el.querySelector('fd-spinner')).toBeNull();
   });
 
   it('should not render fd-spinner when loading is false', () => {
@@ -302,7 +277,7 @@ describe('RepositoryListComponent', () => {
     const { el } = setup({ error: 'Network error' });
 
     // Assert
-    const retryBtn = el.querySelector('.repository-list__retry-btn');
+    const retryBtn = el.querySelector('.load-error__retry');
     expect(retryBtn).toBeTruthy();
     expect(retryBtn?.textContent?.trim()).toBe('Retry');
   });
@@ -776,7 +751,7 @@ describe('RepositoryListComponent', () => {
     component.retry.subscribe(() => { emitted = true; });
 
     // Act
-    const retryBtn = el.querySelector('.repository-list__retry-btn') as HTMLButtonElement;
+    const retryBtn = el.querySelector('.load-error__retry') as HTMLButtonElement;
     retryBtn.click();
 
     // Assert
@@ -1281,7 +1256,7 @@ describe('RepositoryListComponent', () => {
       const { el } = setup({ repositories: [] });
 
       // Assert
-      expect(el.querySelector('.repository-list__empty button')).toBeNull();
+      expect(el.querySelector('fd-empty-state button')).toBeNull();
     });
 
     it('ranks the rows by number with a screen-reader priority prefix', () => {

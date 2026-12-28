@@ -22,7 +22,8 @@ import { AccountService } from '../../accounts/account.service';
 import { RepositoryFormComponent } from '../repository-form/repository-form';
 import { RepositoryEligibilityDetailsComponent } from '../repository-eligibility-details/repository-eligibility-details';
 import { RepositoryWebhookComponent } from '../repository-webhook/repository-webhook';
-import { SpinnerComponent } from '../../../../shared/components/spinner/spinner';
+import { LoadErrorComponent } from '../../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../../shared/components/skeleton/skeleton';
 import { RepositorySummary, UpdateRepositoryRequest, CreateRepositoryRequest } from '../repository.model';
 
 type ViewState = 'loading' | 'load-error' | 'not-found' | 'loaded';
@@ -35,7 +36,8 @@ type ViewState = 'loading' | 'load-error' | 'not-found' | 'loaded';
     RepositoryFormComponent,
     RepositoryEligibilityDetailsComponent,
     RepositoryWebhookComponent,
-    SpinnerComponent,
+    LoadErrorComponent,
+    SkeletonComponent,
   ],
   template: `
     <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -45,32 +47,19 @@ type ViewState = 'loading' | 'load-error' | 'not-found' | 'loaded';
     <section class="repository-page__section" [attr.aria-labelledby]="_viewState() === 'loaded' ? 'repository-page-heading' : null">
       @switch (_viewState()) {
         @case ('loading') {
-          <div class="repository-page__loading">
-            <fd-spinner [size]="24" />
-            <span class="sr-only">Loading repository</span>
-          </div>
+          <fd-skeleton label="Loading repository…" [count]="5" />
         }
         @case ('load-error') {
-          <div class="repository-page__load-error" role="alert">
-            <p #loadErrorMessage class="repository-page__load-error-message" tabindex="-1">
-              {{ _loadErrorText() }}
-            </p>
-            <div class="repository-page__load-error-actions">
-              <button
-                type="button"
-                class="repository-page__retry-btn"
-                (click)="onRetry()"
-              >Retry</button>
-              <a
-                class="repository-page__back-link"
-                routerLink="/settings/repositories"
-              >Back to repositories</a>
-            </div>
-          </div>
+          <fd-load-error [message]="_loadErrorText()" (retry)="onRetry()">
+            <a
+              class="repository-page__back-link repository-page__back-link--inline"
+              routerLink="/settings/repositories"
+            >Back to repositories</a>
+          </fd-load-error>
         }
         @case ('not-found') {
           <div class="repository-page__not-found">
-            <h1 class="repository-page__not-found-heading" #notFoundHeading tabindex="-1">Repository not found</h1>
+            <h2 class="repository-page__not-found-heading" #notFoundHeading tabindex="-1">Repository not found</h2>
             <p class="repository-page__not-found-description">
               This repository is no longer monitored, or the link is out of date.
               It may have been removed from your settings.
@@ -82,11 +71,11 @@ type ViewState = 'loading' | 'load-error' | 'not-found' | 'loaded';
           </div>
         }
         @case ('loaded') {
-          <h1
+          <h2
             id="repository-page-heading"
             class="repository-page__heading"
             tabindex="-1"
-          >{{ _repository()!.slug }}</h1>
+          >{{ _repository()!.slug }}</h2>
           <p class="repository-page__subtitle">{{ _repository()!.accountName }}</p>
 
           <fd-repository-form
@@ -140,7 +129,7 @@ export class RepositoryPageComponent implements OnInit {
   private readonly _injector = inject(Injector);
 
   @ViewChild('notFoundHeading') private readonly _notFoundHeading?: ElementRef<HTMLElement>;
-  @ViewChild('loadErrorMessage') private readonly _loadErrorMessage?: ElementRef<HTMLElement>;
+  @ViewChild(LoadErrorComponent) private readonly _loadError?: LoadErrorComponent;
 
   private readonly _repositoryId: Signal<string | null> = toSignal(
     this._route.paramMap.pipe(map(params => params.get('repositoryId'))),
@@ -223,7 +212,7 @@ export class RepositoryPageComponent implements OnInit {
             if (state === 'not-found') {
               this._notFoundHeading?.nativeElement.focus();
             } else {
-              this._loadErrorMessage?.nativeElement.focus();
+              this._loadError?.focus();
             }
           });
         });

@@ -299,13 +299,13 @@ describe('PaneStatusComponent', () => {
 
   it('shows a load failure as an alert with a Retry button that asks to reload', () => {
     // Arrange
-    const { el, retries } = setup(null, { error: 'Failed to load issue details' });
+    const { el, retries } = setup(null, { error: "Couldn't load the issue." });
 
     // Act
     (el.querySelector('[role="alert"] button') as HTMLButtonElement).click();
 
     // Assert
-    expect(text(el.querySelector('[role="alert"] span'))).toBe('Failed to load issue details');
+    expect(text(el.querySelector('[role="alert"] span'))).toBe("Couldn't load the issue.");
     expect(retries.length).toBe(1);
   });
 
@@ -728,7 +728,7 @@ describe('PaneStatusComponent', () => {
 
     it('shows no rail when the detail failed to load', () => {
       // Act
-      const { el } = setup(null, { summary: implementing(), error: 'Failed to load issue details' });
+      const { el } = setup(null, { summary: implementing(), error: "Couldn't load the issue." });
 
       // Assert
       expect(el.querySelector('fd-pane-lifecycle')).toBeNull();

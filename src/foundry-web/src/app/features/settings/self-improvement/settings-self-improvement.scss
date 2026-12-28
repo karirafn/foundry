@@ -8,6 +8,7 @@
   @include settings-form-inputs(select);
   @include settings-form-errors;
   @include settings-form-save;
+  @include settings-form-save-button;
 
   &__form {
     @include settings-form-stack;
@@ -19,7 +20,6 @@
 
   &__select-input {
     max-width: 100%;
-    min-height: 44px;
     width: 100%;
   }
 

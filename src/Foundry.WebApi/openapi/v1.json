@@ -5,6 +5,46 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/session": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "summary": "Exchanges the access key for an operator session cookie",
+        "operationId": "StartOperatorSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StartOperatorSessionRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/issues/{issueId}/diagnosis": {
       "get": {
         "tags": [
@@ -8782,6 +8822,20 @@
           }
         }
       },
+      "StartOperatorSessionRequest": {
+        "required": [
+          "accessKey"
+        ],
+        "type": "object",
+        "properties": {
+          "accessKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SubmitLoginCodeRequest": {
         "required": [
           "code"
@@ -11348,6 +11402,9 @@
     }
   },
   "tags": [
+    {
+      "name": "Session"
+    },
     {
       "name": "Issues"
     },

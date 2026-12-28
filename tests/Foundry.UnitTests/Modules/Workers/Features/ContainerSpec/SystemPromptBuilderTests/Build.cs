@@ -1813,7 +1813,7 @@ public sealed class Build
 
         // Assert
         int commitIndex = section.IndexOf(PrePrCommitInstruction, StringComparison.Ordinal);
-        int testSuiteIndex = section.IndexOf("run the repository's full test suite", StringComparison.Ordinal);
+        int testSuiteIndex = section.IndexOf("Then run the tests that exercise the code this branch changes", StringComparison.Ordinal);
         section.ShouldSatisfyAllConditions(
             () => commitIndex.ShouldBeGreaterThan(-1),
             () => testSuiteIndex.ShouldBeGreaterThan(commitIndex));
@@ -2168,7 +2168,7 @@ public sealed class Build
             () => section.ShouldContain("1. Rebase the branch onto the default branch with `git rebase origin/HEAD`."),
             () => section.ShouldContain("resolve every conflict and preserve both the branch's intent and the default branch's changes"),
             () => section.ShouldContain("continue with `git rebase --continue`"),
-            () => section.ShouldContain("3. Run the tests, fix anything the rebase broke, and commit the fixes."),
+            () => section.ShouldContain("3. Run the tests that exercise the files you resolved and the code this branch changes, fix anything the rebase broke, and commit the fixes."),
             () => section.ShouldNotContain("git fetch origin"),
             () => section.ShouldNotContain("push", Case.Insensitive));
     }

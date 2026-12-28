@@ -61,6 +61,7 @@ public sealed class ResolveCiJobAsync
             gitHubHttpClient,
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
             "ghp_token",
             ApiBaseUrl);
     }

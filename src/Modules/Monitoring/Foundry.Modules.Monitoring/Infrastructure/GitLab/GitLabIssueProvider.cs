@@ -23,6 +23,7 @@ namespace Foundry.Modules.Monitoring.Infrastructure.GitLab;
 internal sealed partial class GitLabIssueProvider(
     GitLabHttpClient httpClient,
     ActionableFeedbackPolicy feedbackPolicy,
+    WriteAccessCommentFilter writeAccessFilter,
     string token,
     Uri apiBaseUrl) : IIssueProvider
 {
@@ -166,7 +167,13 @@ internal sealed partial class GitLabIssueProvider(
             return Result<ReviewFeedback>.Fail(error);
         }
 
-        return Result<ReviewFeedback>.Ok(feedbackPolicy.Apply(rawSuccess.Value, since, postedComments));
+        IReadOnlyList<ProviderComment> candidates = ActionableFeedbackPolicy.SelectCandidates(rawSuccess.Value, since, postedComments);
+        Result<IReadOnlyList<ProviderComment>> filtered = await writeAccessFilter.ApplyAsync(
+            candidates, WriteAccessReader(slug), _ => true, $"pull request {pullRequestUrl}", cancellationToken);
+
+        return filtered is Result<IReadOnlyList<ProviderComment>>.Success kept
+            ? Result<ReviewFeedback>.Ok(feedbackPolicy.Summarize(kept.Value))
+            : Result<ReviewFeedback>.Fail(((Result<IReadOnlyList<ProviderComment>>.Failure)filtered).Error);
     }
 
     public async Task<Result<IReadOnlyList<ProviderComment>>> GetIssueFeedbackAsync(
@@ -179,10 +186,18 @@ internal sealed partial class GitLabIssueProvider(
         Result<IReadOnlyList<ProviderComment>> rawResult = await httpClient.GetIssueNotesAsync(
             apiBaseUrl, slug, issueNumber, token, cancellationToken);
 
-        return rawResult is Result<IReadOnlyList<ProviderComment>>.Success rawSuccess
-            ? Result<IReadOnlyList<ProviderComment>>.Ok(
-                IssueFeedbackSelection.Apply(rawSuccess.Value, since, postedComments))
-            : rawResult;
+        if (rawResult is not Result<IReadOnlyList<ProviderComment>>.Success rawSuccess)
+        {
+            return rawResult;
+        }
+
+        // System notes and bots stay in for the caller to judge, so the rule decides only the rest.
+        return await writeAccessFilter.ApplyAsync(
+            IssueFeedbackSelection.Apply(rawSuccess.Value, since, postedComments),
+            WriteAccessReader(slug),
+            comment => !comment.IsSystem && !comment.AuthorIsBot,
+            $"issue #{issueNumber}",
+            cancellationToken);
     }
 
     public async Task<Result<ProviderIssueContent>> GetIssueContentAsync(
@@ -206,11 +221,23 @@ internal sealed partial class GitLabIssueProvider(
             return Result<ProviderIssueContent>.Fail(((Result<IReadOnlyList<ProviderComment>>.Failure)commentsResult).Error);
         }
 
+        // An access-token user's username marks it a bot, but only its membership says whether it may give input.
+        Result<IReadOnlyList<ProviderComment>> filtered = await writeAccessFilter.ApplyAsync(
+            [.. comments.Value.Where(comment => !comment.IsSystem)],
+            WriteAccessReader(slug),
+            _ => true,
+            $"issue #{issueNumber}",
+            cancellationToken);
+
+        if (filtered is not Result<IReadOnlyList<ProviderComment>>.Success kept)
+        {
+            return Result<ProviderIssueContent>.Fail(((Result<IReadOnlyList<ProviderComment>>.Failure)filtered).Error);
+        }
+
         return Result<ProviderIssueContent>.Ok(new ProviderIssueContent(
             text.Value.Title,
             text.Value.Body,
-            [.. comments.Value
-                .Where(comment => !comment.IsSystem)
+            [.. kept.Value
                 .OrderBy(comment => comment.CreatedAt)]));
     }
 
@@ -511,6 +538,14 @@ internal sealed partial class GitLabIssueProvider(
         return httpClient.GetChecksAsync(apiBaseUrl, slug, pullRequestUrl, token, cancellationToken);
     }
 
+    public Task<Result<ChangedPaths>> GetChangedPathsAsync(
+        RepositorySlug slug,
+        string pullRequestUrl,
+        CancellationToken cancellationToken)
+    {
+        return httpClient.GetMergeRequestChangedPathsAsync(apiBaseUrl, slug, pullRequestUrl, token, cancellationToken);
+    }
+
     public Task<Result<MergeRequestOutcome>> MergePullRequestAsync(
         RepositorySlug slug,
         string pullRequestUrl,
@@ -619,4 +654,6 @@ internal sealed partial class GitLabIssueProvider(
 
     [GeneratedRegex(@"^/(?<path>.+)/-/jobs/(?<job>\d+)/?$")]
     private static partial Regex JobPagePattern();
+
+    private GitLabWriteAccessReader WriteAccessReader(RepositorySlug slug) => new(httpClient, token, apiBaseUrl, slug);
 }

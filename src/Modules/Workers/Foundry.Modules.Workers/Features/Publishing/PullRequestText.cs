@@ -36,6 +36,7 @@ internal sealed partial record PullRequestText(string Title, string Body)
     private const string ImplementationNotesSummary = "Implementation notes";
 
     internal const string MissingScreenshotsLine = "Screenshots were required but none were attached.";
+    internal const string ScreenshotsSkippedPrefix = "Screenshots were not taken: ";
 
     public static PullRequestText Build(
         PullRequestKind kind,
@@ -124,7 +125,7 @@ internal sealed partial record PullRequestText(string Title, string Body)
     {
         List<string> blocks = [];
 
-        if (Alert(description?.Attention ?? [], revertedFiles.Count, genericFindings.Count, screenshots, screenshotRequirement) is { } alert)
+        if (Alert(description, revertedFiles.Count, genericFindings.Count, screenshots, screenshotRequirement) is { } alert)
         {
             blocks.Add(alert);
         }
@@ -176,7 +177,7 @@ internal sealed partial record PullRequestText(string Title, string Body)
 
     // Confirmed false positives get no alert line: a person already decided them, so they are a record.
     private static string? Alert(
-        IReadOnlyList<string> attention,
+        PullRequestDescription? description,
         int revertedFileCount,
         int genericFindingCount,
         IReadOnlyList<Screenshot> screenshots,
@@ -203,10 +204,12 @@ internal sealed partial record PullRequestText(string Title, string Body)
         // A listed image that failed to upload already has its own line, so only a set the verdict never listed warns here.
         if (screenshotRequirement == ScreenshotRequirement.Required && screenshots.Count == 0)
         {
-            lines.Add(MissingScreenshotsLine);
+            lines.Add(description?.ScreenshotsSkipped is { } reason
+                ? ScreenshotsSkippedPrefix + ModelMarkdown.Inline(reason)
+                : MissingScreenshotsLine);
         }
 
-        lines.AddRange(attention.Select(ModelMarkdown.Inline));
+        lines.AddRange((description?.Attention ?? []).Select(ModelMarkdown.Inline));
 
         // GitHub recognises the alert tag only on a line of its own.
         return lines.Count == 0 ? null : "> [!WARNING]\n" + string.Join('\n', lines.Select(line => "> - " + line));

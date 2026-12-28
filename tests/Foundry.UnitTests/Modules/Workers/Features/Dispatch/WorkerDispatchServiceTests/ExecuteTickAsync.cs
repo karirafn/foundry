@@ -156,9 +156,6 @@ public sealed class ExecuteTickAsync : WorkerDispatchServiceTestBase
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
 
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)
             => Task.CompletedTask;
 

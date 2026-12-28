@@ -3,7 +3,8 @@ import {
   LifecycleStatus,
   LifecycleStep,
 } from '../../../features/issues/lifecycle.model';
-import { NodeMotion, TONES, foldWaits, tone } from '../lifecycle-rail/lifecycle-rail.model';
+import { stepCopy } from '../lifecycle-rail/lifecycle-steps';
+import { NodeMotion, TONES, foldWaits, stepStatusText, tone } from '../lifecycle-rail/lifecycle-rail.model';
 
 /** A change since the previous lifecycle, played once: a step done fills, a new current step settles. */
 export type SegmentMotion = 'fill' | 'settle' | 'shake' | null;
@@ -17,6 +18,8 @@ export interface BarSegmentView {
   /** The colour of the current or queued segment: its actor's, or the current phase's. */
   readonly tone: string;
   readonly motion: SegmentMotion;
+  /** The step's name and status, with no elapsed time: "Implement · Running". */
+  readonly tip: string;
 }
 
 function segmentMotion(motion: NodeMotion, status: LifecycleStatus): SegmentMotion {
@@ -51,5 +54,6 @@ export function barView(
     queued,
     tone: colour(step),
     motion: segmentMotion(motion, step.status),
+    tip: `${stepCopy(step.step).label} · ${stepStatusText({ step: step.step, status: step.status, phase: step.phase, queued }, null)}`,
   }));
 }

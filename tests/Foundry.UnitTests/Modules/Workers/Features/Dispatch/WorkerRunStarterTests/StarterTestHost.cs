@@ -78,6 +78,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<IDependencyScanner>(new FakeDependencyScanner());
         services.AddSingleton<IPipelineResultQueries>(new StubPipelineResultQueries());
         services.AddSingleton<ILogger<WorkerRunStart>>(NullLogger<WorkerRunStart>.Instance);
+        services.AddSingleton<ILogger<RunEvidenceReader>>(NullLogger<RunEvidenceReader>.Instance);
         services.AddSingleton<WorkerRunStartSignal>();
         services.AddSingleton<StartingRunOwnership>();
         services.AddScoped<IIssueRunFactQueries, IssueRunFactQueries>();
@@ -86,6 +87,7 @@ internal sealed class StarterTestHost : IAsyncDisposable
         services.AddSingleton<Foundry.Modules.Improvement.Contracts.Queries.IPostmortemSuggestionQueries>(new Foundry.UnitTests.Fakes.Improvement.StubPostmortemSuggestionQueries());
         services.AddScoped<Foundry.Modules.Workers.Contracts.Queries.IChecksRunQueries, Foundry.Modules.Workers.Features.Checks.ChecksRunQueries>();
         services.AddScoped<WorkerRunStart>();
+        services.AddScoped<RunEvidenceReader>();
         _services = services.BuildServiceProvider();
 
         Starter = new WorkerRunStarter(

@@ -6,55 +6,14 @@
 }
 
 .repository-list {
-  &__empty {
-    align-items: center;
-    display: flex;
-    flex-direction: column;
-    gap: var(--fd-spacing-sm);
-    padding: var(--fd-spacing-2xl);
-    text-align: center;
-  }
-
-  &__empty-heading {
-    color: var(--fd-text-primary);
-    font-size: 1rem;
-    font-weight: 600;
-    margin: 0;
-  }
-
-  &__empty-description {
-    color: var(--fd-text-secondary);
-    font-size: 0.875rem;
-    margin: 0;
-  }
-
-  &__error,
   &__move-error {
     background: var(--fd-bg-error-subtle);
     border: 1px solid var(--fd-state-failed);
     border-radius: var(--fd-radius-sm);
-    color: var(--fd-state-failed);
+    color: var(--fd-text-error);
     font-size: 0.875rem;
     margin-block-end: var(--fd-spacing-md);
     padding: var(--fd-spacing-sm) var(--fd-spacing-md);
-  }
-
-  &__error {
-    align-items: center;
-    display: flex;
-    gap: var(--fd-spacing-md);
-    justify-content: space-between;
-  }
-
-  &__error-message {
-    flex: 1;
-  }
-
-  &__loading {
-    align-items: center;
-    display: flex;
-    justify-content: center;
-    padding: var(--fd-spacing-2xl);
   }
 
   &__reorder-hint {
@@ -213,20 +172,12 @@
   }
 
   &__icon-btn {
-    @include settings-list-icon-button;
-  }
+    @include action-button;
+    @include action-button-icon;
 
-  &__delete-btn {
-    @include settings-list-icon-button-tone(var(--fd-text-error), var(--fd-bg-error-subtle));
-  }
-
-  &__move-btn {
-    @include settings-list-icon-button-tone(var(--fd-text-primary), var(--fd-border-muted));
-
-    color: var(--fd-text-secondary);
-
-    &:disabled {
-      opacity: 0.3;
+    svg {
+      height: 15px;
+      width: 15px;
     }
   }
 
@@ -292,13 +243,12 @@
     }
   }
 
-  &__btn,
-  &__retry-btn {
-    @include settings-list-button;
+  &__btn {
+    @include action-button(nowrap);
   }
 
   &__btn--primary {
-    @include settings-list-button-primary;
+    @include action-button-primary;
   }
 }
 

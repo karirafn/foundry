@@ -102,66 +102,10 @@ public sealed class AdapterHandleAsync
 
     private sealed class StubIssueQueries : IIssueQueries
     {
-        public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
-
         private readonly Dictionary<IssueId, IssueSummary> _summaries = [];
 
         public void SetSummary(IssueId issueId, IssueSummary summary) => _summaries[issueId] = summary;
 
-        public Task<IReadOnlySet<int>> GetKnownIssueNumbersAsync(
-            MonitoredRepositoryId repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-        public Task<IReadOnlyDictionary<int, IssueSnapshot>> GetIssueSnapshotsAsync(
-            MonitoredRepositoryId repositoryId,
-            IReadOnlySet<int> issueNumbers,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyDictionary<int, IssueSnapshot>>(new Dictionary<int, IssueSnapshot>());
-
-        public Task<IReadOnlyList<DependencyEdge>> GetDependencyGraphAsync(
-            MonitoredRepositoryId repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<DependencyEdge>>([]);
-
-        public Task<IReadOnlyList<ReviewStepIssueInfo>> GetReviewStepIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ReviewStepIssueInfo>>([]);
-
-
-        public Task<IReadOnlyList<QueuedRevisionIssueInfo>> GetQueuedRevisionIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-
-            Task.FromResult<IReadOnlyList<QueuedRevisionIssueInfo>>([]);
-
-        public Task<IReadOnlyList<MarkReadyPendingIssueInfo>> GetMarkReadyPendingIssuesAsync(
-            MonitoredRepositoryId repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<MarkReadyPendingIssueInfo>>([]);
-
-        public Task<IReadOnlyList<ReviewIssueInfo>> GetReviewIssuesAsync(
-            MonitoredRepositoryId repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<ReviewIssueInfo>>([]);
-
-        public Task<IReadOnlyList<MergePendingIssueInfo>> GetMergePendingIssuesAsync(
-            MonitoredRepositoryId repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<MergePendingIssueInfo>>([]);
-
-        public Task<IReadOnlyList<MergeQueueIssueInfo>> GetMergeQueueIssuesAsync(
-            MonitoredRepositoryId repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<MergeQueueIssueInfo>>([]);
-
-        public Task<IReadOnlyList<RebasePendingIssueInfo>> GetRebasePendingIssuesAsync(
-            MonitoredRepositoryId repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<RebasePendingIssueInfo>>([]);
-
-        public Task<IReadOnlyList<ChecksPendingIssueInfo>> GetChecksPendingIssuesAsync(
-            MonitoredRepositoryId repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<ChecksPendingIssueInfo>>([]);
 
         public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
             MonitoredRepositoryId? repositoryId,
@@ -176,19 +120,6 @@ public sealed class AdapterHandleAsync
 
         public Task<Result<IssueDetail>> GetIssueDetailAsync(IssueId issueId, CancellationToken cancellationToken)
             => Task.FromResult(Result<IssueDetail>.Fail(IssueErrors.NotFound(issueId)));
-
-        public Task<IReadOnlySet<int>> GetUnpublishedRunIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-        public Task<IReadOnlySet<int>> GetUntrackableIssueNumbersAsync(
-            MonitoredRepositoryId repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-        public Task<IReadOnlySet<int>> GetDispatchCandidateIssueNumbersAsync(
-            MonitoredRepositoryId repositoryId,
-            CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
 
         public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
             MonitoredRepositoryId? repositoryId,

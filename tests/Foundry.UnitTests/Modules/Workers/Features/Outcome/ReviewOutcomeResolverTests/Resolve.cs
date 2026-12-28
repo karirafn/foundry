@@ -217,4 +217,18 @@ public sealed class Resolve
             () => completed.Verdict.Outcome.ShouldBe(ReviewVerdictOutcome.Approved),
             () => completed.Verdict.Facts.ShouldBe(Facts()));
     }
+
+    [Fact]
+    public void WhenAVerdictIsFollowedByAVerdictLessSuccessfulResult_ResolvesAsTheVerdict()
+    {
+        // Arrange
+        string output = ResultLine(Verdict()) + "\n"
+            + """{"type":"result","subtype":"success","is_error":false,"result":"Background task finished."}""";
+
+        // Act
+        WorkerOutcome outcome = CreateSut().Resolve(CreateReviewRun(), Exited(0), output);
+
+        // Assert
+        outcome.ShouldBeOfType<WorkerOutcome.ReviewCompleted>().Verdict.Outcome.ShouldBe(ReviewVerdictOutcome.Approved);
+    }
 }

@@ -74,7 +74,7 @@ public sealed class WhenContainerEmitsFramedLogsWithSecrets : IAsyncLifetime
             new ContainerStartParameters(),
             TestContext.Current.CancellationToken);
 
-        // Wait for the container to exit so all output is flushed before GetLogsAsync runs.
+        // Wait for the container to exit so all output is flushed before GetFullLogAsync runs.
         await _dockerClient.Containers.WaitContainerAsync(
             _containerId,
             TestContext.Current.CancellationToken);
@@ -119,16 +119,15 @@ public sealed class WhenContainerEmitsFramedLogsWithSecrets : IAsyncLifetime
     }
 
     [Fact]
-    public async Task WhenContainerEmitsFramedLogsWithSecrets_GetLogsAsync_SecretsRedactedAndDemuxed()
+    public async Task WhenContainerEmitsFramedLogsWithSecrets_GetFullLogAsync_SecretsRedactedAndDemuxed()
     {
         // Arrange
         Assert.SkipUnless(_daemonReachable, "Docker daemon is not reachable.");
         DockerWorkerOrchestrator sut = _sut.ShouldNotBeNull();
 
         // Act
-        string? result = await sut.GetLogsAsync(
+        string? result = await sut.GetFullLogAsync(
             _containerId.ShouldNotBeNull(),
-            tailLines: 100,
             TestContext.Current.CancellationToken);
 
         // Assert

@@ -198,6 +198,7 @@ public sealed class ChecksPassMergeRequestFetch
         return new GitLabIssueProvider(
             gitLabHttpClient,
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
             "glpat_token",
             new Uri("https://gitlab.com/api/v4"));
     }

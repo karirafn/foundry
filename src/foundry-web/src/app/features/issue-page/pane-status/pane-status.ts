@@ -17,6 +17,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
 import { RouterLink } from '@angular/router';
 import { StateBadgeComponent } from '../../../shared/components/state-badge/state-badge';
 import { StepChipComponent } from '../../../shared/components/step-chip/step-chip';
@@ -47,6 +48,7 @@ interface StatusView {
 @Component({
   selector: 'fd-pane-status',
   imports: [
+    LoadErrorComponent,
     RouterLink,
     StateBadgeComponent,
     StepChipComponent,

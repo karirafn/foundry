@@ -66,6 +66,15 @@
   min-width: 0;
 }
 
+// Above the title's stretched overlay, so a click on a segment opens the issue and its hover area is
+// the row's first line.
+.board-row__bar-link {
+  align-self: stretch;
+  display: block;
+  position: relative;
+  z-index: 1;
+}
+
 // Line 2, present only when an explanation is projected.
 .board-row__why {
   color: var(--fd-text-secondary);
@@ -190,6 +199,7 @@
 
   .board-row__bar {
     grid-area: bar;
+    align-self: auto;
 
     &:not(:empty) {
       margin-top: 2px;

@@ -57,7 +57,9 @@ internal sealed class ReviewConflictFixture : IAsyncDisposable
 
     public MonitoredRepository Repository { get; }
 
-    public ReviewIssueQueries IssueQueries { get; } = new();
+    public ReviewIssuePollQueries IssuePollQueries { get; } = new();
+
+    public IssueSummaryQueries IssueQueries { get; } = new();
 
     public StubReviewCycleQueries ReviewCycle { get; } = new();
 
@@ -87,8 +89,8 @@ internal sealed class ReviewConflictFixture : IAsyncDisposable
             EnteredReviewAt: Entered.AddMinutes(minutesAfterEntry),
             RebaseConflictAttempts: conflictAttempts,
             RebaseConflictAttemptLimit: 2);
-        IssueQueries.ReviewIssues.RemoveAll(i => i.IssueNumber == number);
-        IssueQueries.ReviewIssues.Add(issue);
+        IssuePollQueries.ReviewIssues.RemoveAll(i => i.IssueNumber == number);
+        IssuePollQueries.ReviewIssues.Add(issue);
         ReviewCycle.IssueNumbers.Add(number);
         return issue;
     }
@@ -96,24 +98,24 @@ internal sealed class ReviewConflictFixture : IAsyncDisposable
     /// <summary>Moves issue <paramref name="number"/> out of review but keeps it in the review cycle (a revision).</summary>
     public void InRevision(int number)
     {
-        IssueQueries.ReviewIssues.RemoveAll(i => i.IssueNumber == number);
+        IssuePollQueries.ReviewIssues.RemoveAll(i => i.IssueNumber == number);
         ReviewCycle.IssueNumbers.Add(number);
     }
 
     /// <summary>Moves issue <paramref name="number"/> out of the review cycle (merged, closed, failed).</summary>
     public void LeftReview(int number)
     {
-        IssueQueries.ReviewIssues.RemoveAll(i => i.IssueNumber == number);
+        IssuePollQueries.ReviewIssues.RemoveAll(i => i.IssueNumber == number);
         ReviewCycle.IssueNumbers.Remove(number);
     }
 
     public ReviewConflictCheckStep Step() =>
-        new(IssueQueries, Store(), Rebaser, Dispatcher, NullLogger<ReviewConflictCheckStep>.Instance);
+        new(IssuePollQueries, Store(), Rebaser, Dispatcher, NullLogger<ReviewConflictCheckStep>.Instance);
 
     public ReviewConflictCheckCompletedHandler Handler() =>
         new(
             DbContext,
-            IssueQueries,
+            IssuePollQueries,
             Store(),
             Dispatcher,
             NudgeQueue,
@@ -145,7 +147,7 @@ internal sealed class ReviewConflictFixture : IAsyncDisposable
         await using FoundryDbContext other = new(
             new DbContextOptionsBuilder<FoundryDbContext>().UseSqlite(_connection).Options);
         ReviewConflictQueueStore store = new(other, ReviewCycle, Processor, NullLogger<ReviewConflictQueueStore>.Instance);
-        ReviewIssueInfo issue = IssueQueries.ReviewIssues.Single(i => i.IssueNumber == number);
+        ReviewIssueInfo issue = IssuePollQueries.ReviewIssues.Single(i => i.IssueNumber == number);
         LoadedReviewConflictQueue loaded = await store.LoadAsync(Repository.Id, TestContext.Current.CancellationToken);
         RecordedCheck recorded = loaded.Queue.Record(
             [issue],

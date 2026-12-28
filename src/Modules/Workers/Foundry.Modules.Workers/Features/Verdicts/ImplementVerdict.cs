@@ -42,13 +42,15 @@ internal sealed record ImplementVerdict(
     internal const string AttentionProperty = "attention";
     internal const string NotesProperty = "notes";
     internal const string ScreenshotsProperty = "screenshots";
+    internal const string ScreenshotsSkippedProperty = "screenshotsSkipped";
     internal const string ScreenshotFileProperty = "file";
     internal const string ScreenshotCaptionProperty = "caption";
     internal const string DoneToken = "done";
     internal const string NeedsInputToken = "needs_input";
 
     private static readonly HashSet<string> PullRequestProperties =
-        [SummaryProperty, ChangesProperty, VerificationProperty, CauseProperty, AttentionProperty, NotesProperty, ScreenshotsProperty];
+        [SummaryProperty, ChangesProperty, VerificationProperty, CauseProperty, AttentionProperty, NotesProperty, ScreenshotsProperty,
+        ScreenshotsSkippedProperty];
 
     /// <summary>Returns the verdict, or <see langword="null"/> when <paramref name="output"/> breaks the schema.</summary>
     public static ImplementVerdict? TryParse(JsonObject output)
@@ -115,12 +117,13 @@ internal sealed record ImplementVerdict(
             || !TryReadOptional(pullRequest, CauseProperty, VerdictQuestionsReader.ReadString, out string? cause)
             || !TryReadOptional(pullRequest, AttentionProperty, ReadStrings, out IReadOnlyList<string>? attention)
             || !TryReadOptional(pullRequest, NotesProperty, VerdictQuestionsReader.ReadString, out string? notes)
-            || !TryReadOptional(pullRequest, ScreenshotsProperty, ReadScreenshots, out IReadOnlyList<ListedScreenshot>? screenshots))
+            || !TryReadOptional(pullRequest, ScreenshotsProperty, ReadScreenshots, out IReadOnlyList<ListedScreenshot>? screenshots)
+            || !TryReadOptional(pullRequest, ScreenshotsSkippedProperty, VerdictQuestionsReader.ReadString, out string? screenshotsSkipped))
         {
             return null;
         }
 
-        RunPullRequestDescription draft = new(cause, changes, verification, attention ?? [], notes);
+        RunPullRequestDescription draft = new(cause, changes, verification, attention ?? [], notes, screenshotsSkipped);
         return new ImplementPullRequest(
             PullRequestSummary.TryCreate(summary),
             PullRequestDescription.TryCreate(draft),

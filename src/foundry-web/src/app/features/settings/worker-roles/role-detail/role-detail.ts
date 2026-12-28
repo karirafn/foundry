@@ -16,7 +16,8 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs/operators';
-import { SpinnerComponent } from '../../../../shared/components/spinner/spinner';
+import { LoadErrorComponent } from '../../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../../shared/components/skeleton/skeleton';
 import { UnsavedChanges } from '../../guards/unsaved-changes.guard';
 import { PromptAssemblyComponent } from '../prompt-assembly';
 import { PromptTextComponent } from '../prompt-text';
@@ -32,14 +33,14 @@ type ViewState = 'loading' | 'not-ready' | 'error' | 'not-found' | 'loaded';
 const STATUS_ANNOUNCEMENTS: Readonly<Record<ViewState, string>> = {
   loading: 'Loading worker role',
   'not-ready': 'Worker roles are not ready yet',
-  error: 'Could not load worker roles',
+  error: "Couldn't load worker roles.",
   'not-found': 'Worker role not found',
   loaded: '',
 };
 
 const DEMAND_ORDER: readonly ImplementDemand[] = ['routine', 'demanding'];
 
-const LOAD_ERROR_FALLBACK = 'Failed to load worker roles';
+const LOAD_ERROR_FALLBACK = "Couldn't load worker roles.";
 
 /** One worker role: a summary rail with its editable model beside its prompts, plugins and verdict schema. */
 @Component({
@@ -47,7 +48,8 @@ const LOAD_ERROR_FALLBACK = 'Failed to load worker roles';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
-    SpinnerComponent,
+    LoadErrorComponent,
+    SkeletonComponent,
     PromptAssemblyComponent,
     PromptTextComponent,
     RoleCapabilityComponent,
@@ -67,10 +69,7 @@ const LOAD_ERROR_FALLBACK = 'Failed to load worker roles';
     >
       @switch (viewState()) {
         @case ('loading') {
-          <div class="role-detail__loading">
-            <fd-spinner [size]="24" />
-            <span class="sr-only">Loading worker role</span>
-          </div>
+          <fd-skeleton label="Loading worker role…" [count]="5" />
         }
         @case ('not-ready') {
           <p class="role-detail__callout" tabindex="-1" #focusTarget>
@@ -86,15 +85,11 @@ const LOAD_ERROR_FALLBACK = 'Failed to load worker roles';
           </div>
         }
         @case ('error') {
-          <div class="role-detail__load-error" role="alert">
-            <p class="role-detail__load-error-message" tabindex="-1" #focusTarget>
-              {{ loadErrorText() }}
-            </p>
-            <div class="role-detail__actions">
-              <button class="role-detail__retry-btn" type="button" (click)="retry()">Retry</button>
-              <a class="role-detail__back-link" routerLink="/settings/roles">Back to worker roles</a>
-            </div>
-          </div>
+          <fd-load-error [message]="loadErrorText()" (retry)="retry()">
+            <a class="role-detail__back-link role-detail__back-link--inline" routerLink="/settings/roles"
+              >Back to worker roles</a
+            >
+          </fd-load-error>
         }
         @case ('not-found') {
           <div class="role-detail__not-found">
@@ -233,6 +228,7 @@ export class RoleDetailComponent implements OnInit, UnsavedChanges {
   private readonly _injector = inject(Injector);
 
   private readonly _models = viewChildren(WorkerRoleModelComponent);
+  private readonly _loadError = viewChild(LoadErrorComponent);
   private readonly _focusTarget = viewChild<ElementRef<HTMLElement>>('focusTarget');
 
   protected readonly roleName: Signal<string | null> = toSignal(
@@ -311,6 +307,10 @@ export class RoleDetailComponent implements OnInit, UnsavedChanges {
             // The role heading only takes focus when it was lost (the spinner or Retry it was on went away);
             // in-app navigation already focuses it through the settings layout.
             if (state === 'loaded' && !isFocusLost()) {
+              return;
+            }
+            if (state === 'error') {
+              this._loadError()?.focus();
               return;
             }
             this._focusTarget()?.nativeElement.focus();

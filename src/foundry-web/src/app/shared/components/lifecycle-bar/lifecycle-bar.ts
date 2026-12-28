@@ -7,6 +7,7 @@ import {
   linkedSignal,
 } from '@angular/core';
 import { LifecycleStep } from '../../../features/issues/lifecycle.model';
+import { TooltipDirective } from '../../directives/tooltip/tooltip.directive';
 import { BarSegmentView, barView } from './lifecycle-bar.model';
 
 /**
@@ -16,6 +17,7 @@ import { BarSegmentView, barView } from './lifecycle-bar.model';
 @Component({
   selector: 'fd-lifecycle-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TooltipDirective],
   host: { 'aria-hidden': 'true' },
   templateUrl: './lifecycle-bar.html',
   styleUrl: './lifecycle-bar.scss',

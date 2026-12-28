@@ -12,18 +12,30 @@ internal sealed class ActionableFeedbackPolicy(TimeProvider timeProvider)
     public ReviewFeedback Apply(
         IReadOnlyList<ProviderComment> comments,
         DateTimeOffset since,
-        PostedCommentIds postedComments)
-    {
-        DateTimeOffset now = timeProvider.GetUtcNow();
-        DateTimeOffset quietCutoff = now - QuietPeriod;
+        PostedCommentIds postedComments) =>
+        Summarize(SelectCandidates(comments, since, postedComments));
 
-        List<ProviderComment> candidates = comments
+    /// <summary>
+    /// The comments that could be feedback: newer than the cutoff, not posted by Foundry, not system notes, bots or
+    /// resolved threads. They are not yet held back, capped or limited to people with write access.
+    /// </summary>
+    public static IReadOnlyList<ProviderComment> SelectCandidates(
+        IReadOnlyList<ProviderComment> comments,
+        DateTimeOffset since,
+        PostedCommentIds postedComments) =>
+        comments
             .Where(c => !postedComments.Contains(c))
             .Where(c => !c.IsSystem)
             .Where(c => !c.AuthorIsBot)
             .Where(c => !c.ThreadResolved)
             .Where(c => c.CreatedAt > since)
             .ToList();
+
+    /// <summary>Holds back candidates inside the quiet period, then caps the rest and derives the new cutoff.</summary>
+    public ReviewFeedback Summarize(IReadOnlyList<ProviderComment> candidates)
+    {
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        DateTimeOffset quietCutoff = now - QuietPeriod;
 
         // Comments held back only by the quiet period: the newest one decides when they all become actionable.
         DateTimeOffset? newestHeldAt = candidates

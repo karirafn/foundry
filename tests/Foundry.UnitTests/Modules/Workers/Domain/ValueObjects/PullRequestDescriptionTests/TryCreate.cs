@@ -13,8 +13,9 @@ public sealed class TryCreate
         string[]? verification = null,
         string? cause = null,
         string[]? attention = null,
-        string? notes = null) =>
-        new(cause, changes ?? ["Adds retry."], verification ?? ["dotnet test: 3 passed."], attention ?? [], notes);
+        string? notes = null,
+        string? screenshotsSkipped = null) =>
+        new(cause, changes ?? ["Adds retry."], verification ?? ["dotnet test: 3 passed."], attention ?? [], notes, screenshotsSkipped);
 
     [Fact]
     public void WhenEveryFieldIsWithinItsLimits_KeepsThemAll()
@@ -176,4 +177,35 @@ public sealed class TryCreate
         // Assert
         description.ShouldNotBeNull();
     }
+
+    [Fact]
+    public void WhenTheScreenshotsSkippedReasonIsWithinItsLimit_KeepsItTrimmed()
+    {
+        // Act
+        PullRequestDescription? description = PullRequestDescription.TryCreate(
+            Draft(screenshotsSkipped: new string('a', PullRequestDescription.ScreenshotsSkippedMaxLength - 1) + " "));
+
+        // Assert
+        description.ShouldNotBeNull().ScreenshotsSkipped.ShouldBe(new string('a', PullRequestDescription.ScreenshotsSkippedMaxLength - 1));
+    }
+
+    [Fact]
+    public void WhenNoScreenshotsSkippedReasonIsGiven_HasNone() =>
+        PullRequestDescription.TryCreate(Draft()).ShouldNotBeNull().ScreenshotsSkipped.ShouldBeNull();
+
+    [Theory]
+    [InlineData("Chromium failed\nto start")]
+    [InlineData("Chromium failed\rto start")]
+    public void WhenTheScreenshotsSkippedReasonSpansLines_ReturnsNull(string reason) =>
+        PullRequestDescription.TryCreate(Draft(screenshotsSkipped: reason)).ShouldBeNull();
+
+    [Fact]
+    public void WhenTheScreenshotsSkippedReasonIsOverItsLimit_ReturnsNull() =>
+        PullRequestDescription.TryCreate(Draft(screenshotsSkipped: new string('a', PullRequestDescription.ScreenshotsSkippedMaxLength + 1)))
+            .ShouldBeNull();
+
+    [Fact]
+    public void WhenTheScreenshotsSkippedReasonIsAnAttributionLine_DropsIt() =>
+        PullRequestDescription.TryCreate(Draft(screenshotsSkipped: "Co-Authored-By: Claude <noreply@anthropic.com>"))
+            .ShouldNotBeNull().ScreenshotsSkipped.ShouldBeNull();
 }

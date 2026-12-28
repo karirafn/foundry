@@ -1,30 +1,27 @@
 @use '../../../../styles/breakpoints' as *;
 @use '../../../../styles/controls' as *;
+@use '../../../../styles/page' as *;
 
 .statistics-page {
+  @include page-frame;
+}
+
+.statistics-page__header {
+  @include page-header;
+}
+
+.statistics-page__content {
   display: flex;
   flex-direction: column;
   gap: var(--fd-spacing-lg);
-  margin: 0 auto;
-  max-width: 1440px;
-  padding: var(--fd-spacing-xl);
-
-  @media (max-width: $compact-breakpoint - 1px) {
-    padding: var(--fd-spacing-lg);
-  }
 }
 
 .statistics-page__heading {
-  color: var(--fd-text-primary);
-  font-size: 1.25rem;
-  font-weight: 600;
-  margin: 0;
+  @include page-heading;
 }
 
 .statistics-page__lead {
-  color: var(--fd-text-secondary);
-  font-size: 0.875rem;
-  margin: var(--fd-spacing-xs) 0 0;
+  @include page-subtitle;
 }
 
 .statistics-page__body {
@@ -63,22 +60,4 @@
   > fd-kpi-tile {
     flex: 1;
   }
-}
-
-.statistics-page__loading {
-  color: var(--fd-text-secondary);
-  font-size: 0.875rem;
-  margin: 0;
-}
-
-.statistics-page__error {
-  @include tone-callout(var(--fd-bg-error-subtle), var(--fd-text-error), var(--fd-spacing-sm) var(--fd-spacing-md));
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--fd-spacing-md);
-}
-
-.statistics-page__retry {
-  @include action-button(nowrap);
 }

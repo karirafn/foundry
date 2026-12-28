@@ -670,7 +670,7 @@ describe('IssueService', () => {
     });
 
     // Assert — must not contain server-influenced text such as err.message
-    expect(service.loadError()).toBe('Failed to load issues');
+    expect(service.loadError()).toBe("Couldn't load the board.");
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/issues' }));
   });
 
@@ -686,7 +686,7 @@ describe('IssueService', () => {
     });
 
     // Assert — must not contain server-influenced text such as err.message
-    expect(service.detailError()).toBe('Failed to load issue details');
+    expect(service.detailError()).toBe("Couldn't load the issue.");
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 404, url: '/api/issues/abc123' }));
   });
 
@@ -1581,7 +1581,7 @@ describe('IssueService (resolved paging)', () => {
     });
 
     // Assert
-    expect(service.resolvedError()).toBe('Failed to load resolved issues');
+    expect(service.resolvedError()).toBe("Couldn't load history.");
     expect(service.resolvedLoading()).toBe(false);
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/issues?states=completed' }));
   });
@@ -1687,7 +1687,7 @@ describe('IssueService (resolved paging)', () => {
     ).flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
 
     // Assert
-    expect(service.resolvedLoadMoreError()).toBe('Failed to load more resolved issues');
+    expect(service.resolvedLoadMoreError()).toBe("Couldn't load more issues.");
     expect(service.resolvedIssues().length).toBe(1);
     expect(service.resolvedIssues()[0].id).toBe('res-1');
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: expect.stringContaining('cursor=cursor-1') }));

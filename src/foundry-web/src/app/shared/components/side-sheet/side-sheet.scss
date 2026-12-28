@@ -29,33 +29,11 @@
 }
 
 .side-sheet__close {
-  align-items: center;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--fd-radius-sm);
-  color: var(--fd-text-secondary);
-  cursor: pointer;
-  display: inline-flex;
-  height: 32px;
+  @include action-button;
+  @include action-button-icon;
   inset-block-start: var(--fd-spacing-lg);
   inset-inline-end: var(--fd-spacing-lg);
-  justify-content: center;
   position: absolute;
-  width: 32px;
-
-  &:hover {
-    border-color: var(--fd-border-default);
-    color: var(--fd-text-primary);
-  }
-
-  &:focus-visible {
-    @include focus-ring;
-  }
-
-  @media (any-pointer: coarse) {
-    height: 44px;
-    width: 44px;
-  }
 }
 
 .side-sheet__scrim {

@@ -10,7 +10,7 @@ A containerized service that monitors repositories across multiple providers (Gi
 
 ## One-time setup
 
-All operator configuration — provider accounts and their tokens, monitored repositories, the Claude credential (API key or OAuth login), and every worker setting — is entered in the dashboard's **Settings** pages and stored in the database. There are no configuration keys or user secrets to set (the one exception is the migration-only `DataProtection:LegacyApplicationName` bootstrap key, see [Moving an install](#moving-an-install)); the database is the only source for worker settings ([ADR 0080](docs/adr/0080-all-worker-settings-in-global-settings.md)).
+All operator configuration — provider accounts and their tokens, monitored repositories, the Claude credential (API key or OAuth login), and every worker setting — is entered in the dashboard's **Settings** pages and stored in the database. There are no configuration keys or user secrets to set (the exceptions are three bootstrap keys: the migration-only `DataProtection:LegacyApplicationName`, see [Moving an install](#moving-an-install), and `Backup:Directory` and `Backup:SkipBeforeMigration`, see [Backup and restore](#backup-and-restore)); the database is the only source for worker settings ([ADR 0080](docs/adr/0080-all-worker-settings-in-global-settings.md)).
 
 ### GitHub fine-grained token permissions
 
@@ -76,6 +76,26 @@ The worker image tag and build toggle live in **Global Settings** (database), co
 With building enabled (the default), the WebApi builds the worker Docker image at startup; the first run is slower due to the Docker image build, and subsequent runs use the Docker layer cache.
 With building disabled, Foundry inspects the configured tag on the Docker host at startup — if the image exists, the build state becomes `Idle`; if it is absent, the state becomes `Failed` and dispatch is blocked until the image is made available and the operator retries.
 
+### Signing in
+
+Every API endpoint and hub requires an operator session; only signing in, the health endpoints and the ingress ports (webhooks and the Package Source Proxy, which check their own callers) answer without one ([ADR 0147](docs/adr/0147-the-operator-signs-in-with-a-host-generated-access-key.md)). On first start Foundry generates an access key and writes it to `data/access-key` in the WebApi folder — `src/Foundry.WebApi/data/access-key` under the AppHost — and logs that file's full path at startup. The key itself is never logged.
+
+Open the dashboard: it shows the sign-in page. Paste the contents of the key file into **Access key** and choose **Sign in**. The browser keeps the session for 30 days, renewed while you use it; each new browser signs in once. On a fresh install you sign in first, then the setup wizard starts. Replacing or deleting the key file and restarting Foundry signs every browser out.
+
+### Dashboard address
+
+The WebApi's main port answers only requests addressed to the dashboard's own hosts and origins, so a web page open in your browser cannot call Foundry. A request whose `Host` is not `localhost`, `127.0.0.1`, `[::1]` or the host of an allowed origin gets 400; a request whose `Origin` header is neither its own address nor an allowed origin gets 403, and so does `Origin: null`. Requests without an `Origin` header (curl, scripts) are served. The webhook and package source proxy ports are not affected.
+
+The allowed origins are `http://localhost:4200` and `http://127.0.0.1:4200`, where `dotnet run --project src/Foundry.AppHost` serves the dashboard. Only when you open the dashboard under another address — another port, a host name, or a LAN address — list that origin under `Access:AllowedOrigins` on the WebApi, as `scheme://host[:port]` without a path:
+
+```bash
+dotnet user-secrets --project src/Foundry.WebApi set "Access:AllowedOrigins:0" "https://foundry.lan:8443"
+# or, in the shell that starts the AppHost:
+export Access__AllowedOrigins__0=https://foundry.lan:8443
+```
+
+An entry that is not such an origin fails startup with a message naming the key and the entry.
+
 ## Webhooks
 
 GitHub and GitLab webhooks make Foundry react within seconds and let repositories with a healthy webhook drop to a slower **backstop** poll (15 minutes by default). Webhook deliveries only *nudge* the existing poll passes — they never change state directly (ADR 0085). Webhook ingress is required and verified (ADR 0116).
@@ -88,7 +108,7 @@ GitHub and GitLab webhooks make Foundry react within seconds and let repositorie
 
    An occupied port fails startup. **Settings → Dispatch → Webhooks** shows the port Foundry listens on.
 
-2. **Expose that port publicly** through a tunnel or reverse proxy that terminates TLS, and forward only that port. The WebApi itself is unauthenticated, so never expose the main port. For example:
+2. **Expose that port publicly** through a tunnel or reverse proxy that terminates TLS, and forward only that port. Never expose the main port: it serves the dashboard's API, and the access key is then all that stands between the internet and your accounts and workers. For example:
 
    ```bash
    # Cloudflare Tunnel
@@ -117,10 +137,11 @@ A repository polls at the backstop interval only while its webhook is **Active**
 
 ## Moving an install
 
-Stored secrets (account tokens, webhook secrets, the Claude API key) are encrypted with ASP.NET Core Data Protection under the fixed application name `Foundry`, so they survive moving the install to another folder or operating system. To move an install, copy both of these to the same relative places in the new checkout:
+Stored secrets (account tokens, webhook secrets, the Claude API key) are encrypted with ASP.NET Core Data Protection under the fixed application name `Foundry`, so they survive moving the install to another folder or operating system. To move an install, copy all of these to the same relative places in the new checkout:
 
 - the database directory `data/` at the repository root (the AppHost default, `../../data` relative to `src/Foundry.AppHost`);
-- the key ring `src/Foundry.WebApi/data/dp-keys` (relative to the WebApi working directory, which is `src/Foundry.WebApi` under the AppHost).
+- the key ring `src/Foundry.WebApi/data/dp-keys` (relative to the WebApi working directory, which is `src/Foundry.WebApi` under the AppHost);
+- the access key `src/Foundry.WebApi/data/access-key` (under the WebApi content root, which is `src/Foundry.WebApi` under the AppHost). Without it the new install generates a new key, which signs every browser out.
 
 An in-place upgrade needs nothing further.
 
@@ -132,6 +153,41 @@ The AppHost does not forward this key, so set it on the WebApi directly, with ei
 - WebApi user secrets (loaded in the Development environment): `dotnet user-secrets --project src/Foundry.WebApi set "DataProtection:LegacyApplicationName" "C:\dev\foundry\src\Foundry.WebApi\"`.
 
 A value that decrypts under neither name is left unchanged and logged as a warning naming its table, column and row id (`... decrypts under neither the current nor the legacy Data Protection discriminator and was left unchanged`). Re-enter those values in the dashboard.
+
+## Backup and restore
+
+Foundry backs up its own database ([ADR 0149](docs/adr/0149-foundry-backs-up-its-own-database-with-the-keys-that-decrypt-it.md)):
+
+- **Daily**: once per UTC date. Foundry checks at startup and every hour, so a host that was switched off catches up as soon as it starts. A failed daily backup is logged as an error and tried again on the next check.
+- **Before a migration**: when an upgrade is about to migrate an existing database, Foundry writes a `pre-migration` backup first. If that backup fails, Foundry stops before migrating and the message names the cause; nothing has changed, and the previous build still starts.
+
+Each backup is a directory named `<yyyyMMddTHHmmssZ>-daily` or `<yyyyMMddTHHmmssZ>-pre-migration` (UTC). It holds `foundry.db`, a consistent copy taken while Foundry keeps writing, and `dp-keys/`, the Data Protection keys that decrypt its stored secrets. It does not hold the access key; a restored install generates a new one. A backup is written under a `.partial` name and renamed only once it is complete and checked, so a directory without that suffix is always complete. Foundry keeps the 7 newest daily and the 3 newest pre-migration backups and deletes older ones; it never touches other names in the directory. A backup needs free space for the database and its `-wal` file plus 1 GiB, and fails before writing anything otherwise.
+
+By default backups go to `backups/` beside the database, which is `data/backups` at the repository root under the AppHost.
+
+**Another disk.** The default location is on the same disk as the database, so it does not protect you if that disk is lost. Set `Backup:Directory` to an existing directory on another disk, as a full path. Use a separate directory per install. Set it on the WebApi with either:
+
+```bash
+dotnet user-secrets --project src/Foundry.WebApi set "Backup:Directory" "/mnt/backup/foundry"
+# or, in the shell that starts the AppHost:
+export Backup__Directory=/mnt/backup/foundry
+```
+
+A value that is not a full path fails startup. Foundry never creates a configured directory, so a drive that is not mounted makes the backup fail instead of filling another disk.
+
+**Skipping the backup before a migration.** If the pre-migration backup cannot be written and you accept upgrading without one, set `Backup:SkipBeforeMigration` to `true` (`Backup__SkipBeforeMigration=true`) for that start. Foundry then migrates and logs a warning. Remove the key afterwards.
+
+**Secrecy.** A backup contains your account tokens and the keys that decrypt them. Store it as carefully as the tokens themselves. On Linux and macOS each backup directory is created readable by its owner only.
+
+**Restore:**
+
+1. Stop Foundry.
+2. Move `foundry.db`, `foundry.db-wal` and `foundry.db-shm` out of `data/`. Move all three: a leftover `-wal` file from the old database can corrupt the restored one.
+3. Copy the backup's `foundry.db` into `data/`.
+4. Copy the backup's `dp-keys/*.xml` into `src/Foundry.WebApi/data/dp-keys`, keeping the files already there.
+5. Start Foundry. To undo an upgrade, restore the `pre-migration` backup and start the build you ran before it.
+
+**After a restore**, Foundry has forgotten everything since the backup. It reads issues and pull requests from the provider again, and can repeat work or comments it had already finished. Dispatch resumes as the restored settings say. Do not start a second Foundry on a restored copy while the live one runs: both would act on the same repositories.
 
 ## Development
 

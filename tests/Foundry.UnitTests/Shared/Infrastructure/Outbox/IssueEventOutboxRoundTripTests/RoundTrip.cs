@@ -262,6 +262,82 @@ public sealed class RoundTrip
         deserialized.ShouldNotBeNull().Dispatch.Screenshots.ShouldBeNull();
     }
 
+    [Fact]
+    public void WhenATriageRunCompletedRowCarriesDescriptionItems_TheyRoundTripInOrder()
+    {
+        // Arrange
+        TriageRunCompleted original = new(
+            Guid.NewGuid(),
+            WorkerRunId.New(),
+            new TriageResult.Ready(TriageKind.Feature, [], DescriptionItems: ["The post-merge steps under Notes.", "The commands run (AC 8)."]),
+            Now);
+
+        // Act
+        TriageRunCompleted? deserialized = RoundTripThroughOutbox(original);
+
+        // Assert
+        deserialized.ShouldNotBeNull().Result.ShouldBeOfType<TriageResult.Ready>().DescriptionItems
+            .ShouldBe(["The post-merge steps under Notes.", "The commands run (AC 8)."]);
+    }
+
+    [Fact]
+    public void WhenATriageRunCompletedRowPredatesDescriptionItems_ItReadsAsNone()
+    {
+        // Arrange
+        OutboxMessage message = OutboxMessage.Create(
+            new TriageRunCompleted(
+                Guid.NewGuid(),
+                WorkerRunId.New(),
+                new TriageResult.Ready(TriageKind.Feature, [], DescriptionItems: ["The post-merge steps under Notes."]),
+                Now),
+            Now);
+        System.Text.Json.Nodes.JsonObject payload = System.Text.Json.Nodes.JsonNode.Parse(message.Payload)!.AsObject();
+        System.Text.Json.Nodes.JsonObject result = payload.First(p => p.Value is System.Text.Json.Nodes.JsonObject).Value!.AsObject();
+        string itemsKey = result.Select(p => p.Key).Single(k => string.Equals(k, "descriptionItems", StringComparison.OrdinalIgnoreCase));
+        result.Remove(itemsKey);
+
+        // Act
+        TriageRunCompleted? deserialized = JsonSerializer.Deserialize<TriageRunCompleted>(payload.ToJsonString(), OutboxSerializerOptions.Default);
+
+        // Assert
+        deserialized.ShouldNotBeNull().Result.ShouldBeOfType<TriageResult.Ready>().DescriptionItems.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenAClaimCarriesDescriptionItems_TheyRoundTripInOrder()
+    {
+        // Arrange
+        IssueClaimed original = new(ClaimWithDemand(ImplementDemand.Routine).Dispatch with
+        {
+            DescriptionItems = ["The post-merge steps under Notes.", "The commands run (AC 8)."],
+        });
+
+        // Act
+        IssueClaimed? deserialized = RoundTripThroughOutbox(original);
+
+        // Assert
+        deserialized.ShouldNotBeNull().Dispatch.DescriptionItems.ShouldBe(["The post-merge steps under Notes.", "The commands run (AC 8)."]);
+    }
+
+    [Fact]
+    public void WhenAClaimRowPredatesDescriptionItems_ItReadsAsNone()
+    {
+        // Arrange
+        OutboxMessage message = OutboxMessage.Create(
+            new IssueClaimed(ClaimWithDemand(ImplementDemand.Routine).Dispatch with { DescriptionItems = ["The post-merge steps."] }),
+            Now);
+        System.Text.Json.Nodes.JsonObject payload = System.Text.Json.Nodes.JsonNode.Parse(message.Payload)!.AsObject();
+        System.Text.Json.Nodes.JsonObject dispatch = payload.First(p => p.Value is System.Text.Json.Nodes.JsonObject).Value!.AsObject();
+        string itemsKey = dispatch.Select(p => p.Key).Single(k => string.Equals(k, "descriptionItems", StringComparison.OrdinalIgnoreCase));
+        dispatch.Remove(itemsKey);
+
+        // Act
+        IssueClaimed? deserialized = JsonSerializer.Deserialize<IssueClaimed>(payload.ToJsonString(), OutboxSerializerOptions.Default);
+
+        // Assert
+        deserialized.ShouldNotBeNull().Dispatch.DescriptionItems.ShouldBeNull();
+    }
+
     private static T? RoundTripThroughOutbox<T>(T original)
         where T : class, Foundry.Shared.IIntegrationEvent
     {

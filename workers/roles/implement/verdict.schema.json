@@ -99,8 +99,14 @@
               }
             }
           }
+        },
+        "screenshotsSkipped": {
+          "description": "Only when you attach no screenshots: one line of at most 200 characters naming the step that failed, or saying that this run changed no rendered UI.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^\\r\\n]+$"
         }
-
       }
     }
   },

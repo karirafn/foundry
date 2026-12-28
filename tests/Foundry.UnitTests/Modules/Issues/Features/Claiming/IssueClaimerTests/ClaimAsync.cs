@@ -641,6 +641,113 @@ public sealed class ClaimAsync : IAsyncDisposable
         dispatch.Screenshots.ShouldBeNull();
     }
 
+    private static readonly string[] Items = ["The post-merge steps under Notes.", "The commands run (AC 8)."];
+
+    private static FreshQueuedIssue TriagedWithItems(MonitoredRepositoryId repositoryId) =>
+        (FreshQueuedIssue)new IssueBuilder()
+            .WithMonitoredRepositoryId(repositoryId)
+            .TriageInProgress()
+            .MarkReady(new TriageVerdict.Ready(IssueKind.Feature, Now, descriptionItems: Items), [], Now);
+
+    [Fact]
+    public async Task WhenAFreshRunIsClaimed_TheClaimCarriesTheVerdictsDescriptionItemsInOrder()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(TriagedWithItems(MonitoredRepositoryId.New()));
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.DescriptionItems.ShouldBe(Items);
+    }
+
+    [Fact]
+    public async Task WhenARevisionIsClaimed_TheClaimCarriesTheVerdictsDescriptionItems()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(
+            TriagedWithItems(MonitoredRepositoryId.New())
+            .Claim(WorkerRunId.New(), Now)
+            .MarkRebasePending("feat/1-test", "https://github.com/owner/repo/pull/1", Now, Now)
+            .MarkChecksPending(new RebaseOutcome.UpToDate(), Now)
+            .ResolveVerdict(new ChecksOutcome.Passed(), autoMerge: false, reviewPullRequests: true, Head, Now)
+            .ShouldBeOfType<ReviewQueuedIssue>()
+            .Claim(WorkerRunId.New(), Now)
+            .ResolveVerdict(
+                ReviewVerdictOutcome.ChangesRequested,
+                patchId: null,
+                new RevisionTrigger.ReviewFindings([], [], ReviewTestsAssessment.Missing, "No test covers the change."),
+                Now)
+            .ShouldBeOfType<RevisionQueuedIssue>());
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.ShouldSatisfyAllConditions(
+            () => dispatch.Context.ShouldBeOfType<DispatchContext.Revision>(),
+            () => dispatch.DescriptionItems.ShouldBe(Items));
+    }
+
+    [Fact]
+    public async Task WhenAContinuationIsClaimed_TheClaimCarriesTheVerdictsDescriptionItems()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(
+            TriagedWithItems(MonitoredRepositoryId.New())
+                .Claim(WorkerRunId.New(), Now)
+                .MarkContinuableFailed("feat/1-test", "Container exited with code 1", FailureCategory.NonZeroExit, Now)
+                .Retry(Now));
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.ShouldSatisfyAllConditions(
+            () => dispatch.Context.ShouldBeOfType<DispatchContext.Continuation>(),
+            () => dispatch.DescriptionItems.ShouldBe(Items));
+    }
+
+    [Fact]
+    public async Task WhenAFreshRunIsClaimedWithoutAVerdict_TheClaimCarriesNoDescriptionItems()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(new IssueBuilder().FreshQueued());
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.DescriptionItems.ShouldNotBeNull().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenATriageRunIsClaimed_TheClaimCarriesNoDescriptionItems()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(new IssueBuilder().TriageQueued());
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.DescriptionItems.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenAReviewRunIsClaimed_TheClaimCarriesNoDescriptionItems()
+    {
+        // Arrange
+        QueuedIssue queued = await SeedAndReloadAsync(new IssueBuilder().ReviewQueued());
+
+        // Act
+        ClaimedIssueDispatch dispatch = await ClaimDispatchAsync(queued);
+
+        // Assert
+        dispatch.DescriptionItems.ShouldBeNull();
+    }
+
     private sealed class CapturingIntegrationEventDispatcher : IIntegrationEventDispatcher
     {
         private readonly List<IIntegrationEvent> _events = [];
