@@ -131,4 +131,60 @@ public sealed class MissingScreenshots
             () => comment.ShouldContain("![after.png](https://github.com/user-attachments/assets/1)"),
             () => comment.ShouldNotContain("[!WARNING]"));
     }
+
+    [Fact]
+    public void ARequiredRunThatListedNoScreenshotsButSaidWhy_ShowsTheReasonInsteadOfTheMissingLine()
+    {
+        // Act
+        string comment = PullRequestText.SummaryComment(
+            null,
+            Descriptions.Create(
+                attention: ["Check the banner."],
+                screenshotsSkipped: "Chromium failed to start: <libnss3> is missing, ask @ops"),
+            [],
+            [],
+            [],
+            screenshots: [],
+            screenshotRequirement: ScreenshotRequirement.Required);
+
+        // Assert
+        comment.ShouldStartWith(
+            "> [!WARNING]\n"
+            + "> - Screenshots were not taken: Chromium failed to start: &lt;libnss3&gt; is missing, ask @\u200Bops\n"
+            + "> - Check the banner.\n\n");
+    }
+
+    [Fact]
+    public void ARequiredRunThatAttachedScreenshotsAndGaveAReason_ShowsNoReason()
+    {
+        // Act
+        string comment = PullRequestText.SummaryComment(
+            null,
+            Descriptions.Create(screenshotsSkipped: "No rendered UI changed."),
+            [],
+            [],
+            [],
+            screenshots: [Attached("after.png")],
+            screenshotRequirement: ScreenshotRequirement.Required);
+
+        // Assert
+        comment.ShouldNotContain("[!WARNING]");
+    }
+
+    [Fact]
+    public void ARunThatOwedNoScreenshotsAndGaveAReason_ShowsNoReason()
+    {
+        // Act
+        string comment = PullRequestText.SummaryComment(
+            null,
+            Descriptions.Create(screenshotsSkipped: "No rendered UI changed."),
+            [],
+            [],
+            [],
+            screenshots: [],
+            screenshotRequirement: ScreenshotRequirement.None);
+
+        // Assert
+        comment.ShouldNotContain("[!WARNING]");
+    }
 }

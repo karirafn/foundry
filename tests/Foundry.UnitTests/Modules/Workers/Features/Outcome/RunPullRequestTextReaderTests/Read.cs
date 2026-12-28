@@ -72,4 +72,26 @@ public sealed class Read
         // Assert
         text.ShouldBeNull();
     }
+
+    [Fact]
+    public void WhenTheVerdictSaysWhyNoScreenshotsWereTaken_KeepsTheReasonAsWritten()
+    {
+        // Act
+        RunPullRequestText? text = RunPullRequestTextReader.Read(Json(
+            """{"pullRequest":{"summary":"add page","changes":["Adds it."],"verification":["Ran it."],"screenshotsSkipped":" Chromium failed to start "}}"""));
+
+        // Assert
+        text.ShouldNotBeNull().Description.ShouldNotBeNull().ScreenshotsSkipped.ShouldBe(" Chromium failed to start ");
+    }
+
+    [Fact]
+    public void WhenTheVerdictCarriesOnlyAScreenshotsSkippedReason_TheDescriptionKeepsIt()
+    {
+        // Act
+        RunPullRequestText? text = RunPullRequestTextReader.Read(Json(
+            """{"pullRequest":{"screenshotsSkipped":"No rendered UI changed."}}"""));
+
+        // Assert
+        text.ShouldBe(new RunPullRequestText(null, new RunPullRequestDescription(null, [], [], [], null, "No rendered UI changed.")));
+    }
 }

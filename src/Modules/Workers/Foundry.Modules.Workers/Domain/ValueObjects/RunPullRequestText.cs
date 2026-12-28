@@ -27,15 +27,17 @@ public sealed record RunPullRequestDescription(
     IReadOnlyList<string> Changes,
     IReadOnlyList<string> Verification,
     IReadOnlyList<string> Attention,
-    string? Notes)
+    string? Notes,
+    string? ScreenshotsSkipped = null)
 {
     public bool Equals(RunPullRequestDescription? other) =>
         other is not null
         && Cause == other.Cause
         && Notes == other.Notes
+        && ScreenshotsSkipped == other.ScreenshotsSkipped
         && Changes.SequenceEqual(other.Changes)
         && Verification.SequenceEqual(other.Verification)
         && Attention.SequenceEqual(other.Attention);
 
-    public override int GetHashCode() => HashCode.Combine(Cause, Notes, Changes.Count, Verification.Count, Attention.Count);
+    public override int GetHashCode() => HashCode.Combine(Cause, Notes, ScreenshotsSkipped, Changes.Count, Verification.Count, Attention.Count);
 }

@@ -5000,3 +5000,426 @@ setup_playwright_dotnet_repo() {
     [ ! -e "$BATS_TEST_TMPDIR/node_calls" ]
     [ "$PLAYWRIGHT_BROWSERS_PATH" = "$before" ]
 }
+
+# ---------------------------------------------------------------------------
+# End-of-run description check: a branch run that exited 0 with a verdict schema
+# is checked for a missing verdict, a missing owed screenshot set and unusable
+# listed screenshots, and resumed once with "claude -c" when it has a gap.
+# ---------------------------------------------------------------------------
+
+# make_fake_claude_calls — a claude stub whose call <n> writes its arguments, one
+# per line, to claude_args_<n>, then sources $BATS_TEST_TMPDIR/claude_call_<n>
+# (see claude_call) in the workspace, or exits 0 silently when there is none.
+# The sourced script may use verdict_result <json> and error_result.
+make_fake_claude_calls() {
+    cat > "$FAKE_BIN_DIR/claude" <<FAKE
+#!/bin/bash
+echo call >> "$BATS_TEST_TMPDIR/claude_calls"
+n="\$(wc -l < "$BATS_TEST_TMPDIR/claude_calls")"
+printf '%s\n' "\$@" > "$BATS_TEST_TMPDIR/claude_args_\$n"
+verdict_result() { printf '{"type":"result","is_error":false,"subtype":"success","result":"Done","uuid":"u-%s","structured_output":%s}\n' "\$n" "\$1"; }
+error_result() { printf '{"type":"result","is_error":true,"subtype":"error_during_execution","result":"Failed","uuid":"u-%s"}\n' "\$n"; }
+script="$BATS_TEST_TMPDIR/claude_call_\$n"
+[ -f "\$script" ] || exit 0
+source "\$script"
+FAKE
+    chmod +x "$FAKE_BIN_DIR/claude"
+}
+
+# claude_call <n> <script> — what the stub's call <n> does.
+claude_call() {
+    printf '%s\n' "$2" > "$BATS_TEST_TMPDIR/claude_call_$1"
+}
+
+claude_call_count() {
+    wc -l < "$BATS_TEST_TMPDIR/claude_calls"
+}
+
+# done_verdict [pullRequest extra members] — a done verdict as compact JSON.
+done_verdict() {
+    printf '{"outcome":"done","friction":[],"pullRequest":{"summary":"s","changes":["c"],"verification":["v"]%s}}' "${1:+,$1}"
+}
+
+# write_png <name> — a valid PNG signature in the run's screenshot directory.
+write_png() {
+    printf '\x89PNG\r\n\x1a\n rest' > "$FOUNDRY_HANDOFF_DIR/out/screenshots/$1"
+}
+
+prepare_description_check_test() {
+    set_required_env
+    make_fake_git
+    make_fake_dockerd_absent
+    write_verdict_fixture
+    make_fake_claude_calls
+    export BRANCH_NAME="feat/1-fresh"
+    export WORKER_TIMEOUT_MINUTES=60
+    unset WORKER_OWES_SCREENSHOTS FOUNDRY_DESCRIPTION_RESUME_SECONDS
+    /bin/mkdir -p "$FOUNDRY_HANDOFF_DIR/out/screenshots"
+}
+
+# last_stdout_result — the last result event line the run wrote.
+last_stdout_result() {
+    printf '%s\n' "$output" | grep '"type":"result"' | tail -n 1
+}
+
+@test "description check: a run without a verdict is resumed once with the transient resume's flags" {
+    prepare_description_check_test
+    claude_call 1 'printf "%s\n" "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done\"}"'
+    claude_call 2 "verdict_result '$(done_verdict)'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 2 ]
+    grep -qx -- '-c' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -qx -- '--json-schema' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -qx -- 'stream-json' "$BATS_TEST_TMPDIR/claude_args_2"
+    ! grep -qx -- '--append-system-prompt-file' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -q '^- No verdict: ' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -q '^Fix only these gaps' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -q 'give your complete verdict again' "$BATS_TEST_TMPDIR/claude_args_2"
+    [ "$(grep -c '^FOUNDRY_DESCRIPTION_CHECK ' <<< "$output")" -eq 1 ]
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=no_verdict resumed=yes' <<< "$output"
+}
+
+@test "description check: an owed set with no screenshots and no skip reason is a gap" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    claude_call 1 "verdict_result '$(done_verdict)'"
+    claude_call 2 "verdict_result '$(done_verdict '"screenshotsSkipped":"no rendered UI changed"')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 2 ]
+    grep -q '^- No screenshots: ' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -q 'screenshotsSkipped' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=no_screenshots resumed=yes' <<< "$output"
+}
+
+@test "description check: an owed set with a skip reason is no gap" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    claude_call 1 "verdict_result '$(done_verdict '"screenshotsSkipped":"Chromium failed to start"')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+}
+
+@test "description check: a run that owes no set may list no screenshots" {
+    prepare_description_check_test
+    claude_call 1 "verdict_result '$(done_verdict)'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+}
+
+@test "description check: an owed set of usable listed screenshots is no gap" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    write_png before.png
+    claude_call 1 "verdict_result '$(done_verdict '"screenshots":[{"file":"before.png","caption":"Before"}]')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+}
+
+@test "description check: each unusable listed screenshot is named with why, under one gap" {
+    prepare_description_check_test
+    local shots="$FOUNDRY_HANDOFF_DIR/out/screenshots"
+    write_png ok.png
+    /bin/mkdir "$shots/folder.png"
+    printf 'GIF89a' > "$shots/gif.png"
+    write_png big.png
+    truncate -s 10485761 "$shots/big.png"
+    write_png exact.png
+    truncate -s 10485760 "$shots/exact.png"
+    ln -s "$shots/ok.png" "$shots/link.png"
+    local listed='"screenshots":[{"file":"ok.png","caption":"a"},{"file":"gone.png","caption":"b"},{"file":"folder.png","caption":"c"},{"file":"gif.png","caption":"d"},{"file":"big.png","caption":"e"},{"file":"exact.png","caption":"f"},{"file":"link.png","caption":"g"}]'
+    claude_call 1 "verdict_result '$(done_verdict "$listed")'"
+    claude_call 2 "verdict_result '$(done_verdict)'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 2 ]
+    local prompt="$BATS_TEST_TMPDIR/claude_args_2"
+    [ "$(grep -c '^- Unusable screenshot ' "$prompt")" -eq 5 ]
+    grep -q '^- Unusable screenshot gone.png: missing\.' "$prompt"
+    grep -q '^- Unusable screenshot folder.png: not a regular file\.' "$prompt"
+    grep -q '^- Unusable screenshot link.png: not a regular file\.' "$prompt"
+    grep -q '^- Unusable screenshot gif.png: not a PNG\.' "$prompt"
+    grep -q '^- Unusable screenshot big.png: over 10 MiB\.' "$prompt"
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=unusable_screenshot resumed=yes' <<< "$output"
+}
+
+@test "description check: an owed set whose only listed file is unusable is not also missing" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    claude_call 1 "verdict_result '$(done_verdict '"screenshots":[{"file":"gone.png","caption":"b"}]')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=unusable_screenshot resumed=yes' <<< "$output"
+}
+
+@test "description check: a needs_input verdict has no gap" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    claude_call 1 "verdict_result '{\"outcome\":\"needs_input\",\"friction\":[],\"questions\":[{\"question\":\"q\"}],\"pullRequest\":{\"screenshots\":[{\"file\":\"gone.png\",\"caption\":\"x\"}]}}'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+}
+
+@test "description check: the newest verdict is checked, not an earlier one" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    claude_call 1 "verdict_result '$(done_verdict '"screenshotsSkipped":"no UI"')'
+verdict_result '$(done_verdict)'
+printf '%s\n' '{\"type\":\"result\",\"is_error\":false,\"result\":\"background task done\"}'"
+    claude_call 2 "verdict_result '$(done_verdict '"screenshotsSkipped":"no UI"')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=no_screenshots resumed=yes' <<< "$output"
+}
+
+@test "description check: a resume that still leaves a gap is not checked again" {
+    prepare_description_check_test
+    claude_call 1 'printf "%s\n" "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done\"}"'
+    claude_call 2 'printf "%s\n" "{\"type\":\"result\",\"is_error\":false,\"result\":\"Still done\"}"'
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 2 ]
+    [ "$(grep -c '^FOUNDRY_DESCRIPTION_CHECK ' <<< "$output")" -eq 1 ]
+    [[ "$(last_stdout_result)" == *'"result":"Still done"'* ]]
+}
+
+@test "description check: a successful resume's result is the run's last one" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    claude_call 1 "verdict_result '$(done_verdict)'"
+    claude_call 2 "write_png() { printf '\\x89PNG\\r\\n\\x1a\\n' > \"$FOUNDRY_HANDOFF_DIR/out/screenshots/\$1\"; }
+write_png after.png
+verdict_result '$(done_verdict '"screenshots":[{"file":"after.png","caption":"After"}]')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [[ "$(last_stdout_result)" == *'"uuid":"u-2"'* ]]
+    [[ "$output" != *"keeping the earlier result"* ]]
+}
+
+@test "description check: a failed resume prints the earlier result line again, byte for byte, and exits 0" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    claude_call 1 "verdict_result '$(done_verdict)'"
+    claude_call 2 'error_result; exit 1'
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 2 ]
+    [ "$(last_stdout_result)" = "{\"type\":\"result\",\"is_error\":false,\"subtype\":\"success\",\"result\":\"Done\",\"uuid\":\"u-1\",\"structured_output\":$(done_verdict)}" ]
+    [ "$(grep -c '"uuid":"u-1"' <<< "$output")" -eq 2 ]
+}
+
+@test "description check: a resume that exits 0 with an error result falls back to the earlier result" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    claude_call 1 "verdict_result '$(done_verdict)'"
+    claude_call 2 'error_result; exit 0'
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [[ "$(last_stdout_result)" == *'"uuid":"u-1"'* ]]
+}
+
+@test "description check: a resume that writes no result falls back to the earlier result" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    claude_call 1 "verdict_result '$(done_verdict)'"
+    claude_call 2 'exit 0'
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [[ "$(last_stdout_result)" == *'"uuid":"u-1"'* ]]
+}
+
+@test "description check: a resume past its limit is stopped and the earlier result kept" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    export FOUNDRY_DESCRIPTION_RESUME_SECONDS=2
+    export FOUNDRY_CLAUDE_STOP_TIMEOUT_SECONDS=2
+    claude_call 1 "verdict_result '$(done_verdict)'"
+    claude_call 2 "echo \$\$ > \"$BATS_TEST_TMPDIR/resume_pid\"; trap 'echo term > \"$BATS_TEST_TMPDIR/resume_got_term\"; exit 143' TERM; sleep 60 & wait"
+
+    local started=$SECONDS
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    (( SECONDS - started < 30 ))
+    [ -f "$BATS_TEST_TMPDIR/resume_got_term" ]
+    [[ "$output" == *"claude still running after the 2s limit; stopping it"* ]]
+    [[ "$(last_stdout_result)" == *'"uuid":"u-1"'* ]]
+}
+
+@test "description check: a resume that ignores TERM at its limit is killed" {
+    prepare_description_check_test
+    export FOUNDRY_DESCRIPTION_RESUME_SECONDS=1
+    export FOUNDRY_CLAUDE_STOP_TIMEOUT_SECONDS=1
+    claude_call 1 "verdict_result '$(done_verdict '"screenshots":[{"file":"gone.png","caption":"b"}]')'"
+    claude_call 2 "echo \$\$ > \"$BATS_TEST_TMPDIR/resume_pid\"; trap '' TERM; while true; do sleep 0.2; done"
+
+    local started=$SECONDS
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    (( SECONDS - started < 30 ))
+    ! kill -0 "$(cat "$BATS_TEST_TMPDIR/resume_pid")" 2> /dev/null
+    [[ "$(last_stdout_result)" == *'"uuid":"u-1"'* ]]
+}
+
+@test "description check: a resume stopped by the idle stop keeps the earlier result" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1
+    export FOUNDRY_CLAUDE_POST_RESULT_IDLE_SECONDS=2
+    export FOUNDRY_CLAUDE_STOP_TIMEOUT_SECONDS=2
+    claude_call 1 "verdict_result '$(done_verdict)'"
+    claude_call 2 "verdict_result '$(done_verdict '"screenshotsSkipped":"no UI"')'; sleep 60"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"claude idle"* ]]
+    [[ "$(last_stdout_result)" == *'"uuid":"u-1"'* ]]
+}
+
+@test "description check: with less than 20 minutes of the timeout left no resume starts" {
+    prepare_description_check_test
+    export WORKER_TIMEOUT_MINUTES=19
+    claude_call 1 'printf "%s\n" "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done\"}"'
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=no_verdict resumed=no' <<< "$output"
+}
+
+@test "description check: without a valid timeout no resume starts" {
+    prepare_description_check_test
+    claude_call 1 'printf "%s\n" "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done\"}"'
+    local minutes
+    for minutes in "" "0" "abc" "-5"; do
+        rm -f "$BATS_TEST_TMPDIR/claude_calls"
+        WORKER_TIMEOUT_MINUTES="$minutes" run bash "$ENTRYPOINT"
+        [ "$status" -eq 0 ]
+        [ "$(claude_call_count)" -eq 1 ]
+        grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=no_verdict resumed=no' <<< "$output"
+    done
+}
+
+@test "description check: a run without BRANCH_NAME is not checked" {
+    prepare_description_check_test
+    unset BRANCH_NAME
+    claude_call 1 'printf "%s\n" "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done\"}"'
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+}
+
+@test "description check: a run that exited non-zero is not checked" {
+    prepare_description_check_test
+    claude_call 1 'error_result; exit 1'
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 1 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+}
+
+@test "description check: a role without a verdict schema is not checked" {
+    prepare_description_check_test
+    rm -f "$FOUNDRY_ROLES_DIR/implement/verdict.schema.json"
+    claude_call 1 'printf "%s\n" "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done\"}"'
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+}
+
+@test "description check: a successful transient resume is followed by the check and its own attempt" {
+    prepare_description_check_test
+    claude_call 1 'printf "%s\n" "{\"is_error\":true,\"api_error_status\":503,\"result\":\"API Error\",\"type\":\"result\"}"; exit 1'
+    claude_call 2 'printf "%s\n" "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done\"}"'
+    claude_call 3 "verdict_result '$(done_verdict)'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 3 ]
+    grep -q '^- No verdict: ' "$BATS_TEST_TMPDIR/claude_args_3"
+    [[ "$(last_stdout_result)" == *'"uuid":"u-3"'* ]]
+}
+
+@test "description check: a successful resume's commits are swept and bundled" {
+    prepare_run_bundle_test
+    make_fake_dockerd_absent
+    write_verdict_fixture
+    make_fake_claude_calls
+    export BRANCH_NAME="feat/1-fresh"
+    export WORKER_TIMEOUT_MINUTES=60
+    make_base_bundle
+    claude_call 1 'git commit -q --allow-empty -m "work"; printf "%s\n" "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done\"}"'
+    claude_call 2 "git commit -q --allow-empty -m 'resume work'; echo dirty > untracked.txt; verdict_result '$(done_verdict)'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(bundle_run_commits main)" = "$(printf '%s\n' "wip: uncommitted changes at run end" "resume work" "work")" ]
+    [ "$(grep -c 'Run bundle:' <<< "$output")" -eq 1 ]
+}
+
+@test "description check: SIGTERM during the resume takes the stop path and exits 143" {
+    prepare_description_check_test
+    claude_call 1 'printf "%s\n" "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done\"}"'
+    claude_call 2 "touch \"$BATS_TEST_TMPDIR/resume_started\"; trap 'exit 143' TERM; sleep 60 & wait"
+
+    bash "$ENTRYPOINT" > "$BATS_TEST_TMPDIR/stdout" 2> "$BATS_TEST_TMPDIR/stderr" 3>&- &
+    local pid=$!
+    wait_for_file "$BATS_TEST_TMPDIR/resume_started"
+    local started=$SECONDS
+    kill -TERM "$pid"
+    local exit_status=0
+    wait "$pid" || exit_status=$?
+
+    [ "$exit_status" -eq 143 ]
+    (( SECONDS - started < 30 ))
+    grep -q "SIGTERM received" "$BATS_TEST_TMPDIR/stderr"
+}

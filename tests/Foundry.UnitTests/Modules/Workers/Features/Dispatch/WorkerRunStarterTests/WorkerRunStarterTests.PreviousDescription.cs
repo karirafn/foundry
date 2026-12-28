@@ -10,6 +10,8 @@ using Foundry.Shared;
 using Foundry.Testing;
 using Foundry.UnitTests.Fakes.Workers;
 
+using Microsoft.EntityFrameworkCore;
+
 using Shouldly;
 
 using Xunit;
@@ -102,5 +104,39 @@ public sealed partial class HandleAsync
 
         // Assert
         prompt.ShouldNotContain(SystemPromptBuilder.PreviousDescriptionHeading);
+    }
+
+    [Fact]
+    public async Task WhenTheStoredDescriptionSaysWhyNoScreenshotsWereTaken_TheRevisionPromptShowsTheReason()
+    {
+        // Arrange
+        IssueId issueId = IssueId.New();
+        await SeedDescribedRunAsync(issueId, Described("Contrast pairs measured") with { ScreenshotsSkipped = "Chromium failed to start" });
+
+        // Act
+        (string prompt, _) = await StartAsync(issueId, InputProvidedRevision());
+
+        // Assert
+        prompt.ShouldContain("### Screenshots skipped\n\nChromium failed to start");
+    }
+
+    [Fact]
+    public async Task WhenADescriptionWasStoredBeforeScreenshotsSkippedExisted_ItReadsAsHavingNone()
+    {
+        // Arrange
+        IssueId issueId = IssueId.New();
+        await SeedDescribedRunAsync(issueId, Described("Contrast pairs measured"));
+        await _dbContext.Database.ExecuteSqlRawAsync(
+            "UPDATE worker_runs SET pull_request_description = {0}",
+            ["""{"cause":null,"changes":["Adds retry"],"verification":["Older draft measured"],"attention":[],"notes":null}"""],
+            TestContext.Current.CancellationToken);
+
+        // Act
+        (string prompt, _) = await StartAsync(issueId, InputProvidedRevision());
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("### Verification\n\n- Older draft measured"),
+            () => prompt.ShouldNotContain("### Screenshots skipped"));
     }
 }
