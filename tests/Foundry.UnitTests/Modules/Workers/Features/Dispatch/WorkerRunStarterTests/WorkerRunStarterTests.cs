@@ -2830,7 +2830,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         bool nestedDockerEnabled = false,
         string imageTag = "stub-image:v1",
         WorkerResourceLimitsSnapshot? limits = null,
-        FoundryRepositorySetting? foundryRepository = null) : IGlobalSettingsQueries
+        FoundryRepositorySetting? foundryRepository = null,
+        int timeoutMinutes = 120) : IGlobalSettingsQueries
     {
         public ClaudeCodeSettingsSnapshot ClaudeCodeSettings { get; set; } = new([]);
 
@@ -2841,7 +2842,7 @@ public sealed partial class HandleAsync : IAsyncDisposable
             => Task.FromResult(3);
 
         public Task<int> GetTimeoutMinutesAsync(CancellationToken cancellationToken)
-            => Task.FromResult(120);
+            => Task.FromResult(timeoutMinutes);
 
         public Task<int> GetProbeIntervalMinutesAsync(CancellationToken cancellationToken)
             => Task.FromResult(60);

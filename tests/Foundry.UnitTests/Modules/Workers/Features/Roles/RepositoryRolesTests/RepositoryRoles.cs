@@ -197,6 +197,7 @@ public sealed class RepositoryRoles
                     ImplementVerdict.AttentionProperty,
                     ImplementVerdict.NotesProperty,
                     ImplementVerdict.ScreenshotsProperty,
+                    ImplementVerdict.ScreenshotsSkippedProperty,
                 ],
                 ignoreOrder: true),
             () => AssertString(Property(ImplementVerdict.SummaryProperty), PullRequestSummary.MaxLength, singleLine: true),
@@ -206,7 +207,9 @@ public sealed class RepositoryRoles
             () => AssertLines(
                 Property(ImplementVerdict.AttentionProperty), 0, PullRequestDescription.MaxAttention, PullRequestDescription.AttentionItemMaxLength),
             () => AssertString(Property(ImplementVerdict.CauseProperty), PullRequestDescription.CauseMaxLength, singleLine: false),
-            () => AssertString(Property(ImplementVerdict.NotesProperty), PullRequestDescription.NotesMaxLength, singleLine: false));
+            () => AssertString(Property(ImplementVerdict.NotesProperty), PullRequestDescription.NotesMaxLength, singleLine: false),
+            () => AssertString(
+                Property(ImplementVerdict.ScreenshotsSkippedProperty), PullRequestDescription.ScreenshotsSkippedMaxLength, singleLine: true));
     }
 
     [Fact]

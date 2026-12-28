@@ -956,6 +956,8 @@ internal static partial class SystemPromptBuilder
             - Render the before images from the default branch (`origin/HEAD`) built in a `git worktree` outside the repository, and remove the worktree afterwards.
             - Render only the locally built app. Use fixture, seed or mock data, never real credentials or personal data. Do not capture error overlays that show configuration.
             - When a page cannot be captured (for example it needs a sign-in or a back-end the container lacks), attach what you could capture and explain the gap in `attention`.
+            - When you attach no screenshots, give `pullRequest.screenshotsSkipped`: one line of at most {{PullRequestDescription.ScreenshotsSkippedMaxLength.ToString(CultureInfo.InvariantCulture)}} characters. Name the step that failed, or say that this run changed no rendered UI.
+            - Before the run ends, Foundry checks your verdict and resumes the run once when it lists no screenshots and gives no `screenshotsSkipped`.
             """;
     }
 

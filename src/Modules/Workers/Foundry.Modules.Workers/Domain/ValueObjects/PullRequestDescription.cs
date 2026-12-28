@@ -19,19 +19,22 @@ public sealed partial record PullRequestDescription
     public const int AttentionItemMaxLength = 200;
     public const int CauseMaxLength = 300;
     public const int NotesMaxLength = 1500;
+    public const int ScreenshotsSkippedMaxLength = 200;
 
     private PullRequestDescription(
         string? cause,
         IReadOnlyList<string> changes,
         IReadOnlyList<string> verification,
         IReadOnlyList<string> attention,
-        string? notes)
+        string? notes,
+        string? screenshotsSkipped)
     {
         Cause = cause;
         Changes = changes;
         Verification = verification;
         Attention = attention;
         Notes = notes;
+        ScreenshotsSkipped = screenshotsSkipped;
     }
 
     /// <summary>For a run that fixes something: what failed and why.</summary>
@@ -49,6 +52,9 @@ public sealed partial record PullRequestDescription
     /// <summary>Markdown implementation details a reviewer may want.</summary>
     public string? Notes { get; }
 
+    /// <summary>Why a run that attached no screenshots took none: the step that failed, or that it changed no rendered UI.</summary>
+    public string? ScreenshotsSkipped { get; }
+
     /// <summary>
     /// Returns the scrubbed description, or <see langword="null"/> when <paramref name="draft"/> is missing or breaks a
     /// limit, or when no change or no verification is left once attribution is removed, so the caller falls back to a
@@ -61,12 +67,13 @@ public sealed partial record PullRequestDescription
             || ScrubItems(draft.Verification, MaxVerification, ItemMaxLength) is not { Count: > 0 } verification
             || ScrubItems(draft.Attention, MaxAttention, AttentionItemMaxLength) is not { } attention
             || !TryScrubText(draft.Cause, CauseMaxLength, out string? cause)
-            || !TryScrubText(draft.Notes, NotesMaxLength, out string? notes))
+            || !TryScrubText(draft.Notes, NotesMaxLength, out string? notes)
+            || !TryScrubLine(draft.ScreenshotsSkipped, ScreenshotsSkippedMaxLength, out string? screenshotsSkipped))
         {
             return null;
         }
 
-        return new PullRequestDescription(cause, changes, verification, attention, notes);
+        return new PullRequestDescription(cause, changes, verification, attention, notes, screenshotsSkipped);
     }
 
     // Returns null when the list breaks a limit; a blank or attribution item is dropped.
@@ -95,6 +102,17 @@ public sealed partial record PullRequestDescription
         }
 
         return kept;
+    }
+
+    private static bool TryScrubLine(string? text, int maxLength, out string? scrubbed)
+    {
+        if (text is not null && (text.Contains('\n', StringComparison.Ordinal) || text.Contains('\r', StringComparison.Ordinal)))
+        {
+            scrubbed = null;
+            return false;
+        }
+
+        return TryScrubText(text, maxLength, out scrubbed);
     }
 
     private static bool TryScrubText(string? text, int maxLength, out string? scrubbed)

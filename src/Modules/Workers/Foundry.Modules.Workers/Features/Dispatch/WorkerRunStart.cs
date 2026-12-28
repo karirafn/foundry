@@ -67,6 +67,8 @@ internal sealed class WorkerRunStart(
     private const string LanguageRulesVariable = "WORKER_LANGUAGE_RULES";
     private const string SourceCommitVariable = "SOURCE_COMMIT";
     private const string CodeIntelligenceVariable = "WORKER_CODE_INTELLIGENCE";
+    private const string OwesScreenshotsVariable = "WORKER_OWES_SCREENSHOTS";
+    private const string TimeoutMinutesVariable = "WORKER_TIMEOUT_MINUTES";
 
     private static readonly Error EmptyGitPatError =
         new("Worker.EmptyGitPat", "No Git PAT configured for this account. Set the account token in Settings.");
@@ -1180,13 +1182,14 @@ internal sealed class WorkerRunStart(
             return Result<WorkerContainerSpec>.Fail(((Result<string>.Failure)systemPromptResult).Error);
         }
 
-        // The run owes a screenshot set exactly when its prompt asked for one; publishing warns when none arrived.
-        if (!restricted && subject.Claim is { } claim)
+        // The run owes a screenshot set exactly when its prompt asked for one; publishing warns when none arrived, and
+        // the entrypoint resumes the run once when it ends without one.
+        bool owesScreenshots = !restricted
+            && subject.Claim is { } claim
+            && SystemPromptBuilder.OwesScreenshots(toolchain, claim.Context, screenshots);
+        if (!restricted && subject.Claim is not null)
         {
-            startingRun.RecordScreenshotRequirement(
-                SystemPromptBuilder.OwesScreenshots(toolchain, claim.Context, screenshots)
-                    ? ScreenshotRequirement.Required
-                    : ScreenshotRequirement.None);
+            startingRun.RecordScreenshotRequirement(owesScreenshots ? ScreenshotRequirement.Required : ScreenshotRequirement.None);
         }
 
         string systemPrompt = systemPromptSuccess.Value;
@@ -1246,9 +1249,16 @@ internal sealed class WorkerRunStart(
         }
 
         // A restricted run gets no branch.
+        // The entrypoint's end-of-run check resumes a branch run only while the timeout leaves room for it.
         if (!restricted && subject.BranchName is { } branchName)
         {
             envVars["BRANCH_NAME"] = branchName.Value;
+            envVars[TimeoutMinutesVariable] = timeoutMinutes.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (owesScreenshots)
+        {
+            envVars[OwesScreenshotsVariable] = "1";
         }
 
         // The entrypoint checks the reviewed commit out read-only; the Publisher already bundled it (ADR 0114).

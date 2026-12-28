@@ -150,7 +150,44 @@ is still decided from facts (merge request, commits, exit code).
 
 `implement/verdict.schema.json` requires `outcome` (`done` or `needs_input`), `questions` when
 `outcome` is `needs_input`, and `pullRequest` otherwise (`done`), expressed as one top-level
-`if`/`then`/`else`.
+`if`/`then`/`else`. `pullRequest.screenshotsSkipped` is optional: one line of 1 to 200 characters
+naming the step that failed, or saying that the run changed no rendered UI, for a run that attaches
+no screenshots.
+
+### End-of-run description check
+
+Review sends a run back when its pull request description lacks something the run owed, which costs a
+whole revision round. So the entrypoint checks the verdict before the run ends, and resumes the same
+session once when something is missing. Code decides whether to resume; the agent supplies the content
+(ADR 0094).
+
+The check applies to a run with `BRANCH_NAME` set, a role with a `verdict.schema.json`, and exit
+status 0 after any transient-error resume. It reads the winning verdict by the rule above from the
+last `claude` call's output, and lists these gaps, in this order:
+
+| Gap | Condition |
+|---|---|
+| `no_verdict` | No result event carries a `structured_output` object, or the last result has `is_error: true` |
+| `no_screenshots` | `WORKER_OWES_SCREENSHOTS=1`, outcome `done`, no listed screenshot and no `screenshotsSkipped` |
+| `unusable_screenshot` | Outcome `done`, and a listed file under `/handoff/out/screenshots/` is missing, not a regular file (a symlink included), lacks the PNG signature or is over 10 MiB |
+
+A `needs_input` verdict has no gaps. Foundry sets `WORKER_OWES_SCREENSHOTS=1` exactly for a run whose
+prompt carried the "Screenshots for the pull request" section, and `WORKER_TIMEOUT_MINUTES` for every
+run with a branch.
+
+On a gap the entrypoint writes one stderr line, `FOUNDRY_DESCRIPTION_CHECK gaps=<names> resumed=<yes|no>`,
+and runs `claude -c -p` once with the transient-error resume's flags and a prompt naming each gap (each
+unusable file with why). The prompt tells the agent to fix only those and to give its complete verdict
+again. No resume starts when less than 20 minutes of `WORKER_TIMEOUT_MINUTES` remain, or when that
+variable is missing or not a positive integer. A watchdog stops the resume through `stop_claude_group`
+after `FOUNDRY_DESCRIPTION_RESUME_SECONDS` (default 900); the post-result idle stop stays armed.
+
+A resume that exits 0 with a last result whose `is_error` is false stands, and its commits are swept and
+bundled with the rest. On any other end (an error, either stop, no result), the entrypoint prints the
+last result line from before the resume again, byte for byte, and keeps exit status 0, so Foundry reads
+the run as it would have without the resume. The working tree is not reset. No second check follows. A
+run that still falls short is published as usual and never fails or re-queues for it: the pull request
+alert names the missing set, and review judges it.
 
 `triage/verdict.schema.json` requires `outcome` (`ready`, `needs_input` or `blocked`) and `kind` (`feature`, `bug`,
 `refactor` or `documentation`), and `questions` when `outcome` is `needs_input`. A `blocked` verdict carries `blockedBy`:
