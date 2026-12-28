@@ -94,4 +94,27 @@ public sealed class Read
         // Assert
         text.ShouldBe(new RunPullRequestText(null, new RunPullRequestDescription(null, [], [], [], null, "No rendered UI changed.")));
     }
+
+    [Fact]
+    public void WhenTheVerdictAnswersDescriptionItems_KeepsTheAnswersAsWritten()
+    {
+        // Act
+        RunPullRequestText? text = RunPullRequestTextReader.Read(Json(
+            """{"pullRequest":{"summary":"add page","changes":["Adds it."],"verification":["Ran it."],"descriptionItems":[{"id":"D2","text":"Two."},{"id":"D9","text":"Kept raw."}]}}"""));
+
+        // Assert
+        text.ShouldNotBeNull().Description.ShouldNotBeNull().DescriptionItems
+            .ShouldBe([new RunDescriptionItemAnswer("D2", "Two."), new RunDescriptionItemAnswer("D9", "Kept raw.")]);
+    }
+
+    [Fact]
+    public void WhenTheDescriptionItemsHaveTheWrongShape_TheyReadAsNone()
+    {
+        // Act
+        RunPullRequestText? text = RunPullRequestTextReader.Read(Json(
+            """{"pullRequest":{"summary":"add page","changes":["Adds it."],"verification":["Ran it."],"descriptionItems":[{"id":"D1"}]}}"""));
+
+        // Assert
+        text.ShouldNotBeNull().Description.ShouldNotBeNull().DescriptionItems.ShouldBeEmpty();
+    }
 }
