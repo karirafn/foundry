@@ -445,6 +445,7 @@ public sealed class RepositoryRoles
                     TriageVerdict.DemandReasonProperty,
                     TriageVerdict.ScreenshotsProperty,
                     TriageVerdict.ScreenshotsReasonProperty,
+                    TriageVerdict.DescriptionItemsProperty,
                     TriageVerdict.QuestionsProperty,
                     TriageVerdict.DecisionsProperty,
                     TriageVerdict.BlockedByProperty,
@@ -499,6 +500,24 @@ public sealed class RepositoryRoles
     }
 
     [Fact]
+    public void TheTriageVerdictSchema_DescriptionItemsMatchTheTypedReadyVerdict()
+    {
+        // Arrange
+        JsonObject schema = ReadJsonObject(Path.Combine(RolesDirectory, WorkerRole.Triage.Name, WorkerRoleCatalogReader.VerdictSchemaPath));
+
+        // Act
+        JsonNode items = schema["properties"]![TriageVerdict.DescriptionItemsProperty]!;
+
+        // Assert
+        items.ShouldSatisfyAllConditions(
+            () => items["type"]!.GetValue<string>().ShouldBe("array"),
+            () => items["maxItems"]!.GetValue<int>().ShouldBe(TriageResult.Ready.MaxDescriptionItems),
+            () => items["description"]!.GetValue<string>().ShouldEndWith("Only with outcome ready."),
+            () => AssertString(items["items"]!, TriageResult.Ready.DescriptionItemMaxLength, singleLine: true),
+            () => schema["required"]!.AsArray().Select(node => node!.GetValue<string>()).ShouldNotContain(TriageVerdict.DescriptionItemsProperty));
+    }
+
+    [Fact]
     public void TheTriageVerdictSchema_DecisionsMatchTheTypedDecision()
     {
         // Arrange
@@ -538,6 +557,7 @@ public sealed class RepositoryRoles
     [InlineData("""{"friction":[],"outcome":"needs_input","kind":"bug","questions":[{"question":"Which page?","problem":"Two are configured.","impact":"Migrations target the wrong one.","options":["SQLite","Postgres"],"recommendation":{"option":"b","reason":"Production runs it."},"evidence":["src/Db.cs:12 opens SQLite"]}]}""", RunVerdictStatus.NeedsInput)]
     [InlineData("""{"friction":[],"outcome":"blocked","kind":"feature","blockedBy":[{"issue":15,"reason":"The retry policy lands there."}]}""", RunVerdictStatus.Done)]
     [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","screenshots":"none","screenshotsReason":"none","decisions":[{"question":"Which retry cap?","decision":"Three attempts.","ground":"settled_business","evidence":["src/Retry.cs:8 caps at three"]}]}""", RunVerdictStatus.Done)]
+    [InlineData("""{"friction":[],"outcome":"ready","kind":"feature","demand":"routine","demandReason":"none","screenshots":"none","screenshotsReason":"none","descriptionItems":["The commands run and their outcome (AC 8)."]}""", RunVerdictStatus.Done)]
     public void ASampleMatchingTheTriageVerdictSchema_ParsesWithTheTriageVerdictParser(string sample, RunVerdictStatus expected)
     {
         // Act
@@ -1318,6 +1338,23 @@ public sealed class RepositoryRoles
             () => prompt.ShouldContain("starts with `human-verified:`"),
             () => prompt.ShouldNotContain("waive the criterion"),
             () => prompt.ShouldNotContain("owed after merge"));
+    }
+
+    [Fact]
+    public void TheTriageSystemPrompt_ListsWhatThePullRequestDescriptionMustRecord()
+    {
+        // Arrange
+        string prompt = ReadSystemPrompt(WorkerRole.Triage.Name);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("`descriptionItems`"),
+            () => prompt.ShouldContain("whose claim is about the pull request description, as written or as a decision restates it"),
+            () => prompt.ShouldContain("Each criterion a decision marks `human-verified:`, as its unchecked checklist item."),
+            () => prompt.ShouldContain("The issue's post-merge steps, as one item naming where the issue lists them."),
+            () => prompt.ShouldContain("Leave `descriptionItems` out when nothing applies."),
+            () => prompt.ShouldContain("combine related ones"),
+            () => prompt.ShouldContain("Do not list screenshots, which the `screenshots` field covers."));
     }
 
     [Fact]

@@ -359,6 +359,36 @@ public sealed partial class ApplyAsync : WorkerDispatchServiceTestBase
     }
 
     [Fact]
+    public async Task WhenATriageRunCompletesReady_PublishesItsDescriptionItemsInOrderOnTheResult()
+    {
+        // Arrange
+        SeedActiveRun(ContainerId, Branch);
+        CapturingIntegrationEventDispatcher dispatcher = new();
+        await using FoundryDbContext db = CreateDbContext();
+        ActiveRun activeRun = await db.Set<ActiveRun>().SingleAsync(TestContext.Current.CancellationToken);
+        WorkerOutcomeApplier sut = BuildApplier(db, new RecordingOrchestrator(), dispatcher);
+        WorkerOutcome outcome = new WorkerOutcome.TriageCompleted(
+            new TriageVerdict.Ready(
+                TriageIssueKind.Feature,
+                [],
+                ImplementDemand.Routine,
+                "none",
+                ScreenshotRequirement.None,
+                "none",
+                ["The post-merge steps under Notes.", "The commands run and their outcome (AC 8)."]),
+            ContainerOutput: null,
+            Summary: null);
+
+        // Act
+        await sut.ApplyAsync(outcome, activeRun, TestContext.Current.CancellationToken);
+
+        // Assert
+        dispatcher.Captured.OfType<TriageRunCompleted>().ShouldHaveSingleItem()
+            .Result.ShouldBeOfType<TriageResult.Ready>().DescriptionItems
+            .ShouldBe(["The post-merge steps under Notes.", "The commands run and their outcome (AC 8)."]);
+    }
+
+    [Fact]
     public async Task WhenABlockedTriageRunCompletes_PublishesTriageRunCompletedWithItsBlockers()
     {
         // Arrange

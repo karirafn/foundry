@@ -64,7 +64,8 @@ internal sealed class TriageRunCompletedHandler(
                     ready.Demand,
                     ready.DemandReason,
                     ready.Screenshots,
-                    ready.ScreenshotsReason),
+                    ready.ScreenshotsReason,
+                    ready.DescriptionItems),
                 ready.Decisions,
                 now),
             TriageResult.NeedsInput needsInput => triaging.MarkNeedsInput(

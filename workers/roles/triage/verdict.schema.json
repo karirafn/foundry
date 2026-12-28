@@ -40,6 +40,17 @@
       "maxLength": 200,
       "pattern": "^[^\\r\\n]+$"
     },
+    "descriptionItems": {
+      "description": "What the pull request description must record, one line each: a criterion about the description, a human-verified criterion's checklist item, or where the issue lists its post-merge steps. Leave it out when there are none. Only with outcome ready.",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^[^\\r\\n]+$"
+      }
+    },
     "questions": {
       "$ref": "#/$defs/questions"
     },

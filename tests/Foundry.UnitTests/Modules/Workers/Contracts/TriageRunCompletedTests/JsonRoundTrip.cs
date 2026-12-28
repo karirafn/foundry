@@ -142,4 +142,52 @@ public sealed class JsonRoundTrip
         // Assert
         equal.ShouldBeFalse();
     }
+
+    [Fact]
+    public void WhenAReadyResultWrittenBeforeDescriptionItemsExistedIsRead_ItReadsNoItems()
+    {
+        // Arrange
+        const string Stored =
+            """{"$type":"ready","Kind":0,"Decisions":[],"Demand":"routine","DemandReason":"none","Screenshots":"none","ScreenshotsReason":"none"}""";
+
+        // Act
+        TriageResult? deserialized = JsonSerializer.Deserialize<TriageResult>(Stored);
+
+        // Assert
+        deserialized.ShouldBeOfType<TriageResult.Ready>().DescriptionItems.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenAReadyResultWithDescriptionItemsIsRoundTripped_KeepsTheItemsInOrder()
+    {
+        // Arrange
+        TriageResult original = new TriageResult.Ready(
+            TriageKind.Feature,
+            [],
+            ImplementDemand.Routine,
+            "none",
+            ScreenshotRequirement.None,
+            "none",
+            ["The post-merge steps under Notes.", "The commands run and their outcome (AC 8)."]);
+
+        // Act
+        TriageResult? deserialized = JsonSerializer.Deserialize<TriageResult>(JsonSerializer.Serialize(original));
+
+        // Assert
+        deserialized.ShouldBeOfType<TriageResult.Ready>().DescriptionItems
+            .ShouldBe(["The post-merge steps under Notes.", "The commands run and their outcome (AC 8)."]);
+    }
+
+    [Fact]
+    public void WhenTwoReadyResultsDifferOnlyInDescriptionItemOrder_TheyAreNotEqual()
+    {
+        // Arrange
+        TriageResult.Ready first = new(TriageKind.Feature, [], DescriptionItems: ["One.", "Two."]);
+
+        // Act
+        bool equal = first == new TriageResult.Ready(TriageKind.Feature, [], DescriptionItems: ["Two.", "One."]);
+
+        // Assert
+        equal.ShouldBeFalse();
+    }
 }

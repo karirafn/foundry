@@ -18,7 +18,7 @@ internal enum TriageIssueKind
 /// The triage role's typed verdict, mirroring <c>workers/roles/triage/verdict.schema.json</c>:
 /// <c>{"outcome": "ready" | "needs_input" | "blocked", "kind": "feature" | "bug" | "refactor" | "documentation", "questions": [...], "blockedBy": [{"issue": 15, "reason": "..."}]}</c>,
 /// with <c>kind</c> always required, <c>questions</c> required for <c>needs_input</c>, <c>blockedBy</c> required
-/// for <c>blocked</c>, <c>demand</c>, <c>demandReason</c>, <c>screenshots</c> and <c>screenshotsReason</c> required for <c>ready</c> and refused for the other outcomes, and <c>decisions</c> (ADR 0123) optional for <c>ready</c> and <c>needs_input</c> and refused for
+/// for <c>blocked</c>, <c>demand</c>, <c>demandReason</c>, <c>screenshots</c> and <c>screenshotsReason</c> required for <c>ready</c> and refused for the other outcomes, <c>descriptionItems</c> optional for <c>ready</c> and refused for the other outcomes, and <c>decisions</c> (ADR 0123) optional for <c>ready</c> and <c>needs_input</c> and refused for
 /// <c>blocked</c>, and <c>friction</c> required under every outcome. A malformed <c>questions</c>, <c>blockedBy</c> or <c>decisions</c> breaks the verdict under any outcome.
 /// </summary>
 internal abstract record TriageVerdict(TriageIssueKind Kind)
@@ -32,6 +32,7 @@ internal abstract record TriageVerdict(TriageIssueKind Kind)
     internal const string DemandReasonProperty = "demandReason";
     internal const string ScreenshotsProperty = "screenshots";
     internal const string ScreenshotsReasonProperty = "screenshotsReason";
+    internal const string DescriptionItemsProperty = "descriptionItems";
     internal const string BlockedToken = "blocked";
     internal const string ReadyToken = "ready";
     internal const string NeedsInputToken = "needs_input";
@@ -70,7 +71,7 @@ internal abstract record TriageVerdict(TriageIssueKind Kind)
 
     /// <summary>
     /// The issue can be implemented as written, with the details triage settled itself and its judgment of the
-    /// implement work and of the screenshots it owes.
+    /// implement work, of the screenshots it owes and of what its pull request description must record.
     /// </summary>
     internal sealed record Ready(
         TriageIssueKind Kind,
@@ -78,8 +79,11 @@ internal abstract record TriageVerdict(TriageIssueKind Kind)
         ImplementDemand Demand,
         string DemandReason,
         ScreenshotRequirement Screenshots,
-        string ScreenshotsReason) : TriageVerdict(Kind)
+        string ScreenshotsReason,
+        IReadOnlyList<string>? DescriptionItems = null) : TriageVerdict(Kind)
     {
+        public IReadOnlyList<string> DescriptionItems { get; init; } = DescriptionItems ?? [];
+
         public string DemandReason { get; init; } = DemandReason ?? throw new ArgumentNullException(nameof(DemandReason));
 
         public string ScreenshotsReason { get; init; } =
@@ -92,10 +96,11 @@ internal abstract record TriageVerdict(TriageIssueKind Kind)
             && Demand == other.Demand
             && DemandReason == other.DemandReason
             && Screenshots == other.Screenshots
-            && ScreenshotsReason == other.ScreenshotsReason;
+            && ScreenshotsReason == other.ScreenshotsReason
+            && DescriptionItems.SequenceEqual(other.DescriptionItems);
 
         public override int GetHashCode() =>
-            HashCode.Combine(Kind, Decisions.Count, Demand, DemandReason, Screenshots, ScreenshotsReason);
+            HashCode.Combine(Kind, Decisions.Count, Demand, DemandReason, Screenshots, ScreenshotsReason, DescriptionItems.Count);
     }
 
     /// <summary>The issue cannot be implemented without answers from a person.</summary>
@@ -185,7 +190,7 @@ internal abstract record TriageVerdict(TriageIssueKind Kind)
         foreach (KeyValuePair<string, JsonNode?> property in output)
         {
             if (property.Key is not (OutcomeProperty or KindProperty or QuestionsProperty or BlockedByProperty or DecisionsProperty
-                or DemandProperty or DemandReasonProperty or ScreenshotsProperty or ScreenshotsReasonProperty
+                or DemandProperty or DemandReasonProperty or ScreenshotsProperty or ScreenshotsReasonProperty or DescriptionItemsProperty
                 or VerdictFrictionReader.FrictionProperty))
             {
                 return null;
@@ -239,7 +244,8 @@ internal abstract record TriageVerdict(TriageIssueKind Kind)
         bool carriesReadyOnly = output.ContainsKey(DemandProperty)
             || output.ContainsKey(DemandReasonProperty)
             || output.ContainsKey(ScreenshotsProperty)
-            || output.ContainsKey(ScreenshotsReasonProperty);
+            || output.ContainsKey(ScreenshotsReasonProperty)
+            || output.ContainsKey(DescriptionItemsProperty);
 
         TriageVerdict? verdict = VerdictQuestionsReader.ReadString(output[OutcomeProperty]) switch
         {
@@ -261,12 +267,42 @@ internal abstract record TriageVerdict(TriageIssueKind Kind)
             || VerdictQuestionsReader.ReadString(output[ScreenshotsProperty]) is not { } screenshotsToken
             || !ScreenshotsTokens.TryGetValue(screenshotsToken, out ScreenshotRequirement screenshots)
             || VerdictQuestionsReader.ReadString(output[ScreenshotsReasonProperty]) is not { } screenshotsReason
-            || !IsOneLineReason(screenshotsReason, TriageResult.Ready.ScreenshotsReasonMaxLength))
+            || !IsOneLineReason(screenshotsReason, TriageResult.Ready.ScreenshotsReasonMaxLength)
+            || ReadDescriptionItems(output) is not { } descriptionItems)
         {
             return null;
         }
 
-        return new Ready(kind, decisions, demand, reason, screenshots, screenshotsReason);
+        return new Ready(kind, decisions, demand, reason, screenshots, screenshotsReason, descriptionItems);
+    }
+
+    // An absent list is none; a list that is not an array of one-line strings within the caps breaks the verdict.
+    private static List<string>? ReadDescriptionItems(JsonObject output)
+    {
+        if (!output.TryGetPropertyValue(DescriptionItemsProperty, out JsonNode? node))
+        {
+            return [];
+        }
+
+        if (node is not JsonArray array || array.Count > TriageResult.Ready.MaxDescriptionItems)
+        {
+            return null;
+        }
+
+        List<string> items = new(array.Count);
+
+        foreach (JsonNode? element in array)
+        {
+            if (VerdictQuestionsReader.ReadString(element) is not { } item
+                || !IsOneLineReason(item, TriageResult.Ready.DescriptionItemMaxLength))
+            {
+                return null;
+            }
+
+            items.Add(item);
+        }
+
+        return items;
     }
 
     // Length counts UTF-16 code units, the unit TriageResult.Ready checks its reason caps in on both sides.

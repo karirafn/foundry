@@ -178,4 +178,108 @@ public sealed class Ready
         // Assert
         equal.ShouldBeFalse();
     }
+
+    [Fact]
+    public void WhenNoDescriptionItemsAreGiven_ItCarriesNone()
+    {
+        // Act
+        TriageVerdict.Ready verdict = new(IssueKind.Feature, DecidedAt);
+
+        // Assert
+        verdict.DescriptionItems.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenDescriptionItemsAreGiven_ItCarriesThemInOrder()
+    {
+        // Act
+        TriageVerdict.Ready verdict = new(
+            IssueKind.Feature, DecidedAt, descriptionItems: ["The post-merge steps under Notes.", "The commands run (AC 8)."]);
+
+        // Assert
+        verdict.DescriptionItems.ShouldBe(["The post-merge steps under Notes.", "The commands run (AC 8)."]);
+    }
+
+    [Fact]
+    public void WhenExactlyTheMaximumDescriptionItemsAtTheLengthCapAreGiven_TheyAreKept()
+    {
+        // Arrange
+        string[] items = [.. Enumerable.Range(0, TriageVerdict.Ready.MaxDescriptionItems)
+            .Select(i => new string((char)('a' + i), TriageVerdict.Ready.DescriptionItemMaxLength))];
+
+        // Act
+        TriageVerdict.Ready verdict = new(IssueKind.Feature, DecidedAt, descriptionItems: items);
+
+        // Assert
+        verdict.DescriptionItems.ShouldBe(items);
+    }
+
+    [Fact]
+    public void WhenMoreThanTheMaximumDescriptionItemsAreGiven_Throws()
+    {
+        // Arrange
+        string[] items = [.. Enumerable.Range(1, TriageVerdict.Ready.MaxDescriptionItems + 1).Select(i => $"Item {i}.")];
+
+        // Act
+        ArgumentException exception = Should.Throw<ArgumentException>(
+            () => new TriageVerdict.Ready(IssueKind.Feature, DecidedAt, descriptionItems: items));
+
+        // Assert
+        exception.ParamName.ShouldBe("descriptionItems");
+    }
+
+    [Fact]
+    public void WhenADescriptionItemIsOverTheLengthCap_Throws()
+    {
+        // Arrange
+        string item = new('a', TriageVerdict.Ready.DescriptionItemMaxLength + 1);
+
+        // Act
+        ArgumentException exception = Should.Throw<ArgumentException>(
+            () => new TriageVerdict.Ready(IssueKind.Feature, DecidedAt, descriptionItems: [item]));
+
+        // Assert
+        exception.ParamName.ShouldBe("descriptionItems");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("The commands\nrun.")]
+    [InlineData("The commands\rrun.")]
+    public void WhenADescriptionItemIsNotOneNonBlankLine_Throws(string item)
+    {
+        // Act
+        ArgumentException exception = Should.Throw<ArgumentException>(
+            () => new TriageVerdict.Ready(IssueKind.Feature, DecidedAt, descriptionItems: ["The post-merge steps.", item]));
+
+        // Assert
+        exception.ParamName.ShouldBe("descriptionItems");
+    }
+
+    [Fact]
+    public void WhenTwoVerdictsHoldTheSameDescriptionItems_TheyAreEqual()
+    {
+        // Arrange
+        TriageVerdict.Ready first = new(IssueKind.Feature, DecidedAt, descriptionItems: ["One.", "Two."]);
+
+        // Act
+        bool equal = first == new TriageVerdict.Ready(IssueKind.Feature, DecidedAt, descriptionItems: ["One.", "Two."]);
+
+        // Assert
+        equal.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WhenTwoVerdictsDifferOnlyInDescriptionItemOrder_TheyAreNotEqual()
+    {
+        // Arrange
+        TriageVerdict.Ready first = new(IssueKind.Feature, DecidedAt, descriptionItems: ["One.", "Two."]);
+
+        // Act
+        bool equal = first == new TriageVerdict.Ready(IssueKind.Feature, DecidedAt, descriptionItems: ["Two.", "One."]);
+
+        // Assert
+        equal.ShouldBeFalse();
+    }
 }

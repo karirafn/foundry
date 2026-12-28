@@ -18,6 +18,10 @@ namespace Foundry.Modules.Issues.Contracts;
 /// Whether an implement run owes pull request screenshots, from the issue's latest ready triage verdict. Optional so claims
 /// enqueued before it existed still deserialize; <see langword="null"/> reads as <see cref="ScreenshotRequirement.None"/>.
 /// </param>
+/// <param name="DescriptionItems">
+/// What an implement run's pull request description must record, from the issue's latest ready triage verdict, in
+/// triage's order. Optional so claims enqueued before it existed still deserialize; <see langword="null"/> reads as none.
+/// </param>
 /// <param name="GateRevertedPaths">
 /// The files the Diff gate reverted in the issue's runs since the last person-started round, which a revision run is
 /// told never to commit again. Optional so claims enqueued before it existed still deserialize; <see langword="null"/>
@@ -38,4 +42,5 @@ public sealed record ClaimedIssueDispatch(
     IReadOnlyList<Clarification>? Clarifications = null,
     ImplementDemand? Demand = null,
     ScreenshotRequirement? Screenshots = null,
-    IReadOnlyList<string>? GateRevertedPaths = null);
+    IReadOnlyList<string>? GateRevertedPaths = null,
+    IReadOnlyList<string>? DescriptionItems = null);

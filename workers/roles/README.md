@@ -160,7 +160,9 @@ breaks the verdict), and the resolver rejects an issue outside the run's supplie
 over-cap list as `verdict_invalid`. A `ready` verdict carries `demand` (`routine` or `demanding`) and `demandReason`
 (one line of 1 to 200 characters), and `screenshots` (`required` or `none`) and `screenshotsReason` (one line of 1 to
 200 characters); the schema lists all four as optional and the typed parser requires them for `ready` and refuses them
-for `needs_input` and `blocked`. Foundry records `ready` and `blocked` as `done`. A `blocked` verdict the resolver
+for `needs_input` and `blocked`. A `ready` verdict may also carry `descriptionItems`: at most 8 one-line strings of 1 to
+200 characters, each saying what the pull request description must record; the typed parser reads an absent list as
+empty and refuses the field beside `needs_input` and `blocked`. Foundry records `ready` and `blocked` as `done`. A `blocked` verdict the resolver
 rejects is recorded as `invalid`.
 
 `review/verdict.schema.json` requires `summary` (1 to 2000 characters), `findings` (0 to 50
