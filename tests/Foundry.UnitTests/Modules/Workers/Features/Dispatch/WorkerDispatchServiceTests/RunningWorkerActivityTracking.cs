@@ -213,7 +213,6 @@ public sealed class RunningWorkerActivityTracking : WorkerDispatchServiceTestBas
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
-
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
         {
             string? logs = _callCount == 0 ? firstLogs : secondLogs;

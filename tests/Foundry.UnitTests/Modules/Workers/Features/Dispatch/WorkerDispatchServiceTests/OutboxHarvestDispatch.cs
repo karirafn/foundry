@@ -476,7 +476,6 @@ public sealed class OutboxHarvestDispatch : IAsyncDisposable
             yield break;
         }
 
-
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
             => Task.FromResult(containerOutput);
 

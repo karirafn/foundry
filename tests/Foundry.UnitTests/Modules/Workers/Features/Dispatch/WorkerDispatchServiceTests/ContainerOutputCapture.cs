@@ -193,15 +193,22 @@ public sealed class ContainerOutputCapture : WorkerDispatchServiceTestBase
     [Fact]
     public async Task WhenKeptResultEventsExceedTheirBudget_TheNewestAreKeptAndTheEventThatDoesNotFitEndsTheSelection()
     {
-        // Arrange — each event is about 10,000 characters, so three fit the 32,768 budget and the fourth does not.
+        // Arrange — each big event is about 10,000 characters, so three fit the 32,768 budget and the fourth does not;
+        // the small older event would still fit, but the selection has already ended.
         static string Big(string marker) => ResultEvent(marker).Replace("\"result\":\"" + marker + "\"", "\"result\":\"" + marker + new string('y', 10_000) + "\"", StringComparison.Ordinal);
-        string log = Big("E1") + Big("E2") + Big("E3") + Big("E4") + Filler(700);
+        string kept = Big("E2") + Big("E3") + Big("E4");
+        string log = ResultEvent("E0") + Big("E1") + kept + Filler(700);
 
         // Act
         string output = await CaptureOutputAsync(log);
 
         // Assert
+        string tail = output[kept.Length..];
         output.ShouldSatisfyAllConditions(
+            () => output.ShouldStartWith(kept),
+            () => log.ShouldEndWith(tail),
+            () => log[log.Length - tail.Length - 1].ShouldBe('\n'),
+            () => output.ShouldNotContain("\"E0"),
             () => output.ShouldNotContain("\"E1"),
             () => output.ShouldContain("\"E2"),
             () => output.ShouldContain("\"E3"),
@@ -271,7 +278,6 @@ public sealed class ContainerOutputCapture : WorkerDispatchServiceTestBase
         public Task<IReadOnlyList<(ContainerId ContainerId, WorkerRunId WorkerRunId)>> ListByLabelAsync(
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
-
 
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
         {

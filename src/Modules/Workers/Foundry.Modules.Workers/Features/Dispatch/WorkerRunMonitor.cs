@@ -36,7 +36,6 @@ internal sealed class WorkerRunMonitor(
     TimeProvider timeProvider,
     ILogger<WorkerRunMonitor> logger)
 {
-
     /// <summary>
     /// Resolves runs whose containers are missing or have already exited, removing them from
     /// <paramref name="activeRuns"/> so the monitoring pass does not process them twice.

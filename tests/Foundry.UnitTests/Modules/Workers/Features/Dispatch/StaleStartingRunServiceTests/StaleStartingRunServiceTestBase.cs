@@ -244,7 +244,6 @@ public abstract class StaleStartingRunServiceTestBase : IAsyncDisposable
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
 
-
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)
             => Task.CompletedTask;
 

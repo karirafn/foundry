@@ -99,6 +99,22 @@ public sealed class Read
     }
 
     [Fact]
+    public void WhenTheNewestStructuredOutputFailsTheTypedParse_ReturnsInvalidWithoutTryingAnOlderVerdict()
+    {
+        // Arrange
+        string log = string.Join(
+            '\n',
+            Log("""{"type":"result","result":"Done","structured_output":{"friction":[],"outcome":"done","pullRequest":{"summary":"add retry","changes":["Adds retry."],"verification":["dotnet test: passed."]}}}"""),
+            """{"type":"result","subtype":"success","is_error":false,"result":"Blocked","structured_output":{"friction":[],"outcome":"needs_input"}}""");
+
+        // Act
+        RunVerdict? verdict = _sut.Read(WorkerRole.Implement, log);
+
+        // Assert
+        verdict.ShouldBe(RunVerdict.Invalid());
+    }
+
+    [Fact]
     public void WhenTheRoleHasNoVerdictParser_ReturnsNull()
     {
         // Act

@@ -377,7 +377,6 @@ public sealed class CancelDetection : WorkerDispatchServiceTestBase
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
-
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
         {
             _callOrder.Add("get_logs");

@@ -267,7 +267,6 @@ public sealed class UsageLimitDetection : WorkerDispatchServiceTestBase
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
-
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
             => Task.FromResult(logs);
 

@@ -337,7 +337,6 @@ public sealed class TimeoutDetection : WorkerDispatchServiceTestBase
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
-
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
         {
             GetLogsCallCount++;

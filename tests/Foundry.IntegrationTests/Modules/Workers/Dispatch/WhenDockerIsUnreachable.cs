@@ -170,7 +170,6 @@ public sealed class WhenDockerIsUnreachable : IAsyncDisposable
             CancellationToken cancellationToken)
             => throw ConnectivityError();
 
-
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
             => throw ConnectivityError();
 
