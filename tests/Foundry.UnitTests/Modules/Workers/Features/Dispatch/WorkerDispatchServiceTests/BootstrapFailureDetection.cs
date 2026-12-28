@@ -300,10 +300,8 @@ public sealed class BootstrapFailureDetection : WorkerDispatchServiceTestBase
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
-        public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
 
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
+        public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
             => Task.FromResult(logs);
 
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)

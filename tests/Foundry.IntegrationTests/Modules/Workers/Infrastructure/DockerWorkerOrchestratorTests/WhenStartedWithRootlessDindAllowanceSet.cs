@@ -127,7 +127,7 @@ public sealed class WhenStartedWithRootlessDindAllowanceSet : IAsyncLifetime
 
         // Act
         string containerId = await StartAndWaitForExitAsync(sut, BuildDindSpec(["/bin/sh", "-c", TempDirectoryProbe]));
-        string output = await sut.GetLogsAsync(containerId, tailLines: 100, TestContext.Current.CancellationToken) ?? string.Empty;
+        string output = await sut.GetFullLogAsync(containerId, TestContext.Current.CancellationToken) ?? string.Empty;
 
         // Assert
         ContainerInspectResponse inspect = await _dockerClient!.Containers.InspectContainerAsync(

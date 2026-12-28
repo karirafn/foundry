@@ -85,8 +85,6 @@ public sealed class StreamAsync : IAsyncDisposable
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
 
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
 
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

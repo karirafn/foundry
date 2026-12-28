@@ -36,8 +36,6 @@ internal sealed class WorkerRunMonitor(
     TimeProvider timeProvider,
     ILogger<WorkerRunMonitor> logger)
 {
-    private const int LogTailLines = 500;
-    private const int MaxContainerOutputLength = 65_536;
 
     /// <summary>
     /// Resolves runs whose containers are missing or have already exited, removing them from
@@ -473,18 +471,9 @@ internal sealed class WorkerRunMonitor(
     {
         try
         {
-            string? output = await orchestrator.GetLogsAsync(activeRun.ContainerId.Value, LogTailLines, cancellationToken);
+            string? output = await orchestrator.GetFullLogAsync(activeRun.ContainerId.Value, cancellationToken);
 
-            if (output is null)
-            {
-                return null;
-            }
-
-            // Keep the tail: stream-json output ends with the result event that outcome
-            // classification and the run summary are parsed from.
-            return output.Length > MaxContainerOutputLength
-                ? output[^MaxContainerOutputLength..]
-                : output;
+            return output is null ? null : CapturedContainerOutput.Capture(output);
         }
 #pragma warning disable CA1031 // Best-effort log capture before transition; Docker exceptions must not crash the BackgroundService tick or prevent the failure transition.
         catch (Exception ex) when (ex is not OperationCanceledException)

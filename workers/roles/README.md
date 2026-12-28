@@ -103,8 +103,9 @@ entrypoint as `WORKER_CODE_INTELLIGENCE` (`true` or `false`; absent means `true`
 
 When a role has a `verdict.schema.json`, the entrypoint passes it to both `claude` invocations (the
 first run and the transient-error `claude -c` resume) with `--json-schema`, and the run's final
-stream-json `result` event carries the verdict as `structured_output`. Foundry reads the last result
-event's `structured_output` and parses it with the role's typed verdict parser
+stream-json `result` event carries the verdict as `structured_output`. Foundry reads the `structured_output` of the newest result
+event that carries one (a later verdict-less result, such as a turn started by a finished background task, is
+skipped; a last result with `is_error: true` yields none) and parses it with the role's typed verdict parser
 (`IWorkerVerdictParser`). The schema and its parser are one contract: change them in the same pull
 request.
 

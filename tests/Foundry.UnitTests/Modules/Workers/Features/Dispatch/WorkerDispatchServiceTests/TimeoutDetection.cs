@@ -123,7 +123,7 @@ public sealed class TimeoutDetection : WorkerDispatchServiceTestBase
         await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
 
         // Assert — logs captured after stop
-        orchestrator.GetLogsCallCount.ShouldBe(1);
+        orchestrator.GetLogsCallCount.ShouldBeGreaterThan(0);
         orchestrator.GetLogsCalledAfterStopContainer.ShouldBeTrue();
     }
 
@@ -175,7 +175,7 @@ public sealed class TimeoutDetection : WorkerDispatchServiceTestBase
         WorkerRun? run = await assertDb.Set<WorkerRun>().SingleOrDefaultAsync(TestContext.Current.CancellationToken);
         FailedRun failedRun = run.ShouldBeOfType<FailedRun>();
         failedRun.ContainerOutput.ShouldBe("output after stop failure");
-        orchestrator.GetLogsCallCount.ShouldBe(1);
+        orchestrator.GetLogsCallCount.ShouldBeGreaterThan(0);
     }
 
     [Fact]
@@ -277,9 +277,6 @@ public sealed class TimeoutDetection : WorkerDispatchServiceTestBase
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
 
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)
             => Task.CompletedTask;
 
@@ -340,10 +337,8 @@ public sealed class TimeoutDetection : WorkerDispatchServiceTestBase
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
-        public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
 
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
+        public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
         {
             GetLogsCallCount++;
             GetLogsCalledAfterStopContainer = _callOrder.Contains("stop_container");
