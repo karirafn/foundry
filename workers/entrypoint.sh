@@ -1533,7 +1533,7 @@ screenshot_problem() {
 
 # check_description — fills DESCRIPTION_GAPS with the gap names the run's
 # verdict in CLAUDE_OUTPUT_FILE leaves, and DESCRIPTION_GAP_LINES with one prompt
-# line per gap (one per unusable file).
+# line per gap (one per unusable file and per unanswered description item).
 check_description() {
     DESCRIPTION_GAPS=()
     DESCRIPTION_GAP_LINES=()
@@ -1571,6 +1571,24 @@ check_description() {
     done
     if [[ -n "$unusable" ]]; then
         DESCRIPTION_GAPS+=(unusable_screenshot)
+    fi
+
+    # Item Dn is the n-th description item triage listed; a count outside 1-8 is not one dispatch sends.
+    local items="${WORKER_DESCRIPTION_ITEMS:-}" id n missing=""
+    if [[ "$items" =~ ^[1-8]$ ]]; then
+        for ((n = 1; n <= items; n++)); do
+            id="D$n"
+            if jq -e --arg id "$id" \
+                '[.pullRequest.descriptionItems? | arrays | .[] | objects | select(.id == $id and ((.text | strings | length) > 0))] | length > 0' \
+                <<< "$verdict" > /dev/null; then
+                continue
+            fi
+            missing=1
+            DESCRIPTION_GAP_LINES+=("- Missing description item $id: answer it in pullRequest.descriptionItems as the system prompt lists it, or say plainly why it could not be done.")
+        done
+    fi
+    if [[ -n "$missing" ]]; then
+        DESCRIPTION_GAPS+=(missing_description_item)
     fi
 }
 
