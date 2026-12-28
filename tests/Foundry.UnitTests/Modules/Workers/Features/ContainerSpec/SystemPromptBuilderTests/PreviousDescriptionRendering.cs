@@ -128,6 +128,30 @@ public sealed class PreviousDescriptionRendering
     }
 
     [Fact]
+    public void ADescriptionWithAnswers_ShowsThemLastByIdAsData()
+    {
+        // Act
+        string prompt = BuildRevisionPrompt(
+            new RevisionTrigger.InputProvided(),
+            Describe(Minimal() with
+            {
+                DescriptionItems = [new RunDescriptionItemAnswer("D2", "Ran <smoke> & it passed."), new RunDescriptionItemAnswer("D1", "- [ ] Check the logo.")],
+            }));
+
+        // Assert
+        prompt.ShouldContain(
+            "### Notes\n\nNotes.\n\n### Required by the issue\n\n- D1: - [ ] Check the logo.\n- D2: Ran &lt;smoke&gt; &amp; it passed.\n</previous-pull-request-description>");
+    }
+
+    [Fact]
+    public void ADescriptionWithNoAnswers_HasNoRequiredByTheIssueHeading() =>
+        BuildRevisionPrompt(new RevisionTrigger.InputProvided(), Describe(Minimal())).ShouldNotContain("### Required by the issue");
+
+    [Fact]
+    public void TheCarryForwardInstruction_NamesTheDescriptionItemAnswers() =>
+        SystemPromptBuilder.PreviousDescriptionUseText.ShouldContain("`descriptionItems` answer");
+
+    [Fact]
     public void TheCarryForwardInstruction_NamesTheScreenshotsSkippedReason() =>
         SystemPromptBuilder.PreviousDescriptionUseText.ShouldContain("`screenshotsSkipped` reason");
 
