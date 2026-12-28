@@ -23,7 +23,6 @@ internal sealed class DockerWorkerOrchestrator(IDockerContainerRuntime runtime) 
     private const long BytesPerMegabyte = 1024L * 1024L;
     private const long NanoCpusPerCpu = 1_000_000_000L;
     private const int DockerErrorMessageMaxLength = 500;
-    private const int ContainerOutputMaxBytes = 65_536;
 
     /// <summary>
     /// How long a stopped worker gets between SIGTERM and SIGKILL. The entrypoint uses it to stop claude, commit the
@@ -307,23 +306,6 @@ internal sealed class DockerWorkerOrchestrator(IDockerContainerRuntime runtime) 
         {
             yield return SecretRedactor.Redact(line);
         }
-    }
-
-    public async Task<string?> GetLogsAsync(
-        string containerId,
-        int tailLines,
-        CancellationToken cancellationToken)
-    {
-        string? raw = await runtime.GetLogsAsync(containerId, tailLines, cancellationToken);
-        if (raw is null)
-        {
-            return null;
-        }
-
-        string redacted = SecretRedactor.Redact(raw);
-        return redacted.Length > ContainerOutputMaxBytes
-            ? redacted[^ContainerOutputMaxBytes..]
-            : redacted;
     }
 
     public async Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)

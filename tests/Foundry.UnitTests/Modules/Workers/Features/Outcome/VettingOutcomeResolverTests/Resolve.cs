@@ -76,6 +76,20 @@ public sealed class Resolve
     }
 
     [Fact]
+    public void WhenAVerdictIsFollowedByAVerdictLessSuccessfulResult_ResolvesAsTheVerdict()
+    {
+        // Arrange
+        string output = ResultLine("""{"verdict": "dismiss", "reason": "Already done.", "files": ["src/A.cs"], "friction": []}""") + "\n"
+            + """{"type":"result","subtype":"success","is_error":false,"result":"Background task finished."}""";
+
+        // Act
+        WorkerOutcome outcome = _sut.Resolve(CreateVettingRun([]), Exited(0), output);
+
+        // Assert
+        outcome.ShouldBeOfType<WorkerOutcome.VettingCompleted>().Verdict.Verdict.ShouldBe(SuggestionVettingVerdicts.Dismiss);
+    }
+
+    [Fact]
     public void WhenAReworkCitesOnlySuppliedEvidence_CompletesWithIt()
     {
         // Act

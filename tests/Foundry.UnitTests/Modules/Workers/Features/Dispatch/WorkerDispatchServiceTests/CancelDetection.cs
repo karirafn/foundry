@@ -186,7 +186,7 @@ public sealed class CancelDetection : WorkerDispatchServiceTestBase
         await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        orchestrator.CallOrder.ShouldBe(["stop_container", "get_logs", "stop_and_remove"]);
+        orchestrator.CallOrder.ShouldBe(["stop_container", "get_logs", "get_logs", "stop_and_remove"]);
         FailedRun failed = (await LoadSingleRunAsync()).ShouldBeOfType<FailedRun>();
         failed.ContainerOutput.ShouldBe("partial output");
     }
@@ -378,9 +378,6 @@ public sealed class CancelDetection : WorkerDispatchServiceTestBase
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
         {
             _callOrder.Add("get_logs");
             return Task.FromResult(logs);

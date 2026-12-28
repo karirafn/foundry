@@ -120,20 +120,6 @@ public sealed class WhenContainerEmitsLineSplitIntoPartialLogMessages : IAsyncLi
     }
 
     [Fact]
-    public async Task GetLogsAsync_ReturnsTheStdoutLineByteExactAndTheStderrLine()
-    {
-        // Arrange
-        Assert.SkipUnless(_daemonReachable, "Docker daemon is not reachable.");
-        DockerContainerRuntime sut = _sut.ShouldNotBeNull();
-
-        // Act
-        string? log = await sut.GetLogsAsync(_containerId.ShouldNotBeNull(), 100, TestContext.Current.CancellationToken);
-
-        // Assert
-        AssertLines(log.ShouldNotBeNull().Split('\n', StringSplitOptions.RemoveEmptyEntries));
-    }
-
-    [Fact]
     public async Task GetAllLogsAsync_ReturnsTheStdoutLineByteExactAndTheStderrLine()
     {
         // Arrange

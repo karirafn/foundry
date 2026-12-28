@@ -967,7 +967,7 @@ fi
 is_transient_api_error() {
     local output="$1"
 
-    # Extract the last result event line — mirrors ExtractLastResultLine in
+    # Extract the last result event line — mirrors the last result event Parse reads in
     # ContainerOutputParser.cs.  The "type" key is not necessarily first in
     # the object, so match it anywhere on a line that starts with '{'.
     local last_json_line
@@ -1143,8 +1143,8 @@ finalize_run() {
 # once the reader sees a result event followed by no stdout line for
 # CLAUDE_POST_RESULT_IDLE_SECONDS, it stops claude's process group (TERM, then
 # KILL after CLAUDE_STOP_TIMEOUT_SECONDS) and the run exits with the status the
-# LAST result reports: 0 for "is_error": false, otherwise 1 — the same result
-# whose structured_output RunVerdictReader reads.  Any later stream line (a
+# LAST result reports: 0 for "is_error": false, otherwise 1.  RunVerdictReader
+# reads the verdict from the newest result that carries a structured_output.  Any later stream line (a
 # finished background task starting a new turn) cancels the timer; only the
 # next result starts it again.  A run that never writes a result is left to
 # Foundry's TimeoutMinutes.  claude runs in its own process group (setsid) so

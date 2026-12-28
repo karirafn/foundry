@@ -346,14 +346,6 @@ internal sealed class DockerContainerRuntime(
         }
     }
 
-    public Task<string?> GetLogsAsync(
-        string containerId,
-        int tailLines,
-        CancellationToken cancellationToken)
-    {
-        return ReadLogsAsync(containerId, tailLines.ToString(CultureInfo.InvariantCulture), cancellationToken);
-    }
-
     public Task<string?> GetAllLogsAsync(
         string containerId,
         CancellationToken cancellationToken)

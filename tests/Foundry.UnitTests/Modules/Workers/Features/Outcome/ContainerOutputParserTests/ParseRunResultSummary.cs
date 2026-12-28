@@ -367,7 +367,7 @@ public sealed class ParseRunResultSummary
     }
 
     [Fact]
-    public void WhenTwoResultEvents_LastResultWins()
+    public void WhenTwoResultEvents_TextFromLastAndDurationAndTurnsSummed()
     {
         // Arrange
         string log = """
@@ -383,9 +383,9 @@ public sealed class ParseRunResultSummary
         // Assert
         RunResultSummary summary = result.ShouldNotBeNull();
         summary.ShouldSatisfyAllConditions(
-            () => summary.NumTurns.ShouldBe(7),
+            () => summary.NumTurns.ShouldBe(9),
             () => summary.ResultText.ShouldBe("Second."),
-            () => summary.DurationMs.ShouldBe(900));
+            () => summary.DurationMs.ShouldBe(1000));
     }
 
     [Fact]
@@ -402,5 +402,119 @@ public sealed class ParseRunResultSummary
 
         // Assert
         result.ShouldBeNull();
+    }
+
+    [Fact]
+    public void WhenResultEventsShareANonEmptyUuid_DurationAndTurnsCountTheEventOnce()
+    {
+        // Arrange
+        string log = """
+            {"type":"result","uuid":"u1","duration_ms":100,"num_turns":2,"result":"A"}
+            {"type":"result","uuid":"u2","duration_ms":10,"num_turns":1,"result":"B"}
+            {"type":"result","uuid":"u1","duration_ms":100,"num_turns":2,"result":"A"}
+            """;
+
+        // Act
+        RunResultSummary summary = _sut.ParseRunResultSummary(log).ShouldNotBeNull();
+
+        // Assert
+        summary.ShouldSatisfyAllConditions(
+            () => summary.DurationMs.ShouldBe(110),
+            () => summary.NumTurns.ShouldBe(3));
+    }
+
+    [Fact]
+    public void WhenResultEventsHaveNoOrEmptyUuid_EachIsCounted()
+    {
+        // Arrange
+        string log = """
+            {"type":"result","duration_ms":100,"num_turns":2}
+            {"type":"result","uuid":"","duration_ms":100,"num_turns":2}
+            {"type":"result","duration_ms":100,"num_turns":2}
+            """;
+
+        // Act
+        RunResultSummary summary = _sut.ParseRunResultSummary(log).ShouldNotBeNull();
+
+        // Assert
+        summary.ShouldSatisfyAllConditions(
+            () => summary.DurationMs.ShouldBe(300),
+            () => summary.NumTurns.ShouldBe(6));
+    }
+
+    [Fact]
+    public void WhenTheSumsExceedTheFieldRange_TheFieldMaximumIsStored()
+    {
+        // Arrange
+        string log = $$"""
+            {"type":"result","duration_ms":{{long.MaxValue}},"num_turns":{{int.MaxValue}}}
+            {"type":"result","duration_ms":5,"num_turns":5}
+            """;
+
+        // Act
+        RunResultSummary summary = _sut.ParseRunResultSummary(log).ShouldNotBeNull();
+
+        // Assert
+        summary.ShouldSatisfyAllConditions(
+            () => summary.DurationMs.ShouldBe(long.MaxValue),
+            () => summary.NumTurns.ShouldBe(int.MaxValue));
+    }
+
+    [Fact]
+    public void WhenALaterEventReportsZeroCost_CostAndTokensComeTogetherFromTheNewestNonZeroEvent()
+    {
+        // Arrange
+        string log = """
+            {"type":"result","total_cost_usd":0.5,"modelUsage":{"m":{"inputTokens":10,"outputTokens":20,"cacheReadInputTokens":30,"cacheCreationInputTokens":40}}}
+            {"type":"result","total_cost_usd":1.5,"modelUsage":{"m":{"inputTokens":11,"outputTokens":21,"cacheReadInputTokens":31,"cacheCreationInputTokens":41}}}
+            {"type":"result","total_cost_usd":0,"modelUsage":{"m":{"inputTokens":1,"outputTokens":2,"cacheReadInputTokens":3,"cacheCreationInputTokens":4}},"result":"Last"}
+            """;
+
+        // Act
+        RunResultSummary summary = _sut.ParseRunResultSummary(log).ShouldNotBeNull();
+
+        // Assert
+        summary.ShouldSatisfyAllConditions(
+            () => summary.TotalCostUsd.ShouldBe(1.5m),
+            () => summary.InputTokens.ShouldBe(11),
+            () => summary.OutputTokens.ShouldBe(21),
+            () => summary.ResultText.ShouldBe("Last"));
+    }
+
+    [Fact]
+    public void WhenEveryEventReportsZeroCost_CostAndTokensComeFromTheLastEvent()
+    {
+        // Arrange
+        string log = """
+            {"type":"result","total_cost_usd":0,"modelUsage":{"m":{"inputTokens":10,"outputTokens":20}}}
+            {"type":"result","total_cost_usd":0,"modelUsage":{"m":{"inputTokens":1,"outputTokens":2}}}
+            """;
+
+        // Act
+        RunResultSummary summary = _sut.ParseRunResultSummary(log).ShouldNotBeNull();
+
+        // Assert
+        summary.ShouldSatisfyAllConditions(
+            () => summary.TotalCostUsd.ShouldBe(0m),
+            () => summary.InputTokens.ShouldBe(1),
+            () => summary.OutputTokens.ShouldBe(2));
+    }
+
+    [Fact]
+    public void WhenResultEventsCarryADockerTimestampPrefix_TheyAreSummed()
+    {
+        // Arrange
+        string log = """
+            2026-06-29T21:24:05.123456789Z {"type":"result","duration_ms":100,"num_turns":2}
+            2026-06-29T21:25:05.123456789Z {"type":"result","duration_ms":50,"num_turns":1}
+            """;
+
+        // Act
+        RunResultSummary summary = _sut.ParseRunResultSummary(log).ShouldNotBeNull();
+
+        // Assert
+        summary.ShouldSatisfyAllConditions(
+            () => summary.DurationMs.ShouldBe(150),
+            () => summary.NumTurns.ShouldBe(3));
     }
 }

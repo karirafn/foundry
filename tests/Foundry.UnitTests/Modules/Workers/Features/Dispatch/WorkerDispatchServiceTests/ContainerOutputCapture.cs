@@ -134,7 +134,86 @@ public sealed class ContainerOutputCapture : WorkerDispatchServiceTestBase
         failedRun.ShouldSatisfyAllConditions(
             () => failedRun.ContainerOutput.ShouldNotBeNull().ShouldEndWith(tail),
             () => failedRun.ContainerOutput!.ShouldNotStartWith("HEAD"),
-            () => failedRun.ContainerOutput!.Length.ShouldBe(65_536));
+            () => failedRun.ContainerOutput!.Length.ShouldBeLessThanOrEqualTo(65_536));
+    }
+
+    private async Task<string> CaptureOutputAsync(string log)
+    {
+        SeedActiveRun("container-output-capture");
+        WorkerStatus failedStatus = new(IsRunning: false, ExitCode: 1, FinishedAt: DateTimeOffset.UtcNow);
+        DispatchAndPublishTicker sut = BuildService(new LogCapturingStub(status: failedStatus, logs: log));
+
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        await using FoundryDbContext assertDb = CreateDbContext();
+        WorkerRun? run = await assertDb.Set<WorkerRun>().SingleOrDefaultAsync(TestContext.Current.CancellationToken);
+
+        return run.ShouldBeOfType<FailedRun>().ContainerOutput.ShouldNotBeNull();
+    }
+
+    private static string ResultEvent(string marker, string prefix = "") =>
+        prefix + $$$"""{"type":"result","subtype":"success","is_error":false,"result":"{{{marker}}}","structured_output":{"outcome":"done"}}""" + "\n";
+
+    private static string Filler(int lines) => string.Concat(Enumerable.Repeat(new string('x', 99) + "\n", lines));
+
+    [Fact]
+    public async Task WhenTheLogFitsTheCapturedLength_ItIsStoredUnchanged()
+    {
+        // Arrange
+        string log = ResultEvent("EARLY") + Filler(600);
+
+        // Act
+        string output = await CaptureOutputAsync(log);
+
+        // Assert
+        output.ShouldBe(log);
+    }
+
+    [Fact]
+    public async Task WhenALongLogHoldsAResultEventBeforeTheTail_ItIsKeptInLogOrderAheadOfTheTailOnce()
+    {
+        // Arrange
+        string timestamp = "2026-06-29T21:24:05.123456789Z ";
+        string early = ResultEvent("EARLY", timestamp);
+        string newest = ResultEvent("LATE", timestamp);
+        string log = early + Filler(300) + newest + Filler(700) + ResultEvent("LAST");
+
+        // Act
+        string output = await CaptureOutputAsync(log);
+
+        // Assert
+        output.ShouldSatisfyAllConditions(
+            () => output.ShouldStartWith(early + newest),
+            () => output.ShouldEndWith(log[^30_000..]),
+            () => output.Length.ShouldBeLessThanOrEqualTo(65_536),
+            () => output.Split("\"EARLY\"").Length.ShouldBe(2),
+            () => output.Split("\"LAST\"").Length.ShouldBe(2));
+    }
+
+    [Fact]
+    public async Task WhenKeptResultEventsExceedTheirBudget_TheNewestAreKeptAndTheEventThatDoesNotFitEndsTheSelection()
+    {
+        // Arrange — each big event is about 10,000 characters, so three fit the 32,768 budget and the fourth does not;
+        // the small older event would still fit, but the selection has already ended.
+        static string Big(string marker) => ResultEvent(marker).Replace("\"result\":\"" + marker + "\"", "\"result\":\"" + marker + new string('y', 10_000) + "\"", StringComparison.Ordinal);
+        string kept = Big("E2") + Big("E3") + Big("E4");
+        string log = ResultEvent("E0") + Big("E1") + kept + Filler(700);
+
+        // Act
+        string output = await CaptureOutputAsync(log);
+
+        // Assert
+        string tail = output[kept.Length..];
+        output.ShouldSatisfyAllConditions(
+            () => output.ShouldStartWith(kept),
+            () => log.ShouldEndWith(tail),
+            () => log[log.Length - tail.Length - 1].ShouldBe('\n'),
+            () => output.ShouldNotContain("\"E0"),
+            () => output.ShouldNotContain("\"E1"),
+            () => output.ShouldContain("\"E2"),
+            () => output.ShouldContain("\"E3"),
+            () => output.ShouldContain("\"E4"),
+            () => output.Length.ShouldBeLessThanOrEqualTo(65_536));
     }
 
     [Fact]
@@ -150,7 +229,7 @@ public sealed class ContainerOutputCapture : WorkerDispatchServiceTestBase
         await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
 
         // Assert — logs captured before container stopped
-        orchestrator.GetLogsCallCount.ShouldBe(1);
+        orchestrator.GetLogsCallCount.ShouldBeGreaterThan(0);
         orchestrator.GetLogsCalledBeforeStop.ShouldBeTrue();
     }
 
@@ -201,9 +280,6 @@ public sealed class ContainerOutputCapture : WorkerDispatchServiceTestBase
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
         {
             GetLogsCallCount++;
             GetLogsCalledBeforeStop = !_stopCalled;

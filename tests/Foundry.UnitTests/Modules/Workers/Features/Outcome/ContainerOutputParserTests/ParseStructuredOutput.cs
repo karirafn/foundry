@@ -127,4 +127,87 @@ public sealed class ParseStructuredOutput
         // Assert
         output.ShouldNotBeNull()["questions"].ShouldBeOfType<JsonArray>().Count.ShouldBe(100);
     }
+
+    private const string Done = """{"type":"result","is_error":false,"result":"Done","structured_output":{"outcome":"done"}}""";
+    private const string NeedsInput = """{"type":"result","is_error":false,"result":"Blocked","structured_output":{"outcome":"needs_input"}}""";
+    private const string VerdictLess = """{"type":"result","subtype":"success","is_error":false,"result":"Background task finished."}""";
+
+    private string? Outcome(params string[] lines) =>
+        _sut.ParseStructuredOutput(string.Join('\n', lines))?["outcome"]?.GetValue<string>();
+
+    [Fact]
+    public void WhenALaterSuccessfulResultCarriesNoStructuredOutput_ReturnsTheEarlierVerdict()
+    {
+        // Act
+        string? outcome = Outcome(Done, """{"type":"system","subtype":"task_notification"}""", VerdictLess);
+
+        // Assert
+        outcome.ShouldBe("done");
+    }
+
+    [Fact]
+    public void WhenALaterSuccessfulResultCarriesAnUnusableStructuredOutput_ReturnsTheEarlierVerdict()
+    {
+        // Act
+        string? outcome = Outcome(Done, """{"type":"result","is_error":false,"result":"x","structured_output":"done"}""");
+
+        // Assert
+        outcome.ShouldBe("done");
+    }
+
+    [Fact]
+    public void WhenTheLastResultIsAnErrorWithoutStructuredOutput_ReturnsNullWhateverEarlierEventsCarry()
+    {
+        // Act
+        string? outcome = Outcome(Done, """{"type":"result","is_error":true,"result":"API Error"}""");
+
+        // Assert
+        outcome.ShouldBeNull();
+    }
+
+    [Fact]
+    public void WhenTheLastResultIsAnErrorCarryingStructuredOutput_ReturnsNull()
+    {
+        // Act
+        string? outcome = Outcome(Done, """{"type":"result","is_error":true,"result":"API Error","structured_output":{"outcome":"needs_input"}}""");
+
+        // Assert
+        outcome.ShouldBeNull();
+    }
+
+    [Fact]
+    public void WhenTheFirstRunReturnedAVerdictBeforeATransientErrorAndTheResumeReturnsOne_ReturnsTheResumes()
+    {
+        // Act
+        string? outcome = Outcome(
+            NeedsInput,
+            """{"type":"result","is_error":true,"api_error_status":503,"result":"API Error"}""",
+            Done);
+
+        // Assert
+        outcome.ShouldBe("done");
+    }
+
+    [Fact]
+    public void WhenANewerVerdictDiffersFromAnEarlierOne_ReturnsTheNewer()
+    {
+        // Act
+        string? doneThenNeedsInput = Outcome(Done, NeedsInput);
+        string? needsInputThenDone = Outcome(NeedsInput, Done);
+
+        // Assert
+        (doneThenNeedsInput, needsInputThenDone).ShouldBe(("needs_input", "done"));
+    }
+
+    [Fact]
+    public void WhenResultEventsCarryADockerTimestampPrefix_SkipsTheVerdictLessOneAndReturnsTheVerdict()
+    {
+        // Act
+        string? outcome = Outcome(
+            "2026-06-29T21:24:05.123456789Z " + Done,
+            "2026-06-29T21:25:05.123456789Z " + VerdictLess);
+
+        // Assert
+        outcome.ShouldBe("done");
+    }
 }

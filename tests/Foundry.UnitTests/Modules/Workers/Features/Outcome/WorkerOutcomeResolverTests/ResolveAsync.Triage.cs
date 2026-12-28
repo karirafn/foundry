@@ -70,6 +70,27 @@ public sealed partial class ResolveAsync
             .Verdict.ShouldBe(new TriageVerdict.Ready(TriageIssueKind.Bug, [], ImplementDemand.Routine, "none", ScreenshotRequirement.None, "none"));
     }
 
+    [Fact]
+    public async Task WhenAVerdictIsFollowedByAVerdictLessSuccessfulResult_ResolvesAsTheVerdict()
+    {
+        // Arrange
+        WorkerOutcomeResolver sut = BuildTriageResolver();
+        string output = ReadyOutput + "\n"
+            + """{"type":"result","subtype":"success","is_error":false,"result":"Background task finished."}""";
+
+        // Act
+        WorkerOutcome outcome = await sut.ResolveAsync(
+            CreateTriageRun(),
+            Exited(0),
+            output,
+            verdict: null,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        outcome.ShouldBeOfType<WorkerOutcome.TriageCompleted>()
+            .Verdict.ShouldBe(new TriageVerdict.Ready(TriageIssueKind.Bug, [], ImplementDemand.Routine, "none", ScreenshotRequirement.None, "none"));
+    }
+
     [Theory]
     [InlineData("""{"question":"Which cap?","decision":" ","ground":"settled_business","evidence":["src/Retry.cs:8"]}""")]
     [InlineData("""{"question":"Which cap?","decision":"Three.","ground":"unknown","evidence":["src/Retry.cs:8"]}""")]

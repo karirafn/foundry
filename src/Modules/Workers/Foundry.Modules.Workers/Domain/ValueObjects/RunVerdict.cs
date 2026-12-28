@@ -3,7 +3,7 @@ using Foundry.Modules.Workers.Contracts;
 namespace Foundry.Modules.Workers.Domain.ValueObjects;
 
 /// <summary>
-/// How a worker run's schema-validated verdict (ADR 0094) was read from its final result event.
+/// How a worker run's schema-validated verdict (ADR 0094) was read from the newest result event that carries one.
 /// Recorded only for a run that exited 0 and whose role has a verdict.
 /// </summary>
 public enum RunVerdictStatus
@@ -14,7 +14,7 @@ public enum RunVerdictStatus
     /// <summary>The role needs answers from a person before the work can continue.</summary>
     NeedsInput,
 
-    /// <summary>The final result event carried no <c>structured_output</c>.</summary>
+    /// <summary>No result event carried a <c>structured_output</c> object.</summary>
     Missing,
 
     /// <summary>The <c>structured_output</c> failed the role's typed verdict parse.</summary>

@@ -281,9 +281,6 @@ public sealed class ReapOrphanedDataRootVolumes
             CancellationToken cancellationToken)
             => _inner.StreamLogsAsync(containerId, cancellationToken);
 
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
-            => _inner.GetLogsAsync(containerId, tailLines, cancellationToken);
-
         public Task<string?> GetAllLogsAsync(string containerId, CancellationToken cancellationToken)
             => _inner.GetAllLogsAsync(containerId, cancellationToken);
 

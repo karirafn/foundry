@@ -153,7 +153,7 @@ public sealed class WhenStartedWithWorkerHardening : IAsyncLifetime
 
         // Act
         string containerId = await StartAndWaitForExitAsync(sut);
-        string output = await sut.GetLogsAsync(containerId, tailLines: 100, TestContext.Current.CancellationToken) ?? string.Empty;
+        string output = await sut.GetFullLogAsync(containerId, TestContext.Current.CancellationToken) ?? string.Empty;
 
         // Assert
         string[] lines = [.. output
@@ -179,7 +179,7 @@ public sealed class WhenStartedWithWorkerHardening : IAsyncLifetime
 
         // Act
         string containerId = await StartAndWaitForExitAsync(sut);
-        string output = await sut.GetLogsAsync(containerId, tailLines: 100, TestContext.Current.CancellationToken) ?? string.Empty;
+        string output = await sut.GetFullLogAsync(containerId, TestContext.Current.CancellationToken) ?? string.Empty;
 
         // Assert
         string[] lines = [.. output
