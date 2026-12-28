@@ -214,6 +214,7 @@ if (!isDocGeneration)
 
     await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
     FoundryDbContext dbContext = scope.ServiceProvider.GetRequiredService<FoundryDbContext>();
+    await MigrationHistoryGuard.EnsureNoUnknownMigrationsAsync(dbContext.Database, app.Lifetime.ApplicationStopping);
     await dbContext.Database.MigrateAsync(app.Lifetime.ApplicationStopping);
     await scope.ServiceProvider.ReEncryptLegacyCiphertextAsync(
         dbContext,
