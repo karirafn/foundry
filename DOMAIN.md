@@ -161,7 +161,7 @@ The commits a worker run produced: those reachable from the run tip but from nei
 
 ## Checks Script
 
-A repository's own `.foundry/checks.sh`, the commands that build, test and lint it ([ADR 0146](docs/adr/0146-foundry-runs-a-repositorys-checks-itself-where-githubs-plan-offers-no-branch-rules.md)). Foundry runs it with `bash` from the repository root of the checked commit, in the worker image, with no provider token and no Claude credential. Its exit code is the verdict, so a tool it needs must fail with exit 127 rather than be skipped.
+A repository's own `.foundry/checks.sh`, the commands that build, test and lint it ([ADR 0146](docs/adr/0146-foundry-runs-a-repositorys-checks-itself-where-githubs-plan-offers-no-branch-rules.md)). Foundry runs it with `bash` from the repository root of the checked commit, in the worker image, with no provider token and no Claude credential. Its exit code is the verdict, so a tool it needs must fail with exit 127 rather than be skipped. An implement run executes it only when the run adds or changes it; a [Checks Run](#checks-run) executes it on every checked head.
 
 ## Checks Run
 
