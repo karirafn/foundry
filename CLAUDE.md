@@ -88,7 +88,7 @@ src/Modules/
 
 ### Database
 
-SQLite via EF Core. Data stored in `data/foundry.db` (configurable via connection string).
+SQLite via EF Core. Data stored in `data/foundry.db` (configurable via connection string). A migration merged to `main` keeps its id and stays in the build: removing or renaming it makes every existing install refuse to start, because startup rejects a database with applied migrations the build does not contain.
 
 ### Integration Events & Outbox
 
