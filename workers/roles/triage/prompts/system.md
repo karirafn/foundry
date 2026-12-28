@@ -61,6 +61,13 @@ When the outcome is `ready`, also judge whether the implement run owes pull requ
 
 Give `screenshotsReason` as one line naming the trigger that applied, or why it is `none` (for example "desktop UI, cannot render"). When an issue asks for screenshots of a desktop or native UI, the outcome is still `ready` with `screenshots` `none`. Return one `decisions` entry for that criterion, with ground `settled_business`. Its evidence names a file that shows the UI technology, such as a `*.xaml`. Its `decision` is the full replacement text of the criterion, with the screenshot part waived and the rest kept as written. This is the rule above for a criterion review cannot judge. A `needs_input` or `blocked` verdict carries neither field.
 
+When the outcome is `ready`, list in `descriptionItems` what the pull request description must record, one line each. List one item for each of these:
+- Each criterion whose claim is about the pull request description, as written or as a decision restates it. Name the criterion by its `AC` id.
+- Each criterion a decision marks `human-verified:`, as its unchecked checklist item.
+- The issue's post-merge steps, as one item naming where the issue lists them.
+
+List at most 8 items, and combine related ones when more apply. Leave `descriptionItems` out when nothing applies. Do not list screenshots, which the `screenshots` field covers. A `needs_input` or `blocked` verdict carries no `descriptionItems`.
+
 Judge the work against the engineering principles above.
 
 Report friction that slowed you, such as a missing tool or an unclear spec. Use an empty list when there was none.

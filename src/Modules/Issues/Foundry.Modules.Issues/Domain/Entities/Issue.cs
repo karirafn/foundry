@@ -233,6 +233,13 @@ public abstract class Issue : AggregateRoot<IssueId>, IStateMachine<Issue>
         TriageVerdict is TriageVerdict.Ready ready ? ready.Screenshots : ScreenshotRequirement.None;
 
     /// <summary>
+    /// What the issue's implement runs' pull request descriptions must record: the latest ready verdict's items. No
+    /// verdict, or a needs-input or blocked one, lists none.
+    /// </summary>
+    public IReadOnlyList<string> DescriptionItems =>
+        TriageVerdict is TriageVerdict.Ready ready ? ready.DescriptionItems : [];
+
+    /// <summary>
     /// The issue's most recent review verdict (ADR 0113), or <see langword="null"/> when no review completed. Carried
     /// through every transition with the shared properties, so a later review of an unchanged change can carry it.
     /// </summary>

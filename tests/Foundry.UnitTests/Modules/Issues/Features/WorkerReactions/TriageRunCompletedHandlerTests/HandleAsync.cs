@@ -155,6 +155,34 @@ public sealed class HandleAsync : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhenReadyWithDescriptionItems_TheRecordedVerdictCarriesThemInOrder()
+    {
+        // Arrange
+        WorkerRunId workerRunId = WorkerRunId.New();
+        TriageInProgressIssue triaging = Seed(new IssueBuilder().WithWorkerRunId(workerRunId).TriageInProgress());
+
+        // Act
+        await _sut.HandleAsync(
+            new TriageRunCompleted(
+                triaging.Id.Value,
+                workerRunId,
+                new TriageResult.Ready(
+                    TriageKind.Feature,
+                    [],
+                    ImplementDemand.Routine,
+                    "none",
+                    ScreenshotRequirement.None,
+                    "none",
+                    ["The post-merge steps under Notes.", "The commands run (AC 8)."]),
+                DecidedAt),
+            CancellationToken.None);
+
+        // Assert
+        (await ReloadAsync(triaging)).TriageVerdict.ShouldBeOfType<TriageVerdict.Ready>().DescriptionItems
+            .ShouldBe(["The post-merge steps under Notes.", "The commands run (AC 8)."]);
+    }
+
+    [Fact]
     public async Task WhenReadyWithOpenBlockers_TheIssueIsBlocked()
     {
         // Arrange
