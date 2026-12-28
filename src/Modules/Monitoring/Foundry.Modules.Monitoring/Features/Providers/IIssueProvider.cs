@@ -541,6 +541,18 @@ internal interface IIssueProvider
         => Task.FromResult(Result.Fail(CiJobRetryErrors.NotSupported()));
 
     /// <summary>
+    /// Reads the files the pull/merge request at <paramref name="pullRequestUrl"/> changes, every page, with the head
+    /// the list describes. A list the provider truncated, or one without a plain expected count, is not complete.
+    /// </summary>
+    /// <remarks>Providers without a changed-paths read keep this default, which fails with
+    /// <see cref="TrackerReadErrors.NotSupportedCode"/> without any provider call.</remarks>
+    Task<Result<ChangedPaths>> GetChangedPathsAsync(
+        RepositorySlug slug,
+        string pullRequestUrl,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<ChangedPaths>.Fail(TrackerReadErrors.NotSupported()));
+
+    /// <summary>
     /// Merges the pull request Foundry opened, pinned to <paramref name="expectedHeadSha"/>, the head its checks
     /// gate verified (ADR 0105). A <c>Result</c> failure is transient (5xx, timeout, rate limit) and retried;
     /// every <see cref="MergeRequestOutcome"/> is a definite answer.

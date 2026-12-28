@@ -32,4 +32,10 @@ public static class MergeSkipReasons
     /// undoes a person's re-draft, so it attempts no merge.
     /// </summary>
     public const string Draft = "draft";
+
+    /// <summary>
+    /// The pull request changes a CI file, or its full changed-file list could not be read; human review is the gate
+    /// for CI/CD files (ADR 0100).
+    /// </summary>
+    public const string CiFiles = "ci_files";
 }

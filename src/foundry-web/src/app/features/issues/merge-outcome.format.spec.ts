@@ -8,6 +8,7 @@ describe('formatMergeSkippedReason', () => {
     ['provider_error', 'provider error'],
     ['fell_behind', 'fell behind'],
     ['catch_up_failed', 'catch-up failed'],
+    ['ci_files', 'changes CI files'],
   ])('labels %s as %s', (reason, label) => {
     expect(formatMergeSkippedReason(reason)).toBe(label);
   });
