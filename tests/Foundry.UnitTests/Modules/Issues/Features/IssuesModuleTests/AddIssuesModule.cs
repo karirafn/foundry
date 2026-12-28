@@ -141,6 +141,18 @@ public sealed class AddIssuesModule : IAsyncDisposable
     }
 
     [Fact]
+    public void WhenServicesRegistered_ChecksRetriedBeforeFixHandlerResolvable()
+    {
+        // Arrange & Act
+        using IServiceScope scope = _serviceProvider.CreateScope();
+
+        // Assert
+        IIntegrationEventHandler<ChecksRetriedBeforeFix> handler =
+            scope.ServiceProvider.GetRequiredService<IIntegrationEventHandler<ChecksRetriedBeforeFix>>();
+        handler.ShouldBeOfType<ChecksRetriedBeforeFixHandler>();
+    }
+
+    [Fact]
     public void WhenServicesRegistered_IssueDetailsChangedHandlerResolvable()
     {
         // Arrange & Act
