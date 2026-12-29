@@ -1,6 +1,7 @@
 using Docker.DotNet;
 using Docker.DotNet.Models;
 
+using Foundry.IntegrationTests.Shared.Infrastructure.Docker;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.ContainerSpec;
@@ -24,9 +25,7 @@ public sealed class WhenStartedWithRootlessDindAllowanceSet : IAsyncLifetime
 {
     // Alpine rather than busybox: like the worker image, it ships /tmp and /var/tmp as sticky 1777 directories, which
     // the anonymous volumes inherit. Busybox has no /var/tmp, so the daemon would create the mount point as 0755.
-    private const string ImageRepository = "alpine";
-    private const string ImageTag = "latest";
-    private const string Image = $"{ImageRepository}:{ImageTag}";
+    private string _image = string.Empty;
     private const string WorkerRunIdLabel = "foundry.worker-run-id";
     private static readonly string[] TempDirectories = ["/tmp", "/var/tmp"];
 
@@ -58,7 +57,7 @@ public sealed class WhenStartedWithRootlessDindAllowanceSet : IAsyncLifetime
             return;
         }
 
-        await PullImageIfAbsentAsync();
+        _image = await TestImages.EnsureAsync(_dockerClient.Images, TestImage.Alpine, TestContext.Current.CancellationToken);
 
         DockerContainerRuntime runtime = new(
             _dockerClient.Containers,
@@ -183,7 +182,7 @@ public sealed class WhenStartedWithRootlessDindAllowanceSet : IAsyncLifetime
     // Composed as WorkerRunStart composes it: the hardened baseline, then the DinD relaxations.
     private WorkerContainerSpec BuildDindSpec(IReadOnlyList<string> command) =>
         WorkerHardeningSpec.Apply(new(
-            Image: Image,
+            Image: _image,
             EnvironmentVariables: new Dictionary<string, string>(),
             Labels: new Dictionary<string, string> { [WorkerRunIdLabel] = _runId.Value.ToString() },
             Command: command)
@@ -311,28 +310,5 @@ public sealed class WhenStartedWithRootlessDindAllowanceSet : IAsyncLifetime
         {
             return false;
         }
-    }
-
-    private async Task PullImageIfAbsentAsync()
-    {
-        try
-        {
-            await _dockerClient!.Images.InspectImageAsync(Image, TestContext.Current.CancellationToken);
-            return;
-        }
-        catch (DockerImageNotFoundException)
-        {
-            // Not cached locally — pull below.
-        }
-
-        await _dockerClient!.Images.CreateImageAsync(
-            new ImagesCreateParameters
-            {
-                FromImage = ImageRepository,
-                Tag = ImageTag,
-            },
-            authConfig: null,
-            progress: new Progress<JSONMessage>(),
-            cancellationToken: TestContext.Current.CancellationToken);
     }
 }
