@@ -3,7 +3,7 @@
     <article class="issue-page" [attr.aria-labelledby]="titleId">
       <nav class="issue-page__crumbs" aria-label="Breadcrumb">
         <ol>
-          <li><a [routerLink]="origin.route">{{ origin.label }}</a></li>
+          <li><a [href]="originHref" (click)="followOrigin($event)">{{ origin.label }}</a></li>
           <li aria-current="page">
             @if (notFound()) {
               Not found

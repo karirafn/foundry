@@ -94,6 +94,26 @@ export class IssuePageComponent implements OnInit {
     originOf(this._router.getCurrentNavigation()?.extras.state ?? this._location.getState())
   ];
 
+  protected readonly originHref: string = this._location.prepareExternalUrl(this.origin.route);
+
+  /**
+   * A plain click on a breadcrumb whose history entry was opened from History goes back, so the list
+   * keeps its scroll position as it does on browser Back; the router only restores it on a backward
+   * navigation. The entry's state is read at click time because the component is reused when the id
+   * changes, and then the entry before this one is not the list. Modified and middle clicks are left to the browser.
+   */
+  protected followOrigin(event: MouseEvent): void {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    if (originOf(this._location.getState()) === 'history') {
+      this._location.back();
+      return;
+    }
+    void this._router.navigateByUrl(this.origin.route);
+  }
+
   /** The loaded detail of this page's issue, or null while it loads. */
   protected readonly detail: Signal<IssueDetail | null> = computed(() => {
     const detail = this.issueService.issueDetail();
