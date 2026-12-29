@@ -12,16 +12,17 @@ internal sealed class IssueProviderFactory(
     GitHubJobLogClient gitHubJobLogClient,
     GitLabHttpClient gitLabHttpClient,
     ActionableFeedbackPolicy feedbackPolicy,
-    WriteAccessCommentFilter writeAccessFilter) : IIssueProviderFactory
+    WriteAccessCommentFilter writeAccessFilter,
+    IssueTextAcceptance textAcceptance) : IIssueProviderFactory
 {
     public IIssueProvider CreateProvider(Credential credential, string token)
     {
         return credential switch
         {
             GitHubCredential gitHub => new GitHubIssueProvider(
-                gitHubHttpClient, gitHubJobLogClient, feedbackPolicy, writeAccessFilter, token, gitHub.ApiBaseUrl),
+                gitHubHttpClient, gitHubJobLogClient, feedbackPolicy, writeAccessFilter, textAcceptance, token, gitHub.ApiBaseUrl),
             GitLabCredential gitLab => new GitLabIssueProvider(
-                gitLabHttpClient, feedbackPolicy, writeAccessFilter, token, gitLab.ApiBaseUrl),
+                gitLabHttpClient, feedbackPolicy, writeAccessFilter, textAcceptance, token, gitLab.ApiBaseUrl),
             _ => throw new NotSupportedException(
                 $"No issue provider is registered for credential type '{credential.GetType().Name}'."),
         };

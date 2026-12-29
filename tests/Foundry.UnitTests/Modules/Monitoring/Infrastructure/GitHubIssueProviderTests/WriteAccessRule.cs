@@ -66,6 +66,7 @@ public sealed class WriteAccessRule
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(new FakeTimeProvider(Now)),
             filter ?? WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             Token,
             ApiBaseUrl);
     }
@@ -231,7 +232,9 @@ public sealed class WriteAccessRule
             .Respond(HttpMethod.Get, "/repos/owner/repo/issues/7", HttpStatusCode.OK, """{ "number": 7, "title": "T", "body": "B" }""")
             .Respond(HttpMethod.Get, CommentsPath, HttpStatusCode.OK, Comments(IssueComment(1, "ci[bot]", "Bot"), IssueComment(2, "bob")))
             .Respond(HttpMethod.Get, RepositoryPath, HttpStatusCode.OK, PublicRepository)
-            .Respond(HttpMethod.Get, PermissionPath("bob"), HttpStatusCode.OK, Permission("read"));
+            .Respond(HttpMethod.Get, PermissionPath("bob"), HttpStatusCode.OK, Permission("read"))
+            .Respond(HttpMethod.Post, GraphQlPath, HttpStatusCode.OK, """{ "data": { "repository": { "issue": { "author": { "__typename": "User", "login": "owner" }, "createdAt": "2026-05-01T10:00:00Z", "editor": null, "lastEditedAt": null, "timelineItems": { "nodes": [] } } } } }""")
+            .Respond(HttpMethod.Get, PermissionPath("owner"), HttpStatusCode.OK, Permission("admin"));
         GitHubIssueProvider sut = BuildSut(handler);
 
         // Act

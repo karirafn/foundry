@@ -36,6 +36,7 @@ public sealed class GetAuthenticatedIdentityAsync
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
             WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             ValidToken,
             new Uri(apiBaseUrl));
     }

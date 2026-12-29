@@ -30,6 +30,9 @@ public sealed record RunPullRequestDescription(
     string? Notes,
     string? ScreenshotsSkipped = null)
 {
+    /// <summary>The answers to the description items triage listed, as written; a draft stored before them reads as none.</summary>
+    public IReadOnlyList<RunDescriptionItemAnswer> DescriptionItems { get; init; } = [];
+
     public bool Equals(RunPullRequestDescription? other) =>
         other is not null
         && Cause == other.Cause
@@ -37,7 +40,12 @@ public sealed record RunPullRequestDescription(
         && ScreenshotsSkipped == other.ScreenshotsSkipped
         && Changes.SequenceEqual(other.Changes)
         && Verification.SequenceEqual(other.Verification)
-        && Attention.SequenceEqual(other.Attention);
+        && Attention.SequenceEqual(other.Attention)
+        && DescriptionItems.SequenceEqual(other.DescriptionItems);
 
-    public override int GetHashCode() => HashCode.Combine(Cause, Notes, ScreenshotsSkipped, Changes.Count, Verification.Count, Attention.Count);
+    public override int GetHashCode() =>
+        HashCode.Combine(Cause, Notes, ScreenshotsSkipped, Changes.Count, Verification.Count, Attention.Count, DescriptionItems.Count);
 }
+
+/// <summary>An implement verdict's answer to one description item (<c>pullRequest.descriptionItems</c>), as the run wrote it.</summary>
+public sealed record RunDescriptionItemAnswer(string Id, string Text);

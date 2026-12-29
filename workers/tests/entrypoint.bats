@@ -5053,7 +5053,7 @@ prepare_description_check_test() {
     make_fake_claude_calls
     export BRANCH_NAME="feat/1-fresh"
     export WORKER_TIMEOUT_MINUTES=60
-    unset WORKER_OWES_SCREENSHOTS FOUNDRY_DESCRIPTION_RESUME_SECONDS
+    unset WORKER_OWES_SCREENSHOTS WORKER_DESCRIPTION_ITEMS FOUNDRY_DESCRIPTION_RESUME_SECONDS
     /bin/mkdir -p "$FOUNDRY_HANDOFF_DIR/out/screenshots"
 }
 
@@ -5125,6 +5125,86 @@ last_stdout_result() {
     export WORKER_OWES_SCREENSHOTS=1
     write_png before.png
     claude_call 1 "verdict_result '$(done_verdict '"screenshots":[{"file":"before.png","caption":"Before"}]')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+}
+
+@test "description check: a run that answers every listed description item has no gap" {
+    prepare_description_check_test
+    export WORKER_DESCRIPTION_ITEMS=2
+    claude_call 1 "verdict_result '$(done_verdict '"descriptionItems":[{"id":"D2","text":"Two"},{"id":"D1","text":"One"}]')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+}
+
+@test "description check: each unanswered description item is named, under one gap" {
+    prepare_description_check_test
+    export WORKER_DESCRIPTION_ITEMS=3
+    claude_call 1 "verdict_result '$(done_verdict '"descriptionItems":[{"id":"D1","text":"One"},{"id":"D3","text":""},{"id":"D9","text":"Unlisted"}]')'"
+    claude_call 2 "verdict_result '$(done_verdict '"descriptionItems":[{"id":"D1","text":"One"},{"id":"D2","text":"Two"},{"id":"D3","text":"Three"}]')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 2 ]
+    ! grep -q '^- Missing description item D1:' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -qx -- '- Missing description item D2: answer it in pullRequest.descriptionItems as the system prompt lists it, or say plainly why it could not be done.' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -q '^- Missing description item D3: ' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=missing_description_item resumed=yes' <<< "$output"
+}
+
+@test "description check: a resume that answers the missing description item is the run's last result" {
+    prepare_description_check_test
+    export WORKER_DESCRIPTION_ITEMS=1
+    claude_call 1 "verdict_result '$(done_verdict)'"
+    claude_call 2 "verdict_result '$(done_verdict '"descriptionItems":[{"id":"D1","text":"Could not run it: no live model credential."}]')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 2 ]
+    [[ "$(last_stdout_result)" == *'"uuid":"u-2"'* ]]
+    [ "$(grep -c '^FOUNDRY_DESCRIPTION_CHECK ' <<< "$output")" -eq 1 ]
+}
+
+@test "description check: a missing description item follows the screenshot gaps" {
+    prepare_description_check_test
+    export WORKER_OWES_SCREENSHOTS=1 WORKER_DESCRIPTION_ITEMS=1
+    claude_call 1 "verdict_result '$(done_verdict)'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=no_screenshots,missing_description_item resumed=yes' <<< "$output"
+}
+
+@test "description check: a description item count outside 1 to 8 is ignored" {
+    prepare_description_check_test
+    claude_call 1 "verdict_result '$(done_verdict)'"
+
+    for count in 0 9 x; do
+        rm -f "$BATS_TEST_TMPDIR/claude_calls"
+        export WORKER_DESCRIPTION_ITEMS="$count"
+        run bash "$ENTRYPOINT"
+
+        [ "$status" -eq 0 ]
+        [ "$(claude_call_count)" -eq 1 ]
+        [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+    done
+}
+
+@test "description check: a needs_input verdict owes no description item" {
+    prepare_description_check_test
+    export WORKER_DESCRIPTION_ITEMS=2
+    claude_call 1 "verdict_result '{\"outcome\":\"needs_input\",\"friction\":[],\"questions\":[]}'"
 
     run bash "$ENTRYPOINT"
 

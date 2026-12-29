@@ -49,7 +49,7 @@ public sealed class DownloadIssueImagesAsync : IAsyncDisposable
             new GitHubJobLogClient(apiClient),
             new GitLabHttpClient(apiClient, NullLogger<GitLabHttpClient>.Instance, cache, new InMemoryProviderRateBudget(), TimeProvider.System),
             new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create());
+            WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance());
 
         _sut = new IssueImageQueries(
             _dbContext,

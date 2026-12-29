@@ -67,6 +67,14 @@ internal sealed class SpecRewriteStep(
             IssueBodyHash spec = IssueBodyHash.OfSpec(status.Body);
             IssueWatch watch = WatchOf(repository, issue, spec, watches);
 
+            // A rewrite by someone without write access is not read until someone with write access makes or accepts it.
+            if (watch.DiffersFromBaseline(spec)
+                && await provider.IsIssueTextAcceptedAsync(repository.Slug, issue.IssueNumber, cancellationToken)
+                    is not Result<bool>.Success { Value: true })
+            {
+                continue;
+            }
+
             watch.ObserveBody(spec, now);
 
             switch (watch.SettleBodyChange(now))

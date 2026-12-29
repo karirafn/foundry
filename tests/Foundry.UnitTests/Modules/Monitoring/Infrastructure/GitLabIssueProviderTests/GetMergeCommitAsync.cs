@@ -53,7 +53,7 @@ public sealed class GetMergeCommitAsync
             new InMemoryProviderRateBudget(),
             TimeProvider.System);
         return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), "token", ValidBaseUrl);
+            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), "token", ValidBaseUrl);
     }
 
     private static Task<Result<MergeCommitLookup>> ReadAsync(IIssueProvider sut, int iid) =>

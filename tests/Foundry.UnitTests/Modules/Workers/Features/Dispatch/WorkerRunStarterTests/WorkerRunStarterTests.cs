@@ -138,7 +138,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         bool withoutBranch = false,
         ImplementDemand? demand = null,
         ScreenshotRequirement? screenshots = null,
-        IReadOnlyList<string>? gateRevertedPaths = null)
+        IReadOnlyList<string>? gateRevertedPaths = null,
+        IReadOnlyList<string>? descriptionItems = null)
     {
         ClaimedIssueDispatch dispatch = new(
             issueId ?? IssueId.New(),
@@ -154,7 +155,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             $"https://api.github.com/repos/{repositorySlug}/issues/{issueNumber}",
             Demand: demand,
             Screenshots: screenshots,
-            GateRevertedPaths: gateRevertedPaths);
+            GateRevertedPaths: gateRevertedPaths,
+            DescriptionItems: descriptionItems);
         return new IssueClaimed(dispatch);
     }
 

@@ -69,6 +69,7 @@ internal sealed class WorkerRunStart(
     private const string CodeIntelligenceVariable = "WORKER_CODE_INTELLIGENCE";
     private const string OwesScreenshotsVariable = "WORKER_OWES_SCREENSHOTS";
     private const string TimeoutMinutesVariable = "WORKER_TIMEOUT_MINUTES";
+    private const string DescriptionItemsVariable = "WORKER_DESCRIPTION_ITEMS";
 
     private static readonly Error EmptyGitPatError =
         new("Worker.EmptyGitPat", "No Git PAT configured for this account. Set the account token in Settings.");
@@ -1142,6 +1143,7 @@ internal sealed class WorkerRunStart(
             && await settingsQueries.GetNestedDockerEnabledAsync(cancellationToken);
 
         ScreenshotRequirement screenshots = subject.Claim?.Screenshots ?? ScreenshotRequirement.None;
+        IReadOnlyList<string> descriptionItems = restricted ? [] : subject.Claim?.DescriptionItems ?? [];
 
         Result<string> systemPromptResult = restricted
             ? SystemPromptBuilder.BuildRestricted(
@@ -1175,7 +1177,8 @@ internal sealed class WorkerRunStart(
                 pipeline: revisionPipeline,
                 previousDescription: previousDescription,
                 revertedFiles: revertedFiles,
-                checksRunByFoundry: checksRunByFoundry);
+                checksRunByFoundry: checksRunByFoundry,
+                descriptionItems: descriptionItems);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {
@@ -1190,6 +1193,13 @@ internal sealed class WorkerRunStart(
         if (!restricted && subject.Claim is not null)
         {
             startingRun.RecordScreenshotRequirement(owesScreenshots ? ScreenshotRequirement.Required : ScreenshotRequirement.None);
+        }
+
+        // The run owes an answer to each item its prompt listed; publishing names each one left unanswered, and the
+        // entrypoint resumes the run once when one is.
+        if (descriptionItems.Count > 0)
+        {
+            startingRun.RecordDescriptionItems(descriptionItems);
         }
 
         string systemPrompt = systemPromptSuccess.Value;
@@ -1259,6 +1269,11 @@ internal sealed class WorkerRunStart(
         if (owesScreenshots)
         {
             envVars[OwesScreenshotsVariable] = "1";
+        }
+
+        if (descriptionItems.Count > 0)
+        {
+            envVars[DescriptionItemsVariable] = descriptionItems.Count.ToString(CultureInfo.InvariantCulture);
         }
 
         // The entrypoint checks the reviewed commit out read-only; the Publisher already bundled it (ADR 0114).

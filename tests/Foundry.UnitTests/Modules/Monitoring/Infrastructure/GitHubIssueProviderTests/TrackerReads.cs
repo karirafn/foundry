@@ -44,6 +44,7 @@ public sealed class TrackerReads
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
             WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             Token,
             BaseUrl);
     }

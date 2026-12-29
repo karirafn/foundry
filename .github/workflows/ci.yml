@@ -79,6 +79,14 @@ jobs:
         if: matrix.leg == 'unit' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true')
         run: git diff --exit-code -- src/Foundry.WebApi/openapi/v1.json
 
+      - name: Verify the build did not create a data directory
+        if: matrix.leg == 'unit' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true')
+        run: |
+          if [ -e src/Foundry.WebApi/data ]; then
+            echo "::error::OpenAPI document generation created src/Foundry.WebApi/data; a hosted service opened the database during the build."
+            exit 1
+          fi
+
       - name: Test
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true'
         run: dotnet test --project ${{ matrix.project }} --no-build --hangdump --hangdump-timeout 20m --hangdump-type None --results-directory TestResults ${{ matrix.filter }}

@@ -198,6 +198,7 @@ public sealed class RepositoryRoles
                     ImplementVerdict.NotesProperty,
                     ImplementVerdict.ScreenshotsProperty,
                     ImplementVerdict.ScreenshotsSkippedProperty,
+                    ImplementVerdict.DescriptionItemsProperty,
                 ],
                 ignoreOrder: true),
             () => AssertString(Property(ImplementVerdict.SummaryProperty), PullRequestSummary.MaxLength, singleLine: true),
@@ -237,6 +238,34 @@ public sealed class RepositoryRoles
             () => file["type"]!.GetValue<string>().ShouldBe("string"),
             () => file["pattern"]!.GetValue<string>().ShouldBe("^[a-z0-9][a-z0-9-]{0,62}\\.png$"),
             () => AssertString(item["properties"]![ImplementVerdict.ScreenshotCaptionProperty]!, ScreenshotCaption.MaxLength, singleLine: true));
+    }
+
+    [Fact]
+    public void TheImplementVerdictDescriptionItemsSchema_MatchesTheTypedAnswer()
+    {
+        // Arrange
+        JsonObject schema = ReadJsonObject(Path.Combine(RolesDirectory, WorkerRole.Implement.Name, WorkerRoleCatalogReader.VerdictSchemaPath));
+
+        // Act
+        JsonNode items = schema["properties"]![ImplementVerdict.PullRequestProperty]!["properties"]![ImplementVerdict.DescriptionItemsProperty]!;
+        JsonNode item = items["items"]!;
+        JsonNode id = item["properties"]![ImplementVerdict.DescriptionItemIdProperty]!;
+        string[] required = [.. item["required"]!.AsArray().Select(node => node!.GetValue<string>())];
+        string[] properties = [.. item["properties"]!.AsObject().Select(pair => pair.Key)];
+
+        // Assert
+        items.ShouldSatisfyAllConditions(
+            () => items["type"]!.GetValue<string>().ShouldBe("array"),
+            () => items["minItems"]!.GetValue<int>().ShouldBe(0),
+            () => items["maxItems"]!.GetValue<int>().ShouldBe(PullRequestDescription.MaxDescriptionItems),
+            () => item["type"]!.GetValue<string>().ShouldBe("object"),
+            () => item["additionalProperties"]!.GetValue<bool>().ShouldBeFalse(),
+            () => required.ShouldBe([ImplementVerdict.DescriptionItemIdProperty, ImplementVerdict.DescriptionItemTextProperty], ignoreOrder: true),
+            () => properties.ShouldBe([ImplementVerdict.DescriptionItemIdProperty, ImplementVerdict.DescriptionItemTextProperty], ignoreOrder: true),
+            () => id["type"]!.GetValue<string>().ShouldBe("string"),
+            () => id["pattern"]!.GetValue<string>().ShouldBe("^D[1-8]$"),
+            () => AssertString(
+                item["properties"]![ImplementVerdict.DescriptionItemTextProperty]!, PullRequestDescription.DescriptionItemMaxLength, singleLine: false));
     }
 
     private static void AssertString(JsonNode property, int maxLength, bool singleLine)
