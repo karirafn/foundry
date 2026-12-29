@@ -7,20 +7,44 @@
   </header>
 
   <section class="history-page__resolved" aria-labelledby="resolved-heading">
-    <h2 #resolvedHeading id="resolved-heading" class="history-page__resolved-heading" tabindex="-1">
+    <h2 #resolvedHeading id="resolved-heading" class="history-page__resolved-heading sr-only" tabindex="-1">
       Completed issues
     </h2>
+
+    <div class="history-page__filter">
+      <label class="history-page__filter-label" for="history-repository-filter">Repository</label>
+      <select
+        id="history-repository-filter"
+        class="history-page__select"
+        (change)="setRepository($any($event.target).value)"
+      >
+        <option value="" [selected]="issueService.resolvedRepositoryId() === null">All repositories</option>
+        @for (option of repositoryOptions(); track option.id) {
+          <option [value]="option.id" [selected]="option.id === issueService.resolvedRepositoryId()">
+            {{ option.slug }}
+          </option>
+        }
+      </select>
+    </div>
 
     @if (issueService.resolvedLoading()) {
       <fd-skeleton label="Loading resolved issues…" [count]="5" />
     } @else if (issueService.resolvedError(); as error) {
       <fd-load-error [message]="error" (retry)="retryLoad()" />
     } @else if (issueService.resolvedIssues().length === 0) {
-      <fd-empty-state title="No completed issues yet" detail="Issues appear here once Foundry finishes them." />
+      @if (issueService.resolvedRepositoryId() === null) {
+        <fd-empty-state title="No completed issues yet" detail="Issues appear here once Foundry finishes them." />
+      } @else {
+        <fd-empty-state [title]="'No completed issues in ' + (chosenSlug() ?? 'this repository')">
+          <button type="button" class="history-page__show-all" (click)="setRepository('')">
+            Show all repositories
+          </button>
+        </fd-empty-state>
+      }
     } @else {
-      <div class="history-page__grid">
+      <ul class="history-page__list">
         @for (issue of issueService.resolvedIssues(); track issue.id) {
-          <div
+          <li
             class="history-page__item"
             animate.enter="history-page__item--enter"
             [attr.data-issue-id]="issue.id"
@@ -46,9 +70,9 @@
                 <span rowExplanation class="history-page__failure">{{ line }}</span>
               }
             </fd-board-row>
-          </div>
+          </li>
         }
-      </div>
+      </ul>
     }
 
     @if (issueService.resolvedLoadMoreError(); as error) {

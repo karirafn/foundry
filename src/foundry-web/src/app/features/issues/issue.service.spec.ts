@@ -1220,6 +1220,29 @@ describe('IssueService (band transitions)', () => {
     expect(service.resolvedIssues()[0]).toEqual(transitioned);
   });
 
+  it('should not prepend a completion of another repository while a repository filter is set', () => {
+    service.loadIssues();
+    httpMock.expectOne('/api/issues').flush({ items: [activeSummary], nextCursor: null });
+    service.loadResolved('other-repo');
+    httpMock.expectOne(r => r.params.get('repositoryId') === 'other-repo').flush({ items: [], nextCursor: null });
+
+    callbacks['IssueUpdated']({ ...activeSummary, state: 'completed', repositoryId: 'repo-x' });
+
+    expect(service.resolvedIssues()).toEqual([]);
+  });
+
+  it('should prepend a completion of the chosen repository while a repository filter is set', () => {
+    service.loadIssues();
+    httpMock.expectOne('/api/issues').flush({ items: [activeSummary], nextCursor: null });
+    service.loadResolved('repo-x');
+    httpMock.expectOne(r => r.params.get('repositoryId') === 'repo-x').flush({ items: [], nextCursor: null });
+    const transitioned: IssueSummary = { ...activeSummary, state: 'completed', repositoryId: 'repo-x' };
+
+    callbacks['IssueUpdated'](transitioned);
+
+    expect(service.resolvedIssues()[0]).toEqual(transitioned);
+  });
+
   // Cycle B2: active→resolved before the resolved band has loaded → removed from issues, NOT added to resolvedIssues
   it('should remove issue from issues and not add to resolvedIssues when it completes before the resolved band has loaded', () => {
     // Arrange — load an active issue, but not the resolved band
@@ -1452,22 +1475,43 @@ describe('IssueService (resolved paging)', () => {
   });
 
   // Cycle R6: repositoryId is forwarded on resolved fetches when provided
-  it('should forward repositoryId param on resolved fetches when loadMoreResolved is called with one', () => {
-    // Arrange — flush page 1 with a cursor (no repositoryId on page 1 for simplicity)
-    service.loadResolved();
-    httpMock.expectOne(r => r.url === '/api/issues').flush({
-      items: [],
-      nextCursor: 'cursor-r1',
-    });
+  it('should send repositoryId on the first page, on load more and on retry once loadResolved is given one', () => {
+    // Act
+    service.loadResolved('repo-42');
 
-    // Act — load more with repositoryId
-    service.loadMoreResolved('repo-42');
+    // Assert
+    expect(service.resolvedRepositoryId()).toBe('repo-42');
+    httpMock.expectOne(r => r.url === '/api/issues' && r.params.get('repositoryId') === 'repo-42')
+      .flush({ items: [], nextCursor: 'cursor-r1' });
+    service.loadMoreResolved();
+    httpMock.expectOne(r => r.params.get('cursor') === 'cursor-r1' && r.params.get('repositoryId') === 'repo-42')
+      .flush({ items: [], nextCursor: null });
+    service.retryResolvedFetch();
+    httpMock.expectOne(r => r.url === '/api/issues' && r.params.get('repositoryId') === 'repo-42')
+      .flush({ items: [], nextCursor: null });
+  });
 
-    // Assert — request carries repositoryId
-    const req = httpMock.expectOne(r =>
-      r.url === '/api/issues' && r.params.get('repositoryId') === 'repo-42'
-    );
-    req.flush({ items: [], nextCursor: null });
+  it('should drop the repositoryId when loadResolved is given null', () => {
+    service.loadResolved('repo-42');
+    httpMock.expectOne(r => r.url === '/api/issues').flush({ items: [], nextCursor: null });
+
+    service.loadResolved(null);
+
+    expect(service.resolvedRepositoryId()).toBeNull();
+    httpMock.expectOne(r => r.url === '/api/issues' && !r.params.has('repositoryId'))
+      .flush({ items: [], nextCursor: null });
+  });
+
+  it('should ignore the response of an earlier filter once the filter changed', () => {
+    service.loadResolved('repo-a');
+    const stale = httpMock.expectOne(r => r.params.get('repositoryId') === 'repo-a');
+    service.loadResolved('repo-b');
+    const fresh = httpMock.expectOne(r => r.params.get('repositoryId') === 'repo-b');
+
+    stale.flush({ items: [{ ...resolvedSummary, id: 'old' }], nextCursor: null });
+    fresh.flush({ items: [{ ...resolvedSummary, id: 'new' }], nextCursor: null });
+
+    expect(service.resolvedIssues().map(i => i.id)).toEqual(['new']);
   });
 
   // Cycle R4: loading again resets accumulation and refetches page 1
