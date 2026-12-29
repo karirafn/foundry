@@ -24,6 +24,11 @@ public sealed class OutboxMessage
 
     public string? Error { get; private set; }
 
+    /// <summary>
+    /// When the relay may try the row again; null means due at once.
+    /// </summary>
+    public DateTimeOffset? NextAttemptAt { get; private set; }
+
     public static OutboxMessage Create(IIntegrationEvent @event, DateTimeOffset now)
     {
         System.Type eventType = @event.GetType();
@@ -45,10 +50,20 @@ public sealed class OutboxMessage
         ProcessedAt = now;
     }
 
-    public void RecordFailure(string error)
+    internal void RecordFailure(string error, DateTimeOffset now, OutboxOptions options)
     {
         Attempts++;
         Error = error.Length > MaxErrorLength ? error[..MaxErrorLength] : error;
+        NextAttemptAt = now + RetryDelay(Attempts, options);
+    }
+
+    private static TimeSpan RetryDelay(int attempts, OutboxOptions options)
+    {
+        double doublings = Math.Pow(2, attempts - 1);
+
+        return options.RetryBaseDelay.Ticks * doublings >= options.RetryMaxDelay.Ticks
+            ? options.RetryMaxDelay
+            : TimeSpan.FromTicks((long)(options.RetryBaseDelay.Ticks * doublings));
     }
 
     private const int MaxErrorLength = 2000;

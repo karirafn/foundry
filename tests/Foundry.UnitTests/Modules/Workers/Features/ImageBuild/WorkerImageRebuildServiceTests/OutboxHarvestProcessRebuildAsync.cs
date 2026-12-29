@@ -216,6 +216,7 @@ public sealed class OutboxHarvestProcessRebuildAsync : IAsyncDisposable
         OutboxRelayService relay = new(
             _serviceProvider.GetRequiredService<IServiceScopeFactory>(),
             new OutboxOptions(),
+            TimeProvider.System,
             NullLogger<OutboxRelayService>.Instance);
         await relay.TickForTest(cancellationToken);
     }

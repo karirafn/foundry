@@ -11,6 +11,7 @@ namespace Foundry.Shared.Infrastructure.Outbox;
 internal sealed class OutboxRelayService(
     IServiceScopeFactory scopeFactory,
     OutboxOptions options,
+    TimeProvider timeProvider,
     ILogger<OutboxRelayService> logger) : PeriodicBackgroundService(logger)
 {
     private readonly OutboxOptions _options = options;
@@ -35,6 +36,7 @@ internal sealed class OutboxRelayService(
         List<OutboxMessage> batch = await dbContext.FindUnpublishedBatchAsync(
             _options.BatchSize,
             _options.MaxAttempts,
+            timeProvider.GetUtcNow(),
             cancellationToken);
 
         foreach (OutboxMessage message in batch)
@@ -47,7 +49,7 @@ internal sealed class OutboxRelayService(
 
     private async Task RunRetentionSweepIfDueAsync(DbContext dbContext, CancellationToken cancellationToken)
     {
-        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset now = timeProvider.GetUtcNow();
 
         if (now - _lastPruneAt < _options.RetentionSweepInterval)
         {
@@ -101,7 +103,7 @@ internal sealed class OutboxRelayService(
 
         if (eventType is null)
         {
-            message.RecordFailure($"Cannot resolve type '{message.Type}'. The assembly may have been renamed or the type deleted.");
+            message.RecordFailure($"Cannot resolve type '{message.Type}'. The assembly may have been renamed or the type deleted.", timeProvider.GetUtcNow(), _options);
             await dbContext.SaveChangesAsync(cancellationToken);
             logger.LogWarning(
                 "Outbox message {MessageId} has an unresolvable type '{Type}'; dead-lettering.",
@@ -112,7 +114,7 @@ internal sealed class OutboxRelayService(
 
         if (!typeof(IIntegrationEvent).IsAssignableFrom(eventType))
         {
-            message.RecordFailure($"Type '{message.Type}' does not implement IIntegrationEvent.");
+            message.RecordFailure($"Type '{message.Type}' does not implement IIntegrationEvent.", timeProvider.GetUtcNow(), _options);
             await dbContext.SaveChangesAsync(cancellationToken);
             logger.LogWarning(
                 "Outbox message {MessageId} resolved to non-event type '{Type}'; dead-lettering.",
@@ -129,7 +131,7 @@ internal sealed class OutboxRelayService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            message.RecordFailure($"Deserialization failed: {ex.Message}");
+            message.RecordFailure($"Deserialization failed: {ex.Message}", timeProvider.GetUtcNow(), _options);
             await dbContext.SaveChangesAsync(cancellationToken);
             logger.LogWarning(
                 ex,
@@ -141,7 +143,7 @@ internal sealed class OutboxRelayService(
 
         if (@event is null)
         {
-            message.RecordFailure("Deserialization returned null.");
+            message.RecordFailure("Deserialization returned null.", timeProvider.GetUtcNow(), _options);
             await dbContext.SaveChangesAsync(cancellationToken);
             logger.LogWarning(
                 "Outbox message {MessageId} deserialized to null; dead-lettering.",
@@ -156,7 +158,7 @@ internal sealed class OutboxRelayService(
             // The processor may clear the shared change tracker (e.g. after a handled save conflict),
             // which detaches the message; marking a detached entity published saves nothing.
             AttachIfDetached(dbContext, message);
-            message.MarkPublished(DateTimeOffset.UtcNow);
+            message.MarkPublished(timeProvider.GetUtcNow());
             await dbContext.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -169,7 +171,7 @@ internal sealed class OutboxRelayService(
             collector.DiscardPending();
             AttachIfDetached(dbContext, message);
 
-            message.RecordFailure(ex.Message);
+            message.RecordFailure(DescribeChain(ex), timeProvider.GetUtcNow(), _options);
             await dbContext.SaveChangesAsync(cancellationToken);
             logger.LogWarning(
                 ex,
@@ -177,6 +179,36 @@ internal sealed class OutboxRelayService(
                 message.Id,
                 message.Attempts,
                 _options.MaxAttempts);
+        }
+    }
+
+    // A save failure's own message is often only "See the inner exception for details", so the
+    // stored error walks the whole chain, depth first, outermost first.
+    private static string DescribeChain(Exception exception)
+    {
+        List<string> parts = [];
+        Describe(exception, parts);
+        return string.Join(" ---> ", parts);
+    }
+
+    private static void Describe(Exception exception, List<string> parts)
+    {
+        string typeName = exception.GetType().Name;
+        parts.Add(string.IsNullOrWhiteSpace(exception.Message) ? typeName : $"{typeName}: {exception.Message}");
+
+        if (exception is AggregateException aggregate)
+        {
+            foreach (Exception inner in aggregate.InnerExceptions)
+            {
+                Describe(inner, parts);
+            }
+
+            return;
+        }
+
+        if (exception.InnerException is not null)
+        {
+            Describe(exception.InnerException, parts);
         }
     }
 

@@ -47,6 +47,13 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
             .HasColumnType("TEXT")
             .HasColumnName("processed_at");
 
+        builder.Property(m => m.NextAttemptAt)
+            .HasConversion(
+                dto => dto.HasValue ? dto.Value.UtcDateTime.ToString("O") : null,
+                s => s != null ? (DateTimeOffset?)DateTimeOffset.Parse(s, null, DateTimeStyles.RoundtripKind) : null)
+            .HasColumnType("TEXT")
+            .HasColumnName("next_attempt_at");
+
         builder.Property(m => m.Error)
             .HasMaxLength(2000)
             .HasColumnType("TEXT")

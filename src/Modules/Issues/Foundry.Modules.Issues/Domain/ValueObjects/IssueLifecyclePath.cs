@@ -64,9 +64,9 @@ public static class IssueLifecyclePath
 
     /// <summary>
     /// How long a completed issue with no postmortem record for its current terminal entry still counts as awaiting
-    /// one. The record is written when the outbox relay delivers <c>IssueFinished</c>, and the relay's worst case for
-    /// that delivery is <c>OutboxOptions.MaxAttempts</c> (10) attempts one <c>OutboxOptions.TickInterval</c> (2 s)
-    /// apart with no backoff, 20 s in all, so the window sits above it.
+    /// one. The record is written when the outbox relay delivers <c>IssueFinished</c>; the window covers a delivery on
+    /// the first tick or a first retry (5 s later). A later retry, up to about 20 minutes under the relay's backoff,
+    /// still writes the record, and from then on the issue shows as awaiting or holding its postmortem.
     /// </summary>
     public static readonly TimeSpan PostmortemDecisionWindow = TimeSpan.FromMinutes(1);
 

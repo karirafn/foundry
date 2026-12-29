@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Foundry.Shared.Infrastructure.Outbox;
 
 /// <summary>
-/// A dead letter is the exact complement of the relay's batch filter
-/// (<see cref="OutboxDbContextExtensions.FindUnpublishedBatchAsync"/>), with the same <see cref="OutboxOptions"/>.
+/// A dead letter is a row the relay never picks up again: unpublished with its attempts exhausted
+/// (<see cref="OutboxOptions.MaxAttempts"/>). A row waiting for its next attempt is not a dead letter.
 /// </summary>
 internal sealed class OutboxDeadLetterQueries(DbContext dbContext, OutboxOptions options) : IOutboxDeadLetterQueries
 {

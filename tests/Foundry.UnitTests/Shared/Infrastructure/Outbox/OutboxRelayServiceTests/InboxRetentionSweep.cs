@@ -66,7 +66,7 @@ public sealed class InboxRetentionSweep : IAsyncDisposable
         };
 
         IServiceScopeFactory scopeFactory = _serviceProvider.GetRequiredService<IServiceScopeFactory>();
-        return new OutboxRelayService(scopeFactory, options, NullLogger<OutboxRelayService>.Instance);
+        return new OutboxRelayService(scopeFactory, options, TimeProvider.System, NullLogger<OutboxRelayService>.Instance);
     }
 
     /// <summary>Seeds a canonical processed_events row through the EF model (uses the "O" converter).</summary>
@@ -179,7 +179,7 @@ public sealed class InboxRetentionSweep : IAsyncDisposable
             RetentionSweepInterval = TimeSpan.FromHours(1),
         };
         IServiceScopeFactory scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
-        OutboxRelayService sut = new(scopeFactory, outboxOptions, NullLogger<OutboxRelayService>.Instance);
+        OutboxRelayService sut = new(scopeFactory, outboxOptions, TimeProvider.System, NullLogger<OutboxRelayService>.Instance);
 
         // Seed an outbox message for the same event so the relay attempts redelivery
         await using AsyncServiceScope outboxScope = provider.CreateAsyncScope();

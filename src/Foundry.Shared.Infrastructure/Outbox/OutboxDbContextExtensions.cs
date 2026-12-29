@@ -35,11 +35,13 @@ internal static class OutboxDbContextExtensions
         this DbContext dbContext,
         int batchSize,
         int maxAttempts,
+        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         return dbContext.Set<OutboxMessage>()
             .Where(m => m.ProcessedAt == null)
             .Where(m => m.Attempts < maxAttempts)
+            .Where(m => m.NextAttemptAt == null || m.NextAttemptAt <= now)
             .OrderBy(m => m.OccurredAt)
             .ThenBy(m => m.Id)
             .Take(batchSize)

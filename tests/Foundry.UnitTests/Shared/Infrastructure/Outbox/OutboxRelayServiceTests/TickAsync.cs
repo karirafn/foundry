@@ -77,7 +77,7 @@ public sealed class TickAsync : IAsyncDisposable
     {
         ServiceProvider p = provider ?? _serviceProvider;
         IServiceScopeFactory scopeFactory = p.GetRequiredService<IServiceScopeFactory>();
-        return new OutboxRelayService(scopeFactory, new OutboxOptions(), NullLogger<OutboxRelayService>.Instance);
+        return new OutboxRelayService(scopeFactory, new OutboxOptions(), TimeProvider.System, NullLogger<OutboxRelayService>.Instance);
     }
 
     private async Task SeedOutboxMessageAsync(IIntegrationEvent @event, DateTimeOffset occurredAt)
@@ -192,9 +192,9 @@ public sealed class TickAsync : IAsyncDisposable
 
         OutboxMessage deadLettered = OutboxMessage.Create(new TestRelayEvent("DeadLetter"), now);
         // Simulate MaxAttempts failures
-        deadLettered.RecordFailure("error1");
-        deadLettered.RecordFailure("error2");
-        deadLettered.RecordFailure("error3");
+        deadLettered.RecordFailure("error1", now, new OutboxOptions());
+        deadLettered.RecordFailure("error2", now, new OutboxOptions());
+        deadLettered.RecordFailure("error3", now, new OutboxOptions());
         seedContext.Set<OutboxMessage>().Add(deadLettered);
         await seedContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
@@ -202,7 +202,7 @@ public sealed class TickAsync : IAsyncDisposable
         await using ServiceProvider customProvider = BuildServiceProvider(_connection, _handler);
         OutboxOptions outboxOptions = new() { MaxAttempts = 3 };
         IServiceScopeFactory scopeFactory = customProvider.GetRequiredService<IServiceScopeFactory>();
-        OutboxRelayService sut = new(scopeFactory, outboxOptions, NullLogger<OutboxRelayService>.Instance);
+        OutboxRelayService sut = new(scopeFactory, outboxOptions, TimeProvider.System, NullLogger<OutboxRelayService>.Instance);
 
         // Act
         await sut.TickForTest(TestContext.Current.CancellationToken);
