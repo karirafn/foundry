@@ -6,6 +6,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Subject } from 'rxjs';
 import { ShellComponent } from './shell';
 import { shellRoutes } from '../app.routes';
+import { TitleStrategy } from '@angular/router';
+import { SettingsTitleStrategy } from '../core/services/settings-title-strategy';
 import { SystemSignalRService } from '../core/services/system-signalr.service';
 import { SettingsService } from '../core/services/settings.service';
 import { AccountService } from '../features/settings/accounts/account.service';
@@ -165,6 +167,7 @@ function setupApp(
     imports: [ShellComponent],
     providers: [
       provideRouter(appRoutes),
+      { provide: TitleStrategy, useClass: SettingsTitleStrategy },
       provideHttpClient(),
       provideHttpClientTesting(),
       provideFakeHubs({ workers: workerHub, suggestions: suggestionsHub }),
@@ -676,6 +679,93 @@ describe('ShellComponent', () => {
 
       // Assert
       expect(announcement(fixture)).toBe('');
+    });
+  });
+
+  describe('tab title count', () => {
+    function issueRequests(): ReturnType<HttpTestingController['match']> {
+      return TestBed.inject(HttpTestingController).match((r) => r.url === '/api/issues');
+    }
+
+    async function setupOn(url: string, routes: Routes) {
+      const result = setupApp(false, buildTestSnapshot(), new FakeConnectionGate(), routes);
+      await TestBed.inject(Router).navigateByUrl(url);
+      result.fixture.detectChanges();
+      return result;
+    }
+
+    const pages: Routes = [
+      { path: 'statistics', component: StubPageComponent, title: 'Statistics' },
+      { path: 'issues', component: StubPageComponent, title: 'History' },
+      { path: 'issues/:id', component: StubPageComponent, title: 'Issue' },
+      { path: '', pathMatch: 'full', component: StubPageComponent, title: 'Board' },
+    ];
+
+    it('loads the issue list once when the first page is not one that loads it', async () => {
+      // Act
+      await setupOn('/statistics', pages);
+
+      // Assert
+      const requests = issueRequests();
+      expect(requests).toHaveLength(1);
+      requests[0].flush({ items: [], nextCursor: null });
+    });
+
+    it.each(['/', '/issues/abc'])('does not load the issue list itself on %s', async (url) => {
+      // Act
+      await setupOn(url, pages);
+
+      // Assert
+      expect(issueRequests()).toHaveLength(0);
+    });
+
+    it('does not load the list again on a later navigation', async () => {
+      // Arrange
+      await setupOn('/statistics', pages);
+      issueRequests()[0].flush({ items: [], nextCursor: null });
+
+      // Act
+      await TestBed.inject(Router).navigateByUrl('/issues');
+
+      // Assert
+      expect(issueRequests()).toHaveLength(0);
+    });
+
+    it('prefixes the title with the Needs you count once the list arrives, and drops it when the shell is destroyed', async () => {
+      // Arrange
+      const { fixture } = await setupOn('/statistics', pages);
+      const requests = issueRequests();
+      expect(document.title).toBe('Statistics — Foundry');
+
+      // Act
+      requests[0].flush({
+        items: [
+          { id: 'a', issueNumber: 1, title: 't', state: 'review', needsAction: true },
+          { id: 'b', issueNumber: 2, title: 't', state: 'review', needsAction: true },
+        ],
+        nextCursor: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // Assert
+      expect(document.title).toBe('(2) Statistics — Foundry');
+      fixture.destroy();
+      expect(document.title).toBe('Statistics — Foundry');
+    });
+
+    it('shows no prefix when the list failed to load', async () => {
+      // Arrange
+      const { fixture } = await setupOn('/statistics', pages);
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      // Act
+      issueRequests()[0].flush(null, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // Assert
+      expect(document.title).toBe('Statistics — Foundry');
     });
   });
 });
