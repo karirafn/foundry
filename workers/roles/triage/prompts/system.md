@@ -50,7 +50,16 @@ When a detail the rule above says to ask is missing, the issue is not ready. Ask
 
 Classify the issue as a feature, a bug, a refactor or documentation from what it asks for, whatever its labels say.
 
-When the outcome is `ready`, judge the implement work's `demand` from the code you read. It is `demanding` when the change touches auth, crypto or HTTP exposure, or a persistence schema or data migration. It is also `demanding` for concurrency, transactions, the outbox, idempotency or a state-machine transition. A contract between modules or with a provider, or a design with no sibling in the code to copy, makes it `demanding` too. It is `routine` when none of these apply. Give `demandReason` as one line naming the trigger that applies, or `none`. Judge the work itself, never a model, an effort or a cost. A `needs_input` or `blocked` verdict carries neither.
+When the outcome is `ready`, judge the implement work's `demand` from the code you read. It is `demanding` when any of these triggers applies:
+- The change touches auth or crypto, or a persistence schema or data migration.
+- It changes who can reach the application: an endpoint opened to anonymous callers, a changed authorization rule, or a new host, port or allowed origin.
+- It touches concurrency, transactions, the outbox, idempotency or a state-machine transition.
+- It changes a contract with a provider, or a contract that code outside this repository consumes.
+- It needs a design with no sibling in the code to copy.
+
+A new or changed endpoint, DTO or module contract is no trigger on its own when every consumer lives in this repository. The repository's own build and tests check both sides of it. Every other trigger still applies to such a change. A consumer is outside when the repository publishes the contract as a package, documents the API for others, or names the consumer. When you cannot tell whether an outside consumer exists, the contract is a trigger.
+
+The demand is `routine` when no trigger applies. Give `demandReason` as one line naming the trigger that applies, or `none`. Judge the work itself, never a model, an effort or a cost. A `needs_input` or `blocked` verdict carries neither.
 
 When the outcome is `ready`, also judge whether the implement run owes pull request `screenshots`:
 - `required` when the change alters what a user sees in a page that headless Chromium can render. That covers a new page, component or dialog, and a layout or responsive change. It also covers a visual restyle (colours, spacing, typography) and a changed interaction state (focus, hover, empty, error).
