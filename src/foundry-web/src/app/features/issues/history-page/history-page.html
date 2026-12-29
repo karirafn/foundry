@@ -34,6 +34,7 @@
           type="text"
           class="history-page__input"
           placeholder="Title or number"
+          maxlength="200"
           autocomplete="off"
           [value]="searchText()"
           (input)="onSearchInput($any($event.target).value)"

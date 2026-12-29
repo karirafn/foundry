@@ -510,6 +510,10 @@ describe('HistoryPageComponent', () => {
     function outcome(el: HTMLElement): HTMLSelectElement {
       return el.querySelector<HTMLSelectElement>('select#history-outcome-filter')!;
     }
+    function choose(control: HTMLSelectElement, value: string): void {
+      control.value = value;
+      control.dispatchEvent(new Event('change'));
+    }
     function type(ctx: Awaited<ReturnType<typeof openWith>>, text: string): void {
       const input = search(ctx.el);
       input.value = text;
@@ -540,6 +544,12 @@ describe('HistoryPageComponent', () => {
       expect(search(el).placeholder).toBe('Title or number');
       expect(el.querySelector('label[for="history-outcome-filter"]')?.textContent?.trim()).toBe('Outcome');
       expect(Array.from(outcome(el).options).map((o) => o.textContent?.trim())).toEqual(['All', 'Merged', 'Closed']);
+    });
+
+    it('stops typing at the 200 characters the server accepts', async () => {
+      const { el } = await openWith([completed]);
+
+      expect(search(el).maxLength).toBe(200);
     });
 
     it('reloads 300 ms after the last keystroke, sending the trimmed text', async () => {
@@ -616,6 +626,23 @@ describe('HistoryPageComponent', () => {
         .flush({ items: [], nextCursor: null });
     });
 
+    it('combines the repository with search and outcome, and Retry of a failed first page keeps all three', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const ctx = await openWith([completed]);
+      choose(ctx.el.querySelector<HTMLSelectElement>('select#history-repository-filter')!, 'repo-1');
+      reloadWith(ctx, { repositoryId: 'repo-1' }, [completed]);
+      choose(outcome(ctx.el), 'closed');
+      reloadWith(ctx, { repositoryId: 'repo-1', merged: 'false' }, [completed]);
+      type(ctx, 'dark');
+      search(ctx.el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expectResolvedPage(ctx.httpMock).flush('boom', { status: 500, statusText: 'err' });
+      await render(ctx.fixture);
+
+      ctx.el.querySelector<HTMLButtonElement>('fd-load-error button')!.click();
+
+      reloadWith(ctx, { repositoryId: 'repo-1', merged: 'false', search: 'dark' }, [completed]);
+    });
+
     it('adds a live completion only when it matches every filter', async () => {
       const ctx = await openWith([completed]);
       outcome(ctx.el).value = 'merged';
@@ -639,9 +666,14 @@ describe('HistoryPageComponent', () => {
 
     it('says No completed issues match, and Clear filters resets search, outcome and repository', async () => {
       const ctx = await openWith([completed]);
+      const repository = ctx.el.querySelector<HTMLSelectElement>('select#history-repository-filter')!;
+      choose(repository, 'repo-1');
+      reloadWith(ctx, { repositoryId: 'repo-1' }, [completed]);
+      choose(outcome(ctx.el), 'merged');
+      reloadWith(ctx, { repositoryId: 'repo-1', merged: 'true' }, [completed]);
       type(ctx, 'zzz');
       search(ctx.el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-      reloadWith(ctx, { search: 'zzz' }, []);
+      reloadWith(ctx, { repositoryId: 'repo-1', merged: 'true', search: 'zzz' }, []);
       await render(ctx.fixture);
 
       expect(ctx.el.querySelector('.empty-state__title')?.textContent?.trim()).toBe('No completed issues match');
@@ -654,6 +686,7 @@ describe('HistoryPageComponent', () => {
       await render(ctx.fixture);
       expect(search(ctx.el).value).toBe('');
       expect(outcome(ctx.el).value).toBe('all');
+      expect(repository.value).toBe('');
     });
 
     it('keeps all filters when the page is opened again', async () => {
