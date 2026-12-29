@@ -11,7 +11,8 @@ internal static class Descriptions
         string[]? attention = null,
         string? notes = null,
         string? screenshotsSkipped = null,
-        (string Id, string Text)[]? descriptionItems = null) =>
+        (string Id, string Text)[]? descriptionItems = null,
+        RunCriterionTests[]? criterionTests = null) =>
         PullRequestDescription.TryCreate(new RunPullRequestDescription(
             cause,
             changes ?? ["Retries webhook delivery with backoff."],
@@ -21,5 +22,6 @@ internal static class Descriptions
             screenshotsSkipped)
         {
             DescriptionItems = [.. (descriptionItems ?? []).Select(answer => new RunDescriptionItemAnswer(answer.Id, answer.Text))],
+            CriterionTests = criterionTests ?? [],
         })!;
 }
