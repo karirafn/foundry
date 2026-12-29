@@ -50,6 +50,8 @@ export interface NeedsItem extends ItemBase {
   readonly reason: NeedsReason;
   /** One line on what the person is needed for. */
   readonly explanation: string;
+  /** Distinct issues of the same repository that wait on blockers and name this issue, directly or through other such issues. */
+  readonly holdsUp: number;
 }
 
 /** An issue whose first worker run was claimed and that needs no person; it keeps its place by `startedAt`. */
@@ -400,9 +402,50 @@ function compareWaiting(a: NeedsItem, b: NeedsItem): number {
   );
 }
 
-// Tone first, so a failure never sits below ready PRs; then longest waiting.
+// Most issues held up first, so a row that frees work leads; then tone, so a failure never sits below ready PRs; then longest waiting.
 function compareNeeds(a: NeedsItem, b: NeedsItem): number {
-  return TONE_RANK[a.reason.tone] - TONE_RANK[b.reason.tone] || compareWaiting(a, b);
+  return (
+    b.holdsUp - a.holdsUp ||
+    TONE_RANK[a.reason.tone] - TONE_RANK[b.reason.tone] ||
+    compareWaiting(a, b)
+  );
+}
+
+/** Walks the blocked issues breadth-first from `root`; the visited set ends cycles and never holds `root`. */
+function countHeldUp(
+  root: IssueSummary,
+  waiting: ReadonlyMap<string, readonly IssueSummary[]>,
+): number {
+  const visited = new Set<string>([root.id]);
+  let reached: readonly number[] = [root.issueNumber];
+  while (reached.length > 0) {
+    const next: number[] = [];
+    for (const number of reached) {
+      for (const held of waiting.get(`${root.repositoryId}#${number}`) ?? []) {
+        if (!visited.has(held.id)) {
+          visited.add(held.id);
+          next.push(held.issueNumber);
+        }
+      }
+    }
+    reached = next;
+  }
+  return visited.size - 1;
+}
+
+/** Waiting issues keyed by "repositoryId#blockerNumber". */
+function indexWaiting(issues: readonly IssueSummary[]): Map<string, IssueSummary[]> {
+  const index = new Map<string, IssueSummary[]>();
+  for (const issue of issues) {
+    if (!issue.waitsOnBlockers) {
+      continue;
+    }
+    for (const blocker of new Set(issue.blockedBy ?? [])) {
+      const key = `${issue.repositoryId}#${blocker}`;
+      index.set(key, [...(index.get(key) ?? []), issue]);
+    }
+  }
+  return index;
 }
 
 // Started rows keep their place by first claim; a tie or an unparseable value falls back to the issue number.
@@ -484,6 +527,7 @@ export function buildBoardGroups(
   const needs: NeedsItem[] = [];
   const started: StartedItem[] = [];
   const queue: QueueItem[] = [];
+  const waiting = indexWaiting(issues);
 
   for (const issue of issues) {
     const awaiting = awaitsPostmortem(issue);
@@ -502,6 +546,7 @@ export function buildBoardGroups(
           stage,
           reason: { label, tone },
           explanation: explanation(issue),
+          holdsUp: countHeldUp(issue, waiting),
         });
         break;
       }

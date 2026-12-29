@@ -38,9 +38,18 @@
               >waiting {{ waiting(item) }}</time
             >
             @if (item.phase === 'live') {
-              <span rowExplanation class="needs-group__why" [attr.title]="item.explanation">{{
-                item.explanation
-              }}</span>
+              <span
+                rowExplanation
+                class="needs-group__why"
+                [class.needs-group__why--holds]="item.holdsUp > 0"
+                [attr.title]="item.holdsUp > 0 ? holdsText(item) + ' · ' + item.explanation : item.explanation"
+              >
+                @if (item.holdsUp > 0) {
+                  <span class="needs-group__holds">{{ holdsText(item) }}</span
+                  ><span class="needs-group__sep"> · </span>
+                }
+                <span class="needs-group__explanation">{{ item.explanation }}</span>
+              </span>
             }
             @if (item.phase === 'live') {
               <fd-row-action
