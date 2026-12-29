@@ -45,6 +45,12 @@ public abstract record PipelineFacts
                 && job.Log is PipelineJobLog.Excerpt excerpt
                 && excerpt.Text.Contains(quote, StringComparison.Ordinal));
 
+        /// <summary>This pipeline with every <see cref="PipelineJobLog.Excerpt"/> replaced by <see cref="PipelineJobLog.Discarded"/>.</summary>
+        public Read WithoutExcerpts() =>
+            new(Url, Commit, [.. Jobs.Select(job => job.Log is PipelineJobLog.Excerpt
+                ? new PipelineJob(job.Name, job.Status, job.Url, new PipelineJobLog.Discarded())
+                : job)]);
+
         public bool Equals(Read? other) =>
             other is not null && Url == other.Url && Commit == other.Commit && Jobs.SequenceEqual(other.Jobs);
 
@@ -118,6 +124,9 @@ public abstract partial record PipelineJobLog
 
     /// <summary>The provider did not return the log.</summary>
     public sealed record Unreadable : PipelineJobLog;
+
+    /// <summary>The run was given an excerpt; its text was dropped when the run ended.</summary>
+    public sealed record Discarded : PipelineJobLog;
 
     // GitLab traces carry ANSI colour codes and "\r\e[0K" section markers; a run reading the file sees neither as text.
     private static string Plain(string text) =>

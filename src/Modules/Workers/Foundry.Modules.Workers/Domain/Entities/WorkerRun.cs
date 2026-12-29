@@ -572,6 +572,13 @@ public abstract class WorkerRun : AggregateRoot<WorkerRunId>, IStateMachine<Work
         DependencyScanMs = source.DependencyScanMs;
     }
 
+    // Called by every terminal state after CarryDispatchFactsFrom: the review verdict was checked before the run ended
+    // (ADR 0143), so the excerpt text is dropped rather than kept in every finished run's row.
+    protected void DiscardPipelineExcerpts()
+    {
+        StoreSuppliedReviewFacts(SuppliedReviewFacts?.WithoutExcerpts());
+    }
+
     protected void RecordVerdict(RunVerdict? verdict)
     {
         VerdictStatus = verdict?.Status;

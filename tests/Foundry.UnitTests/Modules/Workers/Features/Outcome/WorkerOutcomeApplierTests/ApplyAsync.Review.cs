@@ -153,4 +153,35 @@ public sealed partial class ApplyAsync
             () => completed.UnmetCriterionDetails.ShouldBe([new ReviewUnmetCriterion("AC2", "Criterion 2.", "See tests.")]),
             () => completed.TestsReason.ShouldBe("Covered."));
     }
+
+    [Fact]
+    public async Task WhenAReviewCitingAJobLogCompletes_TheQuoteIsCheckedAgainstTheExcerptAndTheStoredVerdictKeepsIt()
+    {
+        // Arrange
+        SuppliedReviewFacts facts = Facts(checksPassed: true).WithPipeline(new PipelineFacts.Read(
+            "https://gitlab.example.com/acme/app/-/pipelines/41",
+            Foundry.Shared.CommitSha.From("0123456789abcdef0123456789abcdef01234567"),
+            [new PipelineJob("test", "success", null, new PipelineJobLog.Excerpt("Passed!  - Failed: 0, Passed: 812\n"))]));
+        SeedActiveReviewRun(facts);
+        await using FoundryDbContext db = CreateDbContext();
+        ActiveRun activeRun = await db.Set<ActiveRun>().SingleAsync(TestContext.Current.CancellationToken);
+        WorkerOutcomeApplier sut = BuildApplier(db, new RecordingOrchestrator());
+        JsonObject criterion = Criterion("AC1", "met");
+        criterion["pipelineEvidence"] = new JsonObject { ["job"] = "test", ["quote"] = "Passed: 812" };
+        WorkerOutcome.ReviewCompleted outcome = ReviewCompletedFor(Verdict(criteria: [criterion]), activeRun.SuppliedReviewFacts!);
+
+        // Act
+        await sut.ApplyAsync(outcome, activeRun, TestContext.Current.CancellationToken);
+
+        // Assert
+        await using FoundryDbContext assertDb = CreateDbContext();
+        CompletedRun run = (await assertDb.Set<WorkerRun>().SingleAsync(TestContext.Current.CancellationToken))
+            .ShouldBeOfType<CompletedRun>();
+        ReviewCriterionAnswer answer = run.ReviewVerdict.ShouldNotBeNull().Criteria.ShouldHaveSingleItem();
+        run.ShouldSatisfyAllConditions(
+            () => answer.Status.ShouldBe(ReviewCriterionStatus.Met),
+            () => answer.PipelineEvidence.ShouldBe(new ReviewPipelineEvidence("test", "Passed: 812")),
+            () => run.SuppliedReviewFacts.ShouldNotBeNull().Pipeline.ShouldBeOfType<PipelineFacts.Read>()
+                .Jobs.ShouldHaveSingleItem().Log.ShouldBeOfType<PipelineJobLog.Discarded>());
+    }
 }

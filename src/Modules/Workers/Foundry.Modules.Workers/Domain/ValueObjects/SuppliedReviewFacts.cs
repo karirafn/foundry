@@ -141,6 +141,13 @@ public sealed record SuppliedReviewFacts
             pipeline);
     }
 
+    /// <summary>
+    /// These facts with every job log excerpt of a read pipeline replaced by <see cref="PipelineJobLog.Discarded"/>,
+    /// for a run that has ended: its verdict was checked against the excerpts before it ended, and nothing reads them after.
+    /// </summary>
+    public SuppliedReviewFacts WithoutExcerpts() =>
+        Pipeline is PipelineFacts.Read read ? WithPipeline(read.WithoutExcerpts()) : this;
+
     /// <summary>Whether the reviewed diff adds <paramref name="line"/> of <paramref name="path"/>, so a comment can sit on it.</summary>
     public bool IsAddedLine(string path, int line) => AddedLines.Any(range => range.Contains(path, line));
 
