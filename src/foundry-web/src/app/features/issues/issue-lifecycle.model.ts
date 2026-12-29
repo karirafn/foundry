@@ -1,40 +1,44 @@
 import { IssueState } from './issue.model';
 
-export const ACTIVE_STATES: ReadonlySet<IssueState> = new Set<IssueState>([
-  'detected',
-  'queued',
-  'blocked',
-  'triage_blocked',
-  'revision_blocked',
-  'continuation_blocked',
-  'in_progress',
-  'review',
-  'rebase_pending',
-  'checks_pending',
-  'merge_pending',
-  'mark_ready_pending',
-  'awaiting_input',
-  'unchanged',
-  'failed',
-  'continuable_failed',
-  'continuation_queued',
-  'revision_queued',
-  'revision_in_progress',
-  'revision_failed',
-  'triage_queued',
-  'triage_in_progress',
-  'triage_failed',
-  'publish_failed',
-  'publish_blocked',
-  'branch_diverged',
-  'review_queued',
-  'review_in_progress',
-  'review_failed',
-]);
+const LIFECYCLE: Record<IssueState, 'active' | 'resolved'> = {
+  detected: 'active',
+  queued: 'active',
+  blocked: 'active',
+  triage_blocked: 'active',
+  revision_blocked: 'active',
+  continuation_blocked: 'active',
+  in_progress: 'active',
+  review: 'active',
+  rebase_pending: 'active',
+  checks_pending: 'active',
+  merge_pending: 'active',
+  mark_ready_pending: 'active',
+  awaiting_input: 'active',
+  unchanged: 'active',
+  failed: 'active',
+  continuable_failed: 'active',
+  continuation_queued: 'active',
+  revision_queued: 'active',
+  revision_in_progress: 'active',
+  revision_failed: 'active',
+  triage_queued: 'active',
+  triage_in_progress: 'active',
+  triage_failed: 'active',
+  publish_failed: 'active',
+  publish_blocked: 'active',
+  branch_diverged: 'active',
+  review_queued: 'active',
+  review_in_progress: 'active',
+  review_failed: 'active',
+  completed: 'resolved',
+};
 
-export const RESOLVED_STATES: ReadonlySet<IssueState> = new Set<IssueState>([
-  'completed',
-]);
+const statesOf = (kind: 'active' | 'resolved'): ReadonlySet<IssueState> =>
+  new Set((Object.keys(LIFECYCLE) as IssueState[]).filter((state) => LIFECYCLE[state] === kind));
+
+export const ACTIVE_STATES: ReadonlySet<IssueState> = statesOf('active');
+
+export const RESOLVED_STATES: ReadonlySet<IssueState> = statesOf('resolved');
 
 export function isResolvedState(state: IssueState): boolean {
   return RESOLVED_STATES.has(state);

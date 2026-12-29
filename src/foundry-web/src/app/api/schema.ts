@@ -1870,7 +1870,8 @@ export interface components {
             /** Format: int32 */
             issueNumber: number | string;
             title: string;
-            state: string;
+            /** @enum {string} */
+            state: "awaiting_input" | "blocked" | "branch_diverged" | "checks_pending" | "completed" | "continuable_failed" | "continuation_blocked" | "continuation_queued" | "detected" | "failed" | "in_progress" | "mark_ready_pending" | "merge_pending" | "publish_blocked" | "publish_failed" | "queued" | "rebase_pending" | "review" | "review_failed" | "review_in_progress" | "review_queued" | "revision_blocked" | "revision_failed" | "revision_in_progress" | "revision_queued" | "triage_blocked" | "triage_failed" | "triage_in_progress" | "triage_queued" | "unchanged";
             repositorySlug: string;
             /** Format: date-time */
             detectedAt: string;
@@ -1962,7 +1963,8 @@ export interface components {
             /** Format: int32 */
             issueNumber: number | string;
             title: string;
-            state: string;
+            /** @enum {string} */
+            state: "awaiting_input" | "blocked" | "branch_diverged" | "checks_pending" | "completed" | "continuable_failed" | "continuation_blocked" | "continuation_queued" | "detected" | "failed" | "in_progress" | "mark_ready_pending" | "merge_pending" | "publish_blocked" | "publish_failed" | "queued" | "rebase_pending" | "review" | "review_failed" | "review_in_progress" | "review_queued" | "revision_blocked" | "revision_failed" | "revision_in_progress" | "revision_queued" | "triage_blocked" | "triage_failed" | "triage_in_progress" | "triage_queued" | "unchanged";
             repositorySlug: string;
             /** Format: date-time */
             detectedAt: string;
