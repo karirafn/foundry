@@ -77,4 +77,49 @@ public sealed class WhenIssueDetectedIsDelivered : IAsyncDisposable
             .ShouldNotBeNull()
             .RepositoryId.ShouldBe(repositoryId);
     }
+
+    [Fact]
+    public async Task WhenTheSameIssueIsDetectedTwice_KeepsOneIssueAndMarksBothRowsPublished()
+    {
+        // Arrange
+        MonitoredRepositoryId repositoryId = MonitoredRepositoryId.New();
+        OutboxMessage first = OutboxMessage.Create(Detected(repositoryId, "First title"), DateTimeOffset.UtcNow.AddMinutes(-2));
+        OutboxMessage repeated = OutboxMessage.Create(Detected(repositoryId, "Repeated title"), DateTimeOffset.UtcNow.AddMinutes(-1));
+
+        using (IServiceScope seedScope = _factory.Services.CreateScope())
+        {
+            DbContext seedContext = seedScope.ServiceProvider.GetRequiredService<DbContext>();
+            seedContext.Set<OutboxMessage>().AddRange(first, repeated);
+            await seedContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        OutboxRelayService relay = _factory.Services.GetRequiredService<OutboxRelayService>();
+
+        // Act
+        await relay.TickForTest(TestContext.Current.CancellationToken);
+
+        // Assert
+        using IServiceScope assertScope = _factory.Services.CreateScope();
+        DbContext dbContext = assertScope.ServiceProvider.GetRequiredService<DbContext>();
+
+        Issue issue = await dbContext.Set<Issue>()
+            .SingleAsync(i => i.MonitoredRepositoryId == repositoryId, TestContext.Current.CancellationToken);
+        List<OutboxMessage> rows = await dbContext.Set<OutboxMessage>()
+            .Where(m => m.Id == first.Id || m.Id == repeated.Id)
+            .ToListAsync(TestContext.Current.CancellationToken);
+        issue.ShouldSatisfyAllConditions(
+            () => issue.Title.ShouldBe("First title"),
+            () => rows.ShouldAllBe(m => m.ProcessedAt != null && m.Attempts == 0));
+    }
+
+    private static IssueDetected Detected(MonitoredRepositoryId repositoryId, string title) =>
+        new(
+            repositoryId,
+            IssueNumber: 9,
+            Title: title,
+            Author: "octocat",
+            Url: "https://github.com/owner/repo/issues/9",
+            Labels: ["foundry"],
+            IssueKindLabel: null,
+            DetectedAt: DateTimeOffset.UtcNow);
 }

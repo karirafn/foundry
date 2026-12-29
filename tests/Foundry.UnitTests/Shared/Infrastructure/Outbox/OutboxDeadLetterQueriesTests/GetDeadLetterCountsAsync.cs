@@ -113,7 +113,7 @@ public sealed class GetDeadLetterCountsAsync : IDisposable
         OutboxMessage message = OutboxMessage.Create(@event, occurredAt ?? DateTimeOffset.UtcNow);
         for (int attempt = 0; attempt < failures; attempt++)
         {
-            message.RecordFailure("An error occurred while saving the entity changes.");
+            message.RecordFailure("An error occurred while saving the entity changes.", DateTimeOffset.UtcNow, Options);
         }
 
         if (publish)

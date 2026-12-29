@@ -68,7 +68,7 @@ public sealed class RetentionSweep : IAsyncDisposable
         };
 
         IServiceScopeFactory scopeFactory = _serviceProvider.GetRequiredService<IServiceScopeFactory>();
-        return new OutboxRelayService(scopeFactory, options, NullLogger<OutboxRelayService>.Instance);
+        return new OutboxRelayService(scopeFactory, options, TimeProvider.System, NullLogger<OutboxRelayService>.Instance);
     }
 
     private async Task SeedExpiredPublishedAsync(DateTimeOffset processedAt)
@@ -180,7 +180,7 @@ public sealed class RetentionSweep : IAsyncDisposable
         await using AsyncServiceScope seedScope = _serviceProvider.CreateAsyncScope();
         FoundryDbContext seedContext = seedScope.ServiceProvider.GetRequiredService<FoundryDbContext>();
         OutboxMessage unpublished = OutboxMessage.Create(new TestSweepEvent("old"), DateTimeOffset.UtcNow.AddDays(-30));
-        unpublished.RecordFailure("exhausted");     // Attempts == 1 == MaxAttempts → skipped by delivery
+        unpublished.RecordFailure("exhausted", DateTimeOffset.UtcNow, options);     // Attempts == 1 == MaxAttempts → skipped by delivery
         seedContext.Set<OutboxMessage>().Add(unpublished);
         await seedContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
