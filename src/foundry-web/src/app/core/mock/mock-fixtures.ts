@@ -47,6 +47,15 @@ function issueSummary(
   };
 }
 
+const finishedRun: Schemas['RunStats'] = {
+  runCount: 2,
+  durationMs: 1_260_000,
+  numTurns: 84,
+  totalCostUsd: 3.41,
+  inputTokens: { total: 1_840_000, knownRunCount: 2, unknownRunCount: 0 },
+  outputTokens: { total: 52_000, knownRunCount: 2, unknownRunCount: 0 },
+};
+
 const issueWithActions = issueSummary(1, 'Retry failed webhook deliveries with backoff', {
   state: 'triage_failed',
   stage: 'triage',
@@ -62,6 +71,7 @@ export const ACTIVE_ISSUES: readonly Schemas['IssueSummary'][] = [
     stage: 'triage',
     needsAction: true,
     enteredStateAt: minutesAgo(45),
+    url: `https://github.com/${REPOSITORY_SLUG}/issues/102`,
   }),
   issueSummary(3, 'Show queue position on the issue page', {
     state: 'in_progress',
@@ -75,6 +85,9 @@ export const ACTIVE_ISSUES: readonly Schemas['IssueSummary'][] = [
     startedAt: minutesAgo(95),
     enteredStateAt: minutesAgo(20),
     pullRequestUrl: `https://github.com/${REPOSITORY_SLUG}/pull/204`,
+    pullRequestMarkedReady: true,
+    needsAction: true,
+    runStats: { ...finishedRun, runCount: 3, totalCostUsd: 4.92 },
   }),
   issueSummary(5, 'Export the board as CSV', { state: 'queued', awaitsDispatch: true }),
   issueSummary(6, 'Warn before a token expires', { state: 'queued', awaitsDispatch: true }),
@@ -102,15 +115,6 @@ export const ACTIVE_ISSUES: readonly Schemas['IssueSummary'][] = [
     blockedBy: [102],
   }),
 ];
-
-const finishedRun: Schemas['RunStats'] = {
-  runCount: 2,
-  durationMs: 1_260_000,
-  numTurns: 84,
-  totalCostUsd: 3.41,
-  inputTokens: { total: 1_840_000, knownRunCount: 2, unknownRunCount: 0 },
-  outputTokens: { total: 52_000, knownRunCount: 2, unknownRunCount: 0 },
-};
 
 /** Resolved issues, for History. */
 export const RESOLVED_ISSUES: readonly Schemas['IssueSummary'][] = [
@@ -166,6 +170,88 @@ export const ISSUE_WITH_ACTIONS_DETAIL: Schemas['IssueDetail'] = {
   revertedFileRestore: null,
   checksRun: null,
 };
+
+const AWAITING_INPUT_ISSUE_ID = 'mock-issue-2';
+
+const QUESTION: Schemas['InputQuestion'] = {
+  $type: 'structured',
+  question: 'Should renaming a repository keep its poll history?',
+  problem: 'A rename changes the slug the poll history is keyed on.',
+  impact: 'Dropping the history resets the polling state for the repository.',
+  options: ['Keep the history under the new slug', 'Start a fresh history'],
+  recommendedOption: 'a',
+  recommendationReason: 'Operators expect a rename to change only the name.',
+  evidence: ['src/Modules/Monitoring/RepositoryPoller.cs keys polling state by repository id'],
+};
+
+function awaitingInputDetail(summary: Schemas['IssueSummary']): Schemas['IssueDetail'] {
+  return {
+    ...issueDetailFor(summary),
+    stateDetails: {
+      ...ISSUE_WITH_ACTIONS_DETAIL.stateDetails!,
+      failureReason: null,
+      failedAt: null,
+      awaitingInput: {
+        questions: [QUESTION],
+        postStatus: 'posted',
+        postedAt: minutesAgo(40),
+        commentUrl: `${summary.url}#issuecomment-1001`,
+        postFailureReason: null,
+        nextPostAttemptAt: null,
+        resumeTarget: 'triage',
+        reminderSentAt: null,
+        reminderDueAt: null,
+      },
+    },
+    clarifications: [{
+      questions: [QUESTION],
+      input: null,
+      askedAt: minutesAgo(40),
+      answeredAt: null,
+      decisions: [],
+      feedback: null,
+    }],
+  };
+}
+
+/** The Timeline of a fixture issue: the one awaiting an answer shows its open question round, the rest are empty. */
+export function timelineFor(summary: Schemas['IssueSummary']): Schemas['IssueTimeline'] {
+  if (summary.id !== AWAITING_INPUT_ISSUE_ID) {
+    return EMPTY_TIMELINE;
+  }
+  return {
+    ...EMPTY_TIMELINE,
+    rounds: [{
+      number: 1,
+      cause: 'first_run',
+      startedAt: minutesAgo(90),
+      endedAt: null,
+      runCount: 0,
+      totalCostUsd: 0,
+      current: true,
+      unrecorded: false,
+      entries: [{
+        kind: 'person',
+        at: minutesAgo(40),
+        action: 'question',
+        actor: null,
+        state: 'awaiting_input',
+        cause: null,
+        question: { questions: [QUESTION], askedAt: minutesAgo(40), answeredAt: null, input: null },
+        feedback: null,
+        decisions: [],
+      }],
+    }],
+  };
+}
+
+/** The detail page of a fixture issue: the one with actions or a question has its own, the rest show their summary. */
+export function detailFor(summary: Schemas['IssueSummary']): Schemas['IssueDetail'] {
+  if (summary.id === ISSUE_WITH_ACTIONS_DETAIL.id) {
+    return ISSUE_WITH_ACTIONS_DETAIL;
+  }
+  return summary.id === AWAITING_INPUT_ISSUE_ID ? awaitingInputDetail(summary) : issueDetailFor(summary);
+}
 
 /** Detail pages for the other fixture issues: their summary with no state details. */
 export function issueDetailFor(summary: Schemas['IssueSummary']): Schemas['IssueDetail'] {
@@ -265,6 +351,7 @@ export const REPOSITORIES: readonly Schemas['RepositorySummary'][] = [
     mergeWhenChecksPass: false,
     reviewPullRequests: true,
     branchRulesUnavailableOnPlan: false,
+    eligibility: { status: 'eligible', violations: [], reason: null, warnings: [] },
   },
 ];
 
@@ -306,5 +393,98 @@ export function problem(status: number, title: string): Schemas['ProblemDetails'
   return { type: null, title, status, detail: 'Served by the foundry-web mock mode.', instance: null };
 }
 
-/** No open suggestions, so the header's suggestion count stays hidden. */
-export const NO_SUGGESTIONS: Schemas['ListSuggestionsResponse'] = { items: [], nextCursor: null, total: 0 };
+const SUGGESTION_ORIGIN: Schemas['SuggestionOrigin'] = { role: 'retrospective', at: minutesAgo(1440), workerRunId: null, issueNumber: null };
+
+function suggestion(n: number, title: string, summary: string, type: string): Schemas['SuggestionSummary'] {
+  return {
+    id: `00000000-0000-4000-8000-00000000050${n}`,
+    title,
+    state: 'open',
+    stateReason: 'Raised by the retrospective',
+    stateWorkerRunId: null,
+    stateChangedAt: minutesAgo(1440),
+    targetRepositoryId: null,
+    targetName: 'Foundry',
+    type,
+    benefit: 3 + (n % 2),
+    effort: 'M',
+    confidence: 'high',
+    sightings: n,
+    reRaised: false,
+    createdAt: minutesAgo(1440),
+    summary,
+    origin: SUGGESTION_ORIGIN,
+    vettingFailure: null,
+    versions: [],
+  };
+}
+
+/** Three open suggestions: the list shows them and the header badge counts them. */
+export const SUGGESTIONS: readonly Schemas['SuggestionSummary'][] = [
+  suggestion(1, 'Cache the provider rate budget', 'Rate budget reads hit the provider on every poll.', 'refactor'),
+  suggestion(2, 'Name the failing check on the Board row', 'Operators open each pull request to learn which check failed.', 'feature'),
+  suggestion(3, 'Retry a dependency scan after a stalled restore', 'A stalled restore fails the whole scan with no retry.', 'bug'),
+];
+
+const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
+
+/** Fixture values per series id, one entry per bucket counted back from the open bucket. */
+const SERIES_VALUES: Readonly<Record<string, readonly number[]>> = {
+  'issues.completed.by_outcome.merged': [1, 2, 0, 3, 1, 5, 2, 0, 1, 2, 4, 1],
+  'issues.completed.by_outcome.closed': [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+};
+
+function bucketStart(at: number, bucket: string): number {
+  const day = Math.floor(at / DAY_MS) * DAY_MS;
+  if (bucket !== 'week') {
+    return day;
+  }
+  // The epoch day is a Thursday, so Monday sits three days before it.
+  return day - ((((day / DAY_MS) + 3) % 7 + 7) % 7) * DAY_MS;
+}
+
+function seriesFor(id: string, bucket: string, from: number, to: number, empty: boolean): Schemas['GetMetricSeriesSeriesResponse'] {
+  const values = SERIES_VALUES[id] ?? [];
+  const step = bucket === 'week' ? WEEK_MS : DAY_MS;
+  const last = bucketStart(to, bucket);
+  const points: Schemas['GetMetricSeriesPointResponse'][] = [];
+  if (!empty && values.length > 0) {
+    for (let start = bucketStart(from, bucket); start <= last; start += step) {
+      // Counted back from the open bucket, so the peak stays in range whatever the range length.
+      const age = Math.round((last - start) / step);
+      points.push({
+        bucketStart: new Date(start).toISOString(),
+        value: values[age] ?? 0,
+        denominator: null,
+        unknownCount: 0,
+        noData: false,
+        live: start === last,
+        definition: null,
+      });
+    }
+  }
+  return {
+    id,
+    key: id.slice(id.lastIndexOf('.') + 1),
+    repositoryId: null,
+    repositorySlug: null,
+    direction: 'none',
+    definition: 'Issues that reached this outcome in the bucket.',
+    points,
+  };
+}
+
+/** Answers the requested ids as the real endpoint does: a `.*` id selects its family, a literal id with no fixture has no points. */
+export function metricSeries(ids: readonly string[], bucket: string, from: number, to: number, empty: boolean): Schemas['GetMetricSeriesResponse'] {
+  const series: Schemas['GetMetricSeriesSeriesResponse'][] = [];
+  for (const id of ids) {
+    if (id.endsWith('.*')) {
+      const prefix = id.slice(0, -1);
+      series.push(...Object.keys(SERIES_VALUES).filter((known) => known.startsWith(prefix)).map((known) => seriesFor(known, bucket, from, to, empty)));
+    } else {
+      series.push(seriesFor(id, bucket, from, to, empty));
+    }
+  }
+  return { bucket, series };
+}

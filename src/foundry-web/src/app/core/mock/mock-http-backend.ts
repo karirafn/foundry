@@ -14,8 +14,10 @@ import {
   ACTIVE_ISSUES,
   CAPACITY,
   CLAUDE_ACCOUNT,
-  EMPTY_TIMELINE,
-  ISSUE_WITH_ACTIONS_DETAIL,
+  SUGGESTIONS,
+  detailFor,
+  timelineFor,
+  metricSeries,
   RATE_BUDGET,
   REPOSITORIES,
   RESOLVED_ISSUES,
@@ -23,8 +25,6 @@ import {
   SETTINGS,
   SYSTEM_STATUS,
   USAGE,
-  NO_SUGGESTIONS,
-  issueDetailFor,
   problem,
 } from './mock-fixtures';
 import { MOCK_SCENARIO } from './mock-scenario';
@@ -92,9 +92,25 @@ export class MockHttpBackend implements HttpBackend {
       case '/api/rate-budget': return ok(request, RATE_BUDGET);
       case '/api/workers/capacity': return ok(request, CAPACITY);
       case '/api/retrospective/schedule': return ok(request, RETROSPECTIVE_SCHEDULE);
-      case '/api/suggestions': return ok(request, NO_SUGGESTIONS);
+      case '/api/suggestions': return ok(request, this._suggestions(request));
+      case '/api/repositories/unclaimed': return ok(request, []);
+      case '/api/statistics/series': return ok(request, this._series(request));
       default: return null;
     }
+  }
+
+  private _suggestions(request: HttpRequest<unknown>): components['schemas']['ListSuggestionsResponse'] {
+    const states = request.params.getAll('state') ?? [];
+    const matching = this._scenario === 'empty' ? [] : SUGGESTIONS.filter((s) => states.length === 0 || states.includes(s.state));
+    const limit = Number(request.params.get('limit') ?? matching.length);
+    return { items: matching.slice(0, limit), nextCursor: null, total: matching.length };
+  }
+
+  private _series(request: HttpRequest<unknown>): components['schemas']['GetMetricSeriesResponse'] {
+    const ids = (request.params.get('ids') ?? '').split(',').filter((id) => id !== '');
+    const from = Date.parse(request.params.get('from') ?? '') || Date.now() - 30 * 86_400_000;
+    const to = Date.parse(request.params.get('to') ?? '') || Date.now();
+    return metricSeries(ids, request.params.get('bucket') ?? 'day', from, to, this._scenario === 'empty');
   }
 
   private _issueRequest(request: HttpRequest<unknown>, path: string): Answer | null {
@@ -116,7 +132,7 @@ export class MockHttpBackend implements HttpBackend {
     if (summary === undefined) {
       return fail(request, HttpStatusCode.NotFound, 'Not Found');
     }
-    const detail = summary.id === ISSUE_WITH_ACTIONS_DETAIL.id ? ISSUE_WITH_ACTIONS_DETAIL : issueDetailFor(summary);
+    const detail = detailFor(summary);
     if (request.method === 'POST' && sub !== undefined) {
       return ok(request, detail);
     }
@@ -125,7 +141,7 @@ export class MockHttpBackend implements HttpBackend {
     }
     switch (sub) {
       case undefined: return ok(request, detail);
-      case 'timeline': return ok(request, EMPTY_TIMELINE);
+      case 'timeline': return ok(request, timelineFor(summary));
       // A 404 is how the API says no diagnosis is stored.
       case 'diagnosis': return fail(request, HttpStatusCode.NotFound, 'Not Found');
       default: return null;

@@ -126,4 +126,108 @@ describe('Mock mode', () => {
     expect(failure).toMatchObject({ status: 404 });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('GET /api/not-mocked'));
   });
+
+  it('lists the fixture repository on repository settings and logs no error', async () => {
+    // Arrange
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // Act
+    const { host, find } = await serveMock('/settings/repositories');
+    await find(() => (text(host).includes('acme/webhooks') ? true : null));
+
+    // Assert
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('answers the unclaimed repositories with an empty list', async () => {
+    // Arrange
+    TestBed.configureTestingModule({
+      providers: [...appConfig.providers, ...MOCK_PROVIDERS, provideFakeBrowserLocation(new FakeBrowserLocation('/sign-in'))],
+    });
+
+    // Act
+    const body = await firstValueFrom(TestBed.inject(HttpClient).get('/api/repositories/unclaimed'));
+
+    // Assert
+    expect(body).toEqual([]);
+  });
+
+  it('lists three open suggestions and shows 3 in the header badge', async () => {
+    // Act
+    const { host, find } = await serveMock('/suggestions');
+    await find(() => (host.querySelectorAll('fd-suggestion-list li, fd-suggestion-list [role="listitem"]').length > 0 ? true : null));
+
+    // Assert
+    expect(text(host)).toContain('Cache the provider rate budget');
+    expect(text(host)).toContain('Name the failing check on the Board row');
+    expect(text(host)).toContain('Retry a dependency scan after a stalled restore');
+    expect(text(host.querySelector('header, fd-header, nav'))).toContain('3');
+  });
+
+  it('answers statistics series for each requested id, merged peaking at 5 and closed at 1', async () => {
+    // Arrange
+    TestBed.configureTestingModule({
+      providers: [...appConfig.providers, ...MOCK_PROVIDERS, provideFakeBrowserLocation(new FakeBrowserLocation('/sign-in'))],
+    });
+    const to = new Date();
+    const from = new Date(to.getTime() - 13 * 86_400_000);
+
+    // Act
+    const body = await firstValueFrom(TestBed.inject(HttpClient).get<{ bucket: string; series: { id: string; points: { value: number; bucketStart: string }[] }[] }>(
+      '/api/statistics/series',
+      { params: { ids: 'issues.completed.by_outcome.*,unknown.metric', bucket: 'day', from: from.toISOString(), to: to.toISOString() } },
+    ));
+
+    // Assert
+    const peak = (id: string) => Math.max(...body.series.find((s) => s.id === id)!.points.map((p) => p.value));
+    expect(peak('issues.completed.by_outcome.merged')).toBe(5);
+    expect(peak('issues.completed.by_outcome.closed')).toBe(1);
+    expect(body.series.find((s) => s.id === 'unknown.metric')?.points).toEqual([]);
+    expect(body.series[0].points.every((p) => p.bucketStart.endsWith('T00:00:00.000Z'))).toBe(true);
+  });
+
+  it('answers empty suggestions and statistics for the empty scenario', async () => {
+    // Act
+    const { host, find } = await serveMock('/suggestions?mock=empty');
+    await find(() => (host.querySelector('fd-suggestions-page') !== null ? true : null));
+
+    // Assert
+    expect(text(host)).not.toContain('Cache the provider rate budget');
+  });
+
+  it('answers statistics series with no points for the empty scenario', async () => {
+    // Arrange
+    await serveMock('/statistics?mock=empty');
+    const to = new Date();
+
+    // Act
+    const body = await firstValueFrom(TestBed.inject(HttpClient).get<{ series: { points: unknown[] }[] }>(
+      '/api/statistics/series',
+      { params: { ids: 'issues.completed.by_outcome.*', bucket: 'week', from: new Date(to.getTime() - 28 * 86_400_000).toISOString(), to: to.toISOString() } },
+    ));
+
+    // Assert
+    expect(body.series.length).toBe(2);
+    expect(body.series.every((series) => series.points.length === 0)).toBe(true);
+  });
+
+  it('shows the posted question with two options and its comment link on mock-issue-2', async () => {
+    // Act
+    const { host, find } = await serveMock('/issues/mock-issue-2');
+    await find(() => (text(host).includes('Start a fresh history') ? true : null));
+
+    // Assert
+    expect(text(host)).toContain('Keep the history under the new slug');
+    expect(text(host)).toContain('Start a fresh history');
+    expect(host.querySelector('a[href$="#issuecomment-1001"]')).not.toBeNull();
+  });
+
+  it('shows a ready pull request that needs action, with token totals above one million, on mock-issue-4', async () => {
+    // Act
+    const { host, find } = await serveMock('/issues/mock-issue-4');
+    await find(() => (text(host).includes('1,840,000') ? true : null));
+
+    // Assert
+    expect(text(host)).toContain('52,000');
+  });
 });

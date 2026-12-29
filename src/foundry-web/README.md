@@ -32,7 +32,12 @@ Pick the fixture set with the `mock` query parameter on the first URL. The choic
 | `http://127.0.0.1:4200/` (or `?mock=populated`) | Board with rows in Needs you, Started and Queue |
 | `http://127.0.0.1:4200/issues` | History with resolved issues |
 | `http://127.0.0.1:4200/issues/mock-issue-1` | Issue page with its action buttons (Retry triage, Skip triage) |
-| `http://127.0.0.1:4200/?mock=empty` | Empty Board and History |
+| `http://127.0.0.1:4200/issues/mock-issue-2` | Issue awaiting an answer, with its posted question and comment link |
+| `http://127.0.0.1:4200/issues/mock-issue-4` | Pull request ready for review, with run count, cost and token totals |
+| `http://127.0.0.1:4200/settings/repositories` | Repositories settings with the fixture repository |
+| `http://127.0.0.1:4200/suggestions` | Three open suggestions; the header badge shows 3 |
+| `http://127.0.0.1:4200/statistics` | Statistics with merged and closed outcomes |
+| `http://127.0.0.1:4200/?mock=empty` | Empty Board, History, Suggestions and Statistics |
 | `http://127.0.0.1:4200/?mock=loading` | Issue requests never answer, so pages stay on their loading skeleton |
 | `http://127.0.0.1:4200/?mock=error` | Issue requests answer with a 500, so pages show their load error |
 
