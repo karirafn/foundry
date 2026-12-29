@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   api-changes:
     runs-on: ubuntu-latest
@@ -48,15 +52,19 @@ jobs:
           - leg: unit
             project: tests/Foundry.UnitTests
             filter: ''
+            build-args: ''
           - leg: monitoring
             project: tests/Foundry.IntegrationTests
             filter: "--filter-namespace 'Foundry.IntegrationTests.Modules.Monitoring*'"
+            build-args: '-p:RunAnalyzers=false -p:OpenApiGenerateDocuments=false'
           - leg: issues-workers
             project: tests/Foundry.IntegrationTests
             filter: "--filter-namespace 'Foundry.IntegrationTests.Modules.Issues*' 'Foundry.IntegrationTests.Modules.Workers*'"
+            build-args: '-p:RunAnalyzers=false -p:OpenApiGenerateDocuments=false'
           - leg: other
             project: tests/Foundry.IntegrationTests
             filter: "--filter-not-namespace 'Foundry.IntegrationTests.Modules.Monitoring*' 'Foundry.IntegrationTests.Modules.Issues*' 'Foundry.IntegrationTests.Modules.Workers*'"
+            build-args: '-p:RunAnalyzers=false -p:OpenApiGenerateDocuments=false'
     name: api-tests (${{ matrix.leg }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -71,9 +79,11 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true'
         run: dotnet restore
 
+      # The unit leg is the only one that runs analyzers and generates the
+      # OpenAPI document, so neither may be turned off there.
       - name: Build
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true'
-        run: dotnet build --no-restore
+        run: dotnet build --no-restore ${{ matrix.build-args }}
 
       - name: Verify OpenAPI document is up to date
         if: matrix.leg == 'unit' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.api-changes.outputs.api == 'true')
@@ -707,7 +717,7 @@ jobs:
 
       - name: Build
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.changes.outputs.login == 'true'
-        run: dotnet build --no-restore
+        run: dotnet build --no-restore -p:RunAnalyzers=false -p:OpenApiGenerateDocuments=false
 
       - name: Build base image
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.changes.outputs.login == 'true'
