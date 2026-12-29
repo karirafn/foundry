@@ -275,9 +275,10 @@ describe('Mock mode', () => {
 
     // Assert
     const figures = Object.fromEntries([...host.querySelectorAll('fd-spend-group .side-group__figures > div')]
-      .map((figure) => [text(figure.querySelector('dt')), text(figure.querySelector('dd'))]));
+      .map((figure) => [text(figure.querySelector('dt')), text(figure.querySelector('dd > span:first-child'))]));
     expect(text(host.querySelector('fd-issue-page'))).toContain('PR ready for review');
-    expect(figures).toEqual({ runs: '3', cost: '$4.92', 'tokens in / out': '1,840,000 / 52,000' });
+    expect(figures).toEqual({ runs: '3', cost: '$4.92', 'tokens in / out': '1.8M / 52K' });
+    expect(host.querySelector('fd-spend-group [title="1,840,000 in / 52,000 out"]')).not.toBeNull();
   });
 
   it('lists mock-issue-4 under Needs you on the board', async () => {
