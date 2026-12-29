@@ -24,6 +24,7 @@ public sealed record FailureCategory
     public const string TransientApiErrorToken = "transient_api_error";
     public const string StartInterruptedToken = "start_interrupted";
     public const string AgentKilledToken = "agent_killed";
+    public const string HostInterruptedToken = "host_interrupted";
     public const string CreditsExhaustedToken = "credits_exhausted";
     public const string ModelUnavailableToken = "model_unavailable";
     public const string PrClosedToken = "pr_closed";
@@ -164,6 +165,15 @@ public sealed record FailureCategory
         AgentKilledToken,
         AutomaticRetrySchedule.Create(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1)));
 
+    /// <summary>
+    /// The host or the Docker daemon stopped under the running worker: its container exited 255 without the
+    /// entrypoint's end line.
+    /// </summary>
+    /// <remarks>A restart is over in seconds, so it retries on the same short schedule as an interrupted start.</remarks>
+    public static readonly FailureCategory HostInterrupted = new(
+        HostInterruptedToken,
+        AutomaticRetrySchedule.Create(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1)));
+
     public static readonly FailureCategory CreditsExhausted = new(CreditsExhaustedToken);
     public static readonly FailureCategory ModelUnavailable = new(ModelUnavailableToken);
     public static readonly FailureCategory PrClosed = new(PrClosedToken);
@@ -211,6 +221,7 @@ public sealed record FailureCategory
         TransientApiError,
         StartInterrupted,
         AgentKilled,
+        HostInterrupted,
         CreditsExhausted,
         ModelUnavailable,
         PrClosed,

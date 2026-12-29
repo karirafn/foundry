@@ -201,6 +201,18 @@ public sealed class Members
     }
 
     [Fact]
+    public void HostInterrupted_ValueIsHostInterrupted()
+    {
+        // Arrange
+
+        // Act
+        FailureCategory category = FailureCategory.HostInterrupted;
+
+        // Assert
+        category.Value.ShouldBe("host_interrupted");
+    }
+
+    [Fact]
     public void CreditsExhausted_ValueMatchesToken()
     {
         // Arrange

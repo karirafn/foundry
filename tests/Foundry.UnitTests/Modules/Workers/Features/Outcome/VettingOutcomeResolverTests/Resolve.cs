@@ -133,4 +133,17 @@ public sealed class Resolve
         // Assert
         outcome.ShouldBeOfType<WorkerOutcome.Failure>().FailureReason.ShouldNotBeOfType<FailureReason.VerdictInvalid>();
     }
+
+    [Fact]
+    public void WhenTheRunExits255WithNoEntrypointEndLine_FailsAsHostInterrupted()
+    {
+        // Act
+        WorkerOutcome outcome = _sut.Resolve(
+            CreateVettingRun([]),
+            Exited(255),
+            """2026-11-01T10:00:01.000000001Z {"type":"system","subtype":"init"}""" + "\n");
+
+        // Assert
+        outcome.ShouldBeOfType<WorkerOutcome.Failure>().FailureReason.ShouldBe(new FailureReason.HostInterrupted());
+    }
 }

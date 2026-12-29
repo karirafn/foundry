@@ -1602,6 +1602,8 @@ public sealed partial class ResolveAsync
 
         public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
 
+        public bool HasEntrypointEnd(string? containerOutput) => false;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 
@@ -1619,6 +1621,8 @@ public sealed partial class ResolveAsync
         public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
 
         public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
+
+        public bool HasEntrypointEnd(string? containerOutput) => false;
 
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
@@ -1638,6 +1642,8 @@ public sealed partial class ResolveAsync
 
         public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
 
+        public bool HasEntrypointEnd(string? containerOutput) => false;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 
@@ -1656,6 +1662,8 @@ public sealed partial class ResolveAsync
 
         public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
 
+        public bool HasEntrypointEnd(string? containerOutput) => false;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 
@@ -1673,6 +1681,8 @@ public sealed partial class ResolveAsync
         public LanguageLoads? ParseLanguageRules(string? fullLog) => null;
 
         public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
+
+        public bool HasEntrypointEnd(string? containerOutput) => false;
 
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }

@@ -22,6 +22,7 @@ namespace Foundry.Modules.Workers.Domain.ValueObjects;
 [JsonDerivedType(typeof(TransientApiError), typeDiscriminator: FailureReason.TransientApiErrorToken)]
 [JsonDerivedType(typeof(StartInterrupted), typeDiscriminator: FailureReason.StartInterruptedToken)]
 [JsonDerivedType(typeof(AgentKilled), typeDiscriminator: FailureReason.AgentKilledToken)]
+[JsonDerivedType(typeof(HostInterrupted), typeDiscriminator: FailureReason.HostInterruptedToken)]
 [JsonDerivedType(typeof(CreditsExhausted), typeDiscriminator: FailureReason.CreditsExhaustedToken)]
 [JsonDerivedType(typeof(ModelUnavailable), typeDiscriminator: FailureReason.ModelUnavailableToken)]
 [JsonDerivedType(typeof(Cancelled), typeDiscriminator: FailureReason.CancelledToken)]
@@ -50,6 +51,7 @@ public abstract record FailureReason
     public const string TransientApiErrorToken = FailureCategory.TransientApiErrorToken;
     public const string StartInterruptedToken = FailureCategory.StartInterruptedToken;
     public const string AgentKilledToken = FailureCategory.AgentKilledToken;
+    public const string HostInterruptedToken = FailureCategory.HostInterruptedToken;
     public const string CreditsExhaustedToken = FailureCategory.CreditsExhaustedToken;
     public const string ModelUnavailableToken = FailureCategory.ModelUnavailableToken;
     public const string CancelledToken = FailureCategory.CancelledToken;
@@ -83,6 +85,7 @@ public abstract record FailureReason
         TransientApiError => TransientApiErrorToken,
         StartInterrupted => StartInterruptedToken,
         AgentKilled => AgentKilledToken,
+        HostInterrupted => HostInterruptedToken,
         CreditsExhausted => CreditsExhaustedToken,
         ModelUnavailable => ModelUnavailableToken,
         Cancelled => CancelledToken,
@@ -115,6 +118,7 @@ public abstract record FailureReason
         TransientApiError => "Transient Anthropic API fault",
         StartInterrupted startInterrupted => startInterrupted.Message,
         AgentKilled agentKilled => $"Worker's agent was killed by signal {agentKilled.Signal} from inside the container",
+        HostInterrupted => "The host or Docker stopped while the run was in progress",
         CreditsExhausted => "Credits exhausted",
         ModelUnavailable { Demand: { } demand } modelUnavailable =>
             $"The selected model is unavailable to this account. Pick another model in the '{modelUnavailable.Role}' worker role's '{TierSettingName(demand)}' setting",
@@ -204,6 +208,12 @@ public abstract record FailureReason
     /// killer nor a container stop.
     /// </summary>
     public sealed record AgentKilled(int Signal) : FailureReason;
+
+    /// <summary>
+    /// The host or the Docker daemon stopped under the running worker: its container exited 255, was not OOM-killed,
+    /// and its log holds no <c>FOUNDRY_ENTRYPOINT_END</c> line, so the entrypoint did not end by itself.
+    /// </summary>
+    public sealed record HostInterrupted : FailureReason;
 
     public sealed record CreditsExhausted : FailureReason;
 

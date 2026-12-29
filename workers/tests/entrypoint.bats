@@ -5503,3 +5503,85 @@ verdict_result '$(done_verdict '"screenshots":[{"file":"after.png","caption":"Af
     (( SECONDS - started < 30 ))
     grep -q "SIGTERM received" "$BATS_TEST_TMPDIR/stderr"
 }
+
+# ---------------------------------------------------------------------------
+# End line: once the script runs as node, every way it ends by itself writes
+# FOUNDRY_ENTRYPOINT_END status=<exit code> as its last stderr line.  Foundry
+# reads a 255 exit without that line as a host or Docker stop.
+# ---------------------------------------------------------------------------
+
+last_stderr_line() {
+    tail -n 1 "$BATS_TEST_TMPDIR/stderr"
+}
+
+@test "end line: a normal end writes status=0 as the last stderr line" {
+    set_required_env
+    make_fake_git
+    make_fake_claude
+
+    run_entrypoint_split
+
+    [ "$ENTRYPOINT_STATUS" -eq 0 ]
+    [ "$(last_stderr_line)" = "FOUNDRY_ENTRYPOINT_END status=0" ]
+}
+
+@test "end line: a claude that exits 255 ends the entrypoint with 255 and writes status=255" {
+    set_required_env
+    make_fake_git
+    make_fake_claude_script "result_error; exit 255"
+
+    run_entrypoint_split
+
+    [ "$ENTRYPOINT_STATUS" -eq 255 ]
+    [ "$(last_stderr_line)" = "FOUNDRY_ENTRYPOINT_END status=255" ]
+}
+
+@test "end line: a bootstrap failure writes its exit status as the last stderr line" {
+    set_required_env
+    make_fake_git_clone_fail
+
+    run_entrypoint_split
+
+    [ "$ENTRYPOINT_STATUS" -ne 0 ]
+    grep -q "FOUNDRY_BOOTSTRAP_FAILED stage=clone" "$BATS_TEST_TMPDIR/stderr"
+    [ "$(last_stderr_line)" = "FOUNDRY_ENTRYPOINT_END status=$ENTRYPOINT_STATUS" ]
+}
+
+@test "end line: a failed managed-settings check, the first non-root step, writes the line" {
+    set_required_env
+    export FAKE_MANAGED_STAT="1000 644"
+
+    run_entrypoint_split
+
+    [ "$ENTRYPOINT_STATUS" -eq 1 ]
+    [ "$(last_stderr_line)" = "FOUNDRY_ENTRYPOINT_END status=1" ]
+}
+
+@test "end line: a SIGTERM stop writes status=143 as the last stderr line" {
+    set_required_env
+    make_fake_git
+    make_fake_claude_script "touch \"$BATS_TEST_TMPDIR/claude_started\"; trap 'exit 143' TERM; sleep 60 & wait"
+
+    bash "$ENTRYPOINT" > "$BATS_TEST_TMPDIR/stdout" 2> "$BATS_TEST_TMPDIR/stderr" 3>&- &
+    local pid=$!
+    wait_for_file "$BATS_TEST_TMPDIR/claude_started"
+    kill -TERM "$pid"
+    local exit_status=0
+    wait "$pid" || exit_status=$?
+
+    [ "$exit_status" -eq 143 ]
+    [ "$(last_stderr_line)" = "FOUNDRY_ENTRYPOINT_END status=143" ]
+}
+
+@test "end line: the run's temp directory is still removed at exit" {
+    set_required_env
+    make_fake_git
+    make_fake_claude
+    export TMPDIR="$BATS_TEST_TMPDIR/tmp"
+    /bin/mkdir -p "$TMPDIR"
+
+    run_entrypoint_split
+
+    [ "$ENTRYPOINT_STATUS" -eq 0 ]
+    [ -z "$(find "$TMPDIR" -mindepth 1 -maxdepth 1 -type d)" ]
+}
