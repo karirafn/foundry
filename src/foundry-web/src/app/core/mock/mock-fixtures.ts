@@ -108,6 +108,17 @@ export const ACTIVE_ISSUES: readonly Schemas['IssueSummary'][] = [
     mergeOutcome: 'skipped',
     mergeSkippedReason: 'ci_files',
   }),
+  issueSummary(12, 'Validate repository settings on save', {
+    state: 'review',
+    stage: 'review',
+    needsAction: true,
+    startedAt: minutesAgo(150),
+    enteredStateAt: minutesAgo(25),
+    pullRequestUrl: `https://github.com/${REPOSITORY_SLUG}/pull/212`,
+    pullRequestMarkedReady: true,
+    checksOutcome: 'still_failing',
+    failingCheckNames: ['lint', 'build', 'test'],
+  }),
   issueSummary(10, 'Show the rename in the audit log', {
     state: 'blocked',
     stage: 'implement',

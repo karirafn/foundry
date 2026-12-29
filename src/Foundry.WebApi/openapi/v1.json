@@ -7148,6 +7148,15 @@
           "pullRequestMarkedReady": {
             "type": "boolean",
             "default": false
+          },
+          "failingCheckNames": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

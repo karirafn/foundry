@@ -727,6 +727,7 @@ export class IssueService {
       awaitsPostmortem: i.awaitsPostmortem === true,
       conflictWaitsFor: i.conflictWaitsFor == null ? null : this._toFiniteNumber(i.conflictWaitsFor),
       pullRequestMarkedReady: i.pullRequestMarkedReady,
+      failingCheckNames: i.failingCheckNames ?? null,
       ...(i.lifecycle ? { lifecycle: i.lifecycle.map(toLifecycleStep) } : {}),
       ...toPlacement(i),
     };

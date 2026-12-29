@@ -240,11 +240,22 @@ const NEEDS_YOU: ReasonCopy = {
   explanation: () => "Open to see what's needed",
 };
 
+// Two names fit the row's second line; the rest are counted, and the issue page lists them all.
+function checksRedExplanation(issue: IssueSummary): string {
+  const names = issue.failingCheckNames ?? [];
+  if (names.length === 0) {
+    return 'Checks failed';
+  }
+  const shown = names.slice(0, 2).join(', ');
+  const more = names.length > 2 ? ` +${names.length - 2} more` : '';
+  return `${shown}${more} failed`;
+}
+
 const CHECKS_RED: ReasonCopy = {
   key: 'checks_red',
   label: 'Checks red',
   tone: 'error',
-  explanation: () => 'Checks failed',
+  explanation: checksRedExplanation,
 };
 
 // Warning, not error: no job ran the code, so nothing is known to be wrong with it; the person retries CI.

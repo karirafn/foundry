@@ -3,6 +3,7 @@ using Foundry.Modules.Issues.Domain.Entities;
 using Foundry.Modules.Issues.Domain.Entities.States;
 using Foundry.Modules.Issues.Domain.ValueObjects;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Shared;
 
 namespace Foundry.Modules.Issues.Features;
 
@@ -74,6 +75,15 @@ internal static class IssueStateDetailsMapping
                 ResumeTargetName(issue.ResumeTarget),
                 ReminderSentAt: null,
                 ReminderDueAt: null),
+        };
+
+    // The one source of a review's failing checks, for both the summary row's names and the detail pane's list.
+    internal static IReadOnlyList<FailingCheck>? FailingChecksOf(ChecksOutcome outcome) =>
+        outcome switch
+        {
+            ChecksOutcome.StillFailing stillFailing => stillFailing.FailingChecks,
+            ChecksOutcome.InfrastructureFailed infrastructureFailed => infrastructureFailed.FailingChecks,
+            _ => null,
         };
 
     // The one source of an issue's served blockers, for both the summary row and the detail pane: an issue lists them
@@ -155,12 +165,7 @@ internal static class IssueStateDetailsMapping
                 BlockedBy: null,
                 TransientRetry: null,
                 ChecksOutcome: review.ChecksOutcome.Discriminator,
-                FailingChecks: review.ChecksOutcome switch
-                {
-                    ChecksOutcome.StillFailing sf => sf.FailingChecks,
-                    ChecksOutcome.InfrastructureFailed inf => inf.FailingChecks,
-                    _ => null,
-                },
+                FailingChecks: FailingChecksOf(review.ChecksOutcome),
                 RebaseOutcome: review.RebaseOutcome?.Discriminator,
                 RebaseSkippedReason: (review.RebaseOutcome as RebaseOutcome.Skipped)?.Reason,
                 MergeOutcome: review.MergeOutcome?.Discriminator,

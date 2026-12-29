@@ -665,6 +665,27 @@ describe('needs explanations', () => {
 
   it.each([
     [{ state: 'review', checksOutcome: 'still_failing' }, 'Checks failed'],
+    [{ state: 'review', checksOutcome: 'still_failing', failingCheckNames: null }, 'Checks failed'],
+    [{ state: 'review', checksOutcome: 'still_failing', failingCheckNames: [] }, 'Checks failed'],
+    [{ state: 'review', checksOutcome: 'still_failing', failingCheckNames: ['lint'] }, 'lint failed'],
+    [{ state: 'review', checksOutcome: 'still_failing', failingCheckNames: ['lint', 'build'] }, 'lint, build failed'],
+    [
+      { state: 'review', checksOutcome: 'still_failing', failingCheckNames: ['lint', 'build', 'test'] },
+      'lint, build +1 more failed',
+    ],
+    [
+      { state: 'review', checksOutcome: 'still_failing', failingCheckNames: ['lint', 'build', 'test', 'e2e', 'docs'] },
+      'lint, build +3 more failed',
+    ],
+    [
+      {
+        state: 'review',
+        checksOutcome: 'infrastructure_failed',
+        providerType: 'gitlab',
+        failingCheckNames: ['build'],
+      },
+      'CI failed before running any code; retry it on GitLab',
+    ],
     [
       { state: 'review', checksOutcome: 'infrastructure_failed', providerType: 'gitlab' },
       'CI failed before running any code; retry it on GitLab',

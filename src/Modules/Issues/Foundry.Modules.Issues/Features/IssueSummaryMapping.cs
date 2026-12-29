@@ -118,7 +118,8 @@ internal static class IssueSummaryMapping
             ConflictWaitsFor: conflictWaits.TryGetValue((issue.MonitoredRepositoryId, issue.IssueNumber), out int holder)
                 ? holder
                 : null,
-            PullRequestMarkedReady: issue.IsPullRequestMarkedReady);
+            PullRequestMarkedReady: issue.IsPullRequestMarkedReady,
+            FailingCheckNames: GetFailingCheckNames(issue));
     }
 
     internal static string? QuestionPostStatusName(Issue issue) =>
@@ -223,6 +224,11 @@ internal static class IssueSummaryMapping
             ReviewIssue review => review.ChecksOutcome.Discriminator,
             _ => null,
         };
+
+    internal static IReadOnlyList<string>? GetFailingCheckNames(Issue issue) =>
+        issue is ReviewIssue review
+            ? IssueStateDetailsMapping.FailingChecksOf(review.ChecksOutcome)?.Select(check => check.Name).Distinct().ToList()
+            : null;
 
     internal static RebaseOutcome? GetRebaseOutcome(Issue issue) =>
         issue switch
