@@ -1,12 +1,11 @@
 using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.Providers.Feedback;
 using Foundry.Modules.Monitoring.Features.Providers.IssueImages;
+using Foundry.Modules.Monitoring.Infrastructure;
 using Foundry.Modules.Monitoring.Infrastructure.GitLab;
+using Foundry.Modules.Monitoring.Infrastructure.RateBudget;
 using Foundry.Shared;
 using Foundry.Testing;
-
-using Foundry.Modules.Monitoring.Infrastructure;
-using Foundry.Modules.Monitoring.Infrastructure.RateBudget;
 
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -28,8 +27,7 @@ public sealed class ResolveIssueImage
 
     private static GitLabIssueProvider BuildSut()
     {
-        GitLabHttpClient gitLabHttpClient = new(new HttpClient(new FakeHandler(System.Net.HttpStatusCode.OK, "{}")), NullLogger<GitLabHttpClient>.Instance, new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))), new InMemoryProviderRateBudget(), TimeProvider.System);
-        return new GitLabIssueProvider(gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), Token, ApiBaseUrl);
+        return IssueProviders.CreateGitLab(new HttpClient(new FakeHandler(System.Net.HttpStatusCode.OK, "{}")), token: Token, baseUrl: ApiBaseUrl);
     }
 
     [Theory]

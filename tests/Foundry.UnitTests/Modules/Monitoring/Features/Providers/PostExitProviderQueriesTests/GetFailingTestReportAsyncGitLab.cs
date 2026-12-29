@@ -52,19 +52,7 @@ public sealed class GetFailingTestReportAsyncGitLab : IAsyncDisposable
                 HttpStatusCode.OK,
                 GitLabTestReportExample.FailedTestReport());
 
-        GitLabHttpClient httpClient = new(
-            new HttpClient(_handler),
-            NullLogger<GitLabHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        _provider = new GitLabIssueProvider(
-            httpClient,
-            new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create(),
-            WriteAccessFilters.CreateTextAcceptance(),
-            "glpat_token",
-            new Uri("https://gitlab.com/api/v4"));
+        _provider = IssueProviders.CreateGitLab(new HttpClient(_handler));
 
         _sut = new PostExitProviderQueries(
             _dbContext,

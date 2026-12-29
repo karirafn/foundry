@@ -52,19 +52,7 @@ public sealed class WriteAccessRule
 
     private static GitLabIssueProvider BuildSut(HttpMessageHandler handler)
     {
-        GitLabHttpClient gitLabHttpClient = new(
-            new HttpClient(handler),
-            NullLogger<GitLabHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitLabIssueProvider(
-            gitLabHttpClient,
-            new ActionableFeedbackPolicy(new FakeTimeProvider(Now)),
-            WriteAccessFilters.Create(),
-            WriteAccessFilters.CreateTextAcceptance(),
-            Token,
-            ApiBaseUrl);
+        return IssueProviders.CreateGitLab(new HttpClient(handler), timeProvider: new FakeTimeProvider(Now), token: Token, baseUrl: ApiBaseUrl);
     }
 
     private static Task<Result<IReadOnlyList<ProviderComment>>> ReadIssueFeedbackAsync(GitLabIssueProvider sut) =>

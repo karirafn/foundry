@@ -29,21 +29,7 @@ public sealed class IsAncestorAsync
 
     private static GitHubIssueProvider BuildSut(HttpMessageHandler handler)
     {
-        HttpClient httpClient = new(handler);
-        GitHubHttpClient gitHubHttpClient = new(
-            httpClient,
-            NullLogger<GitHubHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitHubIssueProvider(
-            gitHubHttpClient,
-            new GitHubJobLogClient(httpClient),
-            new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create(),
-            WriteAccessFilters.CreateTextAcceptance(),
-            ValidToken,
-            ValidBaseUrl);
+        return IssueProviders.CreateGitHub(handler, token: ValidToken, baseUrl: ValidBaseUrl);
     }
 
     private static Task<Result<bool>> CompareAsync(GitHubIssueProvider sut) =>

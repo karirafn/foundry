@@ -54,21 +54,7 @@ public sealed class WriteAccessRule
         HttpMessageHandler handler,
         WriteAccessCommentFilter? filter = null)
     {
-        HttpClient httpClient = new(handler);
-        GitHubHttpClient gitHubHttpClient = new(
-            httpClient,
-            NullLogger<GitHubHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitHubIssueProvider(
-            gitHubHttpClient,
-            new GitHubJobLogClient(httpClient),
-            new ActionableFeedbackPolicy(new FakeTimeProvider(Now)),
-            filter ?? WriteAccessFilters.Create(),
-            WriteAccessFilters.CreateTextAcceptance(),
-            Token,
-            ApiBaseUrl);
+        return IssueProviders.CreateGitHub(handler, timeProvider: new FakeTimeProvider(Now), writeAccessFilter: filter ?? WriteAccessFilters.Create(), token: Token, baseUrl: ApiBaseUrl);
     }
 
     private static Task<Result<IReadOnlyList<ProviderComment>>> ReadIssueFeedbackAsync(

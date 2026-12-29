@@ -25,10 +25,7 @@ public sealed class ResolveIssueImage
 
     private static GitHubIssueProvider BuildSut(string apiBaseUrl)
     {
-        HttpClient httpClient = new(new FakeHandler(System.Net.HttpStatusCode.OK, "{}"));
-        GitHubHttpClient gitHubHttpClient = new(httpClient, NullLogger<GitHubHttpClient>.Instance, new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))), new InMemoryProviderRateBudget(), TimeProvider.System);
-        return new GitHubIssueProvider(
-            gitHubHttpClient, new GitHubJobLogClient(httpClient), new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), Token, new Uri(apiBaseUrl));
+        return IssueProviders.CreateGitHub(new HttpClient(new FakeHandler(System.Net.HttpStatusCode.OK, "{}")), token: Token, baseUrl: new Uri(apiBaseUrl));
     }
 
     [Theory]

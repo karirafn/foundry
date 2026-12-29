@@ -24,21 +24,7 @@ public sealed class GetAuthenticatedIdentityAsync
 
     private static GitHubIssueProvider BuildSut(HttpMessageHandler handler, string apiBaseUrl = "https://api.github.com")
     {
-        HttpClient httpClient = new(handler);
-        GitHubHttpClient gitHubHttpClient = new(
-            httpClient,
-            NullLogger<GitHubHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitHubIssueProvider(
-            gitHubHttpClient,
-            new GitHubJobLogClient(httpClient),
-            new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create(),
-            WriteAccessFilters.CreateTextAcceptance(),
-            ValidToken,
-            new Uri(apiBaseUrl));
+        return IssueProviders.CreateGitHub(handler, token: ValidToken, baseUrl: new Uri(apiBaseUrl));
     }
 
     [Fact]

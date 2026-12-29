@@ -30,14 +30,7 @@ public sealed class GetIssueContentAsync
     private static GitLabIssueProvider BuildSut(DelegatingHandler handler)
     {
         WriteAccessCache cache = WriteAccessFilters.Cache();
-        GitLabHttpClient gitLabHttpClient = new(
-            new HttpClient(handler),
-            NullLogger<GitLabHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(cache: cache), WriteAccessFilters.CreateTextAcceptance(cache), ValidToken, ValidBaseUrl);
+        return IssueProviders.CreateGitLab(new HttpClient(handler), writeAccessCache: cache, token: ValidToken, baseUrl: ValidBaseUrl);
     }
 
     private const string PrivateRepositoryJson = """{ "visibility": "private" }""";

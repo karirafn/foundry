@@ -30,21 +30,7 @@ public sealed class GetIssueContentAsync
     private static GitHubIssueProvider BuildSut(DelegatingHandler handler)
     {
         WriteAccessCache cache = WriteAccessFilters.Cache();
-        HttpClient httpClient = new(handler);
-        GitHubHttpClient gitHubHttpClient = new(
-            httpClient,
-            NullLogger<GitHubHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitHubIssueProvider(
-            gitHubHttpClient,
-            new GitHubJobLogClient(httpClient),
-            new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create(cache: cache),
-            WriteAccessFilters.CreateTextAcceptance(cache),
-            ValidToken,
-            ValidBaseUrl);
+        return IssueProviders.CreateGitHub(handler, writeAccessCache: cache, token: ValidToken, baseUrl: ValidBaseUrl);
     }
 
     private const string PrivateRepositoryJson = """{ "visibility": "private" }""";

@@ -32,14 +32,7 @@ public sealed class CreatePullRequestAsync
 
     private static GitLabIssueProvider BuildSut(HttpMessageHandler handler)
     {
-        GitLabHttpClient gitLabHttpClient = new(
-            new HttpClient(handler),
-            NullLogger<GitLabHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), ValidToken, ValidBaseUrl);
+        return IssueProviders.CreateGitLab(new HttpClient(handler), token: ValidToken, baseUrl: ValidBaseUrl);
     }
 
     private static Task<Result<string>> CreateAsync(GitLabIssueProvider sut, string title = "feat: add retry") =>
