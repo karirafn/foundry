@@ -27,6 +27,7 @@ import {
   USAGE,
   problem,
 } from './mock-fixtures';
+import { matchesResolvedFilters } from '../../features/issues/resolved-filters';
 import { MOCK_SCENARIO } from './mock-scenario';
 import { components } from '../../api/schema';
 
@@ -157,7 +158,14 @@ export class MockHttpBackend implements HttpBackend {
       return { items: [...ACTIVE_ISSUES], nextCursor: null };
     }
     const repositoryId = request.params.get('repositoryId');
-    const items = repositoryId === null ? RESOLVED_ISSUES : RESOLVED_ISSUES.filter((i) => i.repositoryId === repositoryId);
+    const search = request.params.get('search')?.trim() ?? '';
+    const merged = request.params.get('merged');
+    const items = RESOLVED_ISSUES.filter(
+      (i) =>
+        (repositoryId === null || i.repositoryId === repositoryId) &&
+        (merged === null || (i.pullRequestMerged === true) === (merged === 'true')) &&
+        matchesResolvedFilters(i, search, 'all'),
+    );
     return { items: [...items], nextCursor: null };
   }
 }

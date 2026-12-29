@@ -1243,6 +1243,40 @@ describe('IssueService (band transitions)', () => {
     expect(service.resolvedIssues()[0]).toEqual(transitioned);
   });
 
+  it('should send search and merged on the first page and keep them on load more', () => {
+    service.loadResolved(null, '  retry ', 'closed');
+    const first = httpMock.expectOne((r) => r.url === '/api/issues');
+    expect(first.request.params.get('search')).toBe('retry');
+    expect(first.request.params.get('merged')).toBe('false');
+    first.flush({ items: [resolvedSummary], nextCursor: 'c1' });
+
+    service.loadMoreResolved();
+
+    const next = httpMock.expectOne((r) => r.params.get('cursor') === 'c1');
+    expect(next.request.params.get('search')).toBe('retry');
+    expect(next.request.params.get('merged')).toBe('false');
+  });
+
+  it('should send neither search nor merged for a blank search and the All outcome', () => {
+    service.loadResolved(null, '   ', 'all');
+
+    const req = httpMock.expectOne((r) => r.url === '/api/issues');
+    expect(req.request.params.has('search')).toBe(false);
+    expect(req.request.params.has('merged')).toBe(false);
+  });
+
+  it('should prepend a live completion only when it matches the search and outcome', () => {
+    service.loadResolved(null, 'resolved', 'merged');
+    httpMock.expectOne((r) => r.url === '/api/issues').flush({ items: [], nextCursor: null });
+
+    callbacks['IssueUpdated']({ ...resolvedSummary, id: 'closed-one', pullRequestMerged: false });
+    callbacks['IssueUpdated']({ ...resolvedSummary, id: 'other', title: 'Other', issueNumber: 5, pullRequestMerged: true });
+    callbacks['IssueUpdated']({ ...resolvedSummary, id: 'hit', pullRequestMerged: true });
+
+    expect(service.resolvedIssues().map((i: IssueSummary) => i.id)).toEqual(['hit']);
+    httpMock.match(() => true);
+  });
+
   // Cycle B2: active→resolved before the resolved band has loaded → removed from issues, NOT added to resolvedIssues
   it('should remove issue from issues and not add to resolvedIssues when it completes before the resolved band has loaded', () => {
     // Arrange — load an active issue, but not the resolved band

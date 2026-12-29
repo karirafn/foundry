@@ -22,6 +22,8 @@ internal static class GetIssues
                     string[]? states,
                     string? cursor,
                     int? limit,
+                    string? search,
+                    bool? merged,
                     IIssueQueries queries,
                     CancellationToken cancellationToken) =>
                 {
@@ -30,6 +32,7 @@ internal static class GetIssues
                         : null;
 
                     List<string> normalizedStates = NormalizeStates(states);
+                    string? trimmedSearch = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
 
                     if (normalizedStates.Count > 0)
                     {
@@ -54,14 +57,25 @@ internal static class GetIssues
 
                         if (hasResolved)
                         {
+                            if (trimmedSearch is { Length: > MaxSearchLength })
+                            {
+                                return IssueErrors.InvalidSearch(MaxSearchLength)
+                                    .ToProblem(StatusCodes.Status400BadRequest);
+                            }
+
                             return await HandleResolvedAsync(
-                                repoId,
-                                normalizedStates,
+                                new ResolvedIssueFilter(repoId, normalizedStates, trimmedSearch, merged),
                                 cursor,
                                 limit,
                                 queries,
                                 cancellationToken);
                         }
+                    }
+
+                    if (trimmedSearch is not null || merged.HasValue)
+                    {
+                        return IssueErrors.FiltersRequireResolvedStates()
+                            .ToProblem(StatusCodes.Status400BadRequest);
                     }
 
                     IReadOnlyList<IssueSummary> summaries = await queries.GetActiveIssueSummariesAsync(
@@ -79,8 +93,7 @@ internal static class GetIssues
         }
 
         private static async Task<Results<Ok<PagedIssues>, ProblemHttpResult>> HandleResolvedAsync(
-            MonitoredRepositoryId? repoId,
-            List<string> states,
+            ResolvedIssueFilter filter,
             string? cursor,
             int? limit,
             IIssueQueries queries,
@@ -97,8 +110,7 @@ internal static class GetIssues
             }
 
             PagedIssues paged = await queries.GetResolvedIssueSummariesAsync(
-                repoId,
-                states,
+                filter,
                 cursor,
                 limit ?? 0,
                 cancellationToken);
@@ -106,6 +118,7 @@ internal static class GetIssues
             return TypedResults.Ok(paged);
         }
 
+        private const int MaxSearchLength = 200;
         private const int MaxStateTokenLength = 64;
         private const int MaxStateTokenCount = 50;
 

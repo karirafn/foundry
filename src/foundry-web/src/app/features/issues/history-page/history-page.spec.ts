@@ -503,6 +503,180 @@ describe('HistoryPageComponent', () => {
     });
   });
 
+  describe('search and outcome filters', () => {
+    function search(el: HTMLElement): HTMLInputElement {
+      return el.querySelector<HTMLInputElement>('input#history-search')!;
+    }
+    function outcome(el: HTMLElement): HTMLSelectElement {
+      return el.querySelector<HTMLSelectElement>('select#history-outcome-filter')!;
+    }
+    function type(ctx: Awaited<ReturnType<typeof openWith>>, text: string): void {
+      const input = search(ctx.el);
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    }
+    function reloadWith(ctx: Awaited<ReturnType<typeof openWith>>, query: Record<string, string>, items: IssueSummary[], next: string | null = null) {
+      ctx.httpMock
+        .expectOne(
+          (r) =>
+            isResolvedPage(r) &&
+            !r.params.has('cursor') &&
+            Object.entries(query).every(([k, v]) => r.params.get(k) === v),
+        )
+        .flush({ items, nextCursor: next });
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('labels a Search field "Title or number" and an Outcome select with All, Merged and Closed', async () => {
+      const { el } = await openWith([completed]);
+
+      expect(el.querySelector('label[for="history-search"]')?.textContent?.trim()).toBe('Search');
+      expect(search(el).placeholder).toBe('Title or number');
+      expect(el.querySelector('label[for="history-outcome-filter"]')?.textContent?.trim()).toBe('Outcome');
+      expect(Array.from(outcome(el).options).map((o) => o.textContent?.trim())).toEqual(['All', 'Merged', 'Closed']);
+    });
+
+    it('reloads 300 ms after the last keystroke, sending the trimmed text', async () => {
+      const ctx = await openWith([completed]);
+
+      type(ctx, 're');
+      vi.advanceTimersByTime(299);
+      type(ctx, ' retry ');
+      vi.advanceTimersByTime(299);
+      ctx.httpMock.expectNone((r) => r.params.has('search'));
+      vi.advanceTimersByTime(1);
+
+      reloadWith(ctx, { search: 'retry' }, [completed]);
+    });
+
+    it('reloads at once on Enter', async () => {
+      const ctx = await openWith([completed]);
+
+      type(ctx, '42');
+      search(ctx.el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+      reloadWith(ctx, { search: '42' }, [completed]);
+      vi.advanceTimersByTime(300);
+      ctx.httpMock.expectNone((r) => isResolvedPage(r));
+    });
+
+    it('shows everything again when the field is cleared', async () => {
+      const ctx = await openWith([completed]);
+      type(ctx, 'retry');
+      vi.advanceTimersByTime(300);
+      reloadWith(ctx, { search: 'retry' }, []);
+
+      type(ctx, '');
+      vi.advanceTimersByTime(300);
+
+      ctx.httpMock.expectOne((r) => isResolvedPage(r) && !r.params.has('search')).flush({ items: [completed], nextCursor: null });
+    });
+
+    it('sends merged for Merged and Closed and nothing for All', async () => {
+      const ctx = await openWith([completed]);
+
+      outcome(ctx.el).value = 'merged';
+      outcome(ctx.el).dispatchEvent(new Event('change'));
+      reloadWith(ctx, { merged: 'true' }, [completed]);
+      outcome(ctx.el).value = 'closed';
+      outcome(ctx.el).dispatchEvent(new Event('change'));
+      reloadWith(ctx, { merged: 'false' }, [completed]);
+      outcome(ctx.el).value = 'all';
+      outcome(ctx.el).dispatchEvent(new Event('change'));
+
+      ctx.httpMock.expectOne((r) => isResolvedPage(r) && !r.params.has('merged')).flush({ items: [completed], nextCursor: null });
+    });
+
+    it('combines the filters and keeps them on Load more and Retry', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const ctx = await openWith([completed]);
+      outcome(ctx.el).value = 'merged';
+      outcome(ctx.el).dispatchEvent(new Event('change'));
+      reloadWith(ctx, { merged: 'true' }, [completed]);
+      type(ctx, 'dark');
+      search(ctx.el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      reloadWith(ctx, { merged: 'true', search: 'dark' }, [completed], 'c1');
+      await render(ctx.fixture);
+
+      ctx.el.querySelector<HTMLButtonElement>('.history-page__load-more')!.click();
+      ctx.httpMock
+        .expectOne((r) => r.params.get('cursor') === 'c1' && r.params.get('merged') === 'true' && r.params.get('search') === 'dark')
+        .flush('boom', { status: 500, statusText: 'err' });
+      await render(ctx.fixture);
+      ctx.el.querySelector<HTMLButtonElement>('.history-page__load-more-error button')!.click();
+
+      ctx.httpMock
+        .expectOne((r) => r.params.get('cursor') === 'c1' && r.params.get('merged') === 'true' && r.params.get('search') === 'dark')
+        .flush({ items: [], nextCursor: null });
+    });
+
+    it('adds a live completion only when it matches every filter', async () => {
+      const ctx = await openWith([completed]);
+      outcome(ctx.el).value = 'merged';
+      outcome(ctx.el).dispatchEvent(new Event('change'));
+      reloadWith(ctx, { merged: 'true' }, [completed]);
+      type(ctx, 'dark');
+      search(ctx.el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      reloadWith(ctx, { search: 'dark' }, [completed]);
+      await render(ctx.fixture);
+
+      pushHubEvent('IssueUpdated', { ...completed, id: 'hit', title: 'Dark DARK', pullRequestMerged: true });
+      pushHubEvent('IssueUpdated', { ...completed, id: 'closed', title: 'dark', pullRequestMerged: false });
+      pushHubEvent('IssueUpdated', { ...completed, id: 'off-topic', title: 'light', issueNumber: 5, pullRequestMerged: true });
+      await render(ctx.fixture);
+
+      expect(Array.from(ctx.el.querySelectorAll('li[data-issue-id]')).map((e) => e.getAttribute('data-issue-id'))).toEqual([
+        'hit',
+        'abc123',
+      ]);
+    });
+
+    it('says No completed issues match, and Clear filters resets search, outcome and repository', async () => {
+      const ctx = await openWith([completed]);
+      type(ctx, 'zzz');
+      search(ctx.el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      reloadWith(ctx, { search: 'zzz' }, []);
+      await render(ctx.fixture);
+
+      expect(ctx.el.querySelector('.empty-state__title')?.textContent?.trim()).toBe('No completed issues match');
+      expect(announcer(ctx.el)).toBe('No completed issues match');
+      ctx.el.querySelector<HTMLButtonElement>('.history-page__show-all')!.click();
+
+      ctx.httpMock
+        .expectOne((r) => isResolvedPage(r) && !r.params.has('search') && !r.params.has('merged') && !r.params.has('repositoryId'))
+        .flush({ items: [completed], nextCursor: null });
+      await render(ctx.fixture);
+      expect(search(ctx.el).value).toBe('');
+      expect(outcome(ctx.el).value).toBe('all');
+    });
+
+    it('keeps all filters when the page is opened again', async () => {
+      const ctx = await openWith([completed]);
+      outcome(ctx.el).value = 'closed';
+      outcome(ctx.el).dispatchEvent(new Event('change'));
+      reloadWith(ctx, { merged: 'false' }, [completed]);
+      type(ctx, 'dark');
+      search(ctx.el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      reloadWith(ctx, { merged: 'false', search: 'dark' }, [completed]);
+      await render(ctx.fixture);
+      ctx.fixture.destroy();
+
+      const again = TestBed.createComponent(HistoryPageComponent);
+      document.body.appendChild(again.nativeElement);
+      await render(again);
+
+      expect(search(again.nativeElement).value).toBe('dark');
+      expect(outcome(again.nativeElement).value).toBe('closed');
+      expect(again.nativeElement.querySelectorAll('fd-board-row').length).toBe(1);
+    });
+  });
+
   describe('row', () => {
     const lifecycle = (post: 'skipped' | 'failed' | 'done') => [
       { step: 'merge', actor: 'code', status: 'done', phase: null },

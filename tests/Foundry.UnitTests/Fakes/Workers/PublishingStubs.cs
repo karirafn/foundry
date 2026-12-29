@@ -185,8 +185,7 @@ internal sealed class StubIssueQueries(
         CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-        MonitoredRepositoryId? repositoryId,
-        IReadOnlyCollection<string> states,
+        ResolvedIssueFilter filter,
         string? cursor,
         int limit,
         CancellationToken cancellationToken) => throw new NotSupportedException();

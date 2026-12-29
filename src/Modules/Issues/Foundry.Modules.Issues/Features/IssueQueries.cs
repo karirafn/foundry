@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 
 using Foundry.Modules.Improvement.Contracts.Queries;
@@ -843,6 +844,11 @@ internal sealed class IssueQueries(
         return Expression.Lambda<Func<Issue, bool>>(body, parameter);
     }
 
+    private static string EscapeLike(string text) =>
+        text.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+
     /// <summary>
     /// Returns a page of resolved issue summaries in DetectedAt DESC, Id ASC order.
     ///
@@ -852,8 +858,7 @@ internal sealed class IssueQueries(
     /// the cursor and returns 400 on <see cref="IssueErrors.InvalidCursor"/> before calling here.
     /// </summary>
     public async Task<PagedIssues> GetResolvedIssueSummariesAsync(
-        MonitoredRepositoryId? repositoryId,
-        IReadOnlyCollection<string> states,
+        ResolvedIssueFilter filter,
         string? cursor,
         int limit,
         CancellationToken cancellationToken)
@@ -865,15 +870,33 @@ internal sealed class IssueQueries(
             ? DefaultLimit
             : Math.Min(limit, MaxLimit);
 
-        Expression<Func<Issue, bool>> statePredicate = BuildTypeOrPredicate(states);
+        Expression<Func<Issue, bool>> statePredicate = BuildTypeOrPredicate(filter.States);
 
         IQueryable<Issue> query = db.Set<Issue>()
             .AsNoTracking()
             .Where(statePredicate);
 
-        if (repositoryId is not null)
+        if (filter.RepositoryId is not null)
         {
+            MonitoredRepositoryId repositoryId = filter.RepositoryId.Value;
             query = query.Where(i => i.MonitoredRepositoryId == repositoryId);
+        }
+
+        if (filter.Merged is bool merged)
+        {
+            query = query.Where(i => ((CompletedIssue)i).PullRequestMerged == merged);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            string text = filter.Search.Trim();
+            string pattern = "%" + EscapeLike(text) + "%";
+            string digits = text.StartsWith('#') ? text[1..] : text;
+            bool isNumber = int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int number);
+
+            query = isNumber
+                ? query.Where(i => i.IssueNumber == number || EF.Functions.Like(i.Title, pattern, "\\"))
+                : query.Where(i => EF.Functions.Like(i.Title, pattern, "\\"));
         }
 
         if (cursor is not null)
