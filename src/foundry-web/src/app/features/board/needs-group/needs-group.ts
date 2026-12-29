@@ -47,6 +47,10 @@ export class NeedsGroupComponent {
     () => `, ${countWords(this.count(), 'item')}`,
   );
 
+  protected holdsText(item: NeedsItem): string {
+    return `Holds up ${countWords(item.holdsUp, 'issue')}`;
+  }
+
   protected waiting(item: NeedsItem): string {
     return formatWaiting(this.now() - Date.parse(item.issue.enteredStateAt));
   }

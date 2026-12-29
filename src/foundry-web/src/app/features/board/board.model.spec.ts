@@ -1220,3 +1220,100 @@ describe('rowAction', () => {
     expect(action).toBeNull();
   });
 });
+
+describe('Needs you ranked by issues held up', () => {
+  function needing(
+    id: string,
+    number: number,
+    overrides: Partial<IssueSummary> = {},
+  ): IssueSummary {
+    return buildIssue({
+      id,
+      issueNumber: number,
+      state: 'awaiting_input',
+      needsAction: true,
+      startedAt: null,
+      ...overrides,
+    });
+  }
+
+  function waiting(
+    id: string,
+    number: number,
+    blockedBy: number[],
+    overrides: Partial<IssueSummary> = {},
+  ): IssueSummary {
+    return queued(id, {
+      issueNumber: number,
+      state: 'blocked',
+      waitsOnBlockers: true,
+      blockedBy,
+      ...overrides,
+    });
+  }
+
+  function holds(issues: IssueSummary[]): Record<string, number> {
+    const needs = buildBoardGroups(issues, [], []).needs;
+    return Object.fromEntries(needs.map((n) => [n.issue.id, n.holdsUp]));
+  }
+
+  it('counts the issues that name the row directly or through other waiting issues', () => {
+    const counts = holds([
+      needing('a', 1),
+      waiting('b', 2, [1]),
+      waiting('c', 3, [1]),
+      waiting('d', 4, [2, 3]),
+    ]);
+    expect(counts['a']).toBe(3);
+  });
+
+  it('ends on a cycle and never counts the row itself', () => {
+    const counts = holds([needing('a', 1), waiting('b', 2, [1]), waiting('c', 3, [2, 3, 1])]);
+    expect(counts['a']).toBe(2);
+  });
+
+  it('counts only issues of the same repository', () => {
+    const counts = holds([
+      needing('a', 1),
+      waiting('b', 2, [1], { repositoryId: 'repo-2' }),
+      waiting('c', 3, [1]),
+    ]);
+    expect(counts['a']).toBe(1);
+  });
+
+  it('ignores an issue that does not wait on blockers', () => {
+    const counts = holds([needing('a', 1), queued('b', { issueNumber: 2, blockedBy: [1] })]);
+    expect(counts['a']).toBe(0);
+  });
+
+  it('counts nothing for a blocker number no loaded issue carries', () => {
+    const counts = holds([needing('a', 1), waiting('b', 2, [99])]);
+    expect(counts['a']).toBe(0);
+  });
+
+  it('orders a higher count first, ahead of tone', () => {
+    const groups = buildBoardGroups(
+      [
+        needing('failure', 1, { state: 'failed', enteredStateAt: '2026-01-01T00:00:00Z' }),
+        needing('holder', 2, { enteredStateAt: '2026-01-02T00:00:00Z' }),
+        waiting('b', 3, [2]),
+      ],
+      [],
+      [],
+    );
+    expect(ids(groups.needs)).toEqual(['holder', 'failure']);
+  });
+
+  it('keeps tone, then waiting, then number among equal counts', () => {
+    const groups = buildBoardGroups(
+      [
+        needing('late', 3, { enteredStateAt: '2026-01-03T00:00:00Z' }),
+        needing('early', 2, { enteredStateAt: '2026-01-01T00:00:00Z' }),
+        needing('failure', 4, { state: 'failed', enteredStateAt: '2026-01-05T00:00:00Z' }),
+      ],
+      [],
+      [],
+    );
+    expect(ids(groups.needs)).toEqual(['failure', 'early', 'late']);
+  });
+});

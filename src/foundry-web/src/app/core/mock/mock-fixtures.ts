@@ -89,6 +89,18 @@ export const ACTIVE_ISSUES: readonly Schemas['IssueSummary'][] = [
     mergeOutcome: 'skipped',
     mergeSkippedReason: 'ci_files',
   }),
+  issueSummary(10, 'Show the rename in the audit log', {
+    state: 'blocked',
+    stage: 'implement',
+    waitsOnBlockers: true,
+    blockedBy: [102],
+  }),
+  issueSummary(11, 'Redirect old repository URLs after a rename', {
+    state: 'blocked',
+    stage: 'implement',
+    waitsOnBlockers: true,
+    blockedBy: [102],
+  }),
 ];
 
 const finishedRun: Schemas['RunStats'] = {
