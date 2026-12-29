@@ -48,3 +48,7 @@
 .started-group__tag {
   @include mono-tag;
 }
+
+.started-group__marker--silent {
+  color: var(--fd-text-warning);
+}

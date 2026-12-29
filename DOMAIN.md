@@ -1796,7 +1796,7 @@ The hub pushes nothing on connect; live updates arrive through the same `WorkerA
 
 **Dashboard display.**
 Log silence is a frontend-only signal derived from the [Agent Activity](#agent-activity) `LastEventAt` — the time of the last stream-json event the agent emitted — shown only past a 5-minute threshold. While a run publishes, the card shows `Publishing commits` (or `Publish failed, retrying`) instead of the activity line.
-Because `LastEventAt` advances only when the agent itself produces output (including `system/thinking_tokens`), the badge detects an agent that is alive but idle; when a tool is in flight the badge names it (e.g. `silent 6m · Bash running`) so a long-running test suite is not mistaken for a hang.
+Because `LastEventAt` advances only when the agent itself produces output (including `system/thinking_tokens`), the Board's Started row marker detects an agent that is alive but idle: it reads the silent text in the warning colour and the row's left rule turns warning too; when a tool is in flight the text names it (e.g. `silent 6m · Bash running`) so a long-running test suite is not mistaken for a hang.
 Until the first Agent Activity payload arrives (e.g. during the SignalR handshake) the card falls back to `LastActivityAt`, which only lapses when observation itself stops.
 
 ## Agent Activity
@@ -1821,7 +1821,7 @@ The projection is presentation-only: it is never persisted, and text fields are 
 **Dashboard display.**
 The in-progress issue card shows one line such as `developer · Running tests (3/7)`: the latest active subagent type (or `main agent`), the current task `activeForm`, and task progress; a run with no task list shows the active subagent and the in-flight tool instead.
 A run that has logged no event yet shows no activity line: issue cards, lifecycle rows and the issue page's lifecycle treat its empty snapshot as no snapshot. A `completed` issue awaiting its post-mortem is a Started row on the board, with its final lifecycle bar and a `post-mortem` tag; its marker reads `Running the post-mortem · <elapsed since the run's CreatedAt>` while the run is claimed or running, and the wait reason (from `improvementWaitReason`, e.g. `Waiting for a free slot · 3h`) while it is queued. On the issue page the post-mortem run's Timeline entry is live from the claim, waiting for the first event with no elapsed time, and opens to its diagnosis once it ends.
-Past the 5-minute silence threshold, a run with background tasks is *waiting*, not silent: the worker card footer reads `waiting on <first description> +N more · 7m` in neutral styling (an empty description reads `a background task`; screen readers hear only the count), the issue page's live run entry reads `waiting 7m` above a list of every task's full description, and no silence episode starts, so the Board does not announce `worker silent`. Once the tasks finish and the run stays quiet, a normal silence episode follows.
+Past the 5-minute silence threshold, a run with background tasks is *waiting*, not silent: the Board row keeps its normal marker, the issue page's live run entry reads `waiting 7m` above a list of every task's full description, and no silence episode starts, so the Board does not announce `worker silent`. Once the tasks finish and the run stays quiet, a normal silence episode follows.
 The worker system prompt carries one workflow-neutral line asking the agent to track its plan with its task list and keep it current.
 
 ## Active-Agents Chip

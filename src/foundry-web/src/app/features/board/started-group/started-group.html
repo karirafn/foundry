@@ -44,7 +44,12 @@
             @if (item.issue.lifecycle; as lifecycle) {
               <fd-lifecycle-bar rowBar [lifecycle]="lifecycle" [arriving]="item.arrived" />
             }
-            <span rowMarker [attr.title]="marker(item)">{{ marker(item) }}</span>
+            <span
+              rowMarker
+              [class.started-group__marker--silent]="tone(item) === 'warning'"
+              [attr.title]="markerTitle(item)"
+              >{{ marker(item) }}</span
+            >
           </fd-board-row>
         </li>
       }

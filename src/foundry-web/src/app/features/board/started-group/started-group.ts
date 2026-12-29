@@ -4,7 +4,7 @@ import {
   DestroyRef,
   InputSignal,
   Signal,
-    computed,
+  computed,
   effect,
   inject,
   input,
@@ -22,7 +22,7 @@ import { AuditRowComponent } from '../audit-row/audit-row';
 import { SlotPipComponent } from '../slot-pip/slot-pip';
 import { currentStep } from '../../issues/lifecycle.model';
 import { BoardRowComponent } from '../board-row/board-row';
-import { lastEventLine } from './worker-activity/worker-activity.model';
+import { LastEventLine, lastEventLine } from './worker-activity/worker-activity.model';
 import { improvementWaitReason } from '../../../core/models/improvement-wait-reason';
 import { DispatchService } from '../../../core/services/dispatch.service';
 import { SettingsService } from '../../../core/services/settings.service';
@@ -87,6 +87,34 @@ export class StartedGroupComponent {
   }
 
   protected marker(item: ItemView<StartedItem>): string {
+    const silent = this.silentLine(item);
+    if (silent !== null) {
+      return silent.text;
+    }
+    return this.normalMarker(item);
+  }
+
+  /** The marker's tooltip: for a silent run the silence, then the marker the row would otherwise show. */
+  protected markerTitle(item: ItemView<StartedItem>): string {
+    const silent = this.silentLine(item);
+    const normal = this.normalMarker(item);
+    return silent === null ? normal : `${silent.text} · ${normal}`;
+  }
+
+  /** The silence line of a slot-holding Claude step that has gone quiet; null otherwise. Drives both the rule and the marker. */
+  protected silentLine(item: ItemView<StartedItem>): (LastEventLine & { kind: 'silent' }) | null {
+    if (!item.issue.holdsSlot || awaitsPostmortem(item.issue)) {
+      return null;
+    }
+    const current = currentStep(item.issue.lifecycle);
+    if (current !== null && current.actor !== 'claude') {
+      return null;
+    }
+    const line = lastEventLine(this._workerSignalR.agentActivityForIssue(item.issue.id), this.now());
+    return line?.kind === 'silent' ? line : null;
+  }
+
+  private normalMarker(item: ItemView<StartedItem>): string {
     if (!awaitsPostmortem(item.issue)) {
       return rowMarker(item, this.now());
     }
@@ -111,20 +139,12 @@ export class StartedGroupComponent {
     });
   }
 
-  /**
-   * The row's left rule: none without a slot; warning while a slot-holding Claude step has gone
-   * silent, otherwise working.
-   */
+  /** The row's left rule: none without a slot; warning while the run is silent, otherwise working. */
   protected tone(item: ItemView<StartedItem>): 'warning' | 'working' | null {
     if (!item.issue.holdsSlot) {
       return null;
     }
-    const current = currentStep(item.issue.lifecycle);
-    if (current !== null && current.actor !== 'claude') {
-      return 'working';
-    }
-    const activity = this._workerSignalR.agentActivityForIssue(item.issue.id);
-    return lastEventLine(activity, this.now())?.kind === 'silent' ? 'warning' : 'working';
+    return this.silentLine(item) === null ? 'working' : 'warning';
   }
 
   constructor() {
