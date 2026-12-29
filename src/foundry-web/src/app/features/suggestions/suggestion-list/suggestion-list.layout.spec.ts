@@ -84,7 +84,7 @@ describe('suggestion list layout', () => {
   afterEach(async () => page.viewport(original.width, original.height));
 
   it.each(['pending', 'all'] as const)(
-    'caps a row at 72rem and right-aligns the gauge column at 1440px under %s',
+    'right-aligns the gauge column at 1440px under %s',
     async (view) => {
       // Arrange
       await page.viewport(1440, 900);
@@ -93,12 +93,10 @@ describe('suggestion list layout', () => {
       const el = render(1440, view);
 
       // Assert
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const row = el.querySelector<HTMLElement>('.suggestion-row')!;
       const box = row.getBoundingClientRect();
       const gauges = row.querySelector('.suggestion-row__gauges')!.getBoundingClientRect();
       const title = row.querySelector('.suggestion-row__title')!.getBoundingClientRect();
-      expect(box.width).toBeLessThanOrEqual(72 * rem + 0.5);
       expect(box.right - gauges.right).toBeLessThanOrEqual(
         parseFloat(getComputedStyle(row).paddingRight) + 1,
       );

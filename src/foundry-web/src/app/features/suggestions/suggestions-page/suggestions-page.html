@@ -9,134 +9,140 @@
     </div>
   </header>
 
-  <fd-audit-strip />
+  <div class="suggestions-page__content">
+    <fd-audit-strip />
 
-  <div class="suggestions-page__filters">
-    <div class="suggestions-page__view" role="group" aria-label="Show">
-      <button
-        type="button"
-        class="suggestions-page__view-button"
-        [attr.aria-pressed]="view() === 'pending'"
-        (click)="setView('pending')"
-      >
-        Pending
-        @if (pendingCount() !== null) {
-          <span class="suggestions-page__pill">{{ pendingCount() }}</span>
-        }
-      </button>
-      <button
-        type="button"
-        class="suggestions-page__view-button"
-        [attr.aria-pressed]="view() === 'all'"
-        (click)="setView('all')"
-      >
-        All
-      </button>
-    </div>
-    @if (view() === 'all') {
-      <div class="suggestions-page__filter">
-        <label class="suggestions-page__filter-label" for="suggestion-state-filter">State</label>
-        <select
-          id="suggestion-state-filter"
-          class="suggestions-page__select"
-          [value]="stateFilter()"
-          (change)="setStateFilter($any($event.target).value)"
+    <div class="suggestions-page__filters">
+      <div class="suggestions-page__view" role="group" aria-label="Show">
+        <button
+          type="button"
+          class="suggestions-page__view-button"
+          [attr.aria-pressed]="view() === 'pending'"
+          (click)="setView('pending')"
         >
-          @for (option of stateFilters; track option.value) {
-            <option [value]="option.value" [selected]="option.value === stateFilter()">
+          Pending
+          @if (pendingCount() !== null) {
+            <span class="suggestions-page__pill">{{ pendingCount() }}</span>
+          }
+        </button>
+        <button
+          type="button"
+          class="suggestions-page__view-button"
+          [attr.aria-pressed]="view() === 'all'"
+          (click)="setView('all')"
+        >
+          All
+        </button>
+      </div>
+      @if (view() === 'all') {
+        <div class="suggestions-page__filter">
+          <label class="suggestions-page__filter-label" for="suggestion-state-filter">State</label>
+          <select
+            id="suggestion-state-filter"
+            class="suggestions-page__select"
+            [value]="stateFilter()"
+            (change)="setStateFilter($any($event.target).value)"
+          >
+            @for (option of stateFilters; track option.value) {
+              <option [value]="option.value" [selected]="option.value === stateFilter()">
+                {{ option.label }}
+              </option>
+            }
+          </select>
+        </div>
+      }
+      <div class="suggestions-page__filter">
+        <label class="suggestions-page__filter-label" for="suggestion-target-filter">Target</label>
+        <select
+          id="suggestion-target-filter"
+          class="suggestions-page__select"
+          [value]="targetFilter()"
+          (change)="setTargetFilter($any($event.target).value)"
+        >
+          @for (option of targetOptions(); track option.value) {
+            <option [value]="option.value" [selected]="option.value === targetFilter()">
               {{ option.label }}
             </option>
           }
         </select>
       </div>
-    }
-    <div class="suggestions-page__filter">
-      <label class="suggestions-page__filter-label" for="suggestion-target-filter">Target</label>
-      <select
-        id="suggestion-target-filter"
-        class="suggestions-page__select"
-        [value]="targetFilter()"
-        (change)="setTargetFilter($any($event.target).value)"
-      >
-        @for (option of targetOptions(); track option.value) {
-          <option [value]="option.value" [selected]="option.value === targetFilter()">
-            {{ option.label }}
-          </option>
-        }
-      </select>
     </div>
-  </div>
 
-  @if (runChip(); as chip) {
-    <div class="suggestions-page__run-chip">
-      <span class="suggestions-page__run-chip-label">{{ chip }}</span>
-      <button
-        type="button"
-        class="suggestions-page__run-chip-remove"
-        aria-label="Remove audit filter"
-        (click)="clearRun()"
-      >
-        ×
-      </button>
-    </div>
-  }
-
-  @if (stale()) {
-    <p class="suggestions-page__stale" role="status">
-      Connection lost — the list may be out of date
-    </p>
-  }
-
-  @if (loading()) {
-    <fd-skeleton class="suggestions-page__skeletons" label="Loading suggestions…" [count]="4" />
-  } @else if (loadError(); as error) {
-    <fd-load-error [message]="error" (retry)="retryLoad()" />
-  } @else if (items().length === 0) {
-    <fd-empty-state
-      [title]="emptyMessage()"
-      [detail]="view() === 'pending' ? (emptyPendingDetail() ?? undefined) : undefined"
-    >
-      @if (view() === 'pending' && emptyPendingDetail() && showAllAction()) {
-        <button type="button" class="suggestions-page__button" (click)="setView('all')">
-          Show all
+    @if (runChip(); as chip) {
+      <div class="suggestions-page__run-chip">
+        <span class="suggestions-page__run-chip-label">{{ chip }}</span>
+        <button
+          type="button"
+          class="suggestions-page__run-chip-remove"
+          aria-label="Remove audit filter"
+          (click)="clearRun()"
+        >
+          ×
         </button>
-      }
-    </fd-empty-state>
-  } @else {
-    @if (targetResult(); as result) {
-      <p class="suggestions-page__result" role="status">{{ result }}</p>
+      </div>
     }
-    <fd-suggestion-list
-      [items]="items()"
-      [view]="view()"
-      [showStateReason]="showStateReason()"
-      [selectedId]="selectedId()"
-      [arrivedIds]="arrivedIds()"
-      [movedIds]="movedIds()"
-      [leavingIds]="leavingIds()"
-      (open)="open($event)"
-      (changed)="applyUpdate($event)"
-    />
-  }
 
-  @if (loadMoreError(); as error) {
-    <fd-load-error class="suggestions-page__load-more-error" [message]="error" (retry)="loadMore()" />
-  } @else if (hasMore() && !loading()) {
-    <div class="suggestions-page__load-more-row">
-      <button
-        type="button"
-        class="suggestions-page__button suggestions-page__load-more"
-        [disabled]="loadingMore()"
-        (click)="loadMore()"
+    @if (stale()) {
+      <p class="suggestions-page__stale" role="status">
+        Connection lost — the list may be out of date
+      </p>
+    }
+
+    @if (loading()) {
+      <fd-skeleton class="suggestions-page__skeletons" label="Loading suggestions…" [count]="4" />
+    } @else if (loadError(); as error) {
+      <fd-load-error [message]="error" (retry)="retryLoad()" />
+    } @else if (items().length === 0) {
+      <fd-empty-state
+        [title]="emptyMessage()"
+        [detail]="view() === 'pending' ? (emptyPendingDetail() ?? undefined) : undefined"
       >
-        @if (loadingMore()) {
-          <span class="sr-only">Loading more suggestions…</span>
-        } @else {
-          Load more
+        @if (view() === 'pending' && emptyPendingDetail() && showAllAction()) {
+          <button type="button" class="suggestions-page__button" (click)="setView('all')">
+            Show all
+          </button>
         }
-      </button>
-    </div>
-  }
+      </fd-empty-state>
+    } @else {
+      @if (targetResult(); as result) {
+        <p class="suggestions-page__result" role="status">{{ result }}</p>
+      }
+      <fd-suggestion-list
+        [items]="items()"
+        [view]="view()"
+        [showStateReason]="showStateReason()"
+        [selectedId]="selectedId()"
+        [arrivedIds]="arrivedIds()"
+        [movedIds]="movedIds()"
+        [leavingIds]="leavingIds()"
+        (open)="open($event)"
+        (changed)="applyUpdate($event)"
+      />
+    }
+
+    @if (loadMoreError(); as error) {
+      <fd-load-error
+        class="suggestions-page__load-more-error"
+        [message]="error"
+        (retry)="loadMore()"
+      />
+    } @else if (hasMore() && !loading()) {
+      <div class="suggestions-page__load-more-row">
+        <button
+          type="button"
+          class="suggestions-page__button suggestions-page__load-more"
+          [disabled]="loadingMore()"
+          (click)="loadMore()"
+        >
+          @if (loadingMore()) {
+            <span class="sr-only">Loading more suggestions…</span>
+          } @else {
+            Load more
+          }
+        </button>
+      </div>
+    }
+  </div>
 
   <!-- Always mounted so a change of text is announced. -->
   <span aria-live="polite" class="suggestions-page__announcer sr-only">{{ announcement() }}</span>
