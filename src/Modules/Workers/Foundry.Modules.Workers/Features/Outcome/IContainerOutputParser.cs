@@ -42,6 +42,12 @@ internal interface IContainerOutputParser
     ClaudeSignaled? ParseClaudeSignaled(string? log);
 
     /// <summary>
+    /// Whether <paramref name="containerOutput"/> holds the <c>FOUNDRY_ENTRYPOINT_END</c> line the entrypoint writes
+    /// whenever it ends by itself.
+    /// </summary>
+    bool HasEntrypointEnd(string? containerOutput);
+
+    /// <summary>
     /// The plan usage the first and the last <c>rate_limit_event</c> in <paramref name="fullLog"/> reported;
     /// <see langword="null"/> when no event reported it. Reads the whole log, not its tail: a long run's tail no longer
     /// holds its first event.

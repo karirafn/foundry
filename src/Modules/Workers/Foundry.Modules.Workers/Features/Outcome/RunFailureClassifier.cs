@@ -20,6 +20,10 @@ internal static class RunFailureClassifier
 
     private const int SigTermExitCode = 143;
 
+    // What Docker records when the daemon restores a container whose exit status it never got, and containerd's
+    // UnknownExitStatus.
+    private const int UnknownExitCode = 255;
+
     /// <summary>
     /// Whether the run succeeded: its container exited 0 and its result line does not report <c>is_error</c>.
     /// The CLI can exit 0 while reporting <c>is_error</c> (e.g. an expired OAuth session); such a run did no work.
@@ -43,6 +47,14 @@ internal static class RunFailureClassifier
         if (TryClassify(parseResult, run) is { } classified)
         {
             return classified;
+        }
+
+        // The entrypoint writes its end line whenever it ends by itself, so a 255 exit without one means the host or
+        // the Docker daemon cut the container off; an agent that exits 255 itself leaves the line.
+        if (status is { ExitCode: UnknownExitCode, OomKilled: false }
+            && !containerOutputParser.HasEntrypointEnd(containerOutput))
+        {
+            return new FailureReason.HostInterrupted();
         }
 
         string? errorText = summary is { IsError: true } ? RedactedResultText(summary) : null;

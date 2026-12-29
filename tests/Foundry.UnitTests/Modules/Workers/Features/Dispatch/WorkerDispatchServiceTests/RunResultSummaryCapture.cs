@@ -278,6 +278,8 @@ public sealed class RunResultSummaryCapture : WorkerDispatchServiceTestBase
 
         public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
 
+        public bool HasEntrypointEnd(string? containerOutput) => false;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 

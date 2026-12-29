@@ -215,6 +215,8 @@ internal sealed partial class ContainerOutputParser(
 
     public ClaudeSignaled? ParseClaudeSignaled(string? log) => ClaudeSignaledLineParser.Parse(log);
 
+    public bool HasEntrypointEnd(string? containerOutput) => EntrypointEndLineParser.Found(containerOutput);
+
     public RunPlanUsage? ParsePlanUsage(string? fullLog)
     {
         if (string.IsNullOrWhiteSpace(fullLog))

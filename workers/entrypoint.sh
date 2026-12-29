@@ -767,6 +767,20 @@ if [[ "$(id -u)" -eq 0 ]]; then
     exec setpriv --reuid=node --regid=node --init-groups --inh-caps=-all "$0" "$@"
 fi
 
+# on_exit — removes the run's temp directory, then writes the end line as the
+# last stderr line and keeps the exit status.  Foundry reads a 255 exit without
+# the end line as a host or Docker stop that cut the container off, so every
+# end of the non-root phase must write it; bash keeps one EXIT handler, so the
+# cleanup lives here too.
+# shellcheck disable=SC2329 # invoked by the EXIT trap below.
+on_exit() {
+    local status=$?
+    rm -rf "${CLAUDE_TMP_DIR:-}" || true
+    echo "FOUNDRY_ENTRYPOINT_END status=$status" >&2
+    exit "$status"
+}
+trap on_exit EXIT
+
 # Non-root phase: before any other work, prove the root phase ran.
 verify_managed_settings "$MANAGED_SETTINGS_FILE" || exit 1
 
@@ -1188,7 +1202,6 @@ CLAUDE_PID=""
 # group; empty for no limit.  Set only around the description resume.
 CLAUDE_RUN_LIMIT_SECONDS=""
 CLAUDE_WATCHDOG_PID=""
-trap 'rm -rf "${CLAUDE_TMP_DIR:-}"' EXIT
 
 # result_exit_status <line> — prints 0 or 1 when <line> is a JSON result event
 # (0 when its "is_error" is false), and nothing for any other line, JSON or not.
