@@ -1,5 +1,6 @@
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure.Outbox;
+using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -62,7 +63,7 @@ public sealed class FailedHandlerCleanup : IAsyncDisposable
     private OutboxRelayService CreateSut()
     {
         IServiceScopeFactory scopeFactory = _serviceProvider.GetRequiredService<IServiceScopeFactory>();
-        return new OutboxRelayService(scopeFactory, new OutboxOptions { MaxAttempts = 2 }, _clock, NullLogger<OutboxRelayService>.Instance);
+        return new OutboxRelayService(scopeFactory, new OutboxOptions { MaxAttempts = 2 }, _clock, new CapturingSystemNotificationBroadcaster(), NullLogger<OutboxRelayService>.Instance);
     }
 
     private async Task SeedAsync(OutboxMessage message, ProcessedEvent? processedEvent = null)

@@ -1,5 +1,6 @@
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure.Outbox;
+using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -62,6 +63,7 @@ public sealed class StoredError : IAsyncDisposable
             _serviceProvider.GetRequiredService<IServiceScopeFactory>(),
             new OutboxOptions(),
             new RelayClock(now),
+            new CapturingSystemNotificationBroadcaster(),
             NullLogger<OutboxRelayService>.Instance);
         await sut.TickForTest(TestContext.Current.CancellationToken);
 

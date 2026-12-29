@@ -1,5 +1,6 @@
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure.Outbox;
+using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -54,6 +55,7 @@ public sealed class Backoff : IAsyncDisposable
             _serviceProvider.GetRequiredService<IServiceScopeFactory>(),
             options ?? new OutboxOptions(),
             _clock,
+            new CapturingSystemNotificationBroadcaster(),
             NullLogger<OutboxRelayService>.Instance);
 
     private async Task<OutboxMessage> SeedAsync(string name, DateTimeOffset occurredAt)

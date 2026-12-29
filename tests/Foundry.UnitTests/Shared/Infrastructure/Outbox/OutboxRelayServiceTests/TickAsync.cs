@@ -1,5 +1,6 @@
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure.Outbox;
+using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -77,7 +78,7 @@ public sealed class TickAsync : IAsyncDisposable
     {
         ServiceProvider p = provider ?? _serviceProvider;
         IServiceScopeFactory scopeFactory = p.GetRequiredService<IServiceScopeFactory>();
-        return new OutboxRelayService(scopeFactory, new OutboxOptions(), TimeProvider.System, NullLogger<OutboxRelayService>.Instance);
+        return new OutboxRelayService(scopeFactory, new OutboxOptions(), TimeProvider.System, new CapturingSystemNotificationBroadcaster(), NullLogger<OutboxRelayService>.Instance);
     }
 
     private async Task SeedOutboxMessageAsync(IIntegrationEvent @event, DateTimeOffset occurredAt)
@@ -202,7 +203,7 @@ public sealed class TickAsync : IAsyncDisposable
         await using ServiceProvider customProvider = BuildServiceProvider(_connection, _handler);
         OutboxOptions outboxOptions = new() { MaxAttempts = 3 };
         IServiceScopeFactory scopeFactory = customProvider.GetRequiredService<IServiceScopeFactory>();
-        OutboxRelayService sut = new(scopeFactory, outboxOptions, TimeProvider.System, NullLogger<OutboxRelayService>.Instance);
+        OutboxRelayService sut = new(scopeFactory, outboxOptions, TimeProvider.System, new CapturingSystemNotificationBroadcaster(), NullLogger<OutboxRelayService>.Instance);
 
         // Act
         await sut.TickForTest(TestContext.Current.CancellationToken);

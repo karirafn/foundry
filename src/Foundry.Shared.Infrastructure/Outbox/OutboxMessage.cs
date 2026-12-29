@@ -57,6 +57,13 @@ public sealed class OutboxMessage
         NextAttemptAt = now + RetryDelay(Attempts, options);
     }
 
+    /// <summary>Gives a dead letter its attempts back; the last error stays until the next attempt replaces it.</summary>
+    internal void Replay()
+    {
+        Attempts = 0;
+        NextAttemptAt = null;
+    }
+
     private static TimeSpan RetryDelay(int attempts, OutboxOptions options)
     {
         double doublings = Math.Pow(2, attempts - 1);

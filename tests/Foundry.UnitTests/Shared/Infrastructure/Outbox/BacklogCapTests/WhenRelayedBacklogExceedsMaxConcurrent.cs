@@ -146,6 +146,7 @@ public sealed class WhenRelayedBacklogExceedsMaxConcurrent : IAsyncDisposable
             _serviceProvider.GetRequiredService<IServiceScopeFactory>(),
             new OutboxOptions(),
             TimeProvider.System,
+            new CapturingSystemNotificationBroadcaster(),
             NullLogger<OutboxRelayService>.Instance);
 
     private async Task SeedQueuedIssueAsync(int issueNumber)
