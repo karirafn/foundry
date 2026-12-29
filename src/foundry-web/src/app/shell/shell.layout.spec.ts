@@ -12,6 +12,8 @@ import { AccountService } from '../features/settings/accounts/account.service';
 import { DispatchService } from '../core/services/dispatch.service';
 import { CreditsService } from '../core/services/credits.service';
 import { UsageService } from '../core/services/usage.service';
+import { AuthSettings } from '../core/models/settings.model';
+import { UsageSnapshot } from '../core/models/usage.model';
 import { FakeHubTransport, provideFakeHubs } from '../core/testing/fake-hub-transport';
 import { FakeConnectionGate, provideFakeConnectionGate } from '../core/testing/fake-connection-gate';
 
@@ -25,7 +27,14 @@ function render(): HTMLElement {
     imageBuildStatus: signal('Idle').asReadonly(),
     imageBuildLogTail: signal(null).asReadonly(),
     settings: signal(null).asReadonly(),
-    authSettings: signal(null),
+    authSettings: signal<AuthSettings | null>({
+      mode: 'oauth',
+      apiKeyStatus: 'NotConfigured',
+      apiKeyConfigured: false,
+      oauth: { status: 'Present', subscriptionType: 'Pro' },
+      accountEmail: 'user@example.com',
+      accountOrgName: 'Acme Corp',
+    }),
     loadSettings: () => {},
   };
   const accounts = {
@@ -56,7 +65,16 @@ function render(): HTMLElement {
     updateFromCredentials: () => {},
   };
   const usage = {
-    snapshot: signal(null).asReadonly(),
+    snapshot: signal<UsageSnapshot | null>({
+      limits: [
+        { kind: 'session', percent: 42, resetsAt: '2026-10-30T06:00:00Z', modelDisplayName: null, severity: 'normal', isActive: true },
+      ],
+      extraUsage: null,
+      capturedAt: '2026-10-30T01:00:00Z',
+      accountEmail: 'test@example.com',
+      lastRefreshFailedAt: null,
+      source: 'usageReport',
+    }).asReadonly(),
     refreshState: signal('idle').asReadonly(),
     refresh: () => {},
   };
@@ -103,5 +121,33 @@ describe('shell layout', () => {
 
     // Assert
     expect(Math.abs(logoTextCentre - (statusRect.top + statusRect.bottom) / 2)).toBeLessThanOrEqual(1);
+  });
+  it.each([360, 390, 640, 1440])('gives the agents chip, usage box and account chip one 32px height at %ipx', async (width) => {
+    // Arrange
+    await page.viewport(width, 800);
+    const shell = render();
+    document.body.appendChild(shell);
+
+    // Act
+    const heights = ['.agents-chip', '.usage-widget__box', '.account-chip'].map(
+      (selector) => (shell.querySelector(selector) as HTMLElement).getBoundingClientRect().height,
+    );
+
+    // Assert
+    expect(heights).toEqual([32, 32, 32]);
+  });
+
+  it.each([360, 390, 640, 1440])('keeps the header height and avoids horizontal overflow at %ipx', async (width) => {
+    // Arrange
+    await page.viewport(width, 800);
+    const shell = render();
+    document.body.appendChild(shell);
+
+    // Act
+    const header = shell.querySelector('.app-header') as HTMLElement;
+
+    // Assert
+    expect(header.getBoundingClientRect().height).toBe(width < 640 ? 93 : 48);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
   });
 });
