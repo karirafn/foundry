@@ -9,6 +9,7 @@ const MERGE_SKIPPED_REASON_LABELS: Record<string, string> = {
   fell_behind: 'fell behind',
   catch_up_failed: 'catch-up failed',
   ci_files: 'changes CI files',
+  agent_files: 'changes agent instructions',
 };
 
 export function formatMergeSkippedReason(reason: string | null | undefined): string | null {

@@ -1376,6 +1376,76 @@ public sealed class RunAsync : IAsyncDisposable
         _provider.MergeCalls.Count.ShouldBe(1);
     }
 
+    [Theory]
+    [InlineData("CLAUDE.md")]
+    [InlineData("src/web/AGENTS.md")]
+    [InlineData(".claude/settings.json")]
+    public async Task WhenPullRequestChangesAnAgentFile_ResolvesSkippedAgentFilesWithoutMerging(string agentPath)
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ReadChangedPaths(paths: ["src/Program.cs", agentPath]);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        MergeResolved resolved = SingleResolved();
+        resolved.ShouldSatisfyAllConditions(
+            () => resolved.Outcome.ShouldBe("skipped"),
+            () => resolved.Reason.ShouldBe("agent_files"),
+            () => _provider.MergeCalls.ShouldBeEmpty(),
+            () => _provider.ChangedPathsReads.ShouldBe([PrUrl]));
+    }
+
+    [Fact]
+    public async Task WhenAnUnmarkedDraftChangesAnAgentFile_DoesNotMarkItReadyItself()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ReadDraft(isDraft: true);
+        ReadChangedPaths(paths: [".mcp.json"]);
+
+        // Act
+        await BuildSut(Pending(isMarkedReady: false))
+            .RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        _provider.MarkReadyCalls.ShouldBeEmpty();
+        _dispatcher.DispatchedEvents.OfType<PullRequestMarkedReady>().ShouldBeEmpty();
+        SingleResolved().Reason.ShouldBe("agent_files");
+    }
+
+    [Fact]
+    public async Task WhenPullRequestChangesACiFileAndAnAgentFile_ResolvesSkippedCiFiles()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ReadChangedPaths(paths: ["CLAUDE.md", ".github/workflows/ci.yml"]);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        SingleResolved().Reason.ShouldBe("ci_files");
+        _provider.ChangedPathsReads.ShouldBe([PrUrl]);
+    }
+
+    [Fact]
+    public async Task WhenAnIncompleteListHoldsAnAgentFile_ResolvesSkippedCiFiles()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        ReadChangedPaths(isComplete: false, paths: ["CLAUDE.md"]);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        SingleResolved().Reason.ShouldBe("ci_files");
+        _provider.MergeCalls.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task WhenSettingIsOff_DoesNotReadChangedPaths()
     {

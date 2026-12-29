@@ -813,6 +813,9 @@ function mergeSkippedLine(src: CalloutSource): string {
     case 'ci_files':
       return `Checks passed, but the ${pr} changes CI files, or its full file list couldn't be read. `
         + `Review it on ${provider} and merge it yourself.`;
+    case 'agent_files':
+      return `Checks passed, but the ${pr} changes files that instruct Claude. `
+        + `Review it on ${provider} and merge it yourself.`;
     default:
       return `Checks passed, but Foundry didn't merge the ${pr}. Review it on ${provider}.`;
   }
