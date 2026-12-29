@@ -96,6 +96,7 @@ public sealed class FailedRun : WorkerRun
             starting.Role,
             starting.Image);
         failed.CarryDispatchFactsFrom(starting);
+        failed.DiscardPipelineExcerpts();
         return failed;
     }
 
@@ -129,6 +130,7 @@ public sealed class FailedRun : WorkerRun
 
         failed.RecordVerdict(verdict);
         failed.CarryDispatchFactsFrom(unpublished);
+        failed.DiscardPipelineExcerpts();
         failed.CarryConfirmationFrom(unpublished);
         failed.StorePullRequestBodyHash(unpublished.PullRequestBodyHash);
         failed.RecordPublishFacts(
@@ -168,6 +170,7 @@ public sealed class FailedRun : WorkerRun
 
         failed.RecordVerdict(verdict);
         failed.CarryDispatchFactsFrom(active);
+        failed.DiscardPipelineExcerpts();
         return failed;
     }
 }
