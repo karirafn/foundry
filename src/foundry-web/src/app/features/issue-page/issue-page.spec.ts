@@ -1,4 +1,5 @@
 import { Component, signal } from '@angular/core';
+import { Location } from '@angular/common';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { FakeConnectionGate, provideFakeConnectionGate } from '../../core/testing/fake-connection-gate';
@@ -664,6 +665,66 @@ describe('IssuePageComponent', () => {
     const crumbs = el.querySelector('nav[aria-label="Breadcrumb"]')!;
     expect(text(crumbs)).toBe('History #142');
     expect(crumbs.querySelector('a')?.getAttribute('href')).toBe('/issues');
+  });
+
+  describe('the breadcrumb click', () => {
+    const click = (a: Element, init: MouseEventInit = {}) => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+      a.dispatchEvent(event);
+      return event;
+    };
+
+    it('goes back, without a forward navigation, on a plain click when opened from History', async () => {
+      // Arrange
+      const { el, httpMock } = await setup({ state: { origin: 'history' } });
+      httpMock.expectOne('/api/issues/f');
+      const back = vi.spyOn(TestBed.inject(Location), 'back').mockImplementation(() => undefined);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+
+      // Act
+      const event = click(el.querySelector('nav[aria-label="Breadcrumb"] a')!);
+
+      // Assert
+      expect(back).toHaveBeenCalledTimes(1);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Meta', { metaKey: true }],
+      ['Shift', { shiftKey: true }],
+      ['middle button', { button: 1 }],
+    ])('leaves a %s click to the browser', async (_, init) => {
+      // Arrange
+      const { el, httpMock } = await setup({ state: { origin: 'history' } });
+      httpMock.expectOne('/api/issues/f');
+      const back = vi.spyOn(TestBed.inject(Location), 'back').mockImplementation(() => undefined);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+
+      // Act
+      const event = click(el.querySelector('nav[aria-label="Breadcrumb"] a')!, init);
+
+      // Assert
+      expect(back).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('navigates to the Board on a plain click when not opened from History', async () => {
+      // Arrange
+      const { el, httpMock, render } = await setup();
+      httpMock.expectOne('/api/issues/f');
+      const back = vi.spyOn(TestBed.inject(Location), 'back').mockImplementation(() => undefined);
+
+      // Act
+      click(el.querySelector('nav[aria-label="Breadcrumb"] a')!);
+      await render();
+
+      // Assert
+      expect(back).not.toHaveBeenCalled();
+      expect(TestBed.inject(Router).url).toBe('/');
+    });
   });
 
   it('leaves the pull request link out of the Now block, since the header links it', async () => {
