@@ -1,8 +1,12 @@
 import { IStreamResult, IStreamSubscriber, ISubscription } from '@microsoft/signalr';
 import { HubTransport } from '../services/hub-connection';
+import { MOCK_SILENT_AGENT_ACTIVITY } from './mock-fixtures';
 import { CurrentWorkerActivity, GET_CURRENT_ACTIVITY } from '../services/worker-signalr.service';
 
-const NO_ACTIVITY: CurrentWorkerActivity = { workerActivities: [], agentActivities: [] };
+const CURRENT_ACTIVITY: CurrentWorkerActivity = {
+  workerActivities: [],
+  agentActivities: [MOCK_SILENT_AGENT_ACTIVITY],
+};
 
 /** A stream with nothing to send: it completes as soon as it is subscribed. */
 class EmptyStream<T> implements IStreamResult<T> {
@@ -26,7 +30,7 @@ export class MockHubTransport implements HubTransport {
   }
 
   invoke<T>(methodName: string): Promise<T> {
-    return Promise.resolve((methodName === GET_CURRENT_ACTIVITY ? NO_ACTIVITY : undefined) as T);
+    return Promise.resolve((methodName === GET_CURRENT_ACTIVITY ? CURRENT_ACTIVITY : undefined) as T);
   }
 
   start(): Promise<void> {

@@ -1,4 +1,5 @@
 import { components } from '../../api/schema';
+import { AgentActivity } from '../models/agent-activity.model';
 
 type Schemas = components['schemas'];
 
@@ -75,9 +76,14 @@ export const ACTIVE_ISSUES: readonly Schemas['IssueSummary'][] = [
   }),
   issueSummary(3, 'Show queue position on the issue page', {
     state: 'in_progress',
-    startedAt: minutesAgo(8),
-    enteredStateAt: minutesAgo(8),
+    startedAt: minutesAgo(20),
+    enteredStateAt: minutesAgo(20),
     holdsSlot: true,
+    lifecycle: [
+      { step: 'triage', actor: 'claude', status: 'done', phase: null },
+      { step: 'implement', actor: 'claude', status: 'current', phase: 'running' },
+      { step: 'review', actor: 'claude', status: 'upcoming', phase: null },
+    ],
   }),
   issueSummary(4, 'Cache provider rate-limit headers', {
     state: 'review',
@@ -489,3 +495,19 @@ export function metricSeries(ids: readonly string[], bucket: string, from: numbe
   }
   return { bucket, series };
 }
+
+/** The silent run of `mock-issue-3`: its last event was 11 minutes before the page load, a Bash tool in flight. */
+export const MOCK_SILENT_AGENT_ACTIVITY: AgentActivity = {
+  workerRunId: 'mock-run-3',
+  issueId: 'mock-issue-3',
+  role: 'implement',
+  createdAt: minutesAgo(20),
+  lastEventAt: minutesAgo(11),
+  tasks: [],
+  currentTask: null,
+  completedTaskCount: 0,
+  subagents: [],
+  inFlightTool: { name: 'Bash', target: null },
+  tokens: { inputTokens: 0, outputTokens: null },
+  backgroundTasks: [],
+};
