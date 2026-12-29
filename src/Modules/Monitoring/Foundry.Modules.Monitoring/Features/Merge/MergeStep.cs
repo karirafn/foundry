@@ -369,10 +369,10 @@ internal sealed class MergeStep(
             return await TryStartCatchUpAsync(repository, provider, pending, merge, pass, open, cancellationToken);
         }
 
-        StepResult? ciFiles = await CheckCiFilesAsync(repository, provider, pending, cancellationToken);
-        if (ciFiles is not null)
+        StepResult? changedFiles = await CheckChangedFilesAsync(repository, provider, pending, cancellationToken);
+        if (changedFiles is not null)
         {
-            return ciFiles;
+            return changedFiles;
         }
 
         StepResult? notReady = await EnsureMarkedReadyAsync(repository, provider, pending, open, markedReady, cancellationToken);
@@ -405,13 +405,14 @@ internal sealed class MergeStep(
     }
 
     /// <summary>
-    /// Leaves a pull request that changes a CI file to a person (ADR 0100, ADR 0105): it resolves
-    /// <c>skipped(ci_files)</c> before the merge, and before Foundry marks a draft ready, which review entry does. A
-    /// list the provider could not give in full counts as a match. The list must describe the pinned head, so a head
-    /// that moved resolves <c>skipped(head_moved)</c>, as the pinned merge would. A failed read is transient and counts
-    /// against the merge's budget.
+    /// Leaves a pull request that changes a CI file or an agent instruction file to a person (ADR 0100, ADR 0105): it
+    /// resolves <c>skipped(ci_files)</c> or <c>skipped(agent_files)</c> before the merge, and before Foundry marks a
+    /// draft ready, which review entry does. A list the provider could not give in full counts as a CI file match,
+    /// and a CI file outranks an agent instruction file. The list must describe the pinned head, so a head that moved
+    /// resolves <c>skipped(head_moved)</c>, as the pinned merge would. A failed read is transient and counts against
+    /// the merge's budget.
     /// </summary>
-    private static async Task<StepResult?> CheckCiFilesAsync(
+    private static async Task<StepResult?> CheckChangedFilesAsync(
         MonitoredRepository repository,
         IIssueProvider provider,
         MergePendingIssueInfo pending,
@@ -434,7 +435,12 @@ internal sealed class MergeStep(
             return Skipped(MergeSkipReasons.HeadMoved);
         }
 
-        return !changed.IsComplete || CiFiles.AnyIn(changed) ? Skipped(MergeSkipReasons.CiFiles) : null;
+        if (!changed.IsComplete || CiFiles.AnyIn(changed))
+        {
+            return Skipped(MergeSkipReasons.CiFiles);
+        }
+
+        return AgentFiles.AnyIn(changed) ? Skipped(MergeSkipReasons.AgentFiles) : null;
     }
 
     /// <summary>

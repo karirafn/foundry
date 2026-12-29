@@ -1948,6 +1948,12 @@ describe('buildCallout', () => {
             + 'Review it on GitHub and merge it yourself.',
         ],
         [
+          'agent_files',
+          null,
+          'Checks passed, but the pull request changes files that instruct Claude. '
+            + 'Review it on GitHub and merge it yourself.',
+        ],
+        [
           'fell_behind',
           null,
           'Checks passed, but the pull request kept falling behind the default branch as other merges landed, so '
