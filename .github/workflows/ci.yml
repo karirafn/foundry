@@ -37,6 +37,7 @@ jobs:
               - 'Directory.Build.props'
               - 'Directory.Packages.props'
               - '*.slnx'
+              - '.github/workflows/ci.yml'  # without it, a PR that changes only this workflow passes its required checks without building or testing
 
   api-tests:
     needs: api-changes
@@ -139,6 +140,7 @@ jobs:
             web:
               - 'src/foundry-web/**'
               - 'src/Foundry.WebApi/openapi/**'  # schema.ts is generated from v1.json
+              - '.github/workflows/ci.yml'
 
       - name: Setup Node
         if: github.event_name == 'push' || steps.changes.outputs.web == 'true'
@@ -201,6 +203,7 @@ jobs:
           filters: |
             workers:
               - 'workers/**'
+              - '.github/workflows/ci.yml'
 
       - name: Install bats
         if: github.event_name == 'push' || steps.changes.outputs.workers == 'true'
@@ -704,6 +707,7 @@ jobs:
               - 'src/Modules/Credentials/Foundry.Modules.Credentials/Domain/ValueObjects/**'
               - 'src/Foundry.Shared.Infrastructure.Docker/**'
               - 'tests/Foundry.IntegrationTests/Modules/Credentials/Login/**'
+              - '.github/workflows/ci.yml'
 
       - name: Setup .NET
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.changes.outputs.login == 'true'
