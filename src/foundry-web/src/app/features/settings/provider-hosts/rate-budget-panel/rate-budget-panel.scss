@@ -9,7 +9,6 @@
     padding: 4px 8px;
     text-align: left;
     white-space: nowrap;
-    text-transform: uppercase;
   }
   &__row:not(:last-child) { border-bottom: 1px solid var(--fd-border-muted); }
   &__td {

@@ -107,6 +107,21 @@ describe('RateBudgetPanelComponent', () => {
     expect(rows.length).toBe(3);
   });
 
+  it('should write the column headings in sentence case', () => {
+    // Arrange
+    const { fixture, http } = setup();
+    fixture.detectChanges();
+    http.expectOne('/api/rate-budget').flush(SNAPSHOT_ALL_READINGS);
+    fixture.detectChanges();
+
+    // Act
+    const el = fixture.nativeElement as HTMLElement;
+    const headings = Array.from(el.querySelectorAll('thead th')).map((th) => th.textContent?.trim());
+
+    // Assert
+    expect(headings).toEqual(['Provider', 'Remaining / limit', 'Health', 'Floor', 'Resets at']);
+  });
+
   it('should render the display name in each row', () => {
     // Arrange
     const { fixture, http } = setup();
