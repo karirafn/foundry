@@ -70,6 +70,8 @@ export class PaneActionsComponent {
   readonly actions: InputSignal<readonly PaneAction[]> = input.required<readonly PaneAction[]>();
   /** The provider of the issue, for the copy that names it; empty when unknown. */
   readonly providerType: InputSignal<string> = input<string>('');
+  /** True when the callout shows a primary link before the buttons, so no button is primary. */
+  readonly primaryLinkShown: InputSignal<boolean> = input<boolean>(false);
   readonly succeeded: OutputEmitterRef<PaneAction> = output<PaneAction>();
 
   private readonly _issueActions = inject(IssueActionsService);
@@ -199,7 +201,7 @@ export class PaneActionsComponent {
     if (action === 'allow_reverted_files') {
       return 'pane-actions__btn';
     }
-    return first ? 'pane-actions__btn pane-actions__btn--primary' : 'pane-actions__btn';
+    return first && !this.primaryLinkShown() ? 'pane-actions__btn pane-actions__btn--primary' : 'pane-actions__btn';
   }
 
   protected perform(kind: Exclude<PaneAction, DialogAction>): void {

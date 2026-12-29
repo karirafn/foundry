@@ -4,6 +4,7 @@
 @include badge(
   $states: (),
   $exclude-outlined: (
+    awaiting-input,
     failure-non-zero-exit,
     failure-timed-out,
     failure-container-error,

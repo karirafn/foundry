@@ -17,7 +17,6 @@ $badge-state-backgrounds: (
   checks-pending: var(--fd-state-queued),
   merge-pending: var(--fd-state-queued),
   mark-ready-pending: var(--fd-state-queued),
-  awaiting-input: var(--fd-state-review),
   unchanged: var(--fd-state-unchanged),
   failed: var(--fd-state-failed),
   continuable-failed: var(--fd-state-failed),
@@ -43,6 +42,8 @@ $badge-state-backgrounds: (
 
 /// Outlined modifier → (border colour, text colour).
 $badge-outlined-variants: (
+  // Waiting on a person, in the warning tone its Board row and callout use, apart from review's fill.
+  awaiting-input: (var(--fd-text-warning), var(--fd-text-warning)),
   failure-non-zero-exit: (var(--fd-state-failed), var(--fd-text-error)),
   failure-timed-out: (var(--fd-text-warning), var(--fd-text-warning)),
   failure-container-error: (var(--fd-state-failed), var(--fd-text-error)),

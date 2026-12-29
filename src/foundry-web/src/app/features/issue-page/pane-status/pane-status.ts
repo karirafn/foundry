@@ -33,6 +33,8 @@ import { PaneLifecycleComponent } from './pane-lifecycle/pane-lifecycle';
 import { CalloutLink, PaneAction, PaneCallout, buildCallout } from '../pane-callout.model';
 import { providerTerminology } from '../../../shared/utils/provider.util';
 
+const SAFE_HREF: SafeHrefPipe = new SafeHrefPipe();
+
 let nextId = 0;
 
 interface StatusView {
@@ -88,6 +90,11 @@ export class PaneStatusComponent {
     const prLabel = `View ${providerTerminology(this.summary()?.providerType ?? '').prAbbrev}`;
     return links.filter((link) => link.label !== prLabel);
   });
+
+  /** The primary link's href when it passes the same rule as `safeHref`; null hides the link. */
+  protected readonly primaryHref: Signal<string | null> = computed(() =>
+    SAFE_HREF.transform(this.view()?.callout.primaryLink?.href),
+  );
 
   protected readonly stageLabel: Signal<string | null> = computed(() => {
     const stage = this.summary()?.stage ?? null;
