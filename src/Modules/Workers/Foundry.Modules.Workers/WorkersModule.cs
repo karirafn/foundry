@@ -174,6 +174,7 @@ public static class WorkersModule
         services.AddHostedService<WorkerRunStarter>();
         services.AddHostedService<StaleReservationService>();
         services.AddHostedService<RunTranscriptRetentionService>();
+        services.AddHostedService<ContainerOutputRetentionService>();
         services.AddHostedService<DispatchPauseIntervalRetentionService>();
         services.AddHostedService<HostSessionHeartbeatService>();
         services.AddHostedService<HostProbeService>();

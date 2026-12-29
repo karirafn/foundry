@@ -1946,6 +1946,8 @@ Foundry reassembles partial log messages per stream before any reader sees the l
 Lines are emitted in completion order — a stderr line written between two partial messages of a stdout line comes first — and a line left unterminated by a container killed mid-line is emitted at end of stream.
 All three reads (the outcome tail, the full log behind the Run Transcript, and the live stream) go through this reassembly.
 
+Cleared 7 days after the run ended (`CompletedAt` or `FailedAt`; a run that ended exactly 7 days ago keeps it) by `ContainerOutputRetentionService`, an hourly sweep clearing in batches of 200 (a full batch re-arms the sweep); runs in any other state, including one waiting to be published, keep it however old, and every other column of a cleared run stays.
+
 Stored output of a completed or failed run is served by `GET /api/workers/runs/{workerRunId}/log` (200 with the run's Run Transcript when one is stored, else the stored output rendered as an Agent Transcript; 204 when neither exists; 404 when the run is unknown) and rendered in the dashboard by the shared `fd-log-view` component (static source mode) in the issue detail panel.
 
 Running workers stream live output via the `WorkerHub.StreamLog(workerRunId)` method on `/hubs/workers` — the hub method returns an `IAsyncEnumerable<string>` of redacted log lines, rendered as an Agent Transcript, with backlog replay followed by live follow.
@@ -1958,7 +1960,7 @@ Where the Container Output keeps only the tail for outcome classification, the R
 Stored one row per run in `worker_run_transcripts` (`worker_run_id` primary key and foreign key to `worker_runs`, `transcript`, `captured_at`), written in the same save as the run's terminal transition and never loaded with the `WorkerRun` entity.
 Capped at 256 KB of UTF-8 (`WorkerRunTranscript.MaxTranscriptBytes`): a longer transcript keeps its head and tail, cut on line boundaries, with a marker line in between stating how many lines and bytes were omitted; a transcript exactly at the cap is stored whole.
 Best-effort — when the full-log fetch or the rendering fails, or the container is already gone, no row is written and the run's outcome, terminal transition and Container Output are unaffected.
-Deleted 30 days after `captured_at` by `RunTranscriptRetentionService`, a throttled sweep deleting in bounded batches (a full batch re-arms the sweep, an underfull one restores the throttled cadence); the run row, its Container Output and its summary stay.
+Deleted 30 days after `captured_at` by `RunTranscriptRetentionService`, a throttled sweep deleting in bounded batches (a full batch re-arms the sweep, an underfull one restores the throttled cadence); the run row and its summary stay.
 Served by `GET /api/workers/runs/{workerRunId}/log` as stored, in preference to rendering the Container Output tail.
 
 ## Agent Transcript
