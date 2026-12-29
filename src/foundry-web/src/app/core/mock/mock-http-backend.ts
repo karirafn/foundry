@@ -153,7 +153,11 @@ export class MockHttpBackend implements HttpBackend {
     if (this._scenario === 'empty') {
       return { items: [], nextCursor: null };
     }
-    const items = request.params.has('states') ? RESOLVED_ISSUES : ACTIVE_ISSUES;
+    if (!request.params.has('states')) {
+      return { items: [...ACTIVE_ISSUES], nextCursor: null };
+    }
+    const repositoryId = request.params.get('repositoryId');
+    const items = repositoryId === null ? RESOLVED_ISSUES : RESOLVED_ISSUES.filter((i) => i.repositoryId === repositoryId);
     return { items: [...items], nextCursor: null };
   }
 }

@@ -105,7 +105,10 @@ function announcer(el: HTMLElement): string {
 
 describe('HistoryPageComponent', () => {
   afterEach(() => {
-    TestBed.inject(HttpTestingController).verify();
+    const httpMock = TestBed.inject(HttpTestingController);
+    // The page loads the configured repositories beside the issues; most tests have none.
+    httpMock.match('/api/accounts').forEach((r) => r.flush([]));
+    httpMock.verify();
     document.body.innerHTML = '';
   });
 
@@ -366,6 +369,137 @@ describe('HistoryPageComponent', () => {
         .expectOne((r) => isResolvedPage(r) && r.params.get('cursor') === 'cursor-1')
         .flush({ items: [], nextCursor: null });
       expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/issues?states=completed&cursor=cursor-1' }));
+    });
+  });
+
+  describe('repository filter', () => {
+    const other: IssueSummary = { ...completed, id: 'other-1', repositoryId: 'repo-2', repositorySlug: 'acme/docs' };
+
+    function select(el: HTMLElement): HTMLSelectElement {
+      return el.querySelector<HTMLSelectElement>('select.history-page__select')!;
+    }
+
+    async function choose(ctx: Awaited<ReturnType<typeof openWith>>, id: string) {
+      const s = select(ctx.el);
+      s.value = id;
+      s.dispatchEvent(new Event('change'));
+      await render(ctx.fixture);
+    }
+
+    it('lists All repositories first, then the slugs of loaded rows alphabetically', async () => {
+      const { el } = await openWith([completed, other]);
+
+      expect(el.querySelector('label[for="history-repository-filter"]')?.textContent?.trim()).toBe('Repository');
+      expect(Array.from(select(el).options).map((o) => o.textContent?.trim())).toEqual([
+        'All repositories',
+        'acme/docs',
+        'owner/repo',
+      ]);
+      expect(select(el).selectedOptions[0].value).toBe('');
+    });
+
+    it('reloads from the first page with repositoryId and keeps it on Load more', async () => {
+      const ctx = await openWith([completed, other], 'c1');
+
+      await choose(ctx, 'repo-2');
+      ctx.httpMock
+        .expectOne((r) => isResolvedPage(r) && !r.params.has('cursor') && r.params.get('repositoryId') === 'repo-2')
+        .flush({ items: [other], nextCursor: 'c2' });
+      await render(ctx.fixture);
+      ctx.el.querySelector<HTMLButtonElement>('.history-page__load-more')!.click();
+
+      ctx.httpMock
+        .expectOne((r) => r.params.get('cursor') === 'c2' && r.params.get('repositoryId') === 'repo-2')
+        .flush({ items: [], nextCursor: null });
+      expect(ctx.el.querySelectorAll('fd-board-row').length).toBe(1);
+    });
+
+    it('announces how many issues loaded after the filter changes', async () => {
+      const ctx = await openWith([completed, other]);
+
+      await choose(ctx, 'repo-2');
+      ctx.httpMock.expectOne((r) => r.params.get('repositoryId') === 'repo-2').flush({ items: [other], nextCursor: null });
+      await render(ctx.fixture);
+
+      expect(announcer(ctx.el)).toBe('Loaded 1 resolved issue');
+    });
+
+    it('keeps the filter when the page is opened again', async () => {
+      const ctx = await openWith([completed, other]);
+      await choose(ctx, 'repo-2');
+      ctx.httpMock.expectOne((r) => r.params.get('repositoryId') === 'repo-2').flush({ items: [other], nextCursor: null });
+      await render(ctx.fixture);
+      ctx.fixture.destroy();
+
+      const again = TestBed.createComponent(HistoryPageComponent);
+      document.body.appendChild(again.nativeElement);
+      await render(again);
+
+      expect(select(again.nativeElement).value).toBe('repo-2');
+      expect(again.nativeElement.querySelectorAll('fd-board-row').length).toBe(1);
+    });
+
+    it('adds a live completion of the chosen repository and ignores another one', async () => {
+      const ctx = await openWith([completed, other]);
+      await choose(ctx, 'repo-2');
+      ctx.httpMock.expectOne((r) => r.params.get('repositoryId') === 'repo-2').flush({ items: [other], nextCursor: null });
+      await render(ctx.fixture);
+
+      pushHubEvent('IssueUpdated', { ...completed, id: 'live-1' });
+      pushHubEvent('IssueUpdated', { ...other, id: 'live-2' });
+      await render(ctx.fixture);
+
+      expect(Array.from(ctx.el.querySelectorAll('li[data-issue-id]')).map((e) => e.getAttribute('data-issue-id'))).toEqual([
+        'live-2',
+        'other-1',
+      ]);
+    });
+
+    it('names the repository in the empty state and Show all repositories clears the filter', async () => {
+      const ctx = await openWith([completed, other]);
+      await choose(ctx, 'repo-2');
+      ctx.httpMock.expectOne((r) => r.params.get('repositoryId') === 'repo-2').flush({ items: [], nextCursor: null });
+      await render(ctx.fixture);
+
+      expect(ctx.el.querySelector('.empty-state__title')?.textContent?.trim()).toBe('No completed issues in acme/docs');
+      expect(announcer(ctx.el)).toBe('No completed issues in acme/docs');
+      expect(select(ctx.el)).not.toBeNull();
+      ctx.el.querySelector<HTMLButtonElement>('.history-page__show-all')!.click();
+
+      ctx.httpMock.expectOne((r) => isResolvedPage(r) && !r.params.has('repositoryId')).flush({ items: [completed], nextCursor: null });
+      await render(ctx.fixture);
+      expect(select(ctx.el).value).toBe('');
+    });
+
+    it('adds the configured repositories, including one with no loaded rows', async () => {
+      const ctx = setup();
+      ctx.fixture.detectChanges();
+      expectResolvedPage(ctx.httpMock).flush({ items: [completed], nextCursor: null });
+      ctx.httpMock.expectOne('/api/accounts').flush([{ id: 'acc-1' }]);
+      await ctx.fixture.whenStable();
+      ctx.httpMock
+        .expectOne((r) => r.url.includes('acc-1') && r.url.endsWith('/repositories'))
+        .flush([{ id: 'repo-9', slug: 'acme/archive', position: 0 }]);
+      await render(ctx.fixture);
+
+      expect(Array.from(select(ctx.el).options).map((o) => o.textContent?.trim())).toEqual([
+        'All repositories',
+        'acme/archive',
+        'owner/repo',
+      ]);
+    });
+
+    it('offers the repositories of loaded rows and no error when the repository list fails', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const ctx = setup();
+      ctx.fixture.detectChanges();
+      expectResolvedPage(ctx.httpMock).flush({ items: [completed], nextCursor: null });
+      ctx.httpMock.expectOne('/api/accounts').flush('boom', { status: 500, statusText: 'Server Error' });
+      await render(ctx.fixture);
+      expect(consoleError).toHaveBeenCalled();
+
+      expect(ctx.el.querySelector('[role="alert"]')).toBeNull();
+      expect(Array.from(select(ctx.el).options).map((o) => o.textContent?.trim())).toEqual(['All repositories', 'owner/repo']);
     });
   });
 

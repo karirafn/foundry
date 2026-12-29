@@ -233,6 +233,12 @@ export class IssueService {
 
   // Set once the first resolved page arrives; until then a live completion is left to that page.
   private _resolvedLoaded = false;
+  // Held here, beside the pages it describes, so going back from an issue keeps the filter.
+  private readonly _resolvedRepositoryIdSignal = signal<string | null>(null);
+  readonly resolvedRepositoryId: Signal<string | null> = this._resolvedRepositoryIdSignal.asReadonly();
+  private _resolvedRepositoryId(): string | null {
+    return this._resolvedRepositoryIdSignal();
+  }
 
   private readonly _queueOrderStaleSignal: WritableSignal<boolean> = signal(false);
   readonly queueOrderStale: Signal<boolean> = this._queueOrderStaleSignal.asReadonly();
@@ -323,7 +329,8 @@ export class IssueService {
   }
 
   /** Fetches the first page of resolved issues, discarding any pages loaded before. */
-  loadResolved(): void {
+  loadResolved(repositoryId: string | null = this._resolvedRepositoryId()): void {
+    this._resolvedRepositoryIdSignal.set(repositoryId);
     this._resolvedIssuesSignal.set([]);
     this._resolvedCursor.set(null);
     this._resolvedErrorSignal.set(null);
@@ -332,17 +339,17 @@ export class IssueService {
     this._resolvedRequestToken += 1;
     this.resolvedLoadingMore.set(false);
     this.resolvedLoading.set(true);
-    this._fetchResolvedPage(null, undefined, true, this._resolvedRequestToken);
+    this._fetchResolvedPage(null, repositoryId, true, this._resolvedRequestToken);
   }
 
-  loadMoreResolved(repositoryId?: string): void {
+  loadMoreResolved(): void {
     if (!this._resolvedCursor() || this.resolvedLoadingMore()) {
       return;
     }
 
     this._resolvedLoadMoreErrorSignal.set(null);
     this.resolvedLoadingMore.set(true);
-    this._fetchResolvedPage(this._resolvedCursor(), repositoryId, false, this._resolvedRequestToken);
+    this._fetchResolvedPage(this._resolvedCursor(), this._resolvedRepositoryId(), false, this._resolvedRequestToken);
   }
 
   retryResolvedFetch(): void {
@@ -629,6 +636,10 @@ export class IssueService {
     if (!this._resolvedLoaded) {
       return;
     }
+    const chosen = this._resolvedRepositoryId();
+    if (chosen !== null && chosen !== issue.repositoryId) {
+      return;
+    }
     const existing = this._resolvedIssuesSignal();
     const withoutDuplicate = existing.filter((i) => i.id !== issue.id);
     this._resolvedIssuesSignal.set([issue, ...withoutDuplicate]);
@@ -799,7 +810,7 @@ export class IssueService {
 
   private _fetchResolvedPage(
     cursor: string | null,
-    repositoryId: string | undefined,
+    repositoryId: string | null,
     isFirstPage: boolean,
     requestToken: number,
   ): void {
@@ -810,7 +821,7 @@ export class IssueService {
     if (cursor !== null) {
       params = params.set('cursor', cursor);
     }
-    if (repositoryId !== undefined) {
+    if (repositoryId !== null) {
       params = params.set('repositoryId', repositoryId);
     }
 

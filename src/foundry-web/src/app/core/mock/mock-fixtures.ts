@@ -9,6 +9,8 @@ export const MOCK_ISSUE_WITH_ACTIONS_ID = 'mock-issue-1';
 const ACCOUNT_ID = 'mock-account-1';
 const REPOSITORY_ID = 'mock-repository-1';
 const REPOSITORY_SLUG = 'acme/webhooks';
+const SECOND_REPOSITORY_ID = 'mock-repository-2';
+const SECOND_REPOSITORY_SLUG = 'acme/docs';
 
 // Times are relative to the page load, so ages read "5 minutes ago" rather than drifting with the calendar.
 const loadedAt = Date.now();
@@ -151,6 +153,18 @@ export const RESOLVED_ISSUES: readonly Schemas['IssueSummary'][] = [
     enteredStateAt: minutesAgo(1400),
     runStats: { ...finishedRun, runCount: 1, inputTokens: noTokens, outputTokens: noTokens },
     pullRequestUrl: `https://github.com/${REPOSITORY_SLUG}/pull/190`,
+    pullRequestMerged: true,
+  }),
+  issueSummary(12, 'Document the webhook retry policy', {
+    state: 'completed',
+    stage: 'done',
+    startedAt: minutesAgo(2000),
+    enteredStateAt: minutesAgo(1900),
+    runStats: finishedRun,
+    repositoryId: SECOND_REPOSITORY_ID,
+    repositorySlug: SECOND_REPOSITORY_SLUG,
+    url: `https://github.com/${SECOND_REPOSITORY_SLUG}/issues/112`,
+    pullRequestUrl: `https://github.com/${SECOND_REPOSITORY_SLUG}/pull/31`,
     pullRequestMerged: true,
   }),
 ];

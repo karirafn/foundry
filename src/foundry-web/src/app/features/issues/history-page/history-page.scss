@@ -1,3 +1,4 @@
+@use '../../../../styles/board-lists' as *;
 @use '../../../../styles/controls' as *;
 @use '../../../../styles/page' as *;
 
@@ -31,10 +32,49 @@
   }
 }
 
-.history-page__grid {
-  display: grid;
+.history-page__list {
+  @include row-list;
+}
+
+.history-page__filter {
+  align-items: center;
+  display: flex;
   gap: var(--fd-spacing-sm);
-  grid-template-columns: 1fr;
+  margin-bottom: var(--fd-spacing-md);
+  min-width: 0;
+
+  @media (max-width: 599px) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+.history-page__filter-label {
+  color: var(--fd-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.history-page__select {
+  @include input-control;
+  color: var(--fd-text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 var(--fd-spacing-sm);
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  @media (max-width: 599px) {
+    width: 100%;
+  }
+}
+
+.history-page__show-all {
+  @include action-button;
 }
 
 .history-page__lead-tag {
