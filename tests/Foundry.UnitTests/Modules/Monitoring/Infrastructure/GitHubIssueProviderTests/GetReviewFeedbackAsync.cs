@@ -44,14 +44,7 @@ public sealed class GetReviewFeedbackAsync
         // A private repository: every commenter counts, as before the write-access rule.
         handler.WithExactRoute("/repos/owner/repo", HttpStatusCode.OK, """{ "visibility": "private" }""");
         TimeProvider tp = timeProvider ?? new FakeTimeProvider(FixedNow);
-        HttpClient httpClient = new(handler);
-        GitHubHttpClient gitHubHttpClient = new(
-            httpClient,
-            NullLogger<GitHubHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            tp);
-        return new GitHubIssueProvider(gitHubHttpClient, new GitHubJobLogClient(httpClient), new ActionableFeedbackPolicy(tp), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), ValidToken, ValidBaseUrl);
+        return IssueProviders.CreateGitHub(handler, timeProvider: tp, token: ValidToken, baseUrl: ValidBaseUrl);
     }
 
     private static string BuildGraphQlJson(string commentBody, string createdAt)

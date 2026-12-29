@@ -72,21 +72,7 @@ public sealed class IssueTextRule
     private static GitHubIssueProvider BuildSut(HttpMessageHandler handler)
     {
         WriteAccessCache cache = WriteAccessFilters.Cache();
-        HttpClient httpClient = new(handler);
-        GitHubHttpClient gitHubHttpClient = new(
-            httpClient,
-            NullLogger<GitHubHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitHubIssueProvider(
-            gitHubHttpClient,
-            new GitHubJobLogClient(httpClient),
-            new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create(cache: cache),
-            WriteAccessFilters.CreateTextAcceptance(cache),
-            Token,
-            ApiBaseUrl);
+        return IssueProviders.CreateGitHub(handler, writeAccessCache: cache, token: Token, baseUrl: ApiBaseUrl);
     }
 
     private static MethodRoutedFakeHandler PublicIssue(string history) =>

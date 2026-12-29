@@ -41,14 +41,7 @@ public sealed class GetReviewFeedbackAsync
         // A private repository: every commenter counts, as before the write-access rule.
         handler.WithExactRoute("/api/v4/projects/group%2Fproject", HttpStatusCode.OK, """{ "visibility": "private" }""");
         TimeProvider tp = timeProvider ?? new FakeTimeProvider(FixedNow);
-        HttpClient httpClient = new(handler);
-        GitLabHttpClient gitLabHttpClient = new(
-            httpClient,
-            NullLogger<GitLabHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            tp);
-        return new GitLabIssueProvider(gitLabHttpClient, new ActionableFeedbackPolicy(tp), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), ValidToken, ValidBaseUrl);
+        return IssueProviders.CreateGitLab(handler, timeProvider: tp, token: ValidToken, baseUrl: ValidBaseUrl);
     }
 
     [Fact]

@@ -32,21 +32,7 @@ public sealed class GetIssueFeedbackAsync
     {
         // A private repository: every commenter counts, as before the write-access rule.
         handler.WithExactRoute("/repos/owner/repo", HttpStatusCode.OK, """{ "visibility": "private" }""");
-        HttpClient httpClient = new(handler);
-        GitHubHttpClient gitHubHttpClient = new(
-            httpClient,
-            NullLogger<GitHubHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitHubIssueProvider(
-            gitHubHttpClient,
-            new GitHubJobLogClient(httpClient),
-            new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create(),
-            WriteAccessFilters.CreateTextAcceptance(),
-            ValidToken,
-            ValidBaseUrl);
+        return IssueProviders.CreateGitHub(handler, token: ValidToken, baseUrl: ValidBaseUrl);
     }
 
     // GitHub's `since` filters by update time, so an old comment edited after the cutoff is still returned.

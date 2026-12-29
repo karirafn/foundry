@@ -30,21 +30,7 @@ public sealed class GetPullRequestBodyAsync
 
     private static IIssueProvider BuildSut(DelegatingHandler handler)
     {
-        HttpClient httpClient = new(handler);
-        GitHubHttpClient gitHubHttpClient = new(
-            httpClient,
-            NullLogger<GitHubHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitHubIssueProvider(
-            gitHubHttpClient,
-            new GitHubJobLogClient(httpClient),
-            new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create(),
-            WriteAccessFilters.CreateTextAcceptance(),
-            "token",
-            ValidBaseUrl);
+        return IssueProviders.CreateGitHub(handler, token: "token", baseUrl: ValidBaseUrl);
     }
 
     [Fact]

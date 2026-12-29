@@ -50,21 +50,7 @@ public sealed class ResolveCiJobAsync
 
     private static GitHubIssueProvider BuildSut(FakeHandler handler)
     {
-        HttpClient httpClient = new(handler);
-        GitHubHttpClient gitHubHttpClient = new(
-            httpClient,
-            NullLogger<GitHubHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitHubIssueProvider(
-            gitHubHttpClient,
-            new GitHubJobLogClient(httpClient),
-            new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create(),
-            WriteAccessFilters.CreateTextAcceptance(),
-            "ghp_token",
-            ApiBaseUrl);
+        return IssueProviders.CreateGitHub(handler, baseUrl: ApiBaseUrl);
     }
 
     private static async Task<CiJobLookup> ResolveAsync(FakeHandler handler, FailingCheck check)

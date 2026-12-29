@@ -77,19 +77,7 @@ public sealed class IssueTextRule
     private static GitLabIssueProvider BuildSut(HttpMessageHandler handler)
     {
         WriteAccessCache cache = WriteAccessFilters.Cache();
-        GitLabHttpClient gitLabHttpClient = new(
-            new HttpClient(handler),
-            NullLogger<GitLabHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitLabIssueProvider(
-            gitLabHttpClient,
-            new ActionableFeedbackPolicy(TimeProvider.System),
-            WriteAccessFilters.Create(cache: cache),
-            WriteAccessFilters.CreateTextAcceptance(cache),
-            Token,
-            ApiBaseUrl);
+        return IssueProviders.CreateGitLab(new HttpClient(handler), writeAccessCache: cache, token: Token, baseUrl: ApiBaseUrl);
     }
 
     private static MethodRoutedFakeHandler PublicIssue(long? authorId, string notes = "[]", string labelEvents = "[]") =>

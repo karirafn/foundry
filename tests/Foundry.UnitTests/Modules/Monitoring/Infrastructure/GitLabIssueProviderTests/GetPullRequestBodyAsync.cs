@@ -31,14 +31,7 @@ public sealed class GetPullRequestBodyAsync
 
     private static IIssueProvider BuildSut(DelegatingHandler handler)
     {
-        GitLabHttpClient gitLabHttpClient = new(
-            new HttpClient(handler),
-            NullLogger<GitLabHttpClient>.Instance,
-            new DefaultBranchCache(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
-            new InMemoryProviderRateBudget(),
-            TimeProvider.System);
-        return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), "token", ValidBaseUrl);
+        return IssueProviders.CreateGitLab(new HttpClient(handler), token: "token", baseUrl: ValidBaseUrl);
     }
 
     [Fact]
