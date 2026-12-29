@@ -163,6 +163,12 @@
   font-weight: 600;
 }
 
+@media (width >= $board-wide-breakpoint) {
+  .board-row {
+    grid-template-columns: 7.5rem 10rem minmax(0, 1fr) 11rem 12rem;
+  }
+}
+
 // Below the rail breakpoint (which covers the compact one) five columns squeeze the title, so every
 // row stacks. The line-2 areas sit last: explanation left, action right, the error full width below.
 @media (width < $rail-breakpoint) {

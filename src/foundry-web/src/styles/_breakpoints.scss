@@ -11,3 +11,6 @@ $compact-breakpoint: 640px;
 // Below this width the board's lifecycle rail drops its stage brackets and step labels and shrinks
 // its nodes, so every step still fits one row.
 $rail-breakpoint: 760px;
+
+// From this width the board's repository column widens so long repository names keep more characters.
+$board-wide-breakpoint: 1280px;
