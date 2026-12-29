@@ -31,7 +31,12 @@ const CLOCK_TICK_MS = 15_000;
         @if (v.figures.length > 0) {
           <dl class="side-group__figures">
             @for (f of v.figures; track f.caption) {
-              <div><dd>{{ f.value }}</dd><dt>{{ f.caption }}</dt></div>
+              <div><dd>
+                  <span [attr.aria-hidden]="f.srText === null ? null : 'true'" [attr.title]="f.title">{{ f.value }}</span>
+                  @if (f.srText; as sr) {
+                    <span class="sr-only">{{ sr }}</span>
+                  }
+                </dd><dt>{{ f.caption }}</dt></div>
             }
           </dl>
         }

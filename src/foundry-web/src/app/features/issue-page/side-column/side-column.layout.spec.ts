@@ -24,7 +24,18 @@ import { BUCKETS, SUMMARY, detailWith, summaryWith, timelineWith } from './side-
 })
 class HostComponent {
   readonly detail = detailWith({ labels: ['foundry'], stateDetails: { branchName: 'feat/1-x', blockedBy: [{ issueNumber: 9, reason: null }] } });
-  readonly summary = summaryWith({ ...SUMMARY, pullRequestUrl: 'https://github.com/acme/api/pull/9' });
+  readonly summary = summaryWith({
+    ...SUMMARY,
+    pullRequestUrl: 'https://github.com/acme/api/pull/9',
+    runStats: {
+      runCount: 3,
+      durationMs: null,
+      numTurns: null,
+      totalCostUsd: 1.5,
+      inputTokens: { total: 999_900_000, knownRunCount: 1, unknownRunCount: 1 },
+      outputTokens: { total: 999_900_000, knownRunCount: 1, unknownRunCount: 1 },
+    },
+  });
   readonly timeline = timelineWith(BUCKETS);
 }
 
@@ -85,5 +96,30 @@ describe('issue page side column layout', () => {
     const timelineBottom = el.querySelector('fd-issue-timeline')!.getBoundingClientRect().bottom;
     const spacing = parseFloat(getComputedStyle(el).getPropertyValue('--fd-spacing-xl')) * 16;
     expect(top(el, 'fd-classification-group h2') - timelineBottom).toBe(spacing);
+  });
+
+  it.each([390, 1440])('keeps the token figure on one line at %ipx', async (width) => {
+    // Act
+    const el = await render(width);
+
+    // Assert
+    const figure = [...el.querySelectorAll('fd-spend-group dd')].find((dd) => dd.textContent?.includes('999.9M'))!;
+    expect(figure.textContent).toContain('≥ 999.9M / ≥ 999.9M');
+    expect(figure.getClientRects().length).toBe(1);
+    const lineHeight = parseFloat(getComputedStyle(figure).lineHeight) || parseFloat(getComputedStyle(figure).fontSize) * 1.5;
+    expect(figure.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight + 1);
+  });
+
+  it('does not wrap the token figure even when its column is narrower than the text', async () => {
+    // Arrange
+    const el = await render(1440);
+    (el.querySelector('fd-spend-group') as HTMLElement).style.width = '60px';
+
+    // Act
+    const figure = [...el.querySelectorAll('fd-spend-group dd')].find((dd) => dd.textContent?.includes('999.9M'))!;
+
+    // Assert
+    expect(figure.getClientRects().length).toBe(1);
+    expect(figure.getBoundingClientRect().height).toBeLessThan(parseFloat(getComputedStyle(figure).fontSize) * 2);
   });
 });

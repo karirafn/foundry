@@ -237,11 +237,51 @@ describe('spendView', () => {
     expect(view?.figures.map((f) => f.caption)).toEqual(['runs', 'cost', 'tokens in / out', 'wall time']);
   });
 
+  describe('token figure', () => {
+    const total = (n: number, known = 1, unknown = 0) => ({ total: n, knownRunCount: known, unknownRunCount: unknown });
+    const tokenFigure = (inputTokens: ReturnType<typeof total>, outputTokens: ReturnType<typeof total>) =>
+      spendView(summaryWith({ runStats: { ...stats, inputTokens, outputTokens } }), null, NOW)?.figures.find(
+        (f) => f.caption === 'tokens in / out',
+      );
+
+    it('reads an exact total compact, with the exact values in the title', () => {
+      // Act
+      const figure = tokenFigure(total(1_840_000), total(52_000));
+
+      // Assert
+      expect(figure?.value).toBe('1.8M / 52K');
+      expect(figure?.title).toBe('1,840,000 in / 52,000 out');
+    });
+
+    it('reads a total below 1,000 as the plain number', () => {
+      expect(tokenFigure(total(999), total(0, 0))?.value).toBe('999 / 0');
+    });
+
+    it('keeps the prefix of a partial total', () => {
+      // Act
+      const figure = tokenFigure(total(1_840_000, 1, 2), total(52_000));
+
+      // Assert
+      expect(figure?.value).toBe('≥ 1.8M / 52K');
+      expect(figure?.title).toBe('≥ 1,840,000 in / 52,000 out');
+    });
+
+    it('reads an unknown total as a dash', () => {
+      expect(tokenFigure(total(0, 0, 2), total(52_000))?.value).toBe('- / 52K');
+    });
+
+    it('gives screen readers the described totals instead of the compact form', () => {
+      expect(tokenFigure(total(1_840_000, 1, 2), total(52_000))?.srText).toBe(
+        'at least 1,840,000 input tokens, 2 runs untracked, 52,000 output tokens',
+      );
+    });
+  });
+
   it('takes wall time from the first round start to now without buckets', () => {
     // Act
     const view = spendView(SUMMARY, timelineWith(null), NOW);
 
     // Assert
-    expect(view?.figures).toEqual([{ value: '5h 0m', caption: 'wall time' }]);
+    expect(view?.figures).toEqual([{ value: '5h 0m', caption: 'wall time', title: null, srText: null }]);
   });
 });

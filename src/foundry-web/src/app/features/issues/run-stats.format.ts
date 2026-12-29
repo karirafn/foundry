@@ -64,6 +64,20 @@ export function formatTokenTotal(tokens: TokenTotal): string {
   }
 }
 
+const COMPACT_TOKENS = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** Like `formatTokenTotal`, with the number compacted: `1.8M`, `≥ 52K`, `999`. */
+export function formatCompactTokenTotal(tokens: TokenTotal): string {
+  switch (tokenTotalKind(tokens)) {
+    case 'unknown':
+      return UNKNOWN_TOKENS;
+    case 'partial':
+      return `${LOWER_BOUND_PREFIX}${COMPACT_TOKENS.format(tokens.total)}`;
+    default:
+      return COMPACT_TOKENS.format(tokens.total);
+  }
+}
+
 /** "1 run untracked" / "N runs untracked", or null when every contributing run is known. */
 export function untrackedRunsText(tokens: TokenTotal): string | null {
   const count = tokens.unknownRunCount;
