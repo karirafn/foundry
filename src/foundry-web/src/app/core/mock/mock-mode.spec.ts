@@ -126,4 +126,168 @@ describe('Mock mode', () => {
     expect(failure).toMatchObject({ status: 404 });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('GET /api/not-mocked'));
   });
+
+  it('lists the fixture repository on repository settings and logs no error', async () => {
+    // Arrange
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // Act
+    const { host, find } = await serveMock('/settings/repositories');
+    await find(() => (text(host).includes('acme/webhooks') ? true : null));
+
+    // Assert
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('answers the unclaimed repositories with an empty list', async () => {
+    // Arrange
+    TestBed.configureTestingModule({
+      providers: [...appConfig.providers, ...MOCK_PROVIDERS, provideFakeBrowserLocation(new FakeBrowserLocation('/sign-in'))],
+    });
+
+    // Act
+    const body = await firstValueFrom(TestBed.inject(HttpClient).get('/api/repositories/unclaimed'));
+
+    // Assert
+    expect(body).toEqual([]);
+  });
+
+  it('lists three open suggestions and shows 3 in the header badge', async () => {
+    // Act
+    const { host, find } = await serveMock('/suggestions');
+    await find(() => (host.querySelectorAll('fd-suggestion-list li, fd-suggestion-list [role="listitem"]').length > 0 ? true : null));
+
+    // Assert
+    expect(text(host)).toContain('Cache the provider rate budget');
+    expect(text(host)).toContain('Name the failing check on the Board row');
+    expect(text(host)).toContain('Retry a dependency scan after a stalled restore');
+    expect(text(host.querySelector('a[href="/suggestions"] .app-header__nav-badge'))).toBe('3');
+  });
+
+  it('answers statistics series for each requested id, merged peaking at 5 and closed at 1', async () => {
+    // Arrange
+    TestBed.configureTestingModule({
+      providers: [...appConfig.providers, ...MOCK_PROVIDERS, provideFakeBrowserLocation(new FakeBrowserLocation('/sign-in'))],
+    });
+    const to = new Date();
+    const from = new Date(to.getTime() - 13 * 86_400_000);
+
+    // Act
+    const body = await firstValueFrom(TestBed.inject(HttpClient).get<{ bucket: string; series: { id: string; points: { value: number; bucketStart: string }[] }[] }>(
+      '/api/statistics/series',
+      { params: { ids: 'issues.completed.by_outcome.*,unknown.metric', bucket: 'day', from: from.toISOString(), to: to.toISOString() } },
+    ));
+
+    // Assert
+    const peak = (id: string) => Math.max(...body.series.find((s) => s.id === id)!.points.map((p) => p.value));
+    expect(peak('issues.completed.by_outcome.merged')).toBe(5);
+    expect(peak('issues.completed.by_outcome.closed')).toBe(1);
+    expect(body.series.find((s) => s.id === 'unknown.metric')?.points).toEqual([]);
+    expect(body.series[0].points.every((p) => p.bucketStart.endsWith('T00:00:00.000Z'))).toBe(true);
+  });
+
+  it('answers week buckets from the Monday holding from to the open Monday holding to', async () => {
+    // Arrange
+    TestBed.configureTestingModule({
+      providers: [...appConfig.providers, ...MOCK_PROVIDERS, provideFakeBrowserLocation(new FakeBrowserLocation('/sign-in'))],
+    });
+    const from = new Date('2026-11-04T15:00:00Z');
+    const to = new Date('2026-12-02T09:00:00Z');
+
+    // Act
+    const body = await firstValueFrom(TestBed.inject(HttpClient).get<{ series: { points: { bucketStart: string; live: boolean }[] }[] }>(
+      '/api/statistics/series',
+      { params: { ids: 'issues.completed.by_outcome.merged', bucket: 'week', from: from.toISOString(), to: to.toISOString() } },
+    ));
+
+    // Assert
+    const points = body.series[0].points;
+    expect(points.map((p) => p.bucketStart)).toEqual([
+      '2026-11-02T00:00:00.000Z',
+      '2026-11-09T00:00:00.000Z',
+      '2026-11-16T00:00:00.000Z',
+      '2026-11-23T00:00:00.000Z',
+      '2026-11-30T00:00:00.000Z',
+    ]);
+    expect(points.map((p) => p.live)).toEqual([false, false, false, false, true]);
+  });
+
+  it('charts finished issues on Statistics, merged peaking at 5 and closed at 1', async () => {
+    // Act
+    const { host, find, render } = await serveMock('/statistics');
+    const card = await find(() => [...host.querySelectorAll('fd-chart-card')].find((c) => text(c.querySelector('h3')) === 'Issues finished') ?? null);
+    await find(() => (text(card.querySelector('.chart-card__legend')).includes('Closed') ? true : null));
+    (card.querySelector('.chart-card__toggle') as HTMLButtonElement).click();
+    const rows = await find(() => {
+      render();
+      const found = [...card.querySelectorAll('fd-chart-table tbody tr')].filter((row) => row.querySelectorAll('td').length === 3);
+      return found.length > 0 ? found : null;
+    });
+
+    // Assert
+    const column = (index: number) => rows.map((row) => Number(text(row.querySelectorAll('td')[index])));
+    expect(text(card.querySelector('.chart-card__legend'))).toBe('Merged Closed');
+    expect(Math.max(...column(0))).toBe(5);
+    expect(Math.max(...column(1))).toBe(1);
+  });
+
+  it('answers empty suggestions and statistics for the empty scenario', async () => {
+    // Act
+    const { host, find } = await serveMock('/suggestions?mock=empty');
+    await find(() => (host.querySelector('fd-suggestions-page') !== null ? true : null));
+
+    // Assert
+    expect(text(host)).not.toContain('Cache the provider rate budget');
+  });
+
+  it('answers statistics series with no points for the empty scenario', async () => {
+    // Arrange
+    await serveMock('/statistics?mock=empty');
+    const to = new Date();
+
+    // Act
+    const body = await firstValueFrom(TestBed.inject(HttpClient).get<{ series: { points: unknown[] }[] }>(
+      '/api/statistics/series',
+      { params: { ids: 'issues.completed.by_outcome.*', bucket: 'week', from: new Date(to.getTime() - 28 * 86_400_000).toISOString(), to: to.toISOString() } },
+    ));
+
+    // Assert
+    expect(body.series.length).toBe(2);
+    expect(body.series.every((series) => series.points.length === 0)).toBe(true);
+  });
+
+  it('shows the posted question with two options and its comment link on mock-issue-2', async () => {
+    // Act
+    const { host, find } = await serveMock('/issues/mock-issue-2');
+    await find(() => (text(host).includes('Start a fresh history') ? true : null));
+
+    // Assert
+    expect(text(host)).toContain('Keep the history under the new slug');
+    expect(text(host)).toContain('Start a fresh history');
+    expect(text(host.querySelector('fd-pane-clarifications'))).toContain('Posted');
+    expect(host.querySelector('a[href$="#issuecomment-1001"]')).not.toBeNull();
+  });
+
+  it('shows a ready pull request that needs action, with token totals above one million, on mock-issue-4', async () => {
+    // Act
+    const { host, find } = await serveMock('/issues/mock-issue-4');
+    await find(() => (text(host).includes('1,840,000') ? true : null));
+
+    // Assert
+    const figures = Object.fromEntries([...host.querySelectorAll('fd-spend-group .side-group__figures > div')]
+      .map((figure) => [text(figure.querySelector('dt')), text(figure.querySelector('dd'))]));
+    expect(text(host.querySelector('fd-issue-page'))).toContain('PR ready for review');
+    expect(figures).toEqual({ runs: '3', cost: '$4.92', 'tokens in / out': '1,840,000 / 52,000' });
+  });
+
+  it('lists mock-issue-4 under Needs you on the board', async () => {
+    // Act
+    const { host, find } = await serveMock('/');
+    const needs = await find(() => host.querySelector('fd-needs-group'));
+    await find(() => (needs.querySelectorAll('.board-row').length > 0 ? true : null));
+
+    // Assert
+    const titles = [...needs.querySelectorAll('.board-row__title')].map((row) => text(row));
+    expect(titles).toContain('Cache provider rate-limit headers');
+  });
 });
