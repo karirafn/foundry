@@ -1,3 +1,4 @@
+@use '../../../../styles/breakpoints' as *;
 @use '../../../../styles/controls' as *;
 
 :host {
@@ -7,6 +8,11 @@
 
 .board-band {
   min-width: 0;
+
+  // The tinted band's border plus padding; the plain band matches it so every band's rows align.
+  @media (width >= $rail-breakpoint) {
+    padding-inline: calc(var(--fd-spacing-lg) + 1px);
+  }
 
   &--tinted {
     background: var(--fd-bg-needs-band);

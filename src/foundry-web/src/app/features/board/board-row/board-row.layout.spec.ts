@@ -244,3 +244,23 @@ describe('board row grid', () => {
     expect(segs.map((r) => r.height)).toEqual([6, 6, 10, 6]);
   });
 });
+
+describe('board row repository track', () => {
+  const original = { width: window.innerWidth, height: window.innerHeight };
+  afterEach(async () => page.viewport(original.width, original.height));
+
+  it.each([
+    [1280, 160],
+    [1000, 104],
+  ])('makes the repository track wide enough at %ipx: %ipx', async (width, expected) => {
+    // Arrange
+    await page.viewport(width, 800);
+
+    // Act
+    const el = render();
+
+    // Assert
+    const repo = el.querySelector<HTMLElement>('#pipeline .board-row__repo')!;
+    expect(repo.getBoundingClientRect().width).toBeCloseTo(expected, 0);
+  });
+});
