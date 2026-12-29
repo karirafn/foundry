@@ -113,8 +113,7 @@ internal sealed class IssueSummaryQueries : IIssueQueries
         => throw new NotImplementedException();
 
     public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-        MonitoredRepositoryId? repositoryId,
-        IReadOnlyCollection<string> states,
+        ResolvedIssueFilter filter,
         string? cursor,
         int limit,
         CancellationToken cancellationToken)

@@ -107,7 +107,7 @@ public sealed class GetIssueSummaryAsync_BoardFacts : IAsyncDisposable
 
         // Act
         PagedIssues page = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null, ["completed"], cursor: null, limit: 10, TestContext.Current.CancellationToken);
+            new ResolvedIssueFilter(null, ["completed"], null, null), cursor: null, limit: 10, TestContext.Current.CancellationToken);
 
         // Assert
         page.Items.Single(s => s.Id == holding.Id.Value).HoldsSlot.ShouldBeTrue();

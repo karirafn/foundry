@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, ElementRef, OnInit, Signal, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, Signal, computed, inject, signal, viewChild } from '@angular/core';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state';
 import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
 import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { IssueService } from '../issue.service';
+import { ResolvedOutcome } from '../resolved-filters';
 import { DatePipe } from '@angular/common';
 import { BoardRowComponent } from '../../board/board-row/board-row';
 import { LifecycleBarComponent } from '../../../shared/components/lifecycle-bar/lifecycle-bar';
@@ -12,6 +13,8 @@ import { AccountService } from '../../settings/accounts/account.service';
 import { RepositoryService } from '../../settings/repositories/repository.service';
 import { formatHistoryMarker } from './history-marker.format';
 
+const SEARCH_DEBOUNCE_MS = 300;
+const NO_MATCH_MESSAGE = 'No completed issues match';
 const EMPTY_MESSAGE = 'No completed issues yet. Issues appear here once Foundry finishes them.';
 
 /** History: completed issues, newest first, each as the board's row. */
@@ -33,6 +36,8 @@ export class HistoryPageComponent implements OnInit {
   protected readonly issueService = inject(IssueService);
   private readonly _accounts = inject(AccountService);
   private readonly _repositories = inject(RepositoryService);
+  private readonly _destroyRef = inject(DestroyRef);
+  private _searchTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly _resolvedHeading = viewChild.required<ElementRef<HTMLHeadingElement>>('resolvedHeading');
 
   // The count before the latest Load more, so the announcement can name how many it added.
@@ -59,6 +64,13 @@ export class HistoryPageComponent implements OnInit {
     return [...byId].map(([id, slug]) => ({ id, slug })).sort((a, b) => a.slug.localeCompare(b.slug));
   });
 
+  // What the field shows; the service holds what was last applied.
+  protected readonly searchText = signal(this.issueService.resolvedSearch());
+
+  protected readonly searchOrOutcomeSet: Signal<boolean> = computed(
+    () => this.issueService.resolvedSearch().trim() !== '' || this.issueService.resolvedOutcome() !== 'all',
+  );
+
   protected readonly chosenSlug: Signal<string | null> = computed(() => {
     const id = this.issueService.resolvedRepositoryId();
     return id === null ? null : (this.repositoryOptions().find((o) => o.id === id)?.slug ?? null);
@@ -73,6 +85,9 @@ export class HistoryPageComponent implements OnInit {
     }
     const count = this.issueService.resolvedIssues().length;
     if (count === 0) {
+      if (this.searchOrOutcomeSet()) {
+        return NO_MATCH_MESSAGE;
+      }
       const slug = this.chosenSlug();
       return this.issueService.resolvedRepositoryId() === null ? EMPTY_MESSAGE : `No completed issues in ${slug ?? 'this repository'}`;
     }
@@ -82,6 +97,10 @@ export class HistoryPageComponent implements OnInit {
     }
     return `Loaded ${count} resolved issue${count === 1 ? '' : 's'}`;
   });
+
+  constructor() {
+    this._destroyRef.onDestroy(() => this._cancelSearchTimer());
+  }
 
   ngOnInit(): void {
     // Back from an issue's page finds the pages already loaded (live completions keep them current),
@@ -104,7 +123,44 @@ export class HistoryPageComponent implements OnInit {
     this._preLoadMoreCount = 0;
     const option = this.repositoryOptions().find((o) => o.id === value);
     this._chosen.set(option ?? null);
-    this.issueService.loadResolved(value === '' ? null : value);
+    this._cancelSearchTimer();
+    this.issueService.loadResolved(value === '' ? null : value, this.searchText());
+  }
+
+  protected onSearchInput(value: string): void {
+    this.searchText.set(value);
+    this._cancelSearchTimer();
+    this._searchTimer = setTimeout(() => this.applySearch(), SEARCH_DEBOUNCE_MS);
+  }
+
+  protected applySearch(): void {
+    this._cancelSearchTimer();
+    if (this.searchText().trim() === this.issueService.resolvedSearch().trim()) {
+      return;
+    }
+    this._preLoadMoreCount = 0;
+    this.issueService.loadResolved(undefined, this.searchText());
+  }
+
+  protected setOutcome(value: string): void {
+    this._preLoadMoreCount = 0;
+    this._cancelSearchTimer();
+    this.issueService.loadResolved(undefined, this.searchText(), value as ResolvedOutcome);
+  }
+
+  protected clearFilters(): void {
+    this._preLoadMoreCount = 0;
+    this._cancelSearchTimer();
+    this._chosen.set(null);
+    this.searchText.set('');
+    this.issueService.loadResolved(null, '', 'all');
+  }
+
+  private _cancelSearchTimer(): void {
+    if (this._searchTimer !== null) {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = null;
+    }
   }
 
   protected marker(issue: IssueSummary): string {

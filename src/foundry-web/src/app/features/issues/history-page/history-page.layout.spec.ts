@@ -11,6 +11,7 @@ import { IssueSummary } from '../issue.model';
 import { LifecycleStep } from '../lifecycle.model';
 import { IssueSignalRService } from '../../../core/services/issue-signalr.service';
 import { provideFakeHubs } from '../../../core/testing/fake-hub-transport';
+import { page } from 'vitest/browser';
 
 @Component({
   selector: 'fd-history-page-layout-host',
@@ -22,6 +23,7 @@ class HostComponent {
 }
 
 async function render(width: number): Promise<HTMLElement> {
+  await page.viewport(width, 900);
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
@@ -95,6 +97,9 @@ class RowsHostComponent {
 
 // Runs in a real browser (test-layout target); jsdom would measure every box as 0.
 describe('history page layout', () => {
+  const original = { width: window.innerWidth, height: window.innerHeight };
+  afterEach(async () => page.viewport(original.width, original.height));
+
   it.each([390, 1440])('aligns the header with the completed issues list at %ipx', async (width) => {
     // Arrange
     const host = await render(width);
@@ -108,6 +113,48 @@ describe('history page layout', () => {
     expect(header.left).toBeCloseTo(resolved.left, 0);
     expect(header.width).toBeCloseTo(resolved.width, 0);
     expect(resolved.top).toBeGreaterThan(header.bottom);
+  });
+
+  it.each(['#history-repository-filter', '#history-search', '#history-outcome-filter'])(
+    'makes %s fill the row at 360px',
+    async (selector) => {
+      // Arrange
+      const host = await render(360);
+
+      // Act
+      const filters = host.querySelector('.history-page__filters')!.getBoundingClientRect();
+      const control = host.querySelector(selector)!.getBoundingClientRect();
+
+      // Assert
+      expect(filters.width).toBeGreaterThan(0);
+      expect(control.left).toBeCloseTo(filters.left, 0);
+      expect(control.width).toBeCloseTo(filters.width, 0);
+    },
+  );
+
+  it('does not overflow horizontally at 360px', async () => {
+    // Arrange
+    const host = await render(360);
+
+    // Act
+    const page = host.querySelector<HTMLElement>('.history-page')!;
+
+    // Assert
+    expect(page.scrollWidth).toBeLessThanOrEqual(360);
+    expect(host.scrollWidth).toBeLessThanOrEqual(360);
+  });
+
+  it('puts the controls side by side at 1440px', async () => {
+    // Arrange
+    const host = await render(1440);
+
+    // Act
+    const tops = ['#history-repository-filter', '#history-search', '#history-outcome-filter'].map(
+      (selector) => host.querySelector(selector)!.getBoundingClientRect().top,
+    );
+
+    // Assert
+    expect(tops.every((top) => Math.abs(top - tops[0]) <= 1)).toBe(true);
   });
 });
 

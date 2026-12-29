@@ -11,20 +11,48 @@
       Completed issues
     </h2>
 
-    <div class="history-page__filter">
-      <label class="history-page__filter-label" for="history-repository-filter">Repository</label>
-      <select
-        id="history-repository-filter"
-        class="history-page__select"
-        (change)="setRepository($any($event.target).value)"
-      >
-        <option value="" [selected]="issueService.resolvedRepositoryId() === null">All repositories</option>
-        @for (option of repositoryOptions(); track option.id) {
-          <option [value]="option.id" [selected]="option.id === issueService.resolvedRepositoryId()">
-            {{ option.slug }}
-          </option>
-        }
-      </select>
+    <div class="history-page__filters">
+      <div class="history-page__filter">
+        <label class="history-page__filter-label" for="history-repository-filter">Repository</label>
+        <select
+          id="history-repository-filter"
+          class="history-page__select"
+          (change)="setRepository($any($event.target).value)"
+        >
+          <option value="" [selected]="issueService.resolvedRepositoryId() === null">All repositories</option>
+          @for (option of repositoryOptions(); track option.id) {
+            <option [value]="option.id" [selected]="option.id === issueService.resolvedRepositoryId()">
+              {{ option.slug }}
+            </option>
+          }
+        </select>
+      </div>
+      <div class="history-page__filter">
+        <label class="history-page__filter-label" for="history-search">Search</label>
+        <input
+          id="history-search"
+          type="text"
+          class="history-page__input"
+          placeholder="Title or number"
+          maxlength="200"
+          autocomplete="off"
+          [value]="searchText()"
+          (input)="onSearchInput($any($event.target).value)"
+          (keydown.enter)="applySearch()"
+        />
+      </div>
+      <div class="history-page__filter">
+        <label class="history-page__filter-label" for="history-outcome-filter">Outcome</label>
+        <select
+          id="history-outcome-filter"
+          class="history-page__select"
+          (change)="setOutcome($any($event.target).value)"
+        >
+          <option value="all" [selected]="issueService.resolvedOutcome() === 'all'">All</option>
+          <option value="merged" [selected]="issueService.resolvedOutcome() === 'merged'">Merged</option>
+          <option value="closed" [selected]="issueService.resolvedOutcome() === 'closed'">Closed</option>
+        </select>
+      </div>
     </div>
 
     @if (issueService.resolvedLoading()) {
@@ -32,7 +60,11 @@
     } @else if (issueService.resolvedError(); as error) {
       <fd-load-error [message]="error" (retry)="retryLoad()" />
     } @else if (issueService.resolvedIssues().length === 0) {
-      @if (issueService.resolvedRepositoryId() === null) {
+      @if (searchOrOutcomeSet()) {
+        <fd-empty-state title="No completed issues match">
+          <button type="button" class="history-page__show-all" (click)="clearFilters()">Clear filters</button>
+        </fd-empty-state>
+      } @else if (issueService.resolvedRepositoryId() === null) {
         <fd-empty-state title="No completed issues yet" detail="Issues appear here once Foundry finishes them." />
       } @else {
         <fd-empty-state [title]="'No completed issues in ' + (chosenSlug() ?? 'this repository')">

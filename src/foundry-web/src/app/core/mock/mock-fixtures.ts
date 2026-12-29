@@ -167,6 +167,15 @@ export const RESOLVED_ISSUES: readonly Schemas['IssueSummary'][] = [
     pullRequestUrl: `https://github.com/${SECOND_REPOSITORY_SLUG}/pull/31`,
     pullRequestMerged: true,
   }),
+  issueSummary(13, 'Drop the retired export endpoint', {
+    state: 'completed',
+    stage: 'done',
+    startedAt: minutesAgo(2600),
+    enteredStateAt: minutesAgo(2500),
+    runStats: finishedRun,
+    pullRequestUrl: `https://github.com/${REPOSITORY_SLUG}/pull/185`,
+    pullRequestMerged: false,
+  }),
 ];
 
 export const ISSUE_WITH_ACTIONS_DETAIL: Schemas['IssueDetail'] = {

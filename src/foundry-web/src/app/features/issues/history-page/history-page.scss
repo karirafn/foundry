@@ -36,11 +36,22 @@
   @include row-list;
 }
 
+.history-page__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fd-spacing-md);
+  margin-bottom: var(--fd-spacing-md);
+  min-width: 0;
+
+  @media (max-width: 599px) {
+    flex-direction: column;
+  }
+}
+
 .history-page__filter {
   align-items: center;
   display: flex;
   gap: var(--fd-spacing-sm);
-  margin-bottom: var(--fd-spacing-md);
   min-width: 0;
 
   @media (max-width: 599px) {
@@ -55,7 +66,8 @@
   font-weight: 600;
 }
 
-.history-page__select {
+.history-page__select,
+.history-page__input {
   @include input-control;
   color: var(--fd-text-primary);
   font: inherit;

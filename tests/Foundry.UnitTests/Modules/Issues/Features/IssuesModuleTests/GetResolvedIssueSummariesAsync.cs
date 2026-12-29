@@ -115,8 +115,7 @@ public sealed class GetResolvedIssueSummariesAsync : IAsyncDisposable
 
         // Act
         PagedIssues result = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null,
-            states: IssueStateRegistry.Resolved,
+            new ResolvedIssueFilter(null, IssueStateRegistry.Resolved, null, null),
             cursor: null,
             limit: 2,
             TestContext.Current.CancellationToken);
@@ -137,8 +136,7 @@ public sealed class GetResolvedIssueSummariesAsync : IAsyncDisposable
 
         // Act
         PagedIssues result = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null,
-            states: IssueStateRegistry.Resolved,
+            new ResolvedIssueFilter(null, IssueStateRegistry.Resolved, null, null),
             cursor: null,
             limit: 3,
             TestContext.Current.CancellationToken);
@@ -160,16 +158,14 @@ public sealed class GetResolvedIssueSummariesAsync : IAsyncDisposable
         SeedCompletedIssue(repoId, issueNumber: 3, detectedAt: BaseTime);
 
         PagedIssues firstPage = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null,
-            states: IssueStateRegistry.Resolved,
+            new ResolvedIssueFilter(null, IssueStateRegistry.Resolved, null, null),
             cursor: null,
             limit: 2,
             TestContext.Current.CancellationToken);
 
         // Act
         PagedIssues secondPage = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null,
-            states: IssueStateRegistry.Resolved,
+            new ResolvedIssueFilter(null, IssueStateRegistry.Resolved, null, null),
             cursor: firstPage.NextCursor,
             limit: 2,
             TestContext.Current.CancellationToken);
@@ -194,8 +190,7 @@ public sealed class GetResolvedIssueSummariesAsync : IAsyncDisposable
 
         // Act
         PagedIssues result = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null,
-            states: IssueStateRegistry.Resolved,
+            new ResolvedIssueFilter(null, IssueStateRegistry.Resolved, null, null),
             cursor: null,
             limit: 10,
             TestContext.Current.CancellationToken);
@@ -212,8 +207,7 @@ public sealed class GetResolvedIssueSummariesAsync : IAsyncDisposable
 
         // Act
         PagedIssues result = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null,
-            states: IssueStateRegistry.Resolved,
+            new ResolvedIssueFilter(null, IssueStateRegistry.Resolved, null, null),
             cursor: null,
             limit: 10,
             TestContext.Current.CancellationToken);
@@ -234,8 +228,7 @@ public sealed class GetResolvedIssueSummariesAsync : IAsyncDisposable
 
         // Act
         PagedIssues result = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: targetRepo,
-            states: IssueStateRegistry.Resolved,
+            new ResolvedIssueFilter(targetRepo, IssueStateRegistry.Resolved, null, null),
             cursor: null,
             limit: 10,
             TestContext.Current.CancellationToken);
@@ -257,8 +250,7 @@ public sealed class GetResolvedIssueSummariesAsync : IAsyncDisposable
 
         // Act
         PagedIssues result = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null,
-            states: IssueStateRegistry.Resolved,
+            new ResolvedIssueFilter(null, IssueStateRegistry.Resolved, null, null),
             cursor: null,
             limit: 0,
             TestContext.Current.CancellationToken);
@@ -280,8 +272,7 @@ public sealed class GetResolvedIssueSummariesAsync : IAsyncDisposable
 
         // Act
         PagedIssues result = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null,
-            states: IssueStateRegistry.Resolved,
+            new ResolvedIssueFilter(null, IssueStateRegistry.Resolved, null, null),
             cursor: null,
             limit: 500,
             TestContext.Current.CancellationToken);
@@ -301,8 +292,7 @@ public sealed class GetResolvedIssueSummariesAsync : IAsyncDisposable
 
         // Act
         PagedIssues result = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null,
-            states: IssueStateRegistry.Resolved,
+            new ResolvedIssueFilter(null, IssueStateRegistry.Resolved, null, null),
             cursor: null,
             limit: 10,
             TestContext.Current.CancellationToken);
@@ -323,8 +313,7 @@ public sealed class GetResolvedIssueSummariesAsync : IAsyncDisposable
 
         // Act — request only "completed" state; unchanged is active and excluded
         PagedIssues result = await _sut.GetResolvedIssueSummariesAsync(
-            repositoryId: null,
-            states: ["completed"],
+            new ResolvedIssueFilter(null, ["completed"], null, null),
             cursor: null,
             limit: 10,
             TestContext.Current.CancellationToken);

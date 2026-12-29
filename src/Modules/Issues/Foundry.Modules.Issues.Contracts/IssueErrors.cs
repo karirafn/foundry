@@ -8,6 +8,8 @@ public static class IssueErrors
     public const string WrongStateCode = "Issue.WrongState";
     public const string InvalidStatesCode = "Issue.InvalidStates";
     public const string InvalidCursorCode = "Issue.InvalidCursor";
+    public const string InvalidSearchCode = "Issue.InvalidSearch";
+    public const string FiltersRequireResolvedStatesCode = "Issue.FiltersRequireResolvedStates";
     public const string MixedStatesCode = "Issue.MixedStates";
     public const string BranchDiscardFailedCode = "Issue.BranchDiscardFailed";
     public const string StaleHeadCode = "Issue.StaleHead";
@@ -45,6 +47,12 @@ public static class IssueErrors
 
     public static Error InvalidCursor() =>
         new(InvalidCursorCode, "The provided cursor is malformed or expired.");
+
+    public static Error InvalidSearch(int maxLength) =>
+        new(InvalidSearchCode, $"The search text must be at most {maxLength} characters.");
+
+    public static Error FiltersRequireResolvedStates() =>
+        new(FiltersRequireResolvedStatesCode, "The search and merged filters apply only to resolved states, such as states=completed.");
 
     public static Error MixedStates() =>
         new(MixedStatesCode, "States must all be active or all be resolved — mixing active and resolved states is not supported.");

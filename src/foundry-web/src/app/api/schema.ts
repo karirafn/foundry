@@ -3757,6 +3757,8 @@ export interface operations {
                 states?: string[];
                 cursor?: string;
                 limit?: number | string;
+                search?: string;
+                merged?: boolean;
             };
             header?: never;
             path?: never;
