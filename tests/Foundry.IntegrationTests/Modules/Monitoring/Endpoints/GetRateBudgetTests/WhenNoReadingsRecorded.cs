@@ -11,22 +11,9 @@ namespace Foundry.IntegrationTests.Modules.Monitoring.Endpoints.GetRateBudgetTes
 /// Happy-path integration test: verifies the endpoint wires correctly and
 /// emits all three budget entries even when no provider has been polled yet.
 /// </summary>
-public sealed class WhenNoReadingsRecorded : IAsyncDisposable
+public sealed class WhenNoReadingsRecorded(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
-    private readonly FoundryWebAppFactory _factory;
-    private readonly HttpClient _client;
-
-    public WhenNoReadingsRecorded()
-    {
-        _factory = new FoundryWebAppFactory();
-        _client = _factory.CreateClient();
-    }
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        _client.Dispose();
-        await _factory.DisposeAsync();
-    }
+    private readonly HttpClient _client = factory.CreateClient();
 
     [Fact]
     public async Task ReturnsOkWithThreeBudgetEntries()

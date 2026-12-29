@@ -8,15 +8,8 @@ using Xunit;
 
 namespace Foundry.IntegrationTests.Access.DashboardAccessGuardTests;
 
-public sealed class WhenOriginIsAllowed : IAsyncDisposable
+public sealed class WhenOriginIsAllowed(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
-    private readonly FoundryWebAppFactory _factory = new();
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        await _factory.DisposeAsync();
-    }
-
     [Theory]
     [InlineData("localhost", "http://localhost:4200")]
     [InlineData("127.0.0.1:5000", "http://127.0.0.1:4200")]
@@ -26,7 +19,7 @@ public sealed class WhenOriginIsAllowed : IAsyncDisposable
     public async Task OnAGet_IsServed(string host, string origin)
     {
         // Act
-        HttpContext response = await DashboardAccessRequests.GetAsync(_factory, host, origin);
+        HttpContext response = await DashboardAccessRequests.GetAsync(factory, host, origin);
 
         // Assert
         response.Response.StatusCode.ShouldBe(StatusCodes.Status200OK);
@@ -36,7 +29,7 @@ public sealed class WhenOriginIsAllowed : IAsyncDisposable
     public async Task OnAPost_IsServed()
     {
         // Act
-        HttpContext response = await DashboardAccessRequests.PostNegotiateAsync(_factory, "localhost", "http://localhost:4200");
+        HttpContext response = await DashboardAccessRequests.PostNegotiateAsync(factory, "localhost", "http://localhost:4200");
 
         // Assert
         response.Response.StatusCode.ShouldBe(StatusCodes.Status200OK);
@@ -46,7 +39,7 @@ public sealed class WhenOriginIsAllowed : IAsyncDisposable
     public async Task OnAHubUpgrade_Connects()
     {
         // Act
-        using WebSocket socket = await DashboardAccessRequests.ConnectHubAsync(_factory, "localhost", "http://localhost:4200");
+        using WebSocket socket = await DashboardAccessRequests.ConnectHubAsync(factory, "localhost", "http://localhost:4200");
 
         // Assert
         socket.State.ShouldBe(WebSocketState.Open);
@@ -56,7 +49,7 @@ public sealed class WhenOriginIsAllowed : IAsyncDisposable
     public async Task WithoutAnOrigin_IsServed()
     {
         // Act
-        HttpContext response = await DashboardAccessRequests.GetAsync(_factory, "localhost");
+        HttpContext response = await DashboardAccessRequests.GetAsync(factory, "localhost");
 
         // Assert
         response.Response.StatusCode.ShouldBe(StatusCodes.Status200OK);
@@ -66,7 +59,7 @@ public sealed class WhenOriginIsAllowed : IAsyncDisposable
     public async Task WithoutAnOrigin_AHubUpgradeConnects()
     {
         // Act
-        using WebSocket socket = await DashboardAccessRequests.ConnectHubAsync(_factory, "localhost", origin: null);
+        using WebSocket socket = await DashboardAccessRequests.ConnectHubAsync(factory, "localhost", origin: null);
 
         // Assert
         socket.State.ShouldBe(WebSocketState.Open);

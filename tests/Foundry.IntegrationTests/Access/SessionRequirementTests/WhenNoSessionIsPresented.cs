@@ -8,21 +8,9 @@ using Xunit;
 
 namespace Foundry.IntegrationTests.Access.SessionRequirementTests;
 
-public sealed class WhenNoSessionIsPresented : IAsyncDisposable
+public sealed class WhenNoSessionIsPresented(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
-    private readonly FoundryWebAppFactory _factory = new();
-    private readonly HttpClient _client;
-
-    public WhenNoSessionIsPresented()
-    {
-        _client = _factory.CreateAnonymousClient();
-    }
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        _client.Dispose();
-        await _factory.DisposeAsync();
-    }
+    private readonly HttpClient _client = factory.CreateAnonymousClient();
 
     [Fact]
     public async Task AnApiRequest_Answers401()
@@ -61,7 +49,7 @@ public sealed class WhenNoSessionIsPresented : IAsyncDisposable
     public async Task AHubWebSocket_IsRefusedWith401(string hub)
     {
         // Arrange
-        WebSocketClient client = _factory.Server.CreateWebSocketClient();
+        WebSocketClient client = factory.Server.CreateWebSocketClient();
 
         // Act
         InvalidOperationException refusal = await Should.ThrowAsync<InvalidOperationException>(() =>

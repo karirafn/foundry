@@ -21,6 +21,15 @@ using Microsoft.Extensions.Logging.Console;
 
 namespace Foundry.IntegrationTests;
 
+/// <summary>
+/// Test host for the Foundry web API on an in-memory database and without hosted services.
+/// </summary>
+/// <remarks>
+/// A test class may share one host through <c>IClassFixture&lt;FoundryWebAppFactory&gt;</c> only when no
+/// test in it writes to the database, changes a singleton service or replaces a service of the host, so
+/// that each test's result is the same whichever test of the class runs first. A class that seeds data,
+/// or that uses <c>WithOverrides</c> or another mode, constructs and disposes its own factory.
+/// </remarks>
 public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyncDisposable
 {
     // Matches the server-side JSON options registered in Program.cs (camelCase property names,

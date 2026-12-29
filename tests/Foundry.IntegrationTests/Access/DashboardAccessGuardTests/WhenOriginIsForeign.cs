@@ -7,15 +7,8 @@ using Xunit;
 
 namespace Foundry.IntegrationTests.Access.DashboardAccessGuardTests;
 
-public sealed class WhenOriginIsForeign : IAsyncDisposable
+public sealed class WhenOriginIsForeign(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
-    private readonly FoundryWebAppFactory _factory = new();
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        await _factory.DisposeAsync();
-    }
-
     [Theory]
     [InlineData("https://attacker.example")]
     [InlineData("null")]
@@ -26,7 +19,7 @@ public sealed class WhenOriginIsForeign : IAsyncDisposable
     public async Task OnAGet_Returns403NamingTheKey(string origin)
     {
         // Act
-        HttpContext response = await DashboardAccessRequests.GetAsync(_factory, "localhost", origin);
+        HttpContext response = await DashboardAccessRequests.GetAsync(factory, "localhost", origin);
 
         // Assert
         response.Response.StatusCode.ShouldBe(StatusCodes.Status403Forbidden);
@@ -40,7 +33,7 @@ public sealed class WhenOriginIsForeign : IAsyncDisposable
     public async Task OnAPost_Returns403(string origin)
     {
         // Act
-        HttpContext response = await DashboardAccessRequests.PostNegotiateAsync(_factory, "localhost", origin);
+        HttpContext response = await DashboardAccessRequests.PostNegotiateAsync(factory, "localhost", origin);
 
         // Assert
         response.Response.StatusCode.ShouldBe(StatusCodes.Status403Forbidden);
@@ -53,7 +46,7 @@ public sealed class WhenOriginIsForeign : IAsyncDisposable
     {
         // Act
         InvalidOperationException refusal = await Should.ThrowAsync<InvalidOperationException>(
-            DashboardAccessRequests.ConnectHubAsync(_factory, "localhost", origin));
+            DashboardAccessRequests.ConnectHubAsync(factory, "localhost", origin));
 
         // Assert
         refusal.Message.ShouldContain("403");
@@ -64,7 +57,7 @@ public sealed class WhenOriginIsForeign : IAsyncDisposable
     {
         // Act
         HttpContext response = await DashboardAccessRequests.GetAsync(
-            _factory,
+            factory,
             "localhost",
             new StringValues(["http://localhost:4200", "http://localhost:4200"]));
 

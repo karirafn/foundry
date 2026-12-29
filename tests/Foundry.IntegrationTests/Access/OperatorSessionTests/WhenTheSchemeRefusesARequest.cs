@@ -9,15 +9,8 @@ using Xunit;
 namespace Foundry.IntegrationTests.Access.OperatorSessionTests;
 
 /// <summary>Cookie authentication redirects to a login path by default; the API answers with a status code instead.</summary>
-public sealed class WhenTheSchemeRefusesARequest : IAsyncDisposable
+public sealed class WhenTheSchemeRefusesARequest(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
-    private readonly FoundryWebAppFactory _factory = new();
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        await _factory.DisposeAsync();
-    }
-
     [Theory]
     [InlineData("/api/accounts")]
     [InlineData("/hubs/issues")]
@@ -25,7 +18,7 @@ public sealed class WhenTheSchemeRefusesARequest : IAsyncDisposable
     public async Task AChallenge_Answers401WithoutARedirect(string path)
     {
         // Arrange
-        await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         DefaultHttpContext context = Request(scope, path);
 
         // Act
@@ -43,7 +36,7 @@ public sealed class WhenTheSchemeRefusesARequest : IAsyncDisposable
     public async Task AForbiddenRequest_Answers403WithoutARedirect(string path)
     {
         // Arrange
-        await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         DefaultHttpContext context = Request(scope, path);
 
         // Act
