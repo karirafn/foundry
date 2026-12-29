@@ -22,9 +22,7 @@ namespace Foundry.IntegrationTests.Shared.Infrastructure.Docker;
 /// </summary>
 public sealed class WhenCreatedWithFiles : IAsyncLifetime
 {
-    private const string ImageRepository = "alpine";
-    private const string ImageTag = "latest";
-    private const string Image = $"{ImageRepository}:{ImageTag}";
+    private string _image = string.Empty;
     private const string TestLabelKey = "foundry.test-run";
     private const int PublisherUid = 10001;
     private const int PacketBytes = 400 * 1024;
@@ -55,7 +53,7 @@ public sealed class WhenCreatedWithFiles : IAsyncLifetime
             return;
         }
 
-        await PullImageIfAbsentAsync();
+        _image = await TestImages.EnsureAsync(_dockerClient.Images, TestImage.Alpine, TestContext.Current.CancellationToken);
         _sut = new DockerContainerRuntime(_dockerClient.Containers, _dockerClient.Volumes, _dockerClient.Exec);
     }
 
@@ -91,7 +89,7 @@ public sealed class WhenCreatedWithFiles : IAsyncLifetime
             new VolumesCreateParameters { Name = HandOffVolume, Labels = new Dictionary<string, string> { [TestLabelKey] = _testRun } },
             TestContext.Current.CancellationToken);
         WorkerContainerSpec spec = WorkerHardeningSpec.ApplyToPublisher(new(
-            Image,
+            _image,
             new Dictionary<string, string>(),
             new Dictionary<string, string> { [TestLabelKey] = _testRun },
             ["/bin/sh", "-c", Probe])
@@ -139,7 +137,7 @@ public sealed class WhenCreatedWithFiles : IAsyncLifetime
         const string key = "AUDIT_PACKET";
         CreateContainerParameters createParams = new()
         {
-            Image = Image,
+            Image = _image,
             Cmd = ["true"],
             Env = [key + "=" + new string('x', IDockerContainerRuntime.MaxArgStringBytes - key.Length)],
             Labels = new Dictionary<string, string> { [TestLabelKey] = _testRun },
@@ -237,24 +235,5 @@ public sealed class WhenCreatedWithFiles : IAsyncLifetime
         {
             return false;
         }
-    }
-
-    private async Task PullImageIfAbsentAsync()
-    {
-        try
-        {
-            await _dockerClient!.Images.InspectImageAsync(Image, TestContext.Current.CancellationToken);
-            return;
-        }
-        catch (DockerImageNotFoundException)
-        {
-            // Not cached locally — pull below.
-        }
-
-        await _dockerClient!.Images.CreateImageAsync(
-            new ImagesCreateParameters { FromImage = ImageRepository, Tag = ImageTag },
-            authConfig: null,
-            progress: new Progress<JSONMessage>(),
-            cancellationToken: TestContext.Current.CancellationToken);
     }
 }

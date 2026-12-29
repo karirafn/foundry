@@ -1,6 +1,7 @@
 using Docker.DotNet;
 using Docker.DotNet.Models;
 
+using Foundry.IntegrationTests.Shared.Infrastructure.Docker;
 using Foundry.Modules.Workers.Infrastructure;
 using Foundry.Shared.Infrastructure.Docker;
 
@@ -17,7 +18,7 @@ namespace Foundry.IntegrationTests.Modules.Workers.Infrastructure.DockerWorkerOr
 /// </summary>
 public sealed class WhenContainerEmitsFramedLogsWithSecrets : IAsyncLifetime
 {
-    private const string Image = "busybox:latest";
+    private string _image = string.Empty;
 
     // Secrets embedded in the container command — real-shaped but not real credentials.
     private const string GitHubToken = "ghp_Xy7mN3kPqR8vT2wA1bL9cE6fH0jK5nD4";
@@ -46,7 +47,7 @@ public sealed class WhenContainerEmitsFramedLogsWithSecrets : IAsyncLifetime
             return;
         }
 
-        await PullImageIfAbsentAsync();
+        _image = await TestImages.EnsureAsync(_dockerClient.Images, TestImage.Busybox, TestContext.Current.CancellationToken);
 
         string containerName = $"foundry-integration-test-{Guid.NewGuid():N}";
 
@@ -58,7 +59,7 @@ public sealed class WhenContainerEmitsFramedLogsWithSecrets : IAsyncLifetime
         CreateContainerResponse response = await _dockerClient.Containers.CreateContainerAsync(
             new CreateContainerParameters
             {
-                Image = Image,
+                Image = _image,
                 Name = containerName,
                 Cmd = ["/bin/sh", "-c", cmd],
                 Tty = false,
@@ -194,18 +195,5 @@ public sealed class WhenContainerEmitsFramedLogsWithSecrets : IAsyncLifetime
         {
             return false;
         }
-    }
-
-    private async Task PullImageIfAbsentAsync()
-    {
-        await _dockerClient!.Images.CreateImageAsync(
-            new ImagesCreateParameters
-            {
-                FromImage = "busybox",
-                Tag = "latest",
-            },
-            authConfig: null,
-            progress: new Progress<JSONMessage>(),
-            cancellationToken: TestContext.Current.CancellationToken);
     }
 }
