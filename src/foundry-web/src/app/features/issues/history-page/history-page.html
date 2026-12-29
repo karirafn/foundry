@@ -59,7 +59,7 @@
     } @else if (issueService.resolvedError(); as error) {
       <fd-load-error [message]="error" (retry)="retryLoad()" />
     } @else if (issueService.resolvedIssues().length === 0) {
-      @if (textFiltered()) {
+      @if (searchOrOutcomeSet()) {
         <fd-empty-state title="No completed issues match">
           <button type="button" class="history-page__show-all" (click)="clearFilters()">Clear filters</button>
         </fd-empty-state>

@@ -27,7 +27,7 @@ import {
   USAGE,
   problem,
 } from './mock-fixtures';
-import { matchesResolvedFilters } from '../../features/issues/resolved-filters';
+import { matchesResolvedFilters, ResolvedOutcome } from '../../features/issues/resolved-filters';
 import { MOCK_SCENARIO } from './mock-scenario';
 import { components } from '../../api/schema';
 
@@ -160,11 +160,11 @@ export class MockHttpBackend implements HttpBackend {
     const repositoryId = request.params.get('repositoryId');
     const search = request.params.get('search')?.trim() ?? '';
     const merged = request.params.get('merged');
+    const outcome: ResolvedOutcome = merged === null ? 'all' : merged === 'true' ? 'merged' : 'closed';
     const items = RESOLVED_ISSUES.filter(
       (i) =>
         (repositoryId === null || i.repositoryId === repositoryId) &&
-        (merged === null || (i.pullRequestMerged === true) === (merged === 'true')) &&
-        matchesResolvedFilters(i, search, 'all'),
+        matchesResolvedFilters(i, search, outcome),
     );
     return { items: [...items], nextCursor: null };
   }

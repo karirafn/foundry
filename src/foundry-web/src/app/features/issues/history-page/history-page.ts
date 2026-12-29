@@ -67,7 +67,7 @@ export class HistoryPageComponent implements OnInit {
   // What the field shows; the service holds what was last applied.
   protected readonly searchText = signal(this.issueService.resolvedSearch());
 
-  protected readonly textFiltered: Signal<boolean> = computed(
+  protected readonly searchOrOutcomeSet: Signal<boolean> = computed(
     () => this.issueService.resolvedSearch().trim() !== '' || this.issueService.resolvedOutcome() !== 'all',
   );
 
@@ -85,7 +85,7 @@ export class HistoryPageComponent implements OnInit {
     }
     const count = this.issueService.resolvedIssues().length;
     if (count === 0) {
-      if (this.textFiltered()) {
+      if (this.searchOrOutcomeSet()) {
         return NO_MATCH_MESSAGE;
       }
       const slug = this.chosenSlug();
