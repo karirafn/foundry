@@ -7,7 +7,7 @@ import { IssueSummary, IssueDetail, RevisionTriggerKind } from './issue.model';
 import { vi } from 'vitest';
 import { Observable, firstValueFrom } from 'rxjs';
 import type { components } from '../../api/schema';
-import { needsReason } from '../board/board.model';
+import { buildBoardGroups, needsReason } from '../board/board.model';
 
 type SchemaTokenTotal = components['schemas']['TokenTotal'];
 
@@ -2238,6 +2238,67 @@ describe('IssueService (queue-order reconcile)', () => {
     http.verify({ ignoreCancelled: true });
   });
 
+  describe('a Checks red row', () => {
+    const checksRed: IssueSummary = {
+      ...low,
+      state: 'review',
+      stage: 'review',
+      needsAction: true,
+      awaitsDispatch: false,
+      checksOutcome: 'still_failing',
+      failingCheckNames: ['lint', 'build', 'test'],
+    };
+
+    function checksRedExplanation(svc: IssueService): string {
+      return buildBoardGroups(svc.issues(), [], []).needs[0].explanation;
+    }
+
+    it('names the failing checks when they arrive by initial load', () => {
+      // Arrange
+      const { svc, http } = setup();
+
+      // Act
+      svc.loadIssues();
+      http.expectOne('/api/issues').flush({ items: [checksRed], nextCursor: null });
+
+      // Assert
+      expect(checksRedExplanation(svc)).toBe('lint, build +1 more failed');
+    });
+
+    it('names the failing checks when they arrive by a hub push', () => {
+      // Arrange
+      const { svc, http } = setup();
+      svc.loadIssues();
+      http.expectOne('/api/issues').flush({ items: [low], nextCursor: null });
+
+      // Act
+      vi.useFakeTimers();
+      callbacks['IssueUpdated'](checksRed);
+
+      // Assert
+      expect(checksRedExplanation(svc)).toBe('lint, build +1 more failed');
+      http.verify({ ignoreCancelled: true });
+    });
+
+    it('names the failing checks when they arrive by the queue reconcile', () => {
+      // Arrange
+      vi.useFakeTimers();
+      const { svc, http } = setup();
+      svc.loadIssues();
+      http.expectOne('/api/issues').flush({ items: [low], nextCursor: null });
+
+      // Act
+      vi.advanceTimersByTime(30_100);
+      http
+        .expectOne((r) => r.url === '/api/issues' && !r.params.has('states'))
+        .flush({ items: [checksRed], nextCursor: null });
+
+      // Assert
+      expect(checksRedExplanation(svc)).toBe('lint, build +1 more failed');
+      http.verify({ ignoreCancelled: true });
+    });
+  });
+
   // Step 4 — Destroy cleanup: no reconcile fires after destroy
   it('should not fire the safety-net reconcile after the service is destroyed', () => {
     // Arrange — fake timers BEFORE service construction so setInterval is captured
@@ -3181,6 +3242,23 @@ describe('IssueService board placement (#851)', () => {
 
     // Assert
     expect(svc.issues()[0].pullRequestMarkedReady).toBe(expected);
+  });
+
+  it.each([
+    [['lint', 'build'], ['lint', 'build']],
+    [[], []],
+    [null, null],
+    [undefined, null],
+  ])('maps served failingCheckNames of %j to %j', (served, expected) => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [{ ...placedItem, failingCheckNames: served }], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0].failingCheckNames).toEqual(expected);
   });
 
   it.each([

@@ -71,6 +71,11 @@ namespace Foundry.Modules.Issues.Contracts;
 /// <paramref name="PullRequestMarkedReady"/> is true when Foundry marked the issue's current pull request ready for
 /// review (ADR 0120), so a <c>review</c> issue whose pull request is still a draft can say so.
 /// </para>
+/// <para>
+/// <paramref name="FailingCheckNames"/> lists the distinct names of the failing checks, in stored order, for a
+/// <c>review</c> issue whose <paramref name="ChecksOutcome"/> is <c>still_failing</c> or <c>infrastructure_failed</c>
+/// (empty when no failing check could be identified), and is <see langword="null"/> for every other issue.
+/// </para>
 /// </summary>
 public sealed record IssueSummary(
     Guid Id,
@@ -113,7 +118,8 @@ public sealed record IssueSummary(
     IReadOnlyList<int>? BlockedBy = null,
     bool AwaitsPostmortem = false,
     int? ConflictWaitsFor = null,
-    bool PullRequestMarkedReady = false)
+    bool PullRequestMarkedReady = false,
+    IReadOnlyList<string>? FailingCheckNames = null)
 {
     public const string QuestionPostPending = "pending";
     public const string QuestionPostPosted = "posted";

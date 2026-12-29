@@ -291,4 +291,16 @@ describe('Mock mode', () => {
     const titles = [...needs.querySelectorAll('.board-row__title')].map((row) => text(row));
     expect(titles).toContain('Cache provider rate-limit headers');
   });
+
+  it('names three failing checks on a Checks red row under Needs you', async () => {
+    // Act
+    const { host, find } = await serveMock('/');
+    const needs = await find(() => host.querySelector('fd-needs-group'));
+    const row = await find(() =>
+      [...needs.querySelectorAll('.board-row')].find((r) => text(r).includes('Checks red')) ?? null,
+    );
+
+    // Assert
+    expect(text(row.querySelector('.needs-group__explanation'))).toBe('lint, build +1 more failed');
+  });
 });

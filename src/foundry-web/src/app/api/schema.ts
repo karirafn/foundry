@@ -2014,6 +2014,7 @@ export interface components {
             conflictWaitsFor?: null | number | string;
             /** @default false */
             pullRequestMarkedReady: boolean;
+            failingCheckNames?: null | string[];
         };
         IssueTimeline: {
             rounds: components["schemas"]["TimelineRound"][];

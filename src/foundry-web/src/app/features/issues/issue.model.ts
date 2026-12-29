@@ -120,6 +120,11 @@ export interface IssueSummary {
    * dashboard reads as marked so it keeps its earlier copy.
    */
   pullRequestMarkedReady?: boolean;
+  /**
+   * The distinct names of a review issue's failing checks when its checks still fail or CI couldn't run; null or
+   * absent (an older server, or a raw hub payload) otherwise.
+   */
+  failingCheckNames?: readonly string[] | null;
 }
 
 export interface EligibilityViolation {
