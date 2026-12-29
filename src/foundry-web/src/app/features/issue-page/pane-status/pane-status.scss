@@ -2,7 +2,7 @@
 @use '../../../../styles/badge' as *;
 
 // Only the chips a callout renders: failure categories and retries. The state badge styles itself.
-@include badge($states: (failed), $exclude-outlined: (publishing, catch-up-waiting, branch-diverged, reverted-oversized, reverted-binary));
+@include badge($states: (failed), $exclude-outlined: (awaiting-input, publishing, catch-up-waiting, branch-diverged, reverted-oversized, reverted-binary));
 
 :host {
   display: block;
@@ -201,5 +201,24 @@
 @media (prefers-reduced-motion: reduce) {
   .pane-status__bar {
     animation: none !important;
+  }
+}
+
+.pane-status__primary {
+  @include action-button(nowrap);
+  @include action-button-primary;
+
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+  justify-content: center;
+  margin-top: var(--fd-spacing-md);
+  text-decoration: none;
+}
+
+@media (width < 600px) {
+  .pane-status__primary {
+    min-height: 44px;
+    width: 100%;
   }
 }

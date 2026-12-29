@@ -133,3 +133,10 @@
   font-size: 0.75rem;
   word-break: break-all;
 }
+
+@media (width < 600px) {
+  .pane-actions__btn {
+    flex: 1 1 100%;
+    min-height: 44px;
+  }
+}

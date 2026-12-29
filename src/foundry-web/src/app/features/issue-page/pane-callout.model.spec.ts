@@ -466,7 +466,7 @@ describe('buildCallout', () => {
             reminderDueAt: null,
             resumeTarget: 'retriage',
           },
-        }),
+        }, { providerType: 'github' }),
         null,
         null,
         null,
@@ -480,14 +480,96 @@ describe('buildCallout', () => {
       ]);
       expect(callout.list).toBeNull();
       expect(callout.notes).toEqual([]);
-      expect(callout.links).toEqual([
-        {
-          label: 'View question',
-          href: 'https://github.com/acme/api/issues/42#c1',
-          ariaLabel: 'View the questions on issue #42',
-        },
-      ]);
+      expect(callout.links).toEqual([]);
+      expect(callout.primaryLink).toEqual({
+        label: 'Answer on GitHub',
+        href: 'https://github.com/acme/api/issues/42#c1',
+        ariaLabel: 'Answer the questions on issue #42 (opens GitHub in a new tab)',
+      });
       expect(callout.actions).toEqual(['continue_without_answer']);
+    });
+
+    it('links the issue itself when the posted question has no comment URL', () => {
+      // Act
+      const callout = buildCallout(
+        detail('awaiting_input', {
+          awaitingInput: {
+            questions: [{ $type: 'legacy', question: 'Which API?', context: '' }],
+            postStatus: 'posted',
+            postedAt: '2026-02-01T12:00:00Z',
+            commentUrl: null,
+            postFailureReason: null,
+            nextPostAttemptAt: null,
+            reminderSentAt: null,
+            reminderDueAt: null,
+            resumeTarget: 'revision',
+          },
+        }),
+        null,
+        null,
+        null,
+      );
+
+      // Assert
+      expect(callout.primaryLink?.href).toBe('https://github.com/acme/api/issues/42');
+    });
+
+    it('has no primary link when posting the questions failed', () => {
+      // Act
+      const callout = buildCallout(
+        detail('awaiting_input', {
+          awaitingInput: {
+            questions: [{ $type: 'legacy', question: 'Which API?', context: '' }],
+            postStatus: 'failed',
+            postedAt: null,
+            commentUrl: null,
+            postFailureReason: 'rate limited',
+            nextPostAttemptAt: null,
+            reminderSentAt: null,
+            reminderDueAt: null,
+            resumeTarget: 'revision',
+          },
+        }),
+        null,
+        null,
+        null,
+      );
+
+      // Assert
+      expect(callout.primaryLink).toBeNull();
+      expect(callout.actions).toContain('retry_post');
+    });
+
+    it('links the pull request from a review callout with no action', () => {
+      // Act
+      const callout = buildCallout(
+        detail('review', {}, { pullRequestUrl: 'https://github.com/acme/api/pull/7', providerType: 'github' }),
+        null,
+        null,
+        null,
+      );
+
+      // Assert
+      expect(callout.actions).toEqual([]);
+      expect(callout.primaryLink).toEqual({
+        label: 'Open PR',
+        href: 'https://github.com/acme/api/pull/7',
+        ariaLabel: 'Open the pull request for issue #42 (opens GitHub in a new tab)',
+      });
+    });
+
+    it('has no primary link in a review callout that offers an action', () => {
+      // Act
+      const callout = buildCallout(
+        detail('review', { reviewOutcome: 'skipped' }, { pullRequestUrl: 'https://github.com/acme/api/pull/7' }),
+        null,
+        null,
+        null,
+      );
+
+      // Assert
+      expect(callout.actions.length).toBeGreaterThan(0);
+      expect(callout.primaryLink).toBeNull();
     });
 
     it('asks for answers to open questions, offering Retry post when posting them failed', () => {

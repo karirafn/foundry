@@ -119,6 +119,7 @@ interface SetupOptions {
   run?: WorkerRunDetail | null;
   providerType?: string;
   workerRuns?: ReturnType<typeof fakeWorkerRunService>;
+  primaryLinkShown?: boolean;
   service?: ReturnType<typeof fakeIssueService>;
 }
 
@@ -137,6 +138,7 @@ function setup(state: IssueDetail['state'], actions: PaneAction[], options: Setu
   fixture.componentRef.setInput('run', options.run === undefined ? run() : options.run);
   fixture.componentRef.setInput('actions', actions);
   fixture.componentRef.setInput('providerType', options.providerType ?? 'github');
+  fixture.componentRef.setInput('primaryLinkShown', options.primaryLinkShown ?? false);
   const succeeded: PaneAction[] = [];
   fixture.componentInstance.succeeded.subscribe((a) => succeeded.push(a));
   fixture.detectChanges();
@@ -172,6 +174,14 @@ describe('PaneActionsComponent', () => {
     expect(buttons().map((b) => b.textContent?.trim())).toEqual(['Retry issue', 'Retry fresh']);
     expect(buttons()[0].classList.contains('pane-actions__btn--primary')).toBe(true);
     expect(buttons()[1].classList.contains('pane-actions__btn--primary')).toBe(false);
+  });
+
+  it('makes no button primary while a primary link is shown', async () => {
+    // Act
+    const { buttons } = setup('continuable_failed', ['retry_issue', 'retry_fresh'], { primaryLinkShown: true });
+
+    // Assert
+    expect(buttons().some((b) => b.classList.contains('pane-actions__btn--primary'))).toBe(false);
   });
 
   it('marks Retry fresh as danger, since its confirmation is destructive', async () => {

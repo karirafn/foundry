@@ -6,7 +6,7 @@
   <fd-load-error [message]="message" (retry)="retry.emit()" />
 } @else if (view(); as v) {
   <div class="pane-status__line">
-    @if (stageLabel(); as stage) {
+    @if (lifecycle() === null && stageLabel(); as stage) {
       <span class="pane-status__stage">{{ stage }}</span>
     }
     <fd-state-badge
@@ -136,7 +136,18 @@
       </div>
     }
 
+    @if (primaryHref(); as href) {
+      <a
+        class="pane-status__primary"
+        [href]="href"
+        target="_blank"
+        rel="noopener noreferrer"
+        [attr.aria-label]="c.primaryLink?.ariaLabel"
+      >{{ c.primaryLink?.label }} <span aria-hidden="true">↗</span></a>
+    }
+
     <fd-pane-actions
+      [primaryLinkShown]="primaryHref() !== null"
       [detail]="v.detail"
       [run]="run()"
       [actions]="c.actions"

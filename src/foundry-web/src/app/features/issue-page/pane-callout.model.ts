@@ -90,6 +90,8 @@ export interface PaneCallout {
   /** The end of a checks run's output, already redacted by the server; shown as a scrollable block. */
   readonly log: string | null;
   readonly links: readonly CalloutLink[];
+  /** The callout's main next step as a link, shown before the action buttons; null when an action leads. */
+  readonly primaryLink: CalloutLink | null;
   readonly actions: readonly PaneAction[];
 }
 
@@ -415,13 +417,6 @@ function awaitingInputCallout(src: CalloutSource): Draft {
     : draft('warning', 'Needs answers', [
       'Answer the questions on the issue. Once a reply settles, Foundry resumes the work.',
     ]);
-  if (awaiting?.postStatus === 'posted' && awaiting.commentUrl) {
-    d.links.push({
-      label: 'View question',
-      href: awaiting.commentUrl,
-      ariaLabel: `View the questions on issue #${src.detail.issueNumber}`,
-    });
-  }
   return d;
 }
 
@@ -1245,6 +1240,29 @@ function addLeftovers(d: Draft, src: CalloutSource): void {
  * `summary` carries what the detail does not (provider, pull request, publish phase); null on a
  * deep link the page holds no summary for. `queuePosition` is the issue's 1-based dispatch position.
  */
+function primaryLinkFor(src: CalloutSource, actions: readonly PaneAction[]): CalloutLink | null {
+  if (src.state === 'awaiting_input') {
+    const awaiting = src.details?.awaitingInput ?? null;
+    if (awaiting?.postStatus !== 'posted') {
+      return null;
+    }
+    // Without a comment URL the issue itself is where the question was posted.
+    return {
+      label: `Answer on ${src.providerName}`,
+      href: awaiting.commentUrl || src.detail.url,
+      ariaLabel: `Answer the questions on issue #${src.detail.issueNumber} (opens ${src.providerName} in a new tab)`,
+    };
+  }
+  if (src.state === 'review' && src.pullRequestUrl !== null && actions.length === 0) {
+    return {
+      label: `Open ${src.prAbbrev}`,
+      href: src.pullRequestUrl,
+      ariaLabel: `Open the ${src.pullRequest} for issue #${src.detail.issueNumber} (opens ${src.providerName} in a new tab)`,
+    };
+  }
+  return null;
+}
+
 export function buildCallout(
   detail: IssueDetail,
   run: WorkerRunDetail | null,
@@ -1271,6 +1289,7 @@ export function buildCallout(
 
   return {
     tone: d.tone,
+    primaryLink: primaryLinkFor(src, d.actions),
     title: d.title,
     chip: d.chip,
     lines: d.lines,
