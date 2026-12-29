@@ -1544,9 +1544,29 @@ screenshot_problem() {
     fi
 }
 
+# test_file_problem — prints why the criterion test file $1, relative to the
+# checkout, cannot be the file a test lives in; prints nothing when it can.
+test_file_problem() {
+    local file="$1" resolved root
+    if [[ "$file" == /* ]]; then
+        printf 'an absolute path'
+    elif [[ "$file" =~ (^|/)\.\.(/|$) ]]; then
+        printf 'a path with a .. segment'
+    elif [[ ! -f "$WORKSPACE_DIR/$file" ]]; then
+        printf 'not a regular file in the checkout'
+    else
+        resolved="$(realpath -e -- "$WORKSPACE_DIR/$file" 2>/dev/null)"
+        root="$(realpath -e -- "$WORKSPACE_DIR" 2>/dev/null)"
+        if [[ -z "$resolved" || -z "$root" || "$resolved" != "$root"/* ]]; then
+            printf 'outside the checkout'
+        fi
+    fi
+}
+
 # check_description — fills DESCRIPTION_GAPS with the gap names the run's
 # verdict in CLAUDE_OUTPUT_FILE leaves, and DESCRIPTION_GAP_LINES with one prompt
-# line per gap (one per unusable file and per unanswered description item).
+# line per gap (one per unusable file, per unanswered description item and per
+# unanswered criterion).
 check_description() {
     DESCRIPTION_GAPS=()
     DESCRIPTION_GAP_LINES=()
@@ -1602,6 +1622,42 @@ check_description() {
     fi
     if [[ -n "$missing" ]]; then
         DESCRIPTION_GAPS+=(missing_description_item)
+    fi
+
+    # Criterion ACn is the n-th acceptance criterion the system prompt lists; a count outside 1-40 is not one dispatch sends.
+    local criteria="${WORKER_CRITERIA:-}" unanswered=""
+    if [[ "$criteria" =~ ^([1-9]|[1-3][0-9]|40)$ ]]; then
+        for ((n = 1; n <= criteria; n++)); do
+            id="AC$n"
+            if jq -e --arg id "$id" \
+                '[.pullRequest.criterionTests? | arrays | .[] | objects | select(.id == $id)
+                  | select(([.tests? | arrays | .[] | objects | select((.file | strings | length) > 0 and (.name | strings | length) > 0)] | length) > 0
+                      or ((.noTest | strings | test("\\S")) // false))] | length > 0' \
+                <<< "$verdict" > /dev/null; then
+                continue
+            fi
+            unanswered=1
+            DESCRIPTION_GAP_LINES+=("- Missing test for criterion $id: name the tests that cover it in pullRequest.criterionTests, or say in noTest why no test does.")
+        done
+    fi
+    if [[ -n "$unanswered" ]]; then
+        DESCRIPTION_GAPS+=(missing_criterion_test)
+    fi
+
+    # Any listed file is checked, as listed screenshots are, whether or not the run was asked for criterion tests.
+    local -a test_files=()
+    while IFS= read -r file; do
+        test_files+=("$file")
+    done < <(jq -r '[.pullRequest.criterionTests? | arrays | .[] | objects | .tests? | arrays | .[] | objects | .file? | strings] | unique | .[]' <<< "$verdict")
+    local unusable_tests=""
+    for file in "${test_files[@]}"; do
+        problem="$(test_file_problem "$file")"
+        [[ -n "$problem" ]] || continue
+        unusable_tests=1
+        DESCRIPTION_GAP_LINES+=("- Unusable test file $file: $problem. Give the test's file relative to the repository root, or remove it from pullRequest.criterionTests.")
+    done
+    if [[ -n "$unusable_tests" ]]; then
+        DESCRIPTION_GAPS+=(unusable_test_file)
     fi
 }
 
