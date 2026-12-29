@@ -60,6 +60,9 @@ internal static class IssueStateRegistry
     /// <summary>Returns the set of resolved state wire names.</summary>
     public static IReadOnlySet<string> Resolved { get; } = ResolvedMap.Keys.ToFrozenSet(StringComparer.Ordinal);
 
+    /// <summary>Returns every state wire name, active and resolved, sorted ordinally.</summary>
+    public static IReadOnlyList<string> All { get; } = AllMap.Keys.Order(StringComparer.Ordinal).ToArray();
+
     /// <summary>Returns the set of resting state wire names: those hard-deleted when the issue is untracked.</summary>
     public static IReadOnlySet<string> Resting { get; } = AllMap
         .Where(entry => ((Issue)Activator.CreateInstance(entry.Value, nonPublic: true)!).IsRestingState())

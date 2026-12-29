@@ -9,6 +9,7 @@ using Foundry.Modules.Improvement;
 using Foundry.Modules.Improvement.Contracts;
 using Foundry.Modules.Issues;
 using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Issues.Features.StateChanges;
 using Foundry.Modules.Monitoring;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Features.PackageSourceProxy;
@@ -158,6 +159,14 @@ builder.Services.AddOpenApi(options =>
             schema.Type = JsonSchemaType.String;
             schema.Format = "uuid";
             schema.Properties?.Clear();
+        }
+
+        // IssueSummary.State and IssueDetail.State stay strings because the registry owns the names; listing them
+        // here lets the dashboard derive its state type from the generated schema.
+        if (context.JsonPropertyInfo is { Name: "state", DeclaringType: Type declaringType }
+            && (declaringType == typeof(IssueSummary) || declaringType == typeof(IssueDetail)))
+        {
+            schema.Enum = IssueStateRegistry.All.Select(name => (System.Text.Json.Nodes.JsonNode)name).ToList();
         }
 
         // A nullable enum property is written as oneOf [null, $ref] to the enum's shared schema, so a null in that

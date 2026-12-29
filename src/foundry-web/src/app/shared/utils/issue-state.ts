@@ -1,34 +1,6 @@
-export type IssueState =
-  | 'detected'
-  | 'queued'
-  | 'blocked'
-  | 'triage_blocked'
-  | 'revision_blocked'
-  | 'continuation_blocked'
-  | 'in_progress'
-  | 'review'
-  | 'rebase_pending'
-  | 'checks_pending'
-  | 'merge_pending'
-  | 'mark_ready_pending'
-  | 'awaiting_input'
-  | 'unchanged'
-  | 'failed'
-  | 'continuable_failed'
-  | 'continuation_queued'
-  | 'completed'
-  | 'revision_queued'
-  | 'revision_in_progress'
-  | 'revision_failed'
-  | 'triage_queued'
-  | 'triage_in_progress'
-  | 'triage_failed'
-  | 'publish_failed'
-  | 'publish_blocked'
-  | 'branch_diverged'
-  | 'review_queued'
-  | 'review_in_progress'
-  | 'review_failed';
+import type { Schemas } from '../../api';
+
+export type IssueState = Schemas['IssueSummary']['state'];
 
 // Display-only cap for the "attempt n of MAX" label on the fixing-checks revision callout.
 // Mirrors the server-side ChecksPendingIssue.ChecksMaxFixPushes value.
