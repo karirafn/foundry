@@ -45,6 +45,58 @@
         }
       }
     },
+    "/api/system/dead-letters/replay": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Makes every undelivered internal event due again, so the outbox relay delivers it on its next tick, and returns how many",
+        "operationId": "ReplayDeadLetters",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "pattern": "^-?(?:0|[1-9]\\d*)$",
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "format": "int32"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/dead-letters": {
+      "delete": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Deletes every undelivered internal event, logging each without its payload, and returns how many",
+        "operationId": "DiscardDeadLetters",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "pattern": "^-?(?:0|[1-9]\\d*)$",
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "format": "int32"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/issues/{issueId}/diagnosis": {
       "get": {
         "tags": [
@@ -3350,7 +3402,7 @@
         "tags": [
           "System"
         ],
-        "summary": "Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token, and the database backup banner",
+        "summary": "Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token, the database backup banner, and the undelivered internal events",
         "operationId": "GetSystemStatus",
         "responses": {
           "200": {
@@ -9133,7 +9185,9 @@
           "expiringTokenAccountCount",
           "expiredTokenAccountCount",
           "accountTokenExpiryMessage",
-          "databaseBackupMessage"
+          "databaseBackupMessage",
+          "deadLetterCount",
+          "deadLetterMessage"
         ],
         "type": "object",
         "properties": {
@@ -9177,6 +9231,20 @@
             ]
           },
           "databaseBackupMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deadLetterCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "deadLetterMessage": {
             "type": [
               "null",
               "string"
@@ -11512,6 +11580,9 @@
       "name": "Session"
     },
     {
+      "name": "System"
+    },
+    {
       "name": "Issues"
     },
     {
@@ -11546,9 +11617,6 @@
     },
     {
       "name": "Workers"
-    },
-    {
-      "name": "System"
     },
     {
       "name": "Worker Roles"

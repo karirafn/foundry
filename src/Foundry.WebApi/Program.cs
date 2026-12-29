@@ -26,6 +26,7 @@ using Foundry.Shared.Infrastructure.Http.Ingress;
 using Foundry.Shared.Infrastructure.Outbox;
 using Foundry.WebApi;
 using Foundry.WebApi.Access;
+using Foundry.WebApi.DeadLetters;
 using Foundry.WebApi.Hubs;
 using Foundry.WebApi.Persistence;
 
@@ -273,6 +274,7 @@ app.UseStatusCodePages();
 
 app.MapDefaultEndpoints();
 app.MapOperatorSessionEndpoints();
+app.MapDeadLetterEndpoints();
 app.MapCredentialsEndpoints();
 app.MapIssuesEndpoints();
 app.MapMonitoringEndpoints();
