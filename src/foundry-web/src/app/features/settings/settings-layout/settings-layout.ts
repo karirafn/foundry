@@ -52,6 +52,13 @@ const HEADING_SELECTOR = 'h1, h2';
             >Dispatch</a>
             <a
               class="settings-layout__nav-link"
+              routerLink="notifications"
+              routerLinkActive="settings-layout__nav-link--active"
+              #notificationsLink="routerLinkActive"
+              [attr.aria-current]="notificationsLink.isActive ? 'page' : null"
+            >Notifications</a>
+            <a
+              class="settings-layout__nav-link"
               routerLink="worker-image"
               routerLinkActive="settings-layout__nav-link--active"
               #workerImageLink="routerLinkActive"
