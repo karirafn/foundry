@@ -58,7 +58,8 @@ internal sealed partial class GitHubHttpClient(
         object variables,
         string token,
         CancellationToken cancellationToken,
-        Func<HttpResponseMessage, Error>? classifyNonSuccess = null)
+        Func<HttpResponseMessage, Error>? classifyNonSuccess = null,
+        string? optionalField = null)
         where TData : class
     {
         if (restBaseUrl.Scheme is not "https")
@@ -86,7 +87,15 @@ internal sealed partial class GitHubHttpClient(
         // GitHub charges an errored query too and still reports its rateLimit block, so the reading is taken first.
         RecordGraphQlHeadroom(envelope?.Data);
 
-        if (envelope?.Errors is { Count: > 0 } errors)
+        List<GraphQlError> errors = [.. envelope?.Errors ?? []];
+        if (optionalField is not null && errors.RemoveAll(e => IsForbiddenWithin(e, optionalField)) > 0)
+        {
+            logger.LogWarning(
+                "The GitHub token may not read {Field}, so the query's other fields are used without it.",
+                optionalField);
+        }
+
+        if (errors.Count > 0)
         {
             bool hasRateLimit = errors.Any(
                 e => string.Equals(e.Type, "RATE_LIMITED", StringComparison.OrdinalIgnoreCase));
@@ -114,6 +123,11 @@ internal sealed partial class GitHubHttpClient(
 
         return Result<TData>.Ok(typedData);
     }
+
+    private static bool IsForbiddenWithin(GraphQlError error, string field) =>
+        string.Equals(error.Type, "FORBIDDEN", StringComparison.OrdinalIgnoreCase)
+        && (error.Path ?? []).Any(
+            segment => segment.ValueKind is JsonValueKind.String && segment.ValueEquals(field));
 
     private void RecordGraphQlHeadroom(JsonElement? data)
     {
@@ -316,7 +330,8 @@ internal sealed partial class GitHubHttpClient(
     private sealed record GraphQlError(
         string Message,
         IReadOnlyList<GraphQlErrorLocation>? Locations,
-        string? Type);
+        string? Type,
+        IReadOnlyList<JsonElement>? Path);
 
     private sealed record GraphQlErrorLocation(int Line, int Column);
 
