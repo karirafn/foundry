@@ -26,6 +26,7 @@ using Foundry.Shared.Infrastructure.Http.Ingress;
 using Foundry.Shared.Infrastructure.Outbox;
 using Foundry.WebApi;
 using Foundry.WebApi.Access;
+using Foundry.WebApi.DeadLetters;
 using Foundry.WebApi.Hubs;
 using Foundry.WebApi.Persistence;
 
@@ -89,6 +90,7 @@ builder.Services.AddScoped<IIntegrationEventProcessor, IntegrationEventProcessor
 // registered as a bare singleton so no IOptions<OutboxOptions> / appsettings binding exists.
 builder.Services.AddSingleton(new OutboxOptions());
 builder.Services.AddScoped<IOutboxDeadLetterQueries, OutboxDeadLetterQueries>();
+builder.Services.AddScoped<IOutboxDeadLetterCommands, OutboxDeadLetterCommands>();
 // Outside the !isDocGeneration block: Minimal APIs read an unregistered interface parameter as the request body.
 builder.Services.AddSingleton<DatabaseBackupStatus>();
 builder.Services.AddSingleton<IDatabaseBackupStatus>(sp => sp.GetRequiredService<DatabaseBackupStatus>());
@@ -272,6 +274,7 @@ app.UseStatusCodePages();
 
 app.MapDefaultEndpoints();
 app.MapOperatorSessionEndpoints();
+app.MapDeadLetterEndpoints();
 app.MapCredentialsEndpoints();
 app.MapIssuesEndpoints();
 app.MapMonitoringEndpoints();

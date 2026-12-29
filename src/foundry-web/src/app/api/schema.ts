@@ -21,6 +21,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/dead-letters/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes every undelivered internal event due again, so the outbox relay delivers it on its next tick, and returns how many */
+        post: operations["ReplayDeadLetters"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/dead-letters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes every undelivered internal event, logging each without its payload, and returns how many */
+        delete: operations["DiscardDeadLetters"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/{issueId}/diagnosis": {
         parameters: {
             query?: never;
@@ -1054,7 +1088,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token, and the database backup banner */
+        /** Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token, the database backup banner, and the undelivered internal events */
         get: operations["GetSystemStatus"];
         put?: never;
         post?: never;
@@ -2493,6 +2527,9 @@ export interface components {
             expiredTokenAccountCount: number | string;
             accountTokenExpiryMessage: null | string;
             databaseBackupMessage: null | string;
+            /** Format: int32 */
+            deadLetterCount: number | string;
+            deadLetterMessage: null | string;
         };
         TakeoverValidationResponse: {
             invalidNamespaces: string[];
@@ -3030,6 +3067,46 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReplayDeadLetters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number | string;
+                };
+            };
+        };
+    };
+    DiscardDeadLetters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number | string;
                 };
             };
         };

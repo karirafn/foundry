@@ -175,7 +175,7 @@ function pausedHours(set: SeriesSet, range: readonly number[], bucket: BucketKin
   return [chart, table];
 }
 
-/** The newest stored count: the figure counts every dead letter ever recorded, so the range does not apply. */
+/** The newest stored count: the figure is the number of dead letters at the time of the reading, so the range does not apply. */
 function deadLetters(set: SeriesSet): DeadLetters {
   const series = set.get('improvement.outbox_dead_letters');
   const newest = series === null

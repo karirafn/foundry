@@ -3,8 +3,8 @@ import { DeadLetters } from '../reliability.model';
 import { formatCount } from '../statistics.format';
 
 /**
- * The outbox dead-letter count as one current figure, not a chart: it counts every dead letter ever recorded, so the
- * range does not apply. Any dead letter is a warning, stated with an icon and words as well as colour.
+ * The outbox dead-letter count as one current figure, not a chart: it is the number at the time of the reading, so
+ * the range does not apply. Any dead letter is a warning, stated with an icon and words as well as colour.
  */
 @Component({
   selector: 'fd-dead-letters-tile',

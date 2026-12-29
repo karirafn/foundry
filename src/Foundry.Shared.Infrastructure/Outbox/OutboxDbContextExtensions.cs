@@ -48,6 +48,17 @@ internal static class OutboxDbContextExtensions
             .ToListAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// The rows the relay never picks up again: unpublished with their attempts exhausted. A row waiting for its next
+    /// attempt is not one.
+    /// </summary>
+    internal static IQueryable<OutboxMessage> DeadLetters(this DbContext dbContext, int maxAttempts)
+    {
+        return dbContext.Set<OutboxMessage>()
+            .Where(m => m.ProcessedAt == null)
+            .Where(m => m.Attempts >= maxAttempts);
+    }
+
     internal static Task<bool> IsProcessedAsync(
         this DbContext dbContext,
         Guid eventId,
