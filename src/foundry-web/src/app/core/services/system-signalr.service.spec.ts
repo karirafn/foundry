@@ -4,6 +4,7 @@ import { HubConnections } from './hub-connection';
 import { FakeHubTransport, provideFakeHubs } from '../testing/fake-hub-transport';
 import {
   ACCOUNT_TOKEN_EXPIRY_NOTIFICATION_CATEGORY,
+  DATABASE_BACKUP_NOTIFICATION_CATEGORY,
   ACCOUNT_TOKEN_NOTIFICATION_CATEGORY,
   CREDITS_NOTIFICATION_CATEGORY,
   DISPATCH_NOTIFICATION_CATEGORY,
@@ -543,6 +544,52 @@ describe('SystemSignalRService', () => {
       expect(svc.notifications()).toEqual([
         { category: ACCOUNT_TOKEN_NOTIFICATION_CATEGORY, isActive: true, message: invalid },
       ]);
+    });
+  });
+
+  describe('applyDatabaseBackupStatus', () => {
+    const FAILED = 'The last database backup failed. Foundry tries again every hour; the log has the cause.';
+
+    it('should show the database-backup message when given one', () => {
+      // Arrange
+      const { svc } = setup();
+
+      // Act
+      svc.applyDatabaseBackupStatus(FAILED);
+
+      // Assert
+      expect(svc.notifications()).toEqual([
+        { category: DATABASE_BACKUP_NOTIFICATION_CATEGORY, isActive: true, message: FAILED },
+      ]);
+    });
+
+    it('should replace the seeded message with a broadcast and clear it on an inactive one', () => {
+      // Arrange
+      const { svc, hub } = setup();
+      const sameDisk =
+        'Database backups are on the same disk as the database, so losing that disk loses both. Set Backup:Directory to another disk.';
+      svc.applyDatabaseBackupStatus(sameDisk);
+
+      // Act
+      hub.emit('SystemNotificationReceived', { category: DATABASE_BACKUP_NOTIFICATION_CATEGORY, isActive: true, message: FAILED });
+      const afterFailure = svc.notifications();
+      hub.emit('SystemNotificationReceived', { category: DATABASE_BACKUP_NOTIFICATION_CATEGORY, isActive: false, message: '' });
+
+      // Assert
+      expect(afterFailure).toEqual([{ category: DATABASE_BACKUP_NOTIFICATION_CATEGORY, isActive: true, message: FAILED }]);
+      expect(svc.notifications()).toEqual([]);
+    });
+
+    it('should remove the database-backup notification when given null', () => {
+      // Arrange
+      const { svc } = setup();
+      svc.applyDatabaseBackupStatus(FAILED);
+
+      // Act
+      svc.applyDatabaseBackupStatus(null);
+
+      // Assert
+      expect(svc.notifications()).toEqual([]);
     });
   });
 

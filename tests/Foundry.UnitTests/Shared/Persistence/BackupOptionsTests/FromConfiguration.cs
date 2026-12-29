@@ -19,6 +19,7 @@ public sealed class FromConfiguration
         // Assert
         options.Directory.ShouldBeNull();
         options.SkipBeforeMigration.ShouldBeFalse();
+        options.AllowSameDisk.ShouldBeFalse();
     }
 
     [Fact]
@@ -69,6 +70,30 @@ public sealed class FromConfiguration
 
         // Assert
         thrown.Message.ShouldBe("Backup:SkipBeforeMigration must be 'true' or 'false', but is 'yes'.");
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("True", true)]
+    [InlineData("false", false)]
+    public void WhenAllowSameDiskIsABoolean_ReadsIt(string value, bool expected)
+    {
+        // Act
+        BackupOptions options = BackupOptions.FromConfiguration(Configuration(("Backup:AllowSameDisk", value)));
+
+        // Assert
+        options.AllowSameDisk.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void WhenAllowSameDiskIsNotABoolean_ThrowsNamingTheKeyAndTheValue()
+    {
+        // Act
+        InvalidOperationException thrown = Should.Throw<InvalidOperationException>(
+            () => BackupOptions.FromConfiguration(Configuration(("Backup:AllowSameDisk", "yes"))));
+
+        // Assert
+        thrown.Message.ShouldBe("Backup:AllowSameDisk must be 'true' or 'false', but is 'yes'.");
     }
 
     private static IConfiguration Configuration(params (string Key, string Value)[] values) =>

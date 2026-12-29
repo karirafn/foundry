@@ -7,6 +7,8 @@ export interface SystemStatusResponse {
   expiredTokenAccountCount: number;
   /** Server-built banner copy; null when no Valid account's token is expiring soon or expired. */
   accountTokenExpiryMessage: string | null;
+  /** Server-built banner copy; null when the last backup did not fail and backups are not on the database's disk. */
+  databaseBackupMessage: string | null;
 }
 
 export const DOCKER_UNAVAILABLE_MESSAGE =

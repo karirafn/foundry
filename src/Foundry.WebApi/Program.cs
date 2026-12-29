@@ -89,6 +89,9 @@ builder.Services.AddScoped<IIntegrationEventProcessor, IntegrationEventProcessor
 // registered as a bare singleton so no IOptions<OutboxOptions> / appsettings binding exists.
 builder.Services.AddSingleton(new OutboxOptions());
 builder.Services.AddScoped<IOutboxDeadLetterQueries, OutboxDeadLetterQueries>();
+// Outside the !isDocGeneration block: Minimal APIs read an unregistered interface parameter as the request body.
+builder.Services.AddSingleton<DatabaseBackupStatus>();
+builder.Services.AddSingleton<IDatabaseBackupStatus>(sp => sp.GetRequiredService<DatabaseBackupStatus>());
 
 if (!isDocGeneration)
 {
@@ -104,6 +107,7 @@ if (!isDocGeneration)
         sp.GetRequiredService<TimeProvider>(),
         DatabaseBackupWriter.ReadAvailableFreeSpace,
         sp.GetRequiredService<ILogger<DatabaseBackupWriter>>()));
+    builder.Services.AddSingleton(VolumeResolver.System);
     builder.Services.AddHostedService<DailyDatabaseBackupService>();
 }
 

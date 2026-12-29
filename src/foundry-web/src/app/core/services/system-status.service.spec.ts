@@ -9,6 +9,7 @@ import { SystemSignalRService } from './system-signalr.service';
 import { SystemStatusResponse } from '../models/system-status.model';
 
 const NO_EXPIRY = { expiringTokenAccountCount: 0, expiredTokenAccountCount: 0, accountTokenExpiryMessage: null };
+const NO_BACKUP_WARNING = { databaseBackupMessage: null };
 
 function createMockSignalRService() {
   const reconnected$ = new Subject<void>();
@@ -17,6 +18,7 @@ function createMockSignalRService() {
     applyDockerAvailability: vi.fn(),
     applyAccountTokenStatus: vi.fn(),
     applyAccountTokenExpiryStatus: vi.fn(),
+    applyDatabaseBackupStatus: vi.fn(),
     notifications: signal([]).asReadonly(),
     _reconnected$: reconnected$,
   };
@@ -49,7 +51,7 @@ describe('SystemStatusService', () => {
   it('should call applyDockerAvailability(true) when GET returns dockerAvailable: true', () => {
     // Arrange
     const { http, mockSignalR } = setup();
-    const response: SystemStatusResponse = { dockerAvailable: true, invalidTokenAccountCount: 0, accountTokenMessage: null, ...NO_EXPIRY };
+    const response: SystemStatusResponse = { dockerAvailable: true, invalidTokenAccountCount: 0, accountTokenMessage: null, ...NO_EXPIRY, ...NO_BACKUP_WARNING };
 
     // Act
     const req = http.expectOne('/api/system/status');
@@ -63,7 +65,7 @@ describe('SystemStatusService', () => {
   it('should call applyDockerAvailability(false) when GET returns dockerAvailable: false', () => {
     // Arrange
     const { http, mockSignalR } = setup();
-    const response: SystemStatusResponse = { dockerAvailable: false, invalidTokenAccountCount: 0, accountTokenMessage: null, ...NO_EXPIRY };
+    const response: SystemStatusResponse = { dockerAvailable: false, invalidTokenAccountCount: 0, accountTokenMessage: null, ...NO_EXPIRY, ...NO_BACKUP_WARNING };
 
     // Act
     const req = http.expectOne('/api/system/status');
@@ -139,6 +141,7 @@ describe('SystemStatusService', () => {
         invalidTokenAccountCount: 2,
         accountTokenMessage: message,
         ...NO_EXPIRY,
+        ...NO_BACKUP_WARNING,
       };
 
       // Act
@@ -185,6 +188,7 @@ describe('SystemStatusService', () => {
       expiringTokenAccountCount: 1,
       expiredTokenAccountCount: 0,
       accountTokenExpiryMessage: EXPIRING,
+      databaseBackupMessage: null,
     };
 
     it('should seed the expiry banner from accountTokenExpiryMessage on page load', () => {
@@ -223,6 +227,38 @@ describe('SystemStatusService', () => {
 
       // Assert
       expect(mockSignalR.applyAccountTokenExpiryStatus).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe('database backup banner', () => {
+    const FAILED = 'The last database backup failed. Foundry tries again every hour; the log has the cause.';
+
+    it('should seed the database backup banner from databaseBackupMessage on page load', () => {
+      // Arrange
+      const { http, mockSignalR } = setup();
+
+      // Act
+      http.expectOne('/api/system/status').flush({
+        dockerAvailable: true,
+        invalidTokenAccountCount: 0,
+        accountTokenMessage: null,
+        ...NO_EXPIRY,
+        databaseBackupMessage: FAILED,
+      });
+
+      // Assert
+      expect(mockSignalR.applyDatabaseBackupStatus).toHaveBeenCalledWith(FAILED);
+    });
+
+    it('should treat a missing databaseBackupMessage as null', () => {
+      // Arrange
+      const { http, mockSignalR } = setup();
+
+      // Act
+      http.expectOne('/api/system/status').flush({ dockerAvailable: true });
+
+      // Assert
+      expect(mockSignalR.applyDatabaseBackupStatus).toHaveBeenCalledWith(null);
     });
   });
 });

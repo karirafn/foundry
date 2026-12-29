@@ -49,7 +49,10 @@ internal sealed class BackupScene : IDisposable
 
     public DateTimeOffset UtcNow { get; set; } = Now;
 
-    public DatabaseBackupWriter Writer(string? directory = null)
+    public static BackupOptions Options(string? directory = null, bool allowSameDisk = false) =>
+        new(directory, skipBeforeMigration: false, allowSameDisk);
+
+    public DatabaseBackupWriter Writer(string? directory = null, bool allowSameDisk = false)
     {
         KeyManagementOptions keyManagement = new()
         {
@@ -57,8 +60,8 @@ internal sealed class BackupScene : IDisposable
         };
 
         return new DatabaseBackupWriter(
-            new BackupOptions(directory, skipBeforeMigration: false),
-            Options.Create(keyManagement),
+            Options(directory, allowSameDisk),
+            Microsoft.Extensions.Options.Options.Create(keyManagement),
             new FixedTime(this),
             AvailableFreeSpace,
             Logger);

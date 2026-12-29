@@ -11,3 +11,4 @@ export const DOCKER_NOTIFICATION_CATEGORY = 'docker';
 export const ACCOUNT_TOKEN_NOTIFICATION_CATEGORY = 'account-token';
 export const PACKAGE_SOURCE_NOTIFICATION_CATEGORY = 'package-source';
 export const ACCOUNT_TOKEN_EXPIRY_NOTIFICATION_CATEGORY = 'account-token-expiry';
+export const DATABASE_BACKUP_NOTIFICATION_CATEGORY = 'database-backup';
