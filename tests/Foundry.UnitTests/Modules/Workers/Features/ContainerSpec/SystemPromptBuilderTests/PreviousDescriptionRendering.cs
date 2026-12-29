@@ -148,6 +148,36 @@ public sealed class PreviousDescriptionRendering
         BuildRevisionPrompt(new RevisionTrigger.InputProvided(), Describe(Minimal())).ShouldNotContain("### Required by the issue");
 
     [Fact]
+    public void ADescriptionWithCriterionTests_ShowsThemLastByIdAsData()
+    {
+        // Act
+        string prompt = BuildRevisionPrompt(
+            new RevisionTrigger.InputProvided(),
+            Describe(Minimal() with
+            {
+                DescriptionItems = [new RunDescriptionItemAnswer("D1", "Ran it.")],
+                CriterionTests =
+                [
+                    new RunCriterionTests("AC2", [], "A person checks <it>."),
+                    new RunCriterionTests("AC1", [new RunCriterionTest("tests/A.cs", "Retries"), new RunCriterionTest("tests/B.cs", "Logs")], null),
+                ],
+            }));
+
+        // Assert
+        prompt.ShouldContain(
+            "### Required by the issue\n\n- D1: Ran it.\n\n### Tests by criterion\n\n"
+            + "- AC1: `Retries` in `tests/A.cs`; `Logs` in `tests/B.cs`\n- AC2: no test — A person checks &lt;it&gt;.\n</previous-pull-request-description>");
+    }
+
+    [Fact]
+    public void ADescriptionWithNoCriterionTests_HasNoTestsByCriterionHeading() =>
+        BuildRevisionPrompt(new RevisionTrigger.InputProvided(), Describe(Minimal())).ShouldNotContain("### Tests by criterion");
+
+    [Fact]
+    public void TheCarryForwardInstruction_NamesTheCriterionTestsEntries() =>
+        SystemPromptBuilder.PreviousDescriptionUseText.ShouldContain("`criterionTests` entry");
+
+    [Fact]
     public void TheCarryForwardInstruction_NamesTheDescriptionItemAnswers() =>
         SystemPromptBuilder.PreviousDescriptionUseText.ShouldContain("`descriptionItems` answer");
 

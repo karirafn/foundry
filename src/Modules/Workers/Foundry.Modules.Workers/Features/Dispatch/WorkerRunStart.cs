@@ -70,6 +70,7 @@ internal sealed class WorkerRunStart(
     private const string OwesScreenshotsVariable = "WORKER_OWES_SCREENSHOTS";
     private const string TimeoutMinutesVariable = "WORKER_TIMEOUT_MINUTES";
     private const string DescriptionItemsVariable = "WORKER_DESCRIPTION_ITEMS";
+    private const string CriteriaVariable = "WORKER_CRITERIA";
 
     private static readonly Error EmptyGitPatError =
         new("Worker.EmptyGitPat", "No Git PAT configured for this account. Set the account token in Settings.");
@@ -1144,6 +1145,9 @@ internal sealed class WorkerRunStart(
 
         ScreenshotRequirement screenshots = subject.Claim?.Screenshots ?? ScreenshotRequirement.None;
         IReadOnlyList<string> descriptionItems = restricted ? [] : subject.Claim?.DescriptionItems ?? [];
+        IReadOnlyList<AcceptanceCriterion> criteria = restricted || subject.Claim is null
+            ? []
+            : SystemPromptBuilder.OwedCriterionTests(subject.Claim.Context, AcceptanceCriteria.Extract(issueContent.Body));
 
         Result<string> systemPromptResult = restricted
             ? SystemPromptBuilder.BuildRestricted(
@@ -1178,7 +1182,8 @@ internal sealed class WorkerRunStart(
                 previousDescription: previousDescription,
                 revertedFiles: revertedFiles,
                 checksRunByFoundry: checksRunByFoundry,
-                descriptionItems: descriptionItems);
+                descriptionItems: descriptionItems,
+                criteria: criteria);
 
         if (systemPromptResult is not Result<string>.Success systemPromptSuccess)
         {
@@ -1274,6 +1279,12 @@ internal sealed class WorkerRunStart(
         if (descriptionItems.Count > 0)
         {
             envVars[DescriptionItemsVariable] = descriptionItems.Count.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // The entrypoint resumes the run once when its verdict leaves one of the listed criteria without an answer.
+        if (criteria.Count > 0)
+        {
+            envVars[CriteriaVariable] = criteria.Count.ToString(CultureInfo.InvariantCulture);
         }
 
         // The entrypoint checks the reviewed commit out read-only; the Publisher already bundled it (ADR 0114).

@@ -148,6 +148,8 @@ internal static partial class SystemPromptBuilder
     /// keep and run its Checks Script.</param>
     /// <param name="descriptionItems">What triage listed that the pull request description must record, item <c>Dn</c>
     /// at index n - 1; the run is told to answer each one.</param>
+    /// <param name="criteria">The issue's acceptance criteria; a run that works on the issue is told to name the test
+    /// covering each of the first <see cref="CriterionId.MaxNumber"/> (<see cref="OwedCriterionTests"/>).</param>
     public static Result<string> Build(
         string principles,
         int issueNumber,
@@ -168,7 +170,8 @@ internal static partial class SystemPromptBuilder
         PullRequestDescription? previousDescription = null,
         IReadOnlyList<RevertedFile>? revertedFiles = null,
         bool checksRunByFoundry = false,
-        IReadOnlyList<string>? descriptionItems = null)
+        IReadOnlyList<string>? descriptionItems = null,
+        IReadOnlyList<AcceptanceCriterion>? criteria = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -186,6 +189,10 @@ internal static partial class SystemPromptBuilder
             : string.Empty;
         string descriptionItemsSection = descriptionItems is { Count: > 0 }
             ? "\n\n" + BuildDescriptionItemsSection(descriptionItems)
+            : string.Empty;
+        IReadOnlyList<AcceptanceCriterion> owedCriteria = OwedCriterionTests(context, criteria ?? []);
+        string criterionTestsSection = owedCriteria.Count > 0
+            ? "\n\n" + BuildCriterionTestsSection(owedCriteria)
             : string.Empty;
         string checksScriptSection = checksRunByFoundry ? "\n\n" + BuildChecksScriptSection() : string.Empty;
         IssueImages images = commentImages ?? IssueImages.None;
@@ -222,7 +229,7 @@ internal static partial class SystemPromptBuilder
 
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
                 + "\n\n" + TaskListInstruction
-                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + descriptionItemsSection + checksScriptSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value)
+                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + descriptionItemsSection + criterionTestsSection + checksScriptSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value)
                 + gateRevertedFilesSection + pipelineSection
                 + previousDescriptionSection
                 + clarificationSection;
@@ -752,6 +759,11 @@ internal static partial class SystemPromptBuilder
                 "What the pull request description must record",
                 PromptSectionCondition.DescriptionItemsListed,
                 BuildDescriptionItemsSection(["{descriptionItem}"])),
+            new(
+                "criterion-tests",
+                "Which test covers each criterion",
+                PromptSectionCondition.CriteriaListed,
+                BuildCriterionTestsSection([new AcceptanceCriterion(1, "{acceptanceCriterion}")])),
             new("checks-script", "Foundry runs your checks", PromptSectionCondition.ChecksRunByFoundry, BuildChecksScriptSection()),
             new("pre-pr", "Before you exit", PromptSectionCondition.DockerImage, BuildPrePrSection()),
             new(
@@ -926,10 +938,11 @@ internal static partial class SystemPromptBuilder
         ArgumentNullException.ThrowIfNull(toolchain);
         ArgumentNullException.ThrowIfNull(context);
 
-        return screenshots == ScreenshotRequirement.Required && RendersUi(toolchain) && CanChangeRenderedUi(context);
+        return screenshots == ScreenshotRequirement.Required && RendersUi(toolchain) && WorksOnTheIssue(context);
     }
 
-    private static bool CanChangeRenderedUi(DispatchContext context) => context switch
+    // A run that only fixes failing checks or a rebase conflict changes no rendered UI and answers no criterion.
+    private static bool WorksOnTheIssue(DispatchContext context) => context switch
     {
         DispatchContext.Fresh or DispatchContext.Continuation => true,
         DispatchContext.Revision { Trigger: RevisionTrigger.FailedChecks or RevisionTrigger.RebaseConflict } => false,
