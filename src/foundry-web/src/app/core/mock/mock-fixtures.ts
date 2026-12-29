@@ -78,6 +78,17 @@ export const ACTIVE_ISSUES: readonly Schemas['IssueSummary'][] = [
   }),
   issueSummary(5, 'Export the board as CSV', { state: 'queued', awaitsDispatch: true }),
   issueSummary(6, 'Warn before a token expires', { state: 'queued', awaitsDispatch: true }),
+  issueSummary(9, 'Retry flaky CI uploads', {
+    state: 'review',
+    stage: 'review',
+    needsAction: true,
+    startedAt: minutesAgo(130),
+    enteredStateAt: minutesAgo(30),
+    pullRequestUrl: `https://github.com/${REPOSITORY_SLUG}/pull/209`,
+    pullRequestMarkedReady: true,
+    mergeOutcome: 'skipped',
+    mergeSkippedReason: 'ci_files',
+  }),
 ];
 
 const finishedRun: Schemas['RunStats'] = {

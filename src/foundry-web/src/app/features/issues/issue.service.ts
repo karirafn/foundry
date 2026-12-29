@@ -12,6 +12,7 @@ import {
   QUEUED_TIER_STATES,
   PostmortemSkippedReason,
   QuestionPostStatus,
+  RevisionTriggerKind,
   RunKind,
   TokenTotal,
 } from './issue.model';
@@ -112,6 +113,17 @@ const RECONCILE_SAFETY_NET_MS = 30_000;
 // Narrows the wire value to a known publish phase; anything else reads as no phase.
 function toPublishPhase(value: string | null | undefined): PublishPhase | null {
   return value === 'publishing' || value === 'retrying' || value === 'held' ? value : null;
+}
+
+// Narrows the wire value to a known revision trigger kind; anything else reads as none.
+function toRevisionTriggerKind(value: string | null | undefined): RevisionTriggerKind | null {
+  return value === 'review_feedback' ||
+    value === 'failed_checks' ||
+    value === 'rebase_conflict' ||
+    value === 'input_provided' ||
+    value === 'review_findings'
+    ? value
+    : null;
 }
 
 // Narrows the wire value to a known post status; anything else reads as none.
@@ -696,6 +708,11 @@ export class IssueService {
       checksOutcome: i.checksOutcome ?? null,
       reviewOutcome: i.reviewOutcome ?? null,
       reviewSkippedReason: i.reviewSkippedReason ?? null,
+      mergeOutcome: i.mergeOutcome ?? null,
+      mergeSkippedReason: i.mergeSkippedReason ?? null,
+      rebaseOutcome: i.rebaseOutcome ?? null,
+      rebaseSkippedReason: i.rebaseSkippedReason ?? null,
+      revisionTriggerKind: toRevisionTriggerKind(i.revisionTriggerKind),
       repositoryId: i.repositoryId,
       enteredStateAt: i.enteredStateAt,
       round: this._toRound(i.round),
