@@ -8,6 +8,6 @@
     "corepack": "0.37.0",
     "markdownlint-cli2": "0.25.0",
     "playwright-core": "1.66.1",
-    "renovate": "45.47.4"
+    "renovate": "45.54.5"
   }
 }
