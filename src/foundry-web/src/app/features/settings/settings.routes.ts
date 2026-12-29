@@ -17,6 +17,12 @@ export const SETTINGS_ROUTES: Routes = [
         canDeactivate: [unsavedChangesGuard],
       },
       {
+        path: 'notifications',
+        title: 'Notifications',
+        loadComponent: () =>
+          import('./notifications/settings-notifications').then((m) => m.SettingsNotificationsComponent),
+      },
+      {
         path: 'worker-environment',
         title: 'Worker environment',
         loadComponent: () =>

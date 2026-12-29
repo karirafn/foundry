@@ -15,6 +15,7 @@ import { AccountService } from '../features/settings/accounts/account.service';
 import { SettingsTitleStrategy } from '../core/services/settings-title-strategy';
 import { IssueService } from '../features/issues/issue.service';
 import { NeedsYouCountService } from '../features/board/needs-you-count.service';
+import { NeedsYouNotifierService } from '../features/board/needs-you-notifier.service';
 import { SuggestionCountService } from '../features/suggestions/suggestion-count.service';
 
 function pendingSuggestionsText(count: number): string {
@@ -90,6 +91,8 @@ export class ShellComponent {
       // The sign-in page sits outside the shell and must not keep the dashboard's prefix.
       inject(DestroyRef).onDestroy(() => titleStrategy.setNeedsYouCount(null));
     }
+
+    inject(NeedsYouNotifierService).start();
 
     // Pages without their own list load would otherwise leave the count unknown.
     this._router.events

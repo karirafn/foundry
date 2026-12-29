@@ -18,6 +18,9 @@ import { UsageSnapshot } from '../core/models/usage.model';
 import { FakeHubTransport, provideFakeHubs } from '../core/testing/fake-hub-transport';
 import { FakeConnectionGate, provideFakeConnectionGate } from '../core/testing/fake-connection-gate';
 import { AgentActivity } from '../core/models/agent-activity.model';
+import { FakeNotificationApi } from '../core/testing/fake-notification-api';
+import { NOTIFICATION_API, NOTIFICATIONS_STORAGE_KEY } from '../core/services/browser-notifications.service';
+import { IssueService } from '../features/issues/issue.service';
 
 /** Stands in for a routed page whose own dependencies the shell spec does not provide. */
 @Component({ template: '' })
@@ -752,6 +755,36 @@ describe('ShellComponent', () => {
       expect(document.title).toBe('(2) Statistics — Foundry');
       fixture.destroy();
       expect(document.title).toBe('Statistics — Foundry');
+    });
+
+    it('starts the browser notifier, so an issue that starts needing action after the first load notifies', async () => {
+      // Arrange
+      const api = new FakeNotificationApi();
+      api.permission = 'granted';
+      localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, 'on');
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      TestBed.overrideProvider(NOTIFICATION_API, { useValue: api });
+      const { fixture } = await setupOn('/statistics', pages);
+      issueRequests()[0].flush({ items: [], nextCursor: null });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // Act
+      const reload = TestBed.inject(IssueService).loadIssues();
+      issueRequests()[0].flush({
+        items: [{ id: 'a', issueNumber: 7, title: 'Add retry', state: 'awaiting_input', needsAction: true, enteredStateAt: '2026-12-01T00:00:00Z' }],
+        nextCursor: null,
+      });
+      await reload;
+      vi.useFakeTimers();
+      fixture.detectChanges();
+      vi.advanceTimersByTime(2000);
+      vi.useRealTimers();
+
+      // Assert
+      expect(api.shown.map((n) => n.title)).toEqual(['#7 needs you: Needs answers']);
+      localStorage.clear();
+      delete (document as { visibilityState?: unknown }).visibilityState;
     });
 
     it('shows no prefix when the list failed to load', async () => {
