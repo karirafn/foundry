@@ -36,10 +36,8 @@
 
 .reverted-files {
   &__key {
-    text-transform: uppercase;
     color: var(--fd-text-secondary);
     font-size: 0.75rem;
-    letter-spacing: 0.05em;
   }
 
   &__note {
