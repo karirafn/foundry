@@ -1029,6 +1029,36 @@ push_lines() {
     [ "$(remote_git rev-parse "$RUN_BRANCH~2")" = "$BASE_DEFAULT_SHA" ]
 }
 
+# worker_checkpoint_bundle — writes out/run.bundle the way the entrypoint's
+# checkpoint does: the work tree snapshotted through a copy of the index onto a
+# commit at refs/foundry/checkpoint, which is the bundle's only tip.
+worker_checkpoint_bundle() {
+    mkdir -p "$FOUNDRY_HANDOFF_DIR/out"
+    local index_copy="$BATS_TEST_TMPDIR/checkpoint-index" tree snapshot
+    cp "$WORKER/.git/index" "$index_copy"
+    GIT_INDEX_FILE="$index_copy" wgit add -A
+    tree="$(GIT_INDEX_FILE="$index_copy" wgit write-tree)"
+    snapshot="$(wgit commit-tree "$tree" -p HEAD -m "wip: checkpoint of an unfinished run")"
+    wgit update-ref refs/foundry/checkpoint "$snapshot"
+    wgit bundle create --quiet "$FOUNDRY_HANDOFF_DIR/out/run.bundle" refs/foundry/checkpoint --not refs/remotes/origin/HEAD
+}
+
+@test "publish: a checkpoint bundle whose only tip is refs/foundry/checkpoint is published like a HEAD bundle" {
+    start_run
+    wcommit a.txt a "work"
+    printf 'unfinished\n' > "$WORKER/b.txt"
+    worker_checkpoint_bundle
+    [ "$("$REAL_GIT" bundle list-heads "$FOUNDRY_HANDOFF_DIR/out/run.bundle" | awk '{print $2}')" = "refs/foundry/checkpoint" ]
+
+    publish
+
+    [ "$status" -eq 0 ]
+    [ "$(result_line)" = "FOUNDRY_PUBLISH result=published head=$(remote_sha "$RUN_BRANCH") commits=2" ]
+    [ "$(remote_git log --format=%s "$RUN_BRANCH" --not main)" = "$(printf '%s\n' "wip: checkpoint of an unfinished run" work)" ]
+    [ "$(remote_git show "$RUN_BRANCH:b.txt")" = "unfinished" ]
+    [ "$(remote_git log -1 --format='%an <%ae>|%cn <%ce>' "$RUN_BRANCH")" = "$ACCOUNT_NAME <$ACCOUNT_EMAIL>|$ACCOUNT_NAME <$ACCOUNT_EMAIL>" ]
+}
+
 @test "publish: an existing branch's run is pushed fast-forward on top of it" {
     add_remote_branch "$RUN_BRANCH_NAME"
     start_run

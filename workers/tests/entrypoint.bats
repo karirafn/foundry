@@ -3694,6 +3694,237 @@ FAKE
 }
 
 # ---------------------------------------------------------------------------
+# Checkpoint tests: while claude runs, a background loop rewrites out/run.bundle
+# every FOUNDRY_CHECKPOINT_INTERVAL_SECONDS (1 s here) from a snapshot whose
+# tip is refs/foundry/checkpoint, leaving the agent's HEAD, index and work tree
+# alone.  The claude stubs wait for a checkpoint with wait_for_checkpoint.
+# ---------------------------------------------------------------------------
+
+# prepare_checkpoint_test [interval] — a fresh run with a branch whose checkpoint
+# interval is [interval] seconds (default 1).  A test that inspects a checkpoint's
+# content uses 2, so the stub's setup ends before the first checkpoint.
+prepare_checkpoint_test() {
+    prepare_run_bundle_test
+    export BRANCH_NAME="feat/1-fresh"
+    export FOUNDRY_CHECKPOINT_INTERVAL_SECONDS="${1:-1}"
+    make_base_bundle
+}
+
+# make_fake_claude_checkpoint <body> — a claude stub running <body> in the
+# workspace, which may call wait_for_checkpoint (polls ~10 s for out/run.bundle)
+# and agent_state (HEAD, branch, staged entries, status and file contents).
+make_fake_claude_checkpoint() {
+    cat > "$FAKE_BIN_DIR/claude" <<FAKE
+#!/bin/bash
+set -e
+echo "\$\$" > "$BATS_TEST_TMPDIR/claude_pid"
+wait_for_checkpoint() {
+    local i
+    for i in \$(seq 1 100); do
+        [ -e "$FOUNDRY_HANDOFF_DIR/out/run.bundle" ] && return 0
+        sleep 0.1
+    done
+    return 1
+}
+agent_state() {
+    git rev-parse HEAD
+    git symbolic-ref HEAD
+    git ls-files --stage
+    git status --porcelain --untracked-files=all
+    cat tracked.txt staged.txt untracked.txt 2>/dev/null || true
+}
+$1
+printf '%s\n' '{"is_error":false,"result":"Completed","subtype":"success","type":"result"}'
+FAKE
+    chmod +x "$FAKE_BIN_DIR/claude"
+}
+
+# checkpoint_bundle_commits <bundle> <exclude>... — the subjects of the commits
+# <bundle> carries beyond <exclude> from its refs/foundry/checkpoint tip.
+checkpoint_bundle_commits() {
+    local bundle="$1"
+    shift
+    command git -C "$BATS_TEST_TMPDIR/seed" fetch --quiet "$bundle" "refs/foundry/checkpoint:refs/checkpoint-tip"
+    command git -C "$BATS_TEST_TMPDIR/seed" log --format=%s refs/checkpoint-tip --not "$@"
+}
+
+@test "checkpoint: a dirty tree is checkpointed while claude runs and HEAD, index and work tree stay as they were" {
+    prepare_checkpoint_test 2
+    make_fake_claude_checkpoint "echo one > tracked.txt; git add tracked.txt; git commit -qm work
+echo two >> tracked.txt; echo staged > staged.txt; git add staged.txt; echo new > untracked.txt
+printf '*.log\n' > .git/info/exclude; echo noise > build.log
+agent_state > '$BATS_TEST_TMPDIR/state_before'
+wait_for_checkpoint
+cp '$FOUNDRY_HANDOFF_DIR/out/run.bundle' '$BATS_TEST_TMPDIR/checkpoint.bundle'
+agent_state > '$BATS_TEST_TMPDIR/state_after'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/state_after")" = "$(cat "$BATS_TEST_TMPDIR/state_before")" ]
+    [ "$(command git bundle list-heads "$BATS_TEST_TMPDIR/checkpoint.bundle" | awk '{print $2}')" = "refs/foundry/checkpoint" ]
+    [ "$(checkpoint_bundle_commits "$BATS_TEST_TMPDIR/checkpoint.bundle" main)" = "$(printf '%s\n' "wip: checkpoint of an unfinished run" work)" ]
+    local seed="$BATS_TEST_TMPDIR/seed"
+    [ "$(command git -C "$seed" show --name-only --format= refs/checkpoint-tip | sort)" = "$(printf '%s\n' staged.txt tracked.txt untracked.txt)" ]
+    [ "$(command git -C "$seed" show refs/checkpoint-tip:tracked.txt)" = "$(printf '%s\n' one two)" ]
+    [[ "$output" == *"Checkpoint: 2 commit(s)"* ]]
+}
+
+@test "checkpoint: a clean tree is checkpointed at HEAD with the run's commits only" {
+    prepare_checkpoint_test 2
+    make_fake_claude_checkpoint "git commit -q --allow-empty -m first; git commit -q --allow-empty -m second
+wait_for_checkpoint
+cp '$FOUNDRY_HANDOFF_DIR/out/run.bundle' '$BATS_TEST_TMPDIR/checkpoint.bundle'
+git rev-parse HEAD > '$BATS_TEST_TMPDIR/head'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(checkpoint_bundle_commits "$BATS_TEST_TMPDIR/checkpoint.bundle" main)" = "$(printf '%s\n' second first)" ]
+    [ "$(command git -C "$BATS_TEST_TMPDIR/seed" rev-parse refs/checkpoint-tip)" = "$(cat "$BATS_TEST_TMPDIR/head")" ]
+}
+
+@test "checkpoint: no run commits and a clean tree writes no checkpoint" {
+    prepare_checkpoint_test
+    make_fake_claude_checkpoint "sleep 3; ls -A '$FOUNDRY_HANDOFF_DIR/out' > '$BATS_TEST_TMPDIR/out_listing'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ -z "$(cat "$BATS_TEST_TMPDIR/out_listing")" ]
+    [[ "$output" == *"Checkpoint: skipped (no run commits)"* ]]
+}
+
+@test "checkpoint: a run without a branch writes no checkpoint" {
+    prepare_run_bundle_test
+    unset BRANCH_NAME
+    export FOUNDRY_CHECKPOINT_INTERVAL_SECONDS=1
+    make_base_bundle
+    make_fake_claude_checkpoint "git commit -q --allow-empty -m work; echo new > untracked.txt; sleep 3"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ -z "$(ls -A "$FOUNDRY_HANDOFF_DIR/out")" ]
+    [[ "$output" != *"Checkpoint"* ]]
+}
+
+@test "checkpoint: an unchanged tree since the last checkpoint writes no new bundle" {
+    prepare_checkpoint_test
+    make_fake_claude_checkpoint "git commit -q --allow-empty -m work; echo new > untracked.txt
+wait_for_checkpoint
+sleep 3"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(grep -c 'Checkpoint: 2 commit(s)' <<< "$output")" -eq 1 ]
+    [[ "$output" == *"Checkpoint: skipped (no change since the last checkpoint)"* ]]
+}
+
+@test "checkpoint: a rebase in progress skips the checkpoint and the previous bundle stays" {
+    prepare_checkpoint_test
+    make_fake_claude_checkpoint "echo mine > f.txt; git add f.txt; git commit -qm work
+wait_for_checkpoint
+cp '$FOUNDRY_HANDOFF_DIR/out/run.bundle' '$BATS_TEST_TMPDIR/first.bundle'
+git switch -q -c side origin/HEAD; echo theirs > f.txt; git add f.txt; git commit -qm side; git switch -q feat/1-fresh
+git rebase -q side > /dev/null 2>&1 || true
+[ -d .git/rebase-merge ] || [ -d .git/rebase-apply ]
+echo more > untracked.txt
+sleep 3
+cmp '$FOUNDRY_HANDOFF_DIR/out/run.bundle' '$BATS_TEST_TMPDIR/first.bundle' && touch '$BATS_TEST_TMPDIR/bundle_kept'
+git rebase --abort"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ -f "$BATS_TEST_TMPDIR/bundle_kept" ]
+    [[ "$output" == *"Checkpoint: skipped (a rebase, merge or cherry-pick is in progress)"* ]]
+}
+
+@test "checkpoint: a failing checkpoint warns once per attempt, keeps the previous bundle and the run's status" {
+    prepare_checkpoint_test
+    make_fake_claude_checkpoint "git commit -q --allow-empty -m work
+wait_for_checkpoint
+cp '$FOUNDRY_HANDOFF_DIR/out/run.bundle' '$BATS_TEST_TMPDIR/first.bundle'
+echo new > untracked.txt
+chmod 0555 '$FOUNDRY_HANDOFF_DIR/out'
+sleep 2.5
+cmp '$FOUNDRY_HANDOFF_DIR/out/run.bundle' '$BATS_TEST_TMPDIR/first.bundle' && touch '$BATS_TEST_TMPDIR/bundle_kept'
+chmod 0755 '$FOUNDRY_HANDOFF_DIR/out'
+exit 3"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 3 ]
+    [ -f "$BATS_TEST_TMPDIR/bundle_kept" ]
+    local warnings attempts
+    warnings="$(grep -c 'WARNING: checkpoint skipped: writing the checkpoint bundle failed' <<< "$output")"
+    [ "$warnings" -ge 1 ]
+    [ "$(grep -c 'WARNING' <<< "$output")" -eq "$warnings" ]
+    [ "$(bundle_run_commits main)" = "$(printf '%s\n' "wip: uncommitted changes at run end" work)" ]
+}
+
+@test "checkpoint: the final bundle replaces the checkpoint and the branch has no checkpoint commit" {
+    prepare_checkpoint_test 2
+    make_fake_claude_checkpoint "git commit -q --allow-empty -m work; echo new > untracked.txt
+wait_for_checkpoint"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(command git bundle list-heads "$(run_bundle)" | awk '{print $2}')" = "HEAD" ]
+    [ "$(bundle_run_commits main)" = "$(printf '%s\n' "wip: uncommitted changes at run end" work)" ]
+    [ "$(ls -A "$FOUNDRY_HANDOFF_DIR/out")" = "run.bundle" ]
+    [[ "$output" == *"Checkpoint: 2 commit(s)"* ]]
+    [[ "$output" == *"Run bundle: 2 commit(s)"* ]]
+}
+
+@test "checkpoint: a worker killed with SIGKILL after a checkpoint leaves the checkpoint as out/run.bundle" {
+    prepare_checkpoint_test 2
+    make_fake_claude_checkpoint "git commit -q --allow-empty -m work; echo new > untracked.txt
+wait_for_checkpoint
+touch '$BATS_TEST_TMPDIR/checkpoint_seen'
+sleep 30"
+
+    # setsid makes the entrypoint a process group leader, so one kill reaches it,
+    # its checkpoint loop and its reader at once, as a container kill does.
+    setsid bash "$ENTRYPOINT" > "$BATS_TEST_TMPDIR/stdout" 2> "$BATS_TEST_TMPDIR/stderr" 3>&- &
+    local pid=$!
+    wait_for_file "$BATS_TEST_TMPDIR/checkpoint_seen"
+    kill -KILL -- "-$pid"
+    kill -KILL "$(cat "$BATS_TEST_TMPDIR/claude_pid")"
+    wait "$pid" || true
+
+    [ "$(command git bundle list-heads "$(run_bundle)" | awk '{print $2}')" = "refs/foundry/checkpoint" ]
+    [ "$(checkpoint_bundle_commits "$(run_bundle)" main)" = "$(printf '%s\n' "wip: checkpoint of an unfinished run" work)" ]
+    ! grep -q "Run bundle:" "$BATS_TEST_TMPDIR/stderr"
+}
+
+@test "checkpoint: SIGTERM ends the checkpoint loop before the final bundle replaces the checkpoint" {
+    prepare_checkpoint_test 2
+    make_fake_claude_checkpoint "git commit -q --allow-empty -m work; echo new > untracked.txt
+wait_for_checkpoint
+trap 'exit 143' TERM
+touch '$BATS_TEST_TMPDIR/checkpoint_seen'
+sleep 30 &
+wait"
+
+    bash "$ENTRYPOINT" > "$BATS_TEST_TMPDIR/stdout" 2> "$BATS_TEST_TMPDIR/stderr" 3>&- &
+    local pid=$!
+    wait_for_file "$BATS_TEST_TMPDIR/checkpoint_seen"
+    kill -TERM "$pid"
+    local exit_status=0
+    wait "$pid" || exit_status=$?
+
+    [ "$exit_status" -eq 143 ]
+    [ "$(command git bundle list-heads "$(run_bundle)" | awk '{print $2}')" = "HEAD" ]
+    [ "$(bundle_run_commits main)" = "$(printf '%s\n' "wip: uncommitted changes at run end" work)" ]
+    [ "$(ls -A "$FOUNDRY_HANDOFF_DIR/out")" = "run.bundle" ]
+    [ -z "$(sed -n '/Run bundle:/,$p' "$BATS_TEST_TMPDIR/stderr" | grep 'Checkpoint')" ]
+}
+
+# ---------------------------------------------------------------------------
 # Post-result idle stop (#945): once claude has written a result event and then
 # nothing on stdout for CLAUDE_POST_RESULT_IDLE_SECONDS, the entrypoint stops it
 # and exits with the status the last result reports.  The limit and the stop

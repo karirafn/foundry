@@ -1048,6 +1048,8 @@ prepare_language_plugins "$WORKER_LANGUAGES_DIR" "$WORKSPACE_DIR"
 # uncommitted non-ignored changes and writes the run's commits to
 # $HANDOFF_DIR/out/run.bundle, which the Publisher pushes.  Only runs with a
 # branch (full-capability implement runs) do this; restricted runs have none.
+# While claude runs, checkpoints (below) keep a recent bundle there for a run
+# that never reaches finalize_run.
 #
 # Nothing here may change the run's exit status: every problem is a warning
 # on stderr and the entrypoint still exits with claude's status.
@@ -1080,13 +1082,46 @@ sweep_work_tree() {
     echo "Swept uncommitted changes into one commit" >&2
 }
 
+# run_range_exclusions — sets RUN_RANGE_EXCLUSIONS to the refs a Run bundle
+# excludes: origin/<branch> when the base bundle carried the branch, then
+# origin/HEAD.  Excluding origin/HEAD keeps every default-branch commit the run
+# merged or rebased onto out of the bundle.
+run_range_exclusions() {
+    RUN_RANGE_EXCLUSIONS=()
+    if workspace_git rev-parse --verify --quiet "refs/remotes/origin/${BRANCH_NAME}^{commit}" > /dev/null; then
+        RUN_RANGE_EXCLUSIONS+=("refs/remotes/origin/$BRANCH_NAME")
+    fi
+    RUN_RANGE_EXCLUSIONS+=(refs/remotes/origin/HEAD)
+}
+
+# replace_run_bundle <range...> — writes a bundle of <range> to
+# $HANDOFF_DIR/out/run.bundle so that a reader sees the old bundle or the new
+# one, never a partial one, also after a power loss: written beside its final
+# name, flushed, renamed over it, then the directory flushed (rename(2) is
+# atomic within one file system, but only a synced directory makes it durable).
+# World-readable, because the Publisher runs as another user.  Prints nothing of
+# its own; on failure the temp file is removed and the old bundle stays.
+replace_run_bundle() {
+    local out_dir="$HANDOFF_DIR/out"
+    local bundle_tmp
+    mkdir -p "$out_dir" 2> /dev/null || true
+    bundle_tmp="$(mktemp "$out_dir/.run.bundle.XXXXXX")" || return 1
+    if ! workspace_git bundle create --quiet "$bundle_tmp" "$@" >&2 \
+        || ! chmod 0644 "$bundle_tmp" \
+        || ! sync "$bundle_tmp" \
+        || ! mv -f "$bundle_tmp" "$out_dir/run.bundle"; then
+        rm -f "$bundle_tmp"
+        return 1
+    fi
+    # The new bundle is in place; a failed flush leaves nothing to roll back.
+    sync "$out_dir" 2> /dev/null || true
+}
+
 # write_run_bundle — writes $HANDOFF_DIR/out/run.bundle holding exactly the Run
 # commits: HEAD --not origin/<branch> origin/HEAD, or HEAD --not origin/HEAD for
-# a Fresh run whose branch is not in the base bundle.  Excluding origin/HEAD
-# keeps every default-branch commit the run merged or rebased onto out of the
-# bundle.  No bundle is written (and any stale one is removed) when the range is
-# empty.  Written beside its final name and renamed, so the Publisher never reads
-# a partial bundle; world-readable, because the Publisher runs as another user.
+# a Fresh run whose branch is not in the base bundle.  It replaces any
+# checkpoint.  No bundle is written (and any stale one is removed) when the
+# range is empty.
 write_run_bundle() {
     local out_dir="$HANDOFF_DIR/out"
     local bundle="$out_dir/run.bundle"
@@ -1101,11 +1136,8 @@ write_run_bundle() {
         return 1
     fi
 
-    local range=(HEAD --not)
-    if workspace_git rev-parse --verify --quiet "refs/remotes/origin/${BRANCH_NAME}^{commit}" > /dev/null; then
-        range+=("refs/remotes/origin/$BRANCH_NAME")
-    fi
-    range+=(refs/remotes/origin/HEAD)
+    run_range_exclusions
+    local range=(HEAD --not "${RUN_RANGE_EXCLUSIONS[@]}")
 
     local count
     if ! count="$(workspace_git rev-list --count "${range[@]}")" || [[ ! "$count" =~ ^[0-9]+$ ]]; then
@@ -1117,19 +1149,174 @@ write_run_bundle() {
         return 0
     fi
 
-    local bundle_tmp
-    if ! bundle_tmp="$(mktemp "$out_dir/.run.bundle.XXXXXX")"; then
-        echo "WARNING: could not create a temp file in $out_dir; no run bundle written" >&2
-        return 1
-    fi
-    if ! workspace_git bundle create --quiet "$bundle_tmp" "${range[@]}" >&2 \
-        || ! chmod 0644 "$bundle_tmp" \
-        || ! mv -f "$bundle_tmp" "$bundle"; then
-        rm -f "$bundle_tmp"
+    if ! replace_run_bundle "${range[@]}"; then
         echo "WARNING: writing the run bundle failed; no run bundle written" >&2
         return 1
     fi
     echo "Run bundle: ${count} commit(s)" >&2
+}
+
+# ---------------------------------------------------------------------------
+# Checkpoints.  A hard kill (OOM, SIGKILL, a host crash) never reaches
+# finalize_run, so while claude runs a background loop rewrites out/run.bundle
+# every CHECKPOINT_INTERVAL_SECONDS from a snapshot of the work tree.  The
+# snapshot goes through a copy of the index and a commit no branch points at,
+# so the agent's HEAD, branch, index and work tree are never touched.  Its tip
+# is refs/foundry/checkpoint, which the Publisher takes as a bundle's single
+# tip.  finalize_run's bundle replaces the checkpoint at a normal end.
+# ---------------------------------------------------------------------------
+readonly CHECKPOINT_REF="refs/foundry/checkpoint"
+readonly CHECKPOINT_COMMIT_MESSAGE="wip: checkpoint of an unfinished run"
+readonly CHECKPOINT_INTERVAL_SECONDS="${FOUNDRY_CHECKPOINT_INTERVAL_SECONDS:-600}"
+CHECKPOINT_LOOP_PID=""
+
+# workspace_operation_in_progress <git_dir> — true while a rebase, merge,
+# cherry-pick or revert is half done, when the work tree may hold conflict
+# markers and HEAD may not be on the run's branch.
+workspace_operation_in_progress() {
+    local git_dir="$1" marker
+    for marker in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do
+        if [[ -e "$git_dir/$marker" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# write_checkpoint — snapshots the work tree onto $CHECKPOINT_REF and writes it
+# as out/run.bundle.  Skipped, leaving the previous bundle, during a rebase,
+# merge or cherry-pick, when the range has no commits and the tree is clean, or
+# when nothing changed since the last checkpoint.  A failing step prints one
+# warning and returns 1, leaving the previous bundle and checkpoint ref.
+write_checkpoint() {
+    local git_dir
+    if ! git_dir="$(workspace_git rev-parse --absolute-git-dir 2> /dev/null)"; then
+        echo "WARNING: checkpoint skipped: could not find the workspace's git directory" >&2
+        return 1
+    fi
+    if workspace_operation_in_progress "$git_dir"; then
+        echo "Checkpoint: skipped (a rebase, merge or cherry-pick is in progress)" >&2
+        return 0
+    fi
+
+    local head head_tree
+    if ! head="$(workspace_git rev-parse --verify --quiet 'HEAD^{commit}')" \
+        || ! head_tree="$(workspace_git rev-parse --verify --quiet 'HEAD^{tree}')"; then
+        echo "WARNING: checkpoint skipped: could not read HEAD" >&2
+        return 1
+    fi
+
+    # git writes its index through a lock file and a rename, so the copy is the
+    # old index or the new one.  git add on the copy rehashes only changed files.
+    local index_copy="$CLAUDE_TMP_DIR/checkpoint-index" tree
+    rm -f "$index_copy"
+    if [[ -e "$git_dir/index" ]] && ! cp "$git_dir/index" "$index_copy" 2> /dev/null; then
+        echo "WARNING: checkpoint skipped: could not copy the index" >&2
+        return 1
+    fi
+    if ! GIT_INDEX_FILE="$index_copy" workspace_git add -A > /dev/null 2>&1 \
+        || ! tree="$(GIT_INDEX_FILE="$index_copy" workspace_git write-tree 2> /dev/null)"; then
+        rm -f "$index_copy"
+        echo "WARNING: checkpoint skipped: could not snapshot the work tree" >&2
+        return 1
+    fi
+    rm -f "$index_copy"
+
+    local previous=""
+    previous="$(workspace_git rev-parse --verify --quiet "${CHECKPOINT_REF}^{commit}")" || previous=""
+
+    local tip
+    if [[ "$tree" == "$head_tree" ]]; then
+        if [[ "$previous" == "$head" ]]; then
+            echo "Checkpoint: skipped (no change since the last checkpoint)" >&2
+            return 0
+        fi
+        tip="$head"
+    else
+        # Commit ids differ on every commit-tree (timestamps), so the snapshot is
+        # compared by its tree and parent.
+        if [[ -n "$previous" ]] \
+            && [[ "$(workspace_git rev-parse --verify --quiet "${previous}^{tree}")" == "$tree" ]] \
+            && [[ "$(workspace_git rev-parse --verify --quiet "${previous}^1")" == "$head" ]]; then
+            echo "Checkpoint: skipped (no change since the last checkpoint)" >&2
+            return 0
+        fi
+        if ! tip="$(workspace_git -c user.name="Foundry Worker" -c user.email=foundry-worker@foundry.invalid \
+            commit-tree "$tree" -p "$head" -m "$CHECKPOINT_COMMIT_MESSAGE" 2> /dev/null)"; then
+            echo "WARNING: checkpoint skipped: could not commit the snapshot" >&2
+            return 1
+        fi
+    fi
+
+    run_range_exclusions
+    local count
+    if ! count="$(workspace_git rev-list --count "$tip" --not "${RUN_RANGE_EXCLUSIONS[@]}" 2> /dev/null)" \
+        || [[ ! "$count" =~ ^[0-9]+$ ]]; then
+        echo "WARNING: checkpoint skipped: could not count the run's commits" >&2
+        return 1
+    fi
+    if (( count == 0 )); then
+        echo "Checkpoint: skipped (no run commits)" >&2
+        return 0
+    fi
+
+    if ! workspace_git update-ref "$CHECKPOINT_REF" "$tip" 2> /dev/null; then
+        echo "WARNING: checkpoint skipped: could not update $CHECKPOINT_REF" >&2
+        return 1
+    fi
+    if ! replace_run_bundle "$CHECKPOINT_REF" --not "${RUN_RANGE_EXCLUSIONS[@]}" 2> /dev/null; then
+        # Put the ref back, so the next checkpoint does not take this unwritten
+        # snapshot for the bundle on disk and skip.
+        if [[ -n "$previous" ]]; then
+            workspace_git update-ref "$CHECKPOINT_REF" "$previous" 2> /dev/null || true
+        else
+            workspace_git update-ref -d "$CHECKPOINT_REF" 2> /dev/null || true
+        fi
+        echo "WARNING: checkpoint skipped: writing the checkpoint bundle failed; the previous bundle stays" >&2
+        return 1
+    fi
+    echo "Checkpoint: ${count} commit(s)" >&2
+}
+
+# start_checkpoint_loop — for a run with a branch, writes a checkpoint every
+# CHECKPOINT_INTERVAL_SECONDS in the background.  Sets CHECKPOINT_LOOP_PID.  A
+# TERM ends its sleep at once, but lets a checkpoint being written finish, so no
+# half-written temp file or moved ref is left for finalize_run.
+start_checkpoint_loop() {
+    if [[ -z "${BRANCH_NAME:-}" ]]; then
+        return 0
+    fi
+    (
+        stopping=""
+        sleeper=""
+        trap 'stopping=yes; kill "${sleeper:-}" 2> /dev/null || true' TERM
+        while [[ -z "$stopping" ]]; do
+            sleep "$CHECKPOINT_INTERVAL_SECONDS" &
+            sleeper=$!
+            # A TERM that came before $! was set found no sleep to kill.
+            if [[ -n "$stopping" ]]; then
+                kill "$sleeper" 2> /dev/null || true
+                break
+            fi
+            wait "$sleeper" || true
+            sleeper=""
+            if [[ -n "$stopping" ]]; then
+                break
+            fi
+            write_checkpoint || true
+        done
+        exit 0
+    ) &
+    CHECKPOINT_LOOP_PID=$!
+}
+
+# end_checkpoint_loop — stops the checkpoint loop and waits for it, so
+# finalize_run never races a checkpoint.
+end_checkpoint_loop() {
+    [[ -n "$CHECKPOINT_LOOP_PID" ]] || return 0
+    kill -TERM "$CHECKPOINT_LOOP_PID" 2> /dev/null || true
+    wait "$CHECKPOINT_LOOP_PID" 2> /dev/null || true
+    CHECKPOINT_LOOP_PID=""
 }
 
 # finalize_run — the sweep then the bundle, for runs with a branch only.
@@ -1433,9 +1620,11 @@ run_claude() {
     if [[ -n "$CLAUDE_RUN_LIMIT_SECONDS" ]]; then
         start_claude_watchdog "$CLAUDE_PID" "$CLAUDE_RUN_LIMIT_SECONDS"
     fi
+    start_checkpoint_loop
     CLAUDE_STATUS=0
     wait "$CLAUDE_PID" || CLAUDE_STATUS=$?
     CLAUDE_PID=""
+    end_checkpoint_loop
     end_claude_watchdog
     wait "$reader_pid" || true
     if [[ -s "$CLAUDE_IDLE_STOP_STATUS_FILE" ]]; then
@@ -1468,6 +1657,7 @@ on_sigterm() {
     if [[ -n "$CLAUDE_WATCHDOG_PID" ]]; then
         kill -TERM "$CLAUDE_WATCHDOG_PID" 2> /dev/null || true
     fi
+    end_checkpoint_loop
     finalize_run
     exit 143
 }

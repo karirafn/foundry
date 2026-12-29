@@ -153,7 +153,7 @@ It is created at dispatch and outlives the worker's container: it is deleted onc
 
 ## Run bundle
 
-The `git bundle` of a run's [Run commits](#run-commits), written by the worker entrypoint to `/handoff/out/run.bundle` when `claude` exits (any exit code) or when the run is stopped (a `SIGTERM` trap stops `claude` within the worker stop grace period, `DockerWorkerOrchestrator.WorkerStopGracePeriodSeconds`). Before bundling, a dirty tree is committed once as `wip: uncommitted changes at run end` (`git add -A`, so gitignored output stays out). No bundle is written when the range is empty. It is the only output of a worker run that reaches the provider; a hard kill (OOM, `SIGKILL`) produces none.
+The `git bundle` of a run's [Run commits](#run-commits), written by the worker entrypoint to `/handoff/out/run.bundle` when `claude` exits (any exit code) or when the run is stopped (a `SIGTERM` trap stops `claude` within the worker stop grace period, `DockerWorkerOrchestrator.WorkerStopGracePeriodSeconds`). Before bundling, a dirty tree is committed once as `wip: uncommitted changes at run end` (`git add -A`, so gitignored output stays out). No bundle is written when the range is empty. It is the only output of a worker run that reaches the provider; a hard kill (OOM, `SIGKILL`, a host crash) leaves the last checkpoint, which the entrypoint writes every 10 minutes while `claude` runs, or none when no checkpoint was written yet.
 
 ## Run commits
 
