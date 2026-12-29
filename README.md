@@ -187,6 +187,8 @@ A value that is not a full path fails startup. Foundry never creates a configure
 4. Copy the backup's `dp-keys/*.xml` into `src/Foundry.WebApi/data/dp-keys`, keeping the files already there.
 5. Start Foundry. To undo an upgrade, restore the `pre-migration` backup and start the build you ran before it.
 
+`tests/Foundry.IntegrationTests/Startup/BackupRestoreTests.cs` follows these steps on every test run.
+
 **After a restore**, Foundry has forgotten everything since the backup. It reads issues and pull requests from the provider again, and can repeat work or comments it had already finished. Dispatch resumes as the restored settings say. Do not start a second Foundry on a restored copy while the live one runs: both would act on the same repositories.
 
 ## Development

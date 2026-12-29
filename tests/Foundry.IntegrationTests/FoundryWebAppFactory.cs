@@ -207,6 +207,24 @@ public sealed class FoundryWebAppFactory : WebApplicationFactory<Program>, IAsyn
         };
     }
 
+    /// <summary>
+    /// A host without hosted services on <c>foundry.db</c> in <paramref name="databaseDirectory"/>, with its Data Protection
+    /// key ring in <paramref name="keysDirectory"/>. The test owns both directories, so a second host can start on the files
+    /// a restore left there; the factory deletes neither.
+    /// </summary>
+    public static FoundryWebAppFactory WithFileDatabaseAndKeyRing(
+        DirectoryInfo databaseDirectory,
+        DirectoryInfo keysDirectory,
+        IReadOnlyDictionary<string, string>? settings = null)
+    {
+        FileInfo databaseFile = new(Path.Combine(databaseDirectory.FullName, "foundry.db"));
+        return new FoundryWebAppFactory(OpenDatabase(databaseFile.FullName), serviceOverrides: null, databaseFile)
+        {
+            _persistentKeysDirectory = keysDirectory,
+            _settings = settings,
+        };
+    }
+
     private static SqliteConnection OpenMigratedDatabase(string dataSource)
     {
         SqliteConnection connection = OpenDatabase(dataSource);
