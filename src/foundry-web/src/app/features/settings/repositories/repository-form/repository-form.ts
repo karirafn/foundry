@@ -321,7 +321,8 @@ const MAX_WORKER_LIMIT = 20;
           <textarea
             class="repository-form__textarea"
             id="repository-person-merged-paths"
-            rows="4"
+            rows="6"
+            wrap="off"
             spellcheck="false"
             autocapitalize="off"
             autocorrect="off"
