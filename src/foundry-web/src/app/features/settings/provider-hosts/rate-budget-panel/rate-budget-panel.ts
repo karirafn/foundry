@@ -15,7 +15,7 @@ import { SkeletonComponent } from '../../../../shared/components/skeleton/skelet
           <thead>
             <tr>
               <th scope="col" class="rbd__th">Provider</th>
-              <th scope="col" class="rbd__th">Remaining / Limit</th>
+              <th scope="col" class="rbd__th">Remaining / limit</th>
               <th scope="col" class="rbd__th">Health</th>
               <th scope="col" class="rbd__th">Floor</th>
               <th scope="col" class="rbd__th">Resets at</th>
