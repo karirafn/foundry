@@ -14,9 +14,9 @@
 .usage-widget__box {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  height: 32px;
   gap: var(--fd-spacing-sm);
-  padding: var(--fd-spacing-xs) var(--fd-spacing-sm);
+  padding: 1px var(--fd-spacing-sm);
   border: 1px solid transparent;
   border-radius: var(--fd-radius-sm);
   font-size: 0.75rem;
@@ -73,7 +73,7 @@
   grid-template-columns: auto var(--usage-meter-track-size) auto;
   align-items: center;
   column-gap: var(--fd-spacing-xs);
-  row-gap: 2px;
+  row-gap: 4px;
 
   // Each meter row contributes its children straight to the shared grid.
   > .usage-meter {
@@ -87,7 +87,7 @@
 
 // ─── Extra-usage credits column (wide layout) ───────────────────────────────
 // A second column beside Session/Weekly: amount on line 1, bar + percent on line 2,
-// so the trigger keeps its fixed 28px height instead of growing a third row.
+// so the trigger keeps its fixed 32px height instead of growing a third row.
 
 .usage-widget__divider {
   align-self: stretch;
@@ -100,7 +100,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  row-gap: 2px;
+  row-gap: 4px;
   min-inline-size: 0;
 }
 
@@ -124,6 +124,19 @@
   flex: 1 1 auto;
   inline-size: auto;
   min-inline-size: var(--usage-meter-track-size);
+}
+
+// Glance-sized text for the wide box only. The collapsed figure, the popover and the
+// "Usage unavailable" text keep 0.75rem.
+.usage-widget__box {
+  .usage-widget__inline,
+  .usage-widget__credits {
+    .usage-meter__label,
+    .usage-meter__percent,
+    .usage-widget__credits-amount {
+      font-size: 0.6875rem;
+    }
+  }
 }
 
 // ─── Unavailable chip (no successful poll yet, last attempt failed) ─────────
