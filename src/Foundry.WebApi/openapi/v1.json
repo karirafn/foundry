@@ -3350,7 +3350,7 @@
         "tags": [
           "System"
         ],
-        "summary": "Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token",
+        "summary": "Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token, and the database backup banner",
         "operationId": "GetSystemStatus",
         "responses": {
           "200": {
@@ -9123,7 +9123,8 @@
           "accountTokenMessage",
           "expiringTokenAccountCount",
           "expiredTokenAccountCount",
-          "accountTokenExpiryMessage"
+          "accountTokenExpiryMessage",
+          "databaseBackupMessage"
         ],
         "type": "object",
         "properties": {
@@ -9161,6 +9162,12 @@
             "format": "int32"
           },
           "accountTokenExpiryMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "databaseBackupMessage": {
             "type": [
               "null",
               "string"

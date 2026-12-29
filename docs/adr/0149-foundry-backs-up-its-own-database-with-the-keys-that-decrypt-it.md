@@ -27,6 +27,9 @@ Foundry writes its own backups: one per UTC date while it runs, and one before a
 
 ## Consequences
 
-- The default location is on the same disk as the database, so it does not cover losing that disk. The operator points `Backup:Directory` at another one.
+- The default location is on the same disk as the database, so it does not cover losing that disk. The dashboard says so until the operator points `Backup:Directory` at another volume or accepts it with `Backup:AllowSameDisk`. It also shows a failed daily backup.
 - Moving the key ring to a repository other than the file system requires extending the backup, or backups hold no keys.
 - Backup disk use is about ten times the size of the database.
+
+## Revisions
+- 2026-12-29 — The dashboard shows a failed daily backup and backups on the database's own volume (#1898).

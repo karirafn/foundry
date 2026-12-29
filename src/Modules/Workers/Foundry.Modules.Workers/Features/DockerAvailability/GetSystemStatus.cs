@@ -1,5 +1,6 @@
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Contracts.Queries;
+using Foundry.Shared;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -18,13 +19,18 @@ namespace Foundry.Modules.Workers.Features.DockerAvailability;
 /// The account-token-expiry banner copy, built by the server; <see langword="null"/> when no Valid account's
 /// token is expiring soon or expired.
 /// </param>
+/// <param name="DatabaseBackupMessage">
+/// The database backup banner copy, built by the server; <see langword="null"/> when the last backup did not fail
+/// and backups are not on the database's own disk.
+/// </param>
 internal sealed record SystemStatus(
     bool DockerAvailable,
     int InvalidTokenAccountCount,
     string? AccountTokenMessage,
     int ExpiringTokenAccountCount,
     int ExpiredTokenAccountCount,
-    string? AccountTokenExpiryMessage);
+    string? AccountTokenExpiryMessage,
+    string? DatabaseBackupMessage);
 
 internal static class GetSystemStatus
 {
@@ -35,6 +41,7 @@ internal static class GetSystemStatus
             group.MapGet("/status", static async (
                     IDockerAvailabilityState state,
                     IAccountTokenHealthQueries accountTokenHealth,
+                    IDatabaseBackupStatus databaseBackup,
                     TimeProvider timeProvider,
                     CancellationToken cancellationToken) =>
                 {
@@ -48,10 +55,11 @@ internal static class GetSystemStatus
                         invalidTokenAccounts > 0 ? AccountTokenNotification.Message(invalidTokenAccounts) : null,
                         expiry.ExpiringSoon,
                         expiry.Expired,
-                        expiry.Any ? AccountTokenExpiryNotification.Message(expiry.ExpiringSoon, expiry.Expired) : null));
+                        expiry.Any ? AccountTokenExpiryNotification.Message(expiry.ExpiringSoon, expiry.Expired) : null,
+                        databaseBackup.Message));
                 })
                 .WithName("GetSystemStatus")
-                .WithSummary("Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token")
+                .WithSummary("Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token, and the database backup banner")
                 .Produces<SystemStatus>();
         }
     }

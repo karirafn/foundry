@@ -1054,7 +1054,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token */
+        /** Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token, and the database backup banner */
         get: operations["GetSystemStatus"];
         put?: never;
         post?: never;
@@ -2491,6 +2491,7 @@ export interface components {
             /** Format: int32 */
             expiredTokenAccountCount: number | string;
             accountTokenExpiryMessage: null | string;
+            databaseBackupMessage: null | string;
         };
         TakeoverValidationResponse: {
             invalidNamespaces: string[];

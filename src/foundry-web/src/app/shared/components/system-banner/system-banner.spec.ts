@@ -153,6 +153,21 @@ describe('SystemBannerComponent', () => {
       expect(dockerIndex).toBeLessThan(imageBuildIndex);
     });
 
+    it('should render fd-database-backup-banner after fd-image-build-banner and before fd-credits-banner', () => {
+      // Arrange / Act
+      const { fixture } = setup();
+      const el = fixture.nativeElement as HTMLElement;
+
+      // Assert
+      const children = Array.from(el.children).map((c) => c.tagName.toLowerCase());
+      const imageBuildIndex = children.indexOf('fd-image-build-banner');
+      expect(children.slice(imageBuildIndex, imageBuildIndex + 3)).toEqual([
+        'fd-image-build-banner',
+        'fd-database-backup-banner',
+        'fd-credits-banner',
+      ]);
+    });
+
     it('should render fd-credits-banner child component', () => {
       // Arrange / Act
       const { fixture } = setup();

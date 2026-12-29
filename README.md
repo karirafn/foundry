@@ -10,7 +10,7 @@ A containerized service that monitors repositories across multiple providers (Gi
 
 ## One-time setup
 
-All operator configuration — provider accounts and their tokens, monitored repositories, the Claude credential (API key or OAuth login), and every worker setting — is entered in the dashboard's **Settings** pages and stored in the database. There are no configuration keys or user secrets to set (the exceptions are three bootstrap keys: the migration-only `DataProtection:LegacyApplicationName`, see [Moving an install](#moving-an-install), and `Backup:Directory` and `Backup:SkipBeforeMigration`, see [Backup and restore](#backup-and-restore)); the database is the only source for worker settings ([ADR 0080](docs/adr/0080-all-worker-settings-in-global-settings.md)).
+All operator configuration — provider accounts and their tokens, monitored repositories, the Claude credential (API key or OAuth login), and every worker setting — is entered in the dashboard's **Settings** pages and stored in the database. There are no configuration keys or user secrets to set (the exceptions are four bootstrap keys: the migration-only `DataProtection:LegacyApplicationName`, see [Moving an install](#moving-an-install), and `Backup:Directory`, `Backup:SkipBeforeMigration` and `Backup:AllowSameDisk`, see [Backup and restore](#backup-and-restore)); the database is the only source for worker settings ([ADR 0080](docs/adr/0080-all-worker-settings-in-global-settings.md)).
 
 ### GitHub fine-grained token permissions
 
@@ -158,7 +158,7 @@ A value that decrypts under neither name is left unchanged and logged as a warni
 
 Foundry backs up its own database ([ADR 0149](docs/adr/0149-foundry-backs-up-its-own-database-with-the-keys-that-decrypt-it.md)):
 
-- **Daily**: once per UTC date. Foundry checks at startup and every hour, so a host that was switched off catches up as soon as it starts. A failed daily backup is logged as an error and tried again on the next check.
+- **Daily**: once per UTC date. Foundry checks at startup and every hour, so a host that was switched off catches up as soon as it starts. A failed daily backup is logged as an error and tried again on the next check; until a backup succeeds, the dashboard shows a banner: "The last database backup failed."
 - **Before a migration**: when an upgrade is about to migrate an existing database, Foundry writes a `pre-migration` backup first. If that backup fails, Foundry stops before migrating and the message names the cause; nothing has changed, and the previous build still starts.
 
 Each backup is a directory named `<yyyyMMddTHHmmssZ>-daily` or `<yyyyMMddTHHmmssZ>-pre-migration` (UTC). It holds `foundry.db`, a consistent copy taken while Foundry keeps writing, and `dp-keys/`, the Data Protection keys that decrypt its stored secrets. It does not hold the access key; a restored install generates a new one. A backup is written under a `.partial` name and renamed only once it is complete and checked, so a directory without that suffix is always complete. Foundry keeps the 7 newest daily and the 3 newest pre-migration backups and deletes older ones; it never touches other names in the directory. A backup needs free space for the database and its `-wal` file plus 1 GiB, and fails before writing anything otherwise.
@@ -174,6 +174,8 @@ export Backup__Directory=/mnt/backup/foundry
 ```
 
 A value that is not a full path fails startup. Foundry never creates a configured directory, so a drive that is not mounted makes the backup fail instead of filling another disk.
+
+While backups are on the same disk as the database, the dashboard shows a banner that says so. Foundry compares volumes by mount point (Linux and macOS) or drive (Windows), so two partitions of one physical disk count as two disks and show no banner; check that yourself. On a host with only one disk, set `Backup:AllowSameDisk` to `true` (`Backup__AllowSameDisk=true`) to accept it and hide the banner. A value other than `true` or `false` fails startup.
 
 **Skipping the backup before a migration.** If the pre-migration backup cannot be written and you accept upgrading without one, set `Backup:SkipBeforeMigration` to `true` (`Backup__SkipBeforeMigration=true`) for that start. Foundry then migrates and logs a warning. Remove the key afterwards.
 

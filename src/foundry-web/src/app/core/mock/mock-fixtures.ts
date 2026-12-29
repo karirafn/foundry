@@ -369,6 +369,7 @@ export const SYSTEM_STATUS: Schemas['SystemStatus'] = {
   expiringTokenAccountCount: 0,
   expiredTokenAccountCount: 0,
   accountTokenExpiryMessage: null,
+  databaseBackupMessage: null,
 };
 
 export const USAGE: Schemas['UsageSnapshotResponse'] = {
