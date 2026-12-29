@@ -58,7 +58,7 @@
   margin: 0 0 var(--fd-spacing-md);
 }
 
-.suggestions-page__skeletons {
+.suggestions-page__content {
   max-width: 72rem;
 }
 
@@ -111,15 +111,10 @@
 
 .suggestions-page__load-more-error {
   margin-top: var(--fd-spacing-md);
-  max-width: 72rem;
 }
 
 .suggestions-page__button {
   @include action-button;
-}
-
-.suggestions-page__load-more-row {
-  max-width: 72rem;
 }
 
 .suggestions-page__load-more {
