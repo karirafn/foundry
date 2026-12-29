@@ -1,3 +1,5 @@
+using System.Reflection;
+
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
@@ -33,6 +35,8 @@ internal sealed class AgentActivityFollowerService(
     TimeProvider timeProvider,
     ILogger<AgentActivityFollowerService> logger) : PeriodicBackgroundService(logger)
 {
+    private const string DocGenerationEntryAssemblyName = "GetDocument.Insider";
+
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ReconcileInterval = TimeSpan.FromSeconds(10);
 
@@ -44,6 +48,12 @@ internal sealed class AgentActivityFollowerService(
     protected override TimeSpan TickInterval => Interval;
 
     protected override bool RunTickOnStartup => true;
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        // The build-time OpenAPI doc generation tool runs the app with no database to read from.
+        Assembly.GetEntryAssembly()?.GetName().Name == DocGenerationEntryAssemblyName
+            ? Task.CompletedTask
+            : base.ExecuteAsync(stoppingToken);
 
     protected override Task TickAsync(CancellationToken cancellationToken)
         => ExecuteTickAsync(cancellationToken);

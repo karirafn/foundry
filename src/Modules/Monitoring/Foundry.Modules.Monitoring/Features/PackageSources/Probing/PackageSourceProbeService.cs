@@ -1,3 +1,5 @@
+using System.Reflection;
+
 using Foundry.Modules.Monitoring.Contracts;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -16,8 +18,15 @@ internal sealed class PackageSourceProbeService(
     TimeProvider timeProvider,
     ILogger<PackageSourceProbeService> logger) : BackgroundService
 {
+    private const string DocGenerationEntryAssemblyName = "GetDocument.Insider";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (Assembly.GetEntryAssembly()?.GetName().Name == DocGenerationEntryAssemblyName)
+        {
+            return;
+        }
+
         try
         {
             await foreach (PackageSourceId id in requests.Reader.ReadAllAsync(stoppingToken))
