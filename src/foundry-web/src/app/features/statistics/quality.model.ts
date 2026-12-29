@@ -110,6 +110,7 @@ function prSize(weekly: WeeklyInput): [TimeChartData, TableData] {
     })),
     format: (v) => `${formatCount(v)} lines`,
     axisFormat: (v) => formatCount(v),
+    wholeNumbers: true,
   };
   const lineCell = (v: number | null, unk = 0): string => (v === null ? NO_DATA_TEXT : withUnknown(formatCount(v), unk));
   const table: TableData = {
