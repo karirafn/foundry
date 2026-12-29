@@ -39,14 +39,18 @@ internal static class RunPullRequestTextReader
         string? screenshotsSkipped = ReadString(pullRequest[ImplementVerdict.ScreenshotsSkippedProperty]);
         IReadOnlyList<RunDescriptionItemAnswer> descriptionItems =
             ImplementVerdict.ReadDescriptionItems(pullRequest[ImplementVerdict.DescriptionItemsProperty]) ?? [];
+        IReadOnlyList<RunCriterionTests> criterionTests =
+            ImplementVerdict.ReadCriterionTests(pullRequest[ImplementVerdict.CriterionTestsProperty]) ?? [];
 
         bool empty = cause is null && notes is null && screenshotsSkipped is null
-            && changes.Count == 0 && verification.Count == 0 && attention.Count == 0 && descriptionItems.Count == 0;
+            && changes.Count == 0 && verification.Count == 0 && attention.Count == 0 && descriptionItems.Count == 0
+            && criterionTests.Count == 0;
         return empty
             ? null
             : new RunPullRequestDescription(cause, changes, verification, attention, notes, screenshotsSkipped)
             {
                 DescriptionItems = descriptionItems,
+                CriterionTests = criterionTests,
             };
     }
 

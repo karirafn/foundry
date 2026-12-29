@@ -199,6 +199,7 @@ public sealed class RepositoryRoles
                     ImplementVerdict.ScreenshotsProperty,
                     ImplementVerdict.ScreenshotsSkippedProperty,
                     ImplementVerdict.DescriptionItemsProperty,
+                    ImplementVerdict.CriterionTestsProperty,
                 ],
                 ignoreOrder: true),
             () => AssertString(Property(ImplementVerdict.SummaryProperty), PullRequestSummary.MaxLength, singleLine: true),
@@ -266,6 +267,49 @@ public sealed class RepositoryRoles
             () => id["pattern"]!.GetValue<string>().ShouldBe("^D[1-8]$"),
             () => AssertString(
                 item["properties"]![ImplementVerdict.DescriptionItemTextProperty]!, PullRequestDescription.DescriptionItemMaxLength, singleLine: false));
+    }
+
+    [Fact]
+    public void TheImplementVerdictCriterionTestsSchema_MatchesTheTypedAnswer()
+    {
+        // Arrange
+        JsonObject schema = ReadJsonObject(Path.Combine(RolesDirectory, WorkerRole.Implement.Name, WorkerRoleCatalogReader.VerdictSchemaPath));
+
+        // Act
+        JsonNode entries = schema["properties"]![ImplementVerdict.PullRequestProperty]!["properties"]![ImplementVerdict.CriterionTestsProperty]!;
+        JsonNode entry = entries["items"]!;
+        JsonNode id = entry["properties"]![ImplementVerdict.CriterionIdProperty]!;
+        JsonNode tests = entry["properties"]![ImplementVerdict.CriterionTestListProperty]!;
+        JsonNode test = tests["items"]!;
+        string[] required = [.. entry["required"]!.AsArray().Select(node => node!.GetValue<string>())];
+        string[] properties = [.. entry["properties"]!.AsObject().Select(pair => pair.Key)];
+        string[] testRequired = [.. test["required"]!.AsArray().Select(node => node!.GetValue<string>())];
+        string[] testProperties = [.. test["properties"]!.AsObject().Select(pair => pair.Key)];
+
+        // Assert
+        entries.ShouldSatisfyAllConditions(
+            () => entries["type"]!.GetValue<string>().ShouldBe("array"),
+            () => entries["minItems"]!.GetValue<int>().ShouldBe(0),
+            () => entries["maxItems"]!.GetValue<int>().ShouldBe(PullRequestDescription.MaxCriterionTests),
+            () => entry["type"]!.GetValue<string>().ShouldBe("object"),
+            () => entry["additionalProperties"]!.GetValue<bool>().ShouldBeFalse(),
+            () => required.ShouldBe([ImplementVerdict.CriterionIdProperty]),
+            () => properties.ShouldBe(
+                [ImplementVerdict.CriterionIdProperty, ImplementVerdict.CriterionTestListProperty, ImplementVerdict.CriterionNoTestProperty],
+                ignoreOrder: true),
+            () => id["type"]!.GetValue<string>().ShouldBe("string"),
+            () => id["pattern"]!.GetValue<string>().ShouldBe("^AC([1-9]|[1-3][0-9]|40)$"),
+            () => tests["type"]!.GetValue<string>().ShouldBe("array"),
+            () => tests["minItems"]!.GetValue<int>().ShouldBe(0),
+            () => tests["maxItems"]!.GetValue<int>().ShouldBe(PullRequestDescription.MaxTestsPerCriterion),
+            () => test["type"]!.GetValue<string>().ShouldBe("object"),
+            () => test["additionalProperties"]!.GetValue<bool>().ShouldBeFalse(),
+            () => testRequired.ShouldBe([ImplementVerdict.TestFileProperty, ImplementVerdict.TestNameProperty], ignoreOrder: true),
+            () => testProperties.ShouldBe([ImplementVerdict.TestFileProperty, ImplementVerdict.TestNameProperty], ignoreOrder: true),
+            () => AssertString(test["properties"]![ImplementVerdict.TestFileProperty]!, PullRequestDescription.TestFileMaxLength, singleLine: true),
+            () => AssertString(test["properties"]![ImplementVerdict.TestNameProperty]!, PullRequestDescription.TestNameMaxLength, singleLine: true),
+            () => AssertString(
+                entry["properties"]![ImplementVerdict.CriterionNoTestProperty]!, PullRequestDescription.NoTestMaxLength, singleLine: true));
     }
 
     private static void AssertString(JsonNode property, int maxLength, bool singleLine)
