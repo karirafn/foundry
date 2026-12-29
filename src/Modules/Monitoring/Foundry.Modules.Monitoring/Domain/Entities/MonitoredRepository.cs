@@ -129,6 +129,12 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
     /// </summary>
     public bool ReviewPullRequests { get; private set; } = true;
 
+    /// <summary>
+    /// The paths whose pull requests a person merges even when every check passes (ADR 0105). Read when the merge
+    /// step runs, never snapshotted. Empty by default; it only adds to the built-in CI and agent instruction file rules.
+    /// </summary>
+    public PersonMergedPaths PersonMergedPaths { get; private set; } = PersonMergedPaths.Empty;
+
     internal WriteProbeVerdict WriteProbeVerdict { get; private set; } = new WriteProbeVerdict.Unknown();
 
     /// <summary>
@@ -202,7 +208,8 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
         bool applyBranchRules = false,
         bool rebaseAfterRun = true,
         bool mergeWhenChecksPass = false,
-        bool reviewPullRequests = true)
+        bool reviewPullRequests = true,
+        PersonMergedPaths? personMergedPaths = null)
     {
         if (ValidateSettings(pollInterval, maxConcurrentWorkers) is Result.Failure failure)
         {
@@ -224,6 +231,7 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
             RebaseAfterRun = rebaseAfterRun,
             MergeWhenChecksPass = mergeWhenChecksPass,
             ReviewPullRequests = reviewPullRequests,
+            PersonMergedPaths = personMergedPaths ?? PersonMergedPaths.Empty,
             WebhookHookId = NewWebhookHookId(),
             WebhookSecret = NewWebhookSecret(),
             WebhookStatus = WebhookStatus.NotRegistered,
@@ -258,7 +266,8 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
         bool applyBranchRules,
         bool rebaseAfterRun,
         bool mergeWhenChecksPass,
-        bool reviewPullRequests)
+        bool reviewPullRequests,
+        PersonMergedPaths? personMergedPaths = null)
     {
         if (RemovedAt is null)
         {
@@ -279,6 +288,7 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
         RebaseAfterRun = rebaseAfterRun;
         MergeWhenChecksPass = mergeWhenChecksPass;
         ReviewPullRequests = reviewPullRequests;
+        PersonMergedPaths = personMergedPaths ?? PersonMergedPaths.Empty;
         SetEligibility(new RepositoryEligibility.Unreachable());
         WriteProbeVerdict = new WriteProbeVerdict.Unknown();
         WebhookStatus = WebhookStatus.NotRegistered;
@@ -586,6 +596,12 @@ public sealed class MonitoredRepository : AggregateRoot<MonitoredRepositoryId>
     public void SetReviewPullRequests(bool reviewPullRequests)
     {
         ReviewPullRequests = reviewPullRequests;
+    }
+
+    /// <summary>Sets the operator's list of paths whose pull requests a person merges (ADR 0105).</summary>
+    public void SetPersonMergedPaths(PersonMergedPaths personMergedPaths)
+    {
+        PersonMergedPaths = personMergedPaths;
     }
 
     public void MarkPolled(DateTimeOffset polledAt)

@@ -96,6 +96,27 @@ public sealed class WhenRepositoryWasRemoved : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ReAddingAppliesTheRequestsPersonMergedPaths()
+    {
+        // Arrange
+        Guid accountId = await AccountSeeder.SeedGitHubAccountAsync(_factory);
+        Guid repositoryId = await RepositorySeeder.SeedRepositoryAsync(_factory, accountId, Slug);
+        await RemoveAsync(accountId, repositoryId);
+
+        // Act
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            new Uri($"/api/accounts/{accountId}/repositories", UriKind.Relative),
+            new { slug = Slug, personMergedPaths = new List<string> { "workers/roles/" } },
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        CreateRepositoryResponse? created = await response.Content
+            .ReadFromJsonAsync<CreateRepositoryResponse>(TestContext.Current.CancellationToken);
+        created.ShouldNotBeNull().Repository.PersonMergedPaths.ShouldBe(["workers/roles/"]);
+    }
+
+    [Fact]
     public async Task RemovingItAgainReturnsNotFound()
     {
         // Arrange

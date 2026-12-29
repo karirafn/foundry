@@ -55,6 +55,7 @@ const MOCK_REPOSITORY: RepositorySummary = {
   rebaseAfterRun: true,
   mergeWhenChecksPass: false,
   reviewPullRequests: true,
+  personMergedPaths: [],
   branchRulesUnavailableOnPlan: false,
   lastPolledAt: '2026-06-15T10:00:00Z',
   eligibility: { status: 'eligible', violations: [], warnings: [], reason: null },
@@ -743,6 +744,7 @@ describe('RepositoryFormComponent', () => {
       rebaseAfterRun: true,
       reviewPullRequests: true,
       mergeWhenChecksPass: false,
+      personMergedPaths: [],
     });
   });
 
@@ -771,6 +773,7 @@ describe('RepositoryFormComponent', () => {
       rebaseAfterRun: true,
       reviewPullRequests: true,
       mergeWhenChecksPass: false,
+      personMergedPaths: [],
     });
   });
 
@@ -949,6 +952,127 @@ describe('RepositoryFormComponent', () => {
 
     // Assert
     expect((emitted as UpdateRepositoryRequest).mergeWhenChecksPass).toBe(true);
+  });
+
+  // Paths only you merge (ADR 0105)
+  const PERSON_MERGED_PATHS_HINT =
+    'Foundry leaves a pull request that changes one of these to you, even when every check passes. One path per line, from the repository root. End a directory with /.';
+
+  function typePaths(el: HTMLElement, fixture: { detectChanges(): void }, text: string): void {
+    const field = el.querySelector('#repository-person-merged-paths') as HTMLTextAreaElement;
+    field.value = text;
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  it('should show the Paths only you merge field with its hint when editing a repository', () => {
+    // Arrange / Act
+    const { el } = setup({ repository: MOCK_REPOSITORY });
+
+    // Assert
+    const field = el.querySelector('#repository-person-merged-paths') as HTMLTextAreaElement;
+    expect(field.tagName).toBe('TEXTAREA');
+    expect(field.getAttribute('aria-describedby')).toBe('repository-person-merged-paths-hint');
+    expect(el.querySelector('label[for="repository-person-merged-paths"]')?.textContent?.trim()).toBe('Paths only you merge');
+    expect(el.querySelector('#repository-person-merged-paths-hint')?.textContent?.trim()).toBe(PERSON_MERGED_PATHS_HINT);
+  });
+
+  it('should show an empty Paths only you merge field when adding a repository', () => {
+    // Arrange / Act
+    const { el } = setup({ repository: null, accounts: [MOCK_ACCOUNT], availableRepositories: MOCK_AVAILABLE });
+
+    // Assert
+    const field = el.querySelector('#repository-person-merged-paths') as HTMLTextAreaElement;
+    expect(field).toBeTruthy();
+    expect(field.value).toBe('');
+  });
+
+  it('should place the Paths only you merge field below Merge when checks pass', () => {
+    // Arrange / Act
+    const { el } = setup({ repository: MOCK_REPOSITORY });
+
+    // Assert
+    const merge = el.querySelector('#repository-merge-when-checks-pass') as HTMLInputElement;
+    const paths = el.querySelector('#repository-person-merged-paths') as HTMLTextAreaElement;
+    expect(merge.compareDocumentPosition(paths) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('should seed the Paths only you merge field one path per line in edit mode', () => {
+    // Arrange / Act
+    const { el } = setup({ repository: { ...MOCK_REPOSITORY, personMergedPaths: ['workers/roles/', 'LICENSE'] } });
+
+    // Assert
+    expect((el.querySelector('#repository-person-merged-paths') as HTMLTextAreaElement).value).toBe('workers/roles/\nLICENSE');
+  });
+
+  it('should send the entered paths in UpdateRepositoryRequest, one per non-blank line', () => {
+    // Arrange
+    const { el, component, fixture } = setup({ repository: MOCK_REPOSITORY });
+    let emitted: CreateRepositoryRequest | UpdateRepositoryRequest | undefined;
+    component.save.subscribe((v: CreateRepositoryRequest | UpdateRepositoryRequest) => { emitted = v; });
+    typePaths(el, fixture, ' workers/roles/ \n\nLICENSE\n');
+
+    // Act
+    (el.querySelector('.repository-form__save-btn') as HTMLButtonElement).click();
+
+    // Assert
+    expect((emitted as UpdateRepositoryRequest).personMergedPaths).toEqual(['workers/roles/', 'LICENSE']);
+  });
+
+  it('should send an empty list in UpdateRepositoryRequest when every path is removed', () => {
+    // Arrange
+    const { el, component, fixture } = setup({ repository: { ...MOCK_REPOSITORY, personMergedPaths: ['LICENSE'] } });
+    let emitted: CreateRepositoryRequest | UpdateRepositoryRequest | undefined;
+    component.save.subscribe((v: CreateRepositoryRequest | UpdateRepositoryRequest) => { emitted = v; });
+    typePaths(el, fixture, '');
+
+    // Act
+    (el.querySelector('.repository-form__save-btn') as HTMLButtonElement).click();
+
+    // Assert
+    expect((emitted as UpdateRepositoryRequest).personMergedPaths).toEqual([]);
+  });
+
+  it('should keep Save disabled when the edited paths equal the saved list', () => {
+    // Arrange
+    const { el, fixture } = setup({ repository: { ...MOCK_REPOSITORY, personMergedPaths: ['LICENSE'] } });
+
+    // Act
+    typePaths(el, fixture, 'LICENSE\n');
+
+    // Assert
+    expect((el.querySelector('.repository-form__save-btn') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('should send the entered paths in CreateRepositoryRequest', () => {
+    // Arrange
+    const { el, component, fixture } = setup({ repository: null, accounts: [MOCK_ACCOUNT], availableRepositories: MOCK_AVAILABLE });
+    let emitted: CreateRepositoryRequest | UpdateRepositoryRequest | undefined;
+    component.save.subscribe((v: CreateRepositoryRequest | UpdateRepositoryRequest) => { emitted = v; });
+    component.onAccountChange(MOCK_ACCOUNT.id);
+    component.selectRepo(MOCK_AVAILABLE[0]);
+    fixture.detectChanges();
+    typePaths(el, fixture, 'workers/entrypoint.sh');
+
+    // Act
+    (el.querySelector('.repository-form__save-btn') as HTMLButtonElement).click();
+
+    // Assert
+    expect((emitted as CreateRepositoryRequest).personMergedPaths).toEqual(['workers/entrypoint.sh']);
+  });
+
+  it('should keep the entered paths when the server refuses the list', () => {
+    // Arrange
+    const { el, fixture } = setup({ repository: MOCK_REPOSITORY });
+    typePaths(el, fixture, '/LICENSE');
+
+    // Act
+    fixture.componentRef.setInput('saveError', "The path '/LICENSE' starts with '/'.");
+    fixture.detectChanges();
+
+    // Assert
+    expect(el.querySelector('.repository-form__save-error')?.textContent).toContain("The path '/LICENSE' starts with '/'.");
+    expect((el.querySelector('#repository-person-merged-paths') as HTMLTextAreaElement).value).toBe('/LICENSE');
   });
 
   // Cycle 20: keyboard navigation — ArrowDown opens dropdown

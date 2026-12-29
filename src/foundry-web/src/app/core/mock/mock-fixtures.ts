@@ -350,6 +350,7 @@ export const REPOSITORIES: readonly Schemas['RepositorySummary'][] = [
     rebaseAfterRun: true,
     mergeWhenChecksPass: false,
     reviewPullRequests: true,
+    personMergedPaths: [],
     branchRulesUnavailableOnPlan: false,
     eligibility: { status: 'eligible', violations: [], reason: null, warnings: [] },
   },

@@ -1561,6 +1561,7 @@ export interface components {
             rebaseAfterRun?: null | boolean;
             mergeWhenChecksPass?: null | boolean;
             reviewPullRequests?: null | boolean;
+            personMergedPaths?: null | string[];
         };
         CreateRepositoryResponse: {
             repository: components["schemas"]["RepositorySummary"];
@@ -2248,6 +2249,7 @@ export interface components {
             branchRulesUnavailableOnPlan: boolean;
             /** Format: date-time */
             branchRulesWriteRefusedAt?: null | string;
+            personMergedPaths?: string[];
         };
         RepositoryWebhookInfo: {
             status: string;
@@ -2697,6 +2699,7 @@ export interface components {
             rebaseAfterRun?: null | boolean;
             mergeWhenChecksPass?: null | boolean;
             reviewPullRequests?: null | boolean;
+            personMergedPaths?: null | string[];
         };
         UpdateSelfImprovementRequestBody: {
             enabled: boolean;

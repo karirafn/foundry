@@ -405,10 +405,11 @@ internal sealed class MergeStep(
     }
 
     /// <summary>
-    /// Leaves a pull request that changes a CI file or an agent instruction file to a person (ADR 0100, ADR 0105): it
-    /// resolves <c>skipped(ci_files)</c> or <c>skipped(agent_files)</c> before the merge, and before Foundry marks a
+    /// Leaves a pull request that changes a CI file, an agent instruction file or a path on the repository's list of
+    /// paths a person merges to a person (ADR 0100, ADR 0105): it resolves <c>skipped(ci_files)</c>,
+    /// <c>skipped(agent_files)</c> or <c>skipped(person_merged_paths)</c> before the merge, and before Foundry marks a
     /// draft ready, which review entry does. A list the provider could not give in full counts as a CI file match,
-    /// and a CI file outranks an agent instruction file. The list must describe the pinned head, so a head that moved
+    /// and the reasons rank in that order. The list must describe the pinned head, so a head that moved
     /// resolves <c>skipped(head_moved)</c>, as the pinned merge would. A failed read is transient and counts against
     /// the merge's budget.
     /// </summary>
@@ -440,7 +441,12 @@ internal sealed class MergeStep(
             return Skipped(MergeSkipReasons.CiFiles);
         }
 
-        return AgentFiles.AnyIn(changed) ? Skipped(MergeSkipReasons.AgentFiles) : null;
+        if (AgentFiles.AnyIn(changed))
+        {
+            return Skipped(MergeSkipReasons.AgentFiles);
+        }
+
+        return repository.PersonMergedPaths.AnyIn(changed.Paths) ? Skipped(MergeSkipReasons.PersonMergedPaths) : null;
     }
 
     /// <summary>

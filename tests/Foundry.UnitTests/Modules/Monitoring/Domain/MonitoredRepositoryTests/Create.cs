@@ -47,6 +47,31 @@ public sealed class Create
     }
 
     [Fact]
+    public void WhenCreatedWithoutPersonMergedPaths_HasAnEmptyList()
+    {
+        // Act
+        MonitoredRepository repository = MonitoredRepository.Create(ValidSlug, "github.com", null).ValueOrThrow();
+
+        // Assert
+        repository.PersonMergedPaths.Entries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void WhenCreatedWithPersonMergedPaths_KeepsThem()
+    {
+        // Arrange
+        PersonMergedPaths paths = PersonMergedPaths.Create(["workers/roles/", "LICENSE"]).ValueOrThrow();
+
+        // Act
+        MonitoredRepository repository = MonitoredRepository.Create(
+                ValidSlug, "github.com", null, personMergedPaths: paths)
+            .ValueOrThrow();
+
+        // Assert
+        repository.PersonMergedPaths.Entries.ShouldBe(["workers/roles/", "LICENSE"]);
+    }
+
+    [Fact]
     public void WhenCreated_AssignsNewId()
     {
         // Arrange

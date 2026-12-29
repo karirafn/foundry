@@ -10,6 +10,7 @@ const MERGE_SKIPPED_REASON_LABELS: Record<string, string> = {
   catch_up_failed: 'catch-up failed',
   ci_files: 'changes CI files',
   agent_files: 'changes agent instructions',
+  person_merged_paths: 'changes paths you merge',
 };
 
 export function formatMergeSkippedReason(reason: string | null | undefined): string | null {

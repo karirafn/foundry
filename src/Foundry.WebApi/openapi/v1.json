@@ -5039,6 +5039,15 @@
               "null",
               "boolean"
             ]
+          },
+          "personMergedPaths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -8090,6 +8099,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "personMergedPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -10032,6 +10047,15 @@
               "null",
               "boolean"
             ]
+          },
+          "personMergedPaths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

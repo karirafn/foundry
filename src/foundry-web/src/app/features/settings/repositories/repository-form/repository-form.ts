@@ -36,6 +36,15 @@ const MIN_POLL_INTERVAL_MINUTES = 1;
 const MAX_POLL_INTERVAL_MINUTES = 1440;
 
 const DEFAULT_MAX_CONCURRENT_WORKERS = 1;
+
+/** One path per line; the server trims, drops blanks and duplicates, and validates each entry. */
+function parsePaths(text: string): string[] {
+  return text.split('\n').map(line => line.trim()).filter(line => line !== '');
+}
+
+function sameEntries(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((entry, i) => entry === right[i]);
+}
 const MIN_WORKER_LIMIT = 1;
 const MAX_WORKER_LIMIT = 20;
 
@@ -307,6 +316,27 @@ const MAX_WORKER_LIMIT = 20;
           </span>
         </div>
 
+        <div class="repository-form__field">
+          <label class="repository-form__field-label" for="repository-person-merged-paths">Paths only you merge</label>
+          <textarea
+            class="repository-form__textarea"
+            id="repository-person-merged-paths"
+            rows="6"
+            wrap="off"
+            spellcheck="false"
+            autocapitalize="off"
+            autocorrect="off"
+            aria-describedby="repository-person-merged-paths-hint"
+            placeholder="workers/entrypoint.sh&#10;deploy/"
+            [value]="_personMergedPathsText()"
+            [disabled]="saving()"
+            (input)="_personMergedPathsText.set($any($event.target).value)"
+          ></textarea>
+          <span class="repository-form__field-hint" id="repository-person-merged-paths-hint">
+            Foundry leaves a pull request that changes one of these to you, even when every check passes. One path per line, from the repository root. End a directory with /.
+          </span>
+        </div>
+
         @if (_isEditMode()) {
           <div class="repository-form__field">
             <div class="repository-form__checkbox-row">
@@ -384,6 +414,7 @@ export class RepositoryFormComponent implements OnInit {
   protected readonly _rebaseAfterRun: WritableSignal<boolean> = signal(true);
   protected readonly _mergeWhenChecksPass: WritableSignal<boolean> = signal(false);
   protected readonly _reviewPullRequests: WritableSignal<boolean> = signal(true);
+  protected readonly _personMergedPathsText: WritableSignal<string> = signal('');
   protected readonly _pickerOpen: WritableSignal<boolean> = signal(false);
   protected readonly _activeOptionIndex: WritableSignal<number> = signal(-1);
   protected readonly _filterText: WritableSignal<string> = signal('');
@@ -450,6 +481,7 @@ export class RepositoryFormComponent implements OnInit {
       rebaseAfterRun: this._rebaseAfterRun(),
       mergeWhenChecksPass: this._mergeWhenChecksPass(),
       reviewPullRequests: this._reviewPullRequests(),
+      personMergedPaths: parsePaths(this._personMergedPathsText()),
     };
   });
 
@@ -464,7 +496,8 @@ export class RepositoryFormComponent implements OnInit {
       || request.isActive !== saved.isActive
       || request.rebaseAfterRun !== saved.rebaseAfterRun
       || request.mergeWhenChecksPass !== saved.mergeWhenChecksPass
-      || request.reviewPullRequests !== saved.reviewPullRequests;
+      || request.reviewPullRequests !== saved.reviewPullRequests
+      || !sameEntries(request.personMergedPaths ?? [], saved.personMergedPaths ?? []);
   });
 
   protected readonly _canSave: Signal<boolean> = computed(() => {
@@ -515,6 +548,7 @@ export class RepositoryFormComponent implements OnInit {
       this._rebaseAfterRun.set(repo.rebaseAfterRun ?? true);
       this._mergeWhenChecksPass.set(repo.mergeWhenChecksPass ?? false);
       this._reviewPullRequests.set(repo.reviewPullRequests ?? true);
+      this._personMergedPathsText.set((repo.personMergedPaths ?? []).join('\n'));
     }
   }
 
@@ -614,6 +648,7 @@ export class RepositoryFormComponent implements OnInit {
       rebaseAfterRun: request.rebaseAfterRun,
       mergeWhenChecksPass: request.mergeWhenChecksPass,
       reviewPullRequests: request.reviewPullRequests,
+      personMergedPaths: request.personMergedPaths,
     };
     this.save.emit(create);
   }
