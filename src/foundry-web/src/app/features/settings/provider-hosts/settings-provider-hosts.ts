@@ -22,7 +22,7 @@ const RATE_BUDGET_FLOOR = 500;
   template: `
     <div class="general-settings">
       <section class="general-settings__section">
-        <h2 class="general-settings__section-title">Provider Rate Budget</h2>
+        <h2 class="general-settings__section-title">Provider rate budget</h2>
         <p class="general-settings__section-description">
           Current provider API request headroom. GitHub budgets show a health status relative to the
           configured floor ({{ RATE_BUDGET_FLOOR }} remaining). GitLab is recorded for visibility only — no floor is enforced.
@@ -31,7 +31,7 @@ const RATE_BUDGET_FLOOR = 500;
       </section>
 
       <section class="general-settings__section">
-        <h2 class="general-settings__section-title">Provider Hosts</h2>
+        <h2 class="general-settings__section-title">Provider hosts</h2>
         <p class="general-settings__section-description">
           Allowlist of self-hosted GitHub Enterprise and GitLab hostnames that workers may reach. Repositories on any other host are rejected before a token is sent.
         </p>
@@ -54,7 +54,9 @@ const RATE_BUDGET_FLOOR = 500;
             ></textarea>
             <span id="allowed-provider-hosts-hint" class="general-settings__field-hint">One bare hostname per line or comma-separated, e.g. git.example.com — no scheme, port, or path. Maximum 50 hostnames. Leave empty to allow only the public providers.</span>
           </div>
+        </div>
 
+        <div class="general-settings__save-footer">
           <div id="allowed-provider-hosts-error" role="alert" class="general-settings__save-error">{{ settingsService.saveHostsError() ?? '' }}</div>
 
           <div role="status" class="general-settings__save-success">{{ settingsService.saveHostsSuccess() ? 'Provider hosts saved successfully' : '' }}</div>
@@ -62,9 +64,9 @@ const RATE_BUDGET_FLOOR = 500;
           <button
             class="general-settings__save-btn"
             type="button"
-            [disabled]="settingsService.savingHosts()"
+            [disabled]="settingsService.savingHosts() || !_isHostsDirty()"
             (click)="saveHosts()"
-          >{{ settingsService.savingHosts() ? 'Saving...' : 'Save' }}</button>
+          >{{ settingsService.savingHosts() ? 'Saving…' : 'Save' }}</button>
         </div>
       </section>
     </div>
@@ -79,7 +81,7 @@ export class SettingsProviderHostsComponent implements UnsavedChanges {
   protected readonly _allowedHostsValue: WritableSignal<string> = signal('');
   private _hostsInitialized = false;
 
-  private readonly _isHostsDirty: Signal<boolean> = computed(() => {
+  protected readonly _isHostsDirty: Signal<boolean> = computed(() => {
     const hosts = this.settingsService.allowedProviderHosts();
     if (this.settingsService.settings() === null) {
       return false;
@@ -92,6 +94,14 @@ export class SettingsProviderHostsComponent implements UnsavedChanges {
       const hosts = this.settingsService.allowedProviderHosts();
       if (this.settingsService.settings() !== null && !this._hostsInitialized) {
         this._hostsInitialized = true;
+        this._allowedHostsValue.set(hosts.join('\n'));
+      }
+    });
+
+    // The field shows the saved list once a save lands, so a list typed with commas stops counting as changed.
+    effect(() => {
+      const hosts = this.settingsService.allowedProviderHosts();
+      if (this.settingsService.saveHostsSuccess()) {
         this._allowedHostsValue.set(hosts.join('\n'));
       }
     });

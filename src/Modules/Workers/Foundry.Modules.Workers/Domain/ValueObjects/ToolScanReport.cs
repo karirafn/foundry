@@ -30,6 +30,13 @@ public sealed record ToolScanReport
         new(tool, ScanStatus.Failed(reason), [], []);
 
     /// <summary>
+    /// A tool scanned at the reviewed commit with no findings, whose merge base was therefore not scanned: base
+    /// findings only mark head findings as pre-existing.
+    /// </summary>
+    public static ToolScanReport ScannedClean(DependencyScanTool tool) =>
+        new(tool, ScanStatus.Scanned, [], []);
+
+    /// <summary>
     /// Combines the tool's status at the merge base and at the reviewed commit: a failure at either fails the tool
     /// (the base's reason first); nothing to scan at both is not applicable; otherwise it scanned, and a commit with
     /// nothing to scan contributes no findings.

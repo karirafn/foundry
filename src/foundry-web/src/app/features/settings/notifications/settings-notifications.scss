@@ -1,0 +1,14 @@
+@use '../../../../styles/settings-form' as *;
+
+.general-settings {
+  @include settings-form-section;
+  @include settings-form-callout;
+
+  &__form {
+    @include settings-form-stack;
+  }
+
+  &__checkbox-label {
+    @include settings-form-checkbox-row;
+  }
+}

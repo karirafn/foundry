@@ -71,4 +71,33 @@ public sealed class TryParseScreenshots
         // Assert
         verdict.ShouldBeNull();
     }
+
+    private static ImplementVerdict? ParseWithPullRequestMember(string member) =>
+        ImplementVerdict.TryParse(JsonNode.Parse(
+            $$$"""{"friction":[],"outcome":"done","pullRequest":{"summary":"add page","changes":["Adds it."],"verification":["Ran it."],{{{member}}}}}""")!.AsObject());
+
+    [Fact]
+    public void AScreenshotsSkippedReason_IsKeptInTheDescription()
+    {
+        // Act
+        ImplementVerdict? verdict = ParseWithPullRequestMember(""" "screenshotsSkipped":"This run changed no rendered UI." """);
+
+        // Assert
+        verdict.ShouldNotBeNull().PullRequest.ShouldNotBeNull().Description.ShouldNotBeNull()
+            .ScreenshotsSkipped.ShouldBe("This run changed no rendered UI.");
+    }
+
+    [Fact]
+    public void NoScreenshotsSkippedReason_ReadsAsNone()
+    {
+        // Act
+        ImplementVerdict? verdict = Parse("[]");
+
+        // Assert
+        verdict.ShouldNotBeNull().PullRequest.ShouldNotBeNull().Description.ShouldNotBeNull().ScreenshotsSkipped.ShouldBeNull();
+    }
+
+    [Fact]
+    public void AScreenshotsSkippedReasonThatIsNotAString_MakesTheVerdictInvalid() =>
+        ParseWithPullRequestMember(""" "screenshotsSkipped":["no UI"] """).ShouldBeNull();
 }

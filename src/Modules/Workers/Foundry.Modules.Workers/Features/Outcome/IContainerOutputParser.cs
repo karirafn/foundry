@@ -8,11 +8,16 @@ internal interface IContainerOutputParser
 {
     ContainerOutputParseResult Parse(string? log);
 
+    /// <summary>
+    /// Summarises the log's result events: text, subtype and error flag come from the last one; duration and turns are
+    /// summed over all of them; cost and tokens come together from one event.
+    /// </summary>
     RunResultSummary? ParseRunResultSummary(string? log);
 
     /// <summary>
-    /// Returns the <c>structured_output</c> object of the log's last result event: the role's verdict
-    /// (ADR 0094), unvalidated. <see langword="null"/> when there is no result event or it carries no object.
+    /// Returns the <c>structured_output</c> object of the newest result event that carries one: the role's verdict
+    /// (ADR 0094), unvalidated. Newer result events without one are skipped. <see langword="null"/> when no result
+    /// event carries an object, or when the last result event has <c>is_error: true</c>.
     /// </summary>
     JsonObject? ParseStructuredOutput(string? log);
 
@@ -35,6 +40,12 @@ internal interface IContainerOutputParser
     /// <see langword="null"/> when no line is well formed.
     /// </summary>
     ClaudeSignaled? ParseClaudeSignaled(string? log);
+
+    /// <summary>
+    /// Whether <paramref name="containerOutput"/> holds the <c>FOUNDRY_ENTRYPOINT_END</c> line the entrypoint writes
+    /// whenever it ends by itself.
+    /// </summary>
+    bool HasEntrypointEnd(string? containerOutput);
 
     /// <summary>
     /// The plan usage the first and the last <c>rate_limit_event</c> in <paramref name="fullLog"/> reported;

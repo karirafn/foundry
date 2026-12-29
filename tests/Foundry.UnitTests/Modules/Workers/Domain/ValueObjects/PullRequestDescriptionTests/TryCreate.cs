@@ -13,8 +13,9 @@ public sealed class TryCreate
         string[]? verification = null,
         string? cause = null,
         string[]? attention = null,
-        string? notes = null) =>
-        new(cause, changes ?? ["Adds retry."], verification ?? ["dotnet test: 3 passed."], attention ?? [], notes);
+        string? notes = null,
+        string? screenshotsSkipped = null) =>
+        new(cause, changes ?? ["Adds retry."], verification ?? ["dotnet test: 3 passed."], attention ?? [], notes, screenshotsSkipped);
 
     [Fact]
     public void WhenEveryFieldIsWithinItsLimits_KeepsThemAll()
@@ -176,4 +177,173 @@ public sealed class TryCreate
         // Assert
         description.ShouldNotBeNull();
     }
+
+    [Fact]
+    public void WhenTheScreenshotsSkippedReasonIsWithinItsLimit_KeepsItTrimmed()
+    {
+        // Act
+        PullRequestDescription? description = PullRequestDescription.TryCreate(
+            Draft(screenshotsSkipped: new string('a', PullRequestDescription.ScreenshotsSkippedMaxLength - 1) + " "));
+
+        // Assert
+        description.ShouldNotBeNull().ScreenshotsSkipped.ShouldBe(new string('a', PullRequestDescription.ScreenshotsSkippedMaxLength - 1));
+    }
+
+    [Fact]
+    public void WhenNoScreenshotsSkippedReasonIsGiven_HasNone() =>
+        PullRequestDescription.TryCreate(Draft()).ShouldNotBeNull().ScreenshotsSkipped.ShouldBeNull();
+
+    [Theory]
+    [InlineData("Chromium failed\nto start")]
+    [InlineData("Chromium failed\rto start")]
+    public void WhenTheScreenshotsSkippedReasonSpansLines_ReturnsNull(string reason) =>
+        PullRequestDescription.TryCreate(Draft(screenshotsSkipped: reason)).ShouldBeNull();
+
+    [Fact]
+    public void WhenTheScreenshotsSkippedReasonIsOverItsLimit_ReturnsNull() =>
+        PullRequestDescription.TryCreate(Draft(screenshotsSkipped: new string('a', PullRequestDescription.ScreenshotsSkippedMaxLength + 1)))
+            .ShouldBeNull();
+
+    [Fact]
+    public void WhenTheScreenshotsSkippedReasonIsAnAttributionLine_DropsIt() =>
+        PullRequestDescription.TryCreate(Draft(screenshotsSkipped: "Co-Authored-By: Claude <noreply@anthropic.com>"))
+            .ShouldNotBeNull().ScreenshotsSkipped.ShouldBeNull();
+
+    private static RunPullRequestDescription WithAnswers(params (string Id, string Text)[] answers) =>
+        Draft() with { DescriptionItems = [.. answers.Select(answer => new RunDescriptionItemAnswer(answer.Id, answer.Text))] };
+
+    private static (string Id, string Text)[] Kept(PullRequestDescription? description) =>
+        [.. description.ShouldNotBeNull().DescriptionItems.Select(answer => (answer.Id.ToString(), answer.Text))];
+
+    [Fact]
+    public void WhenADraftHasNoAnswers_HasNone() =>
+        Kept(PullRequestDescription.TryCreate(Draft())).ShouldBeEmpty();
+
+    [Fact]
+    public void WhenAnswersAreWithinTheirLimits_KeepsThemTrimmedInIdOrder()
+    {
+        // Act
+        PullRequestDescription? description = PullRequestDescription.TryCreate(WithAnswers(
+            ("D3", "Ran `make smoke`.\n\nIt passed.\n"),
+            ("D1", new string('a', PullRequestDescription.DescriptionItemMaxLength))));
+
+        // Assert
+        Kept(description).ShouldBe([("D1", new string('a', PullRequestDescription.DescriptionItemMaxLength)), ("D3", "Ran `make smoke`.\n\nIt passed.")]);
+    }
+
+    [Theory]
+    [InlineData("D0")]
+    [InlineData("D9")]
+    [InlineData("1")]
+    public void WhenAnAnswerHasAnIdThatCannotBeListed_DropsIt(string id) =>
+        Kept(PullRequestDescription.TryCreate(WithAnswers((id, "Done."), ("D1", "Kept.")))).ShouldBe([("D1", "Kept.")]);
+
+    [Fact]
+    public void WhenAnIdIsAnsweredTwice_KeepsTheFirstAnswer() =>
+        Kept(PullRequestDescription.TryCreate(WithAnswers(("D1", "First."), ("D1", "Second.")))).ShouldBe([("D1", "First.")]);
+
+    [Theory]
+    [InlineData("  \n ")]
+    [InlineData("Co-Authored-By: Claude <noreply@anthropic.com>")]
+    public void WhenAnAnswerIsBlankOnceScrubbed_DropsIt(string text) =>
+        Kept(PullRequestDescription.TryCreate(WithAnswers(("D1", text)))).ShouldBeEmpty();
+
+    [Fact]
+    public void WhenAnAnswerIsOverItsLimit_ReturnsNull() =>
+        PullRequestDescription.TryCreate(WithAnswers(("D1", new string('a', PullRequestDescription.DescriptionItemMaxLength + 1)))).ShouldBeNull();
+
+    [Fact]
+    public void WhenThereAreMoreAnswersThanItems_ReturnsNull() =>
+        PullRequestDescription.TryCreate(WithAnswers(
+            [.. Enumerable.Range(1, PullRequestDescription.MaxDescriptionItems + 1).Select(number => ("D1", $"Answer {number}."))]))
+            .ShouldBeNull();
+    private static RunCriterionTests Entry(string id, string? noTest = null, params (string File, string Name)[] tests) =>
+        new(id, [.. tests.Select(test => new RunCriterionTest(test.File, test.Name))], noTest);
+
+    private static RunPullRequestDescription WithCriterionTests(params RunCriterionTests[] entries) =>
+        Draft() with { CriterionTests = entries };
+
+    private static string[] KeptCriteria(PullRequestDescription? description) =>
+        [.. description.ShouldNotBeNull().CriterionTests.Select(answer =>
+            $"{answer.Id}|{string.Join(';', answer.Tests.Select(test => test.File + "#" + test.Name))}|{answer.NoTest}")];
+
+    [Fact]
+    public void WhenADraftHasNoCriterionTests_HasNone() =>
+        KeptCriteria(PullRequestDescription.TryCreate(Draft())).ShouldBeEmpty();
+
+    [Fact]
+    public void WhenCriterionTestsAreWithinTheirLimits_KeepsThemTrimmedInIdOrder()
+    {
+        // Act
+        PullRequestDescription? description = PullRequestDescription.TryCreate(WithCriterionTests(
+            Entry("AC12", noTest: " A person checks the dashboard. "),
+            Entry("AC2", null, (" tests/A.cs ", " Retries "), ("tests/B.cs", "Logs"))));
+
+        // Assert
+        KeptCriteria(description).ShouldBe(["AC2|tests/A.cs#Retries;tests/B.cs#Logs|", "AC12||A person checks the dashboard."]);
+    }
+
+    [Theory]
+    [InlineData("AC0")]
+    [InlineData("AC41")]
+    [InlineData("D1")]
+    public void WhenAnEntryHasAnUnknownId_DropsIt(string id) =>
+        KeptCriteria(PullRequestDescription.TryCreate(WithCriterionTests(Entry(id, "No test."), Entry("AC1", "Kept."))))
+            .ShouldBe(["AC1||Kept."]);
+
+    [Fact]
+    public void WhenAnIdIsRepeated_KeepsTheFirstEntry() =>
+        KeptCriteria(PullRequestDescription.TryCreate(WithCriterionTests(Entry("AC1", "First."), Entry("AC1", "Second."))))
+            .ShouldBe(["AC1||First."]);
+
+    [Theory]
+    [InlineData("  ")]
+    [InlineData("Co-Authored-By: Claude <noreply@anthropic.com>")]
+    public void WhenAnEntryHasNeitherATestNorAReasonOnceScrubbed_DropsIt(string blank) =>
+        KeptCriteria(PullRequestDescription.TryCreate(WithCriterionTests(Entry("AC1", blank, (blank, "Name"), ("tests/A.cs", blank)))))
+            .ShouldBeEmpty();
+
+    [Fact]
+    public void WhenAnEntryHasNoTestsAndNoReason_DropsIt() =>
+        KeptCriteria(PullRequestDescription.TryCreate(WithCriterionTests(Entry("AC1")))).ShouldBeEmpty();
+
+    [Fact]
+    public void WhenThereAreMoreEntriesThanCriteria_ReturnsNull() =>
+        PullRequestDescription.TryCreate(WithCriterionTests(
+            [.. Enumerable.Range(1, PullRequestDescription.MaxCriterionTests + 1).Select(number => Entry("AC1", $"Reason {number}."))]))
+            .ShouldBeNull();
+
+    [Fact]
+    public void WhenAnEntryNamesTooManyTests_ReturnsNull() =>
+        PullRequestDescription.TryCreate(WithCriterionTests(Entry(
+            "AC1",
+            null,
+            [.. Enumerable.Range(1, PullRequestDescription.MaxTestsPerCriterion + 1).Select(number => ("tests/A.cs", $"Test{number}"))])))
+            .ShouldBeNull();
+
+    [Theory]
+    [InlineData(PullRequestDescription.TestFileMaxLength + 1, 1, 1)]
+    [InlineData(1, PullRequestDescription.TestNameMaxLength + 1, 1)]
+    [InlineData(1, 1, PullRequestDescription.NoTestMaxLength + 1)]
+    public void WhenAValueIsOverItsLimit_ReturnsNull(int fileLength, int nameLength, int noTestLength) =>
+        PullRequestDescription.TryCreate(WithCriterionTests(
+            Entry("AC1", new string('r', noTestLength), (new string('f', fileLength), new string('n', nameLength)))))
+            .ShouldBeNull();
+
+    [Fact]
+    public void WhenValuesAreAtTheirLimits_KeepsThem() =>
+        KeptCriteria(PullRequestDescription.TryCreate(WithCriterionTests(Entry(
+            "AC1",
+            new string('r', PullRequestDescription.NoTestMaxLength),
+            (new string('f', PullRequestDescription.TestFileMaxLength), new string('n', PullRequestDescription.TestNameMaxLength))))))
+            .ShouldHaveSingleItem();
+
+    [Theory]
+    [InlineData("tests/A.cs\nmore", "Name", "Reason")]
+    [InlineData("tests/A.cs", "Na\rme", "Reason")]
+    [InlineData("tests/A.cs", "Name", "Two\nlines")]
+    public void WhenAValueSpansLines_ReturnsNull(string file, string name, string noTest) =>
+        PullRequestDescription.TryCreate(WithCriterionTests(
+            Entry("AC1", noTest, (file, name))))
+            .ShouldBeNull();
 }

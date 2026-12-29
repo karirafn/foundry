@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Threading.Channels;
 
 using Foundry.Modules.Workers.Domain.Entities;
@@ -36,6 +37,8 @@ internal sealed class WorkerImageToolchainRecorder(
     TimeProvider timeProvider,
     ILogger<WorkerImageToolchainRecorder> logger) : BackgroundService, IWorkerImageToolchainRecorder
 {
+    private const string DocGenerationEntryAssemblyName = "GetDocument.Insider";
+
     internal static readonly ImageBuildRetryPolicy ProductionRetryPolicy = new(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(30));
 
     private readonly ImageBuildRetryPolicy _retryPolicy = ProductionRetryPolicy;
@@ -60,10 +63,18 @@ internal sealed class WorkerImageToolchainRecorder(
         _retryPolicy = retryPolicy;
     }
 
+    private static bool IsDocGeneration =>
+        Assembly.GetEntryAssembly()?.GetName().Name == DocGenerationEntryAssemblyName;
+
     public void ImageChanged() => _imageChanged.Writer.TryWrite(true);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (IsDocGeneration)
+        {
+            return;
+        }
+
         int failedAttempts = 0;
 
         while (!stoppingToken.IsCancellationRequested)

@@ -55,7 +55,7 @@ public sealed class ImageBuildGate : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenImageBuildStatusIsIdle_DispatchesWorkerCapacityAvailable()
+    public async Task WhenImageBuildStatusIsIdleAndWorkWaits_DispatchesWorkerCapacityAvailable()
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
@@ -156,9 +156,6 @@ public sealed class ImageBuildGate : WorkerDispatchServiceTestBase
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
 
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)

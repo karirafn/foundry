@@ -500,7 +500,7 @@ describe('IssuePageComponent', () => {
 
     // Assert
     httpMock.expectOne('/api/issues/f');
-    expect(el.querySelector('fd-pane-status [role="alert"]')?.textContent).toContain('Failed to load issue details');
+    expect(el.querySelector('fd-pane-status [role="alert"]')?.textContent).toContain("Couldn't load the issue.");
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500 }));
   });
 

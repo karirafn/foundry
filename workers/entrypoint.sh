@@ -767,6 +767,20 @@ if [[ "$(id -u)" -eq 0 ]]; then
     exec setpriv --reuid=node --regid=node --init-groups --inh-caps=-all "$0" "$@"
 fi
 
+# on_exit — removes the run's temp directory, then writes the end line as the
+# last stderr line and keeps the exit status.  Foundry reads a 255 exit without
+# the end line as a host or Docker stop that cut the container off, so every
+# end of the non-root phase must write it; bash keeps one EXIT handler, so the
+# cleanup lives here too.
+# shellcheck disable=SC2329 # invoked by the EXIT trap below.
+on_exit() {
+    local status=$?
+    rm -rf "${CLAUDE_TMP_DIR:-}" || true
+    echo "FOUNDRY_ENTRYPOINT_END status=$status" >&2
+    exit "$status"
+}
+trap on_exit EXIT
+
 # Non-root phase: before any other work, prove the root phase ran.
 verify_managed_settings "$MANAGED_SETTINGS_FILE" || exit 1
 
@@ -967,7 +981,7 @@ fi
 is_transient_api_error() {
     local output="$1"
 
-    # Extract the last result event line — mirrors ExtractLastResultLine in
+    # Extract the last result event line — mirrors the last result event Parse reads in
     # ContainerOutputParser.cs.  The "type" key is not necessarily first in
     # the object, so match it anywhere on a line that starts with '{'.
     local last_json_line
@@ -1034,6 +1048,8 @@ prepare_language_plugins "$WORKER_LANGUAGES_DIR" "$WORKSPACE_DIR"
 # uncommitted non-ignored changes and writes the run's commits to
 # $HANDOFF_DIR/out/run.bundle, which the Publisher pushes.  Only runs with a
 # branch (full-capability implement runs) do this; restricted runs have none.
+# While claude runs, checkpoints (below) keep a recent bundle there for a run
+# that never reaches finalize_run.
 #
 # Nothing here may change the run's exit status: every problem is a warning
 # on stderr and the entrypoint still exits with claude's status.
@@ -1066,13 +1082,46 @@ sweep_work_tree() {
     echo "Swept uncommitted changes into one commit" >&2
 }
 
+# run_range_exclusions — sets RUN_RANGE_EXCLUSIONS to the refs a Run bundle
+# excludes: origin/<branch> when the base bundle carried the branch, then
+# origin/HEAD.  Excluding origin/HEAD keeps every default-branch commit the run
+# merged or rebased onto out of the bundle.
+run_range_exclusions() {
+    RUN_RANGE_EXCLUSIONS=()
+    if workspace_git rev-parse --verify --quiet "refs/remotes/origin/${BRANCH_NAME}^{commit}" > /dev/null; then
+        RUN_RANGE_EXCLUSIONS+=("refs/remotes/origin/$BRANCH_NAME")
+    fi
+    RUN_RANGE_EXCLUSIONS+=(refs/remotes/origin/HEAD)
+}
+
+# replace_run_bundle <range...> — writes a bundle of <range> to
+# $HANDOFF_DIR/out/run.bundle so that a reader sees the old bundle or the new
+# one, never a partial one, also after a power loss: written beside its final
+# name, flushed, renamed over it, then the directory flushed (rename(2) is
+# atomic within one file system, but only a synced directory makes it durable).
+# World-readable, because the Publisher runs as another user.  Prints nothing of
+# its own; on failure the temp file is removed and the old bundle stays.
+replace_run_bundle() {
+    local out_dir="$HANDOFF_DIR/out"
+    local bundle_tmp
+    mkdir -p "$out_dir" 2> /dev/null || true
+    bundle_tmp="$(mktemp "$out_dir/.run.bundle.XXXXXX")" || return 1
+    if ! workspace_git bundle create --quiet "$bundle_tmp" "$@" >&2 \
+        || ! chmod 0644 "$bundle_tmp" \
+        || ! sync "$bundle_tmp" \
+        || ! mv -f "$bundle_tmp" "$out_dir/run.bundle"; then
+        rm -f "$bundle_tmp"
+        return 1
+    fi
+    # The new bundle is in place; a failed flush leaves nothing to roll back.
+    sync "$out_dir" 2> /dev/null || true
+}
+
 # write_run_bundle — writes $HANDOFF_DIR/out/run.bundle holding exactly the Run
 # commits: HEAD --not origin/<branch> origin/HEAD, or HEAD --not origin/HEAD for
-# a Fresh run whose branch is not in the base bundle.  Excluding origin/HEAD
-# keeps every default-branch commit the run merged or rebased onto out of the
-# bundle.  No bundle is written (and any stale one is removed) when the range is
-# empty.  Written beside its final name and renamed, so the Publisher never reads
-# a partial bundle; world-readable, because the Publisher runs as another user.
+# a Fresh run whose branch is not in the base bundle.  It replaces any
+# checkpoint.  No bundle is written (and any stale one is removed) when the
+# range is empty.
 write_run_bundle() {
     local out_dir="$HANDOFF_DIR/out"
     local bundle="$out_dir/run.bundle"
@@ -1087,11 +1136,8 @@ write_run_bundle() {
         return 1
     fi
 
-    local range=(HEAD --not)
-    if workspace_git rev-parse --verify --quiet "refs/remotes/origin/${BRANCH_NAME}^{commit}" > /dev/null; then
-        range+=("refs/remotes/origin/$BRANCH_NAME")
-    fi
-    range+=(refs/remotes/origin/HEAD)
+    run_range_exclusions
+    local range=(HEAD --not "${RUN_RANGE_EXCLUSIONS[@]}")
 
     local count
     if ! count="$(workspace_git rev-list --count "${range[@]}")" || [[ ! "$count" =~ ^[0-9]+$ ]]; then
@@ -1103,19 +1149,174 @@ write_run_bundle() {
         return 0
     fi
 
-    local bundle_tmp
-    if ! bundle_tmp="$(mktemp "$out_dir/.run.bundle.XXXXXX")"; then
-        echo "WARNING: could not create a temp file in $out_dir; no run bundle written" >&2
-        return 1
-    fi
-    if ! workspace_git bundle create --quiet "$bundle_tmp" "${range[@]}" >&2 \
-        || ! chmod 0644 "$bundle_tmp" \
-        || ! mv -f "$bundle_tmp" "$bundle"; then
-        rm -f "$bundle_tmp"
+    if ! replace_run_bundle "${range[@]}"; then
         echo "WARNING: writing the run bundle failed; no run bundle written" >&2
         return 1
     fi
     echo "Run bundle: ${count} commit(s)" >&2
+}
+
+# ---------------------------------------------------------------------------
+# Checkpoints.  A hard kill (OOM, SIGKILL, a host crash) never reaches
+# finalize_run, so while claude runs a background loop rewrites out/run.bundle
+# every CHECKPOINT_INTERVAL_SECONDS from a snapshot of the work tree.  The
+# snapshot goes through a copy of the index and a commit no branch points at,
+# so the agent's HEAD, branch, index and work tree are never touched.  Its tip
+# is refs/foundry/checkpoint, which the Publisher takes as a bundle's single
+# tip.  finalize_run's bundle replaces the checkpoint at a normal end.
+# ---------------------------------------------------------------------------
+readonly CHECKPOINT_REF="refs/foundry/checkpoint"
+readonly CHECKPOINT_COMMIT_MESSAGE="wip: checkpoint of an unfinished run"
+readonly CHECKPOINT_INTERVAL_SECONDS="${FOUNDRY_CHECKPOINT_INTERVAL_SECONDS:-600}"
+CHECKPOINT_LOOP_PID=""
+
+# workspace_operation_in_progress <git_dir> — true while a rebase, merge,
+# cherry-pick or revert is half done, when the work tree may hold conflict
+# markers and HEAD may not be on the run's branch.
+workspace_operation_in_progress() {
+    local git_dir="$1" marker
+    for marker in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do
+        if [[ -e "$git_dir/$marker" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# write_checkpoint — snapshots the work tree onto $CHECKPOINT_REF and writes it
+# as out/run.bundle.  Skipped, leaving the previous bundle, during a rebase,
+# merge or cherry-pick, when the range has no commits and the tree is clean, or
+# when nothing changed since the last checkpoint.  A failing step prints one
+# warning and returns 1, leaving the previous bundle and checkpoint ref.
+write_checkpoint() {
+    local git_dir
+    if ! git_dir="$(workspace_git rev-parse --absolute-git-dir 2> /dev/null)"; then
+        echo "WARNING: checkpoint skipped: could not find the workspace's git directory" >&2
+        return 1
+    fi
+    if workspace_operation_in_progress "$git_dir"; then
+        echo "Checkpoint: skipped (a rebase, merge or cherry-pick is in progress)" >&2
+        return 0
+    fi
+
+    local head head_tree
+    if ! head="$(workspace_git rev-parse --verify --quiet 'HEAD^{commit}')" \
+        || ! head_tree="$(workspace_git rev-parse --verify --quiet 'HEAD^{tree}')"; then
+        echo "WARNING: checkpoint skipped: could not read HEAD" >&2
+        return 1
+    fi
+
+    # git writes its index through a lock file and a rename, so the copy is the
+    # old index or the new one.  git add on the copy rehashes only changed files.
+    local index_copy="$CLAUDE_TMP_DIR/checkpoint-index" tree
+    rm -f "$index_copy"
+    if [[ -e "$git_dir/index" ]] && ! cp "$git_dir/index" "$index_copy" 2> /dev/null; then
+        echo "WARNING: checkpoint skipped: could not copy the index" >&2
+        return 1
+    fi
+    if ! GIT_INDEX_FILE="$index_copy" workspace_git add -A > /dev/null 2>&1 \
+        || ! tree="$(GIT_INDEX_FILE="$index_copy" workspace_git write-tree 2> /dev/null)"; then
+        rm -f "$index_copy"
+        echo "WARNING: checkpoint skipped: could not snapshot the work tree" >&2
+        return 1
+    fi
+    rm -f "$index_copy"
+
+    local previous=""
+    previous="$(workspace_git rev-parse --verify --quiet "${CHECKPOINT_REF}^{commit}")" || previous=""
+
+    local tip
+    if [[ "$tree" == "$head_tree" ]]; then
+        if [[ "$previous" == "$head" ]]; then
+            echo "Checkpoint: skipped (no change since the last checkpoint)" >&2
+            return 0
+        fi
+        tip="$head"
+    else
+        # Commit ids differ on every commit-tree (timestamps), so the snapshot is
+        # compared by its tree and parent.
+        if [[ -n "$previous" ]] \
+            && [[ "$(workspace_git rev-parse --verify --quiet "${previous}^{tree}")" == "$tree" ]] \
+            && [[ "$(workspace_git rev-parse --verify --quiet "${previous}^1")" == "$head" ]]; then
+            echo "Checkpoint: skipped (no change since the last checkpoint)" >&2
+            return 0
+        fi
+        if ! tip="$(workspace_git -c user.name="Foundry Worker" -c user.email=foundry-worker@foundry.invalid \
+            commit-tree "$tree" -p "$head" -m "$CHECKPOINT_COMMIT_MESSAGE" 2> /dev/null)"; then
+            echo "WARNING: checkpoint skipped: could not commit the snapshot" >&2
+            return 1
+        fi
+    fi
+
+    run_range_exclusions
+    local count
+    if ! count="$(workspace_git rev-list --count "$tip" --not "${RUN_RANGE_EXCLUSIONS[@]}" 2> /dev/null)" \
+        || [[ ! "$count" =~ ^[0-9]+$ ]]; then
+        echo "WARNING: checkpoint skipped: could not count the run's commits" >&2
+        return 1
+    fi
+    if (( count == 0 )); then
+        echo "Checkpoint: skipped (no run commits)" >&2
+        return 0
+    fi
+
+    if ! workspace_git update-ref "$CHECKPOINT_REF" "$tip" 2> /dev/null; then
+        echo "WARNING: checkpoint skipped: could not update $CHECKPOINT_REF" >&2
+        return 1
+    fi
+    if ! replace_run_bundle "$CHECKPOINT_REF" --not "${RUN_RANGE_EXCLUSIONS[@]}" 2> /dev/null; then
+        # Put the ref back, so the next checkpoint does not take this unwritten
+        # snapshot for the bundle on disk and skip.
+        if [[ -n "$previous" ]]; then
+            workspace_git update-ref "$CHECKPOINT_REF" "$previous" 2> /dev/null || true
+        else
+            workspace_git update-ref -d "$CHECKPOINT_REF" 2> /dev/null || true
+        fi
+        echo "WARNING: checkpoint skipped: writing the checkpoint bundle failed; the previous bundle stays" >&2
+        return 1
+    fi
+    echo "Checkpoint: ${count} commit(s)" >&2
+}
+
+# start_checkpoint_loop — for a run with a branch, writes a checkpoint every
+# CHECKPOINT_INTERVAL_SECONDS in the background.  Sets CHECKPOINT_LOOP_PID.  A
+# TERM ends its sleep at once, but lets a checkpoint being written finish, so no
+# half-written temp file or moved ref is left for finalize_run.
+start_checkpoint_loop() {
+    if [[ -z "${BRANCH_NAME:-}" ]]; then
+        return 0
+    fi
+    (
+        stopping=""
+        sleeper=""
+        trap 'stopping=yes; kill "${sleeper:-}" 2> /dev/null || true' TERM
+        while [[ -z "$stopping" ]]; do
+            sleep "$CHECKPOINT_INTERVAL_SECONDS" &
+            sleeper=$!
+            # A TERM that came before $! was set found no sleep to kill.
+            if [[ -n "$stopping" ]]; then
+                kill "$sleeper" 2> /dev/null || true
+                break
+            fi
+            wait "$sleeper" || true
+            sleeper=""
+            if [[ -n "$stopping" ]]; then
+                break
+            fi
+            write_checkpoint || true
+        done
+        exit 0
+    ) &
+    CHECKPOINT_LOOP_PID=$!
+}
+
+# end_checkpoint_loop — stops the checkpoint loop and waits for it, so
+# finalize_run never races a checkpoint.
+end_checkpoint_loop() {
+    [[ -n "$CHECKPOINT_LOOP_PID" ]] || return 0
+    kill -TERM "$CHECKPOINT_LOOP_PID" 2> /dev/null || true
+    wait "$CHECKPOINT_LOOP_PID" 2> /dev/null || true
+    CHECKPOINT_LOOP_PID=""
 }
 
 # finalize_run — the sweep then the bundle, for runs with a branch only.
@@ -1143,8 +1344,8 @@ finalize_run() {
 # once the reader sees a result event followed by no stdout line for
 # CLAUDE_POST_RESULT_IDLE_SECONDS, it stops claude's process group (TERM, then
 # KILL after CLAUDE_STOP_TIMEOUT_SECONDS) and the run exits with the status the
-# LAST result reports: 0 for "is_error": false, otherwise 1 — the same result
-# whose structured_output RunVerdictReader reads.  Any later stream line (a
+# LAST result reports: 0 for "is_error": false, otherwise 1.  RunVerdictReader
+# reads the verdict from the newest result that carries a structured_output.  Any later stream line (a
 # finished background task starting a new turn) cancels the timer; only the
 # next result starts it again.  A run that never writes a result is left to
 # Foundry's TimeoutMinutes.  claude runs in its own process group (setsid) so
@@ -1181,8 +1382,13 @@ CLAUDE_STDOUT_FIFO="$CLAUDE_TMP_DIR/stdout.fifo"
 # Written by the reader when the idle stop fires: the exit status the last
 # result reports.
 CLAUDE_IDLE_STOP_STATUS_FILE="$CLAUDE_TMP_DIR/idle-stop-status"
+# Written by the run-limit watchdog when it stops claude.
+CLAUDE_LIMIT_STOP_FILE="$CLAUDE_TMP_DIR/limit-stop"
 CLAUDE_PID=""
-trap 'rm -rf "${CLAUDE_TMP_DIR:-}"' EXIT
+# Seconds a run_claude call may take before its watchdog stops claude's process
+# group; empty for no limit.  Set only around the description resume.
+CLAUDE_RUN_LIMIT_SECONDS=""
+CLAUDE_WATCHDOG_PID=""
 
 # result_exit_status <line> — prints 0 or 1 when <line> is a JSON result event
 # (0 when its "is_error" is false), and nothing for any other line, JSON or not.
@@ -1360,15 +1566,50 @@ report_language_rules() {
         "$(join_names "${loaded[@]}")" "$(join_names "${LANGUAGE_SKILLS_LOADED[@]}")" "$(join_names "${failed[@]}")" >&2
 }
 
+# start_claude_watchdog <pgid> <seconds> — in the background, stops claude's
+# process group once <seconds> pass with claude still alive, and records the stop
+# in CLAUDE_LIMIT_STOP_FILE.  Sets CLAUDE_WATCHDOG_PID.  A TERM before the limit
+# ends the watchdog and its sleep together, so no orphaned sleep keeps the
+# container's output open.
+start_claude_watchdog() {
+    local pgid="$1" seconds="$2"
+    (
+        sleeper=""
+        trap 'kill "${sleeper:-}" 2> /dev/null; exit 0' TERM
+        sleep "$seconds" &
+        sleeper=$!
+        wait "$sleeper"
+        trap - TERM
+        if kill -0 "$pgid" 2> /dev/null; then
+            echo "claude still running after the ${seconds}s limit; stopping it" >&2
+            : > "$CLAUDE_LIMIT_STOP_FILE"
+            stop_claude_group "$pgid"
+        fi
+    ) &
+    CLAUDE_WATCHDOG_PID=$!
+}
+
+# end_claude_watchdog — once claude has exited: waits for a watchdog that fired,
+# so its stop reaches claude's background tasks, or ends one that did not.
+end_claude_watchdog() {
+    [[ -n "$CLAUDE_WATCHDOG_PID" ]] || return 0
+    if [[ ! -e "$CLAUDE_LIMIT_STOP_FILE" ]]; then
+        kill -TERM "$CLAUDE_WATCHDOG_PID" 2> /dev/null || true
+    fi
+    wait "$CLAUDE_WATCHDOG_PID" 2> /dev/null || true
+    CLAUDE_WATCHDOG_PID=""
+}
+
 # run_claude <args...> — runs claude with <args> in its own process group, its
 # stdout copied to the container log and CLAUDE_OUTPUT_FILE, and sets
 # CLAUDE_STATUS to its exit status, or to the last result's status when the
 # post-result idle stop ended it.  When claude died from a signal and the idle
 # stop did not end it, it also writes the FOUNDRY_CLAUDE_SIGNALED marker.
 # For roles that carry Language Rules it adds the call's Language Skill loads
-# to LANGUAGE_SKILLS_LOADED.
+# to LANGUAGE_SKILLS_LOADED.  With CLAUDE_RUN_LIMIT_SECONDS set, a watchdog
+# stops claude once that many seconds pass.
 run_claude() {
-    rm -f "$CLAUDE_STDOUT_FIFO" "$CLAUDE_IDLE_STOP_STATUS_FILE"
+    rm -f "$CLAUDE_STDOUT_FIFO" "$CLAUDE_IDLE_STOP_STATUS_FILE" "$CLAUDE_LIMIT_STOP_FILE"
     mkfifo "$CLAUDE_STDOUT_FIFO"
     # A background job is never a process group leader in this non-interactive
     # shell, so setsid execs claude in place: its PID is its process group ID.
@@ -1376,9 +1617,15 @@ run_claude() {
     CLAUDE_PID=$!
     watch_claude_output "$CLAUDE_PID" < "$CLAUDE_STDOUT_FIFO" &
     local reader_pid=$!
+    if [[ -n "$CLAUDE_RUN_LIMIT_SECONDS" ]]; then
+        start_claude_watchdog "$CLAUDE_PID" "$CLAUDE_RUN_LIMIT_SECONDS"
+    fi
+    start_checkpoint_loop
     CLAUDE_STATUS=0
     wait "$CLAUDE_PID" || CLAUDE_STATUS=$?
     CLAUDE_PID=""
+    end_checkpoint_loop
+    end_claude_watchdog
     wait "$reader_pid" || true
     if [[ -s "$CLAUDE_IDLE_STOP_STATUS_FILE" ]]; then
         CLAUDE_STATUS="$(cat "$CLAUDE_IDLE_STOP_STATUS_FILE")"
@@ -1407,10 +1654,275 @@ on_sigterm() {
         wait "$CLAUDE_PID" 2> /dev/null || true
         kill "$watchdog_pid" 2> /dev/null || true
     fi
+    if [[ -n "$CLAUDE_WATCHDOG_PID" ]]; then
+        kill -TERM "$CLAUDE_WATCHDOG_PID" 2> /dev/null || true
+    fi
+    end_checkpoint_loop
     finalize_run
     exit 143
 }
 trap on_sigterm TERM
+
+# ---------------------------------------------------------------------------
+# End-of-run description check.  Review sends a run back when its pull request
+# description lacks something the run owed, and each round costs a revision run.
+# So once a branch run whose role has a verdict schema has exited 0 (after any
+# transient-error resume), the entrypoint reads its winning verdict and lists
+# these gaps, in this order:
+#   no_verdict           no result event carries a structured_output object, or
+#                        the last result is an error
+#   no_screenshots       WORKER_OWES_SCREENSHOTS=1, outcome done, no listed
+#                        screenshot and no screenshotsSkipped
+#   unusable_screenshot  outcome done and a listed file is missing, not a regular
+#                        file, not a PNG or over 10 MiB (the Publisher's rules)
+# A needs_input verdict has no gaps.  On a gap it writes one
+# FOUNDRY_DESCRIPTION_CHECK line and resumes the session ONCE with "claude -c"
+# and a prompt naming the gaps, unless less than
+# DESCRIPTION_RESUME_MIN_SECONDS_LEFT of WORKER_TIMEOUT_MINUTES remain.  The
+# resume is stopped after DESCRIPTION_RESUME_SECONDS.  A resume that exits 0
+# with a last result whose is_error is false stands; on any other end the last
+# result line from before it is printed again, byte for byte, so Foundry reads
+# the run as if there had been no resume.  The run is never failed for a gap:
+# what is still missing is named in the pull request and judged by review.
+# Code decides whether to resume and the agent supplies the content (ADR 0094).
+# ---------------------------------------------------------------------------
+readonly DESCRIPTION_RESUME_SECONDS="${FOUNDRY_DESCRIPTION_RESUME_SECONDS:-900}"
+# A resume can take DESCRIPTION_RESUME_SECONDS plus the stop and the sweep, so it
+# starts only when Foundry's timeout leaves room for all of them.
+readonly DESCRIPTION_RESUME_MIN_SECONDS_LEFT=1200
+# Mirrors the Publisher's SCREENSHOT_MAX_BYTES and PNG_SIGNATURE
+# (workers/publisher/publisher.sh).
+readonly SCREENSHOT_MAX_BYTES=10485760
+readonly PNG_SIGNATURE=89504e470d0a1a0a
+DESCRIPTION_GAPS=()
+DESCRIPTION_GAP_LINES=()
+
+# winning_verdict <stream_json_file> — prints the run's verdict as compact JSON:
+# the structured_output object of the newest result event that carries one,
+# unless the last result event is an error.  Prints nothing when there is none.
+# Mirrors ContainerOutputParser.ParseStructuredOutput.
+winning_verdict() {
+    jq -nrcR '
+        [inputs | fromjson? | select(type == "object" and .type == "result")] as $results
+        | if ($results | length) == 0 or $results[-1].is_error == true then empty
+          else [$results[] | .structured_output | objects] | last // empty end
+    ' < "$1" 2> /dev/null || true
+}
+
+# last_result_line <stream_json_file> — prints the last result event line exactly
+# as claude wrote it; nothing when there is none.
+last_result_line() {
+    jq -nrR '
+        reduce (inputs | . as $line | fromjson? | select(type == "object" and .type == "result") | $line) as $line
+            (null; $line)
+        | strings
+    ' < "$1" 2> /dev/null || true
+}
+
+# screenshot_problem <name> — why the listed screenshot <name> under
+# $HANDOFF_DIR/out/screenshots/ is unusable; nothing when it is usable.
+screenshot_problem() {
+    local path="$HANDOFF_DIR/out/screenshots/$1"
+    if [[ ! -e "$path" && ! -L "$path" ]]; then
+        printf 'missing'
+    elif [[ -L "$path" || ! -f "$path" ]]; then
+        printf 'not a regular file'
+    elif [[ "$(head -c 8 -- "$path" | od -An -tx1 | tr -d ' \n')" != "$PNG_SIGNATURE" ]]; then
+        printf 'not a PNG'
+    elif (( $(wc -c < "$path") > SCREENSHOT_MAX_BYTES )); then
+        printf 'over 10 MiB'
+    fi
+}
+
+# test_file_problem — prints why the criterion test file $1, relative to the
+# checkout, cannot be the file a test lives in; prints nothing when it can.
+test_file_problem() {
+    local file="$1" resolved root
+    if [[ "$file" == /* ]]; then
+        printf 'an absolute path'
+    elif [[ "$file" =~ (^|/)\.\.(/|$) ]]; then
+        printf 'a path with a .. segment'
+    elif [[ ! -f "$WORKSPACE_DIR/$file" ]]; then
+        printf 'not a regular file in the checkout'
+    else
+        resolved="$(realpath -e -- "$WORKSPACE_DIR/$file" 2>/dev/null)"
+        root="$(realpath -e -- "$WORKSPACE_DIR" 2>/dev/null)"
+        if [[ -z "$resolved" || -z "$root" || "$resolved" != "$root"/* ]]; then
+            printf 'outside the checkout'
+        fi
+    fi
+}
+
+# check_description — fills DESCRIPTION_GAPS with the gap names the run's
+# verdict in CLAUDE_OUTPUT_FILE leaves, and DESCRIPTION_GAP_LINES with one prompt
+# line per gap (one per unusable file, per unanswered description item and per
+# unanswered criterion).
+check_description() {
+    DESCRIPTION_GAPS=()
+    DESCRIPTION_GAP_LINES=()
+    local verdict
+    verdict="$(winning_verdict "$CLAUDE_OUTPUT_FILE")"
+    if [[ -z "$verdict" ]]; then
+        DESCRIPTION_GAPS+=(no_verdict)
+        DESCRIPTION_GAP_LINES+=("- No verdict: the run ended without the structured verdict the verdict schema asks for.")
+        return 0
+    fi
+    if [[ "$(jq -r '.outcome | strings' <<< "$verdict")" != "done" ]]; then
+        return 0
+    fi
+
+    local -a files=()
+    local file
+    while IFS= read -r file; do
+        files+=("$file")
+    done < <(jq -r '.pullRequest.screenshots? | arrays | .[] | .file? | strings' <<< "$verdict")
+    local skipped
+    skipped="$(jq -r '.pullRequest.screenshotsSkipped? | strings' <<< "$verdict")"
+    local shots_dir="$HANDOFF_DIR/out/screenshots/"
+
+    if [[ "${WORKER_OWES_SCREENSHOTS:-}" == "1" && ${#files[@]} -eq 0 && -z "$skipped" ]]; then
+        DESCRIPTION_GAPS+=(no_screenshots)
+        DESCRIPTION_GAP_LINES+=("- No screenshots: this run owes the screenshot set the system prompt describes, but pullRequest.screenshots lists none and pullRequest.screenshotsSkipped is empty. Take the screenshots, write them to $shots_dir and list them. If you cannot, set screenshotsSkipped to the step that failed, or to say that this run changed no rendered UI.")
+    fi
+
+    local problem unusable=""
+    for file in "${files[@]}"; do
+        problem="$(screenshot_problem "$file")"
+        [[ -n "$problem" ]] || continue
+        unusable=1
+        DESCRIPTION_GAP_LINES+=("- Unusable screenshot $file: $problem. Write it to $shots_dir as a PNG of at most 10 MiB, or remove it from pullRequest.screenshots.")
+    done
+    if [[ -n "$unusable" ]]; then
+        DESCRIPTION_GAPS+=(unusable_screenshot)
+    fi
+
+    # Item Dn is the n-th description item triage listed; a count outside 1-8 is not one dispatch sends.
+    local items="${WORKER_DESCRIPTION_ITEMS:-}" id n missing=""
+    if [[ "$items" =~ ^[1-8]$ ]]; then
+        for ((n = 1; n <= items; n++)); do
+            id="D$n"
+            if jq -e --arg id "$id" \
+                '[.pullRequest.descriptionItems? | arrays | .[] | objects | select(.id == $id and ((.text | strings | length) > 0))] | length > 0' \
+                <<< "$verdict" > /dev/null; then
+                continue
+            fi
+            missing=1
+            DESCRIPTION_GAP_LINES+=("- Missing description item $id: answer it in pullRequest.descriptionItems as the system prompt lists it, or say plainly why it could not be done.")
+        done
+    fi
+    if [[ -n "$missing" ]]; then
+        DESCRIPTION_GAPS+=(missing_description_item)
+    fi
+
+    # Criterion ACn is the n-th acceptance criterion the system prompt lists; a count outside 1-40 is not one dispatch sends.
+    local criteria="${WORKER_CRITERIA:-}" unanswered=""
+    if [[ "$criteria" =~ ^([1-9]|[1-3][0-9]|40)$ ]]; then
+        for ((n = 1; n <= criteria; n++)); do
+            id="AC$n"
+            if jq -e --arg id "$id" \
+                '[.pullRequest.criterionTests? | arrays | .[] | objects | select(.id == $id)
+                  | select(([.tests? | arrays | .[] | objects | select((.file | strings | length) > 0 and (.name | strings | length) > 0)] | length) > 0
+                      or ((.noTest | strings | test("\\S")) // false))] | length > 0' \
+                <<< "$verdict" > /dev/null; then
+                continue
+            fi
+            unanswered=1
+            DESCRIPTION_GAP_LINES+=("- Missing test for criterion $id: name the tests that cover it in pullRequest.criterionTests, or say in noTest why no test does.")
+        done
+    fi
+    if [[ -n "$unanswered" ]]; then
+        DESCRIPTION_GAPS+=(missing_criterion_test)
+    fi
+
+    # Any listed file is checked, as listed screenshots are, whether or not the run was asked for criterion tests.
+    local -a test_files=()
+    while IFS= read -r file; do
+        test_files+=("$file")
+    done < <(jq -r '[.pullRequest.criterionTests? | arrays | .[] | objects | .tests? | arrays | .[] | objects | .file? | strings] | unique | .[]' <<< "$verdict")
+    local unusable_tests=""
+    for file in "${test_files[@]}"; do
+        problem="$(test_file_problem "$file")"
+        [[ -n "$problem" ]] || continue
+        unusable_tests=1
+        DESCRIPTION_GAP_LINES+=("- Unusable test file $file: $problem. Give the test's file relative to the repository root, or remove it from pullRequest.criterionTests.")
+    done
+    if [[ -n "$unusable_tests" ]]; then
+        DESCRIPTION_GAPS+=(unusable_test_file)
+    fi
+}
+
+# description_resume_has_time — succeeds when at least
+# DESCRIPTION_RESUME_MIN_SECONDS_LEFT of the run's WORKER_TIMEOUT_MINUTES remain,
+# counted from the entrypoint's start.  A missing or malformed timeout allows no
+# resume.
+description_resume_has_time() {
+    local minutes="${WORKER_TIMEOUT_MINUTES:-}"
+    [[ "$minutes" =~ ^[1-9][0-9]{0,5}$ ]] || return 1
+    (( minutes * 60 - SECONDS >= DESCRIPTION_RESUME_MIN_SECONDS_LEFT ))
+}
+
+# resume_for_description — resumes the session once with a prompt naming the
+# gaps.  When the resume does not end cleanly with a successful result, prints
+# the earlier last result line again so it is the run's last result.
+resume_for_description() {
+    local earlier_result
+    earlier_result="$(last_result_line "$CLAUDE_OUTPUT_FILE")"
+    local prompt
+    prompt="$(printf '%s\n' \
+        "Foundry checked your verdict before ending the run and found these gaps:" \
+        "${DESCRIPTION_GAP_LINES[@]}" \
+        "" \
+        "Fix only these gaps; do not change anything else in the branch." \
+        "Then give your complete verdict again, with every field that still holds, because Foundry reads only your newest verdict.")"
+
+    # The flags of the transient-error resume, for the same reasons.
+    CLAUDE_RUN_LIMIT_SECONDS="$DESCRIPTION_RESUME_SECONDS"
+    run_claude -c -p "$prompt" \
+        "${CAPABILITY_CLAUDE_ARGS[@]}" \
+        "${REVIEW_CLAUDE_ARGS[@]}" \
+        "${IMAGES_CLAUDE_ARGS[@]}" \
+        "${AUDIT_CLAUDE_ARGS[@]}" \
+        --output-format stream-json \
+        --verbose \
+        --max-turns "$CLAUDE_MAX_TURNS" \
+        "${ROLE_PLUGIN_ARGS[@]}" \
+        "${VERDICT_SCHEMA_ARGS[@]}" \
+        "${CSHARP_LSP_PLUGIN_ARGS[@]}" \
+        "${LANGUAGE_PLUGIN_ARGS[@]}"
+    CLAUDE_RUN_LIMIT_SECONDS=""
+
+    local resume_result
+    resume_result="$(last_result_line "$CLAUDE_OUTPUT_FILE")"
+    if (( CLAUDE_STATUS == 0 )) \
+        && [[ ! -e "$CLAUDE_LIMIT_STOP_FILE" && ! -s "$CLAUDE_IDLE_STOP_STATUS_FILE" ]] \
+        && [[ -n "$resume_result" && "$(result_exit_status "$resume_result")" == "0" ]]; then
+        return 0
+    fi
+    echo "The description resume did not end with a successful result; keeping the earlier result" >&2
+    if [[ -n "$earlier_result" ]]; then
+        printf '%s\n' "$earlier_result"
+    fi
+}
+
+# run_description_check — the end-of-run check for a branch run that exited 0
+# with a verdict schema; at most once per container.
+run_description_check() {
+    if [[ -z "${BRANCH_NAME:-}" || "$run_status" != "0" || ${#VERDICT_SCHEMA_ARGS[@]} -eq 0 ]]; then
+        return 0
+    fi
+    check_description
+    if (( ${#DESCRIPTION_GAPS[@]} == 0 )); then
+        return 0
+    fi
+    local resumed=no
+    if description_resume_has_time; then
+        resumed=yes
+    fi
+    printf 'FOUNDRY_DESCRIPTION_CHECK gaps=%s resumed=%s\n' "$(IFS=,; printf '%s' "${DESCRIPTION_GAPS[*]}")" "$resumed" >&2
+    if [[ "$resumed" == "yes" ]]; then
+        resume_for_description
+    fi
+}
 
 run_claude -p "$WORKER_PROMPT" \
     --append-system-prompt-file "$SYSTEM_PROMPT_FILE" \
@@ -1451,6 +1963,8 @@ if is_transient_api_error "$(cat "$CLAUDE_OUTPUT_FILE")"; then
         "${LANGUAGE_PLUGIN_ARGS[@]}"
     run_status=$CLAUDE_STATUS
 fi
+
+run_description_check
 
 # claude has exited: a stop request from here on must not cut the sweep or the
 # bundle short.

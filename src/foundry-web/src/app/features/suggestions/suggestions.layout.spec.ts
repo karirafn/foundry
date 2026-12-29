@@ -1,4 +1,15 @@
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { page } from 'vitest/browser';
+import { BehaviorSubject, NEVER } from 'rxjs';
+import { SettingsService } from '../../core/services/settings.service';
+import { WorkerSignalRService } from '../../core/services/worker-signalr.service';
+import { AuditStatusService } from '../../core/services/audit-status.service';
+import { AuditScheduleService } from './audit-strip/audit-schedule.service';
+import { SuggestionCountService } from './suggestion-count.service';
+import { SuggestionsPageComponent } from './suggestions-page/suggestions-page';
+import { AccountService } from '../settings/accounts/account.service';
+import { RepositoryService } from '../settings/repositories/repository.service';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -117,7 +128,7 @@ describe('suggestion list layout', () => {
     // Assert
     for (const row of Array.from(host.querySelectorAll<HTMLElement>('.suggestion-row'))) {
       expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-      expect(row.getBoundingClientRect().width).toBeCloseTo(Math.min(width, 72 * 16), 0);
+      expect(row.getBoundingClientRect().width).toBeCloseTo(host.getBoundingClientRect().width, 0);
     }
   });
 
@@ -260,4 +271,179 @@ describe('suggestion sheet layout', () => {
       expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
     }
   });
+});
+
+describe('suggestions page layout', () => {
+  const original = { width: window.innerWidth, height: window.innerHeight };
+  afterEach(async () => {
+    document.querySelectorAll('fd-suggestions-page').forEach((e) => e.remove());
+    await page.viewport(original.width, original.height);
+  });
+
+  function setup() {
+    TestBed.configureTestingModule({
+      imports: [SuggestionsPageComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideFakeSuggestionSignalR(new FakeSuggestionSignalR()),
+        {
+          provide: ActivatedRoute,
+          useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({})) },
+        },
+        { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
+        { provide: SuggestionCountService, useValue: { pendingCount: signal(2) } },
+        { provide: AuditScheduleService, useValue: { runNow: () => NEVER } },
+        {
+          provide: AuditStatusService,
+          useValue: { schedule: signal(null), lastAudit: signal(null) },
+        },
+        {
+          provide: SettingsService,
+          useValue: { settings: signal({ selfImprovementEnabled: true }) },
+        },
+        { provide: WorkerSignalRService, useValue: { roleRuns: signal([]) } },
+        {
+          provide: AccountService,
+          useValue: {
+            loadAccounts: () => Promise.resolve('loaded'),
+            accounts: signal([{ id: 'acc-1' }]),
+          },
+        },
+        {
+          provide: RepositoryService,
+          useValue: {
+            loadAllRepositories: () => Promise.resolve('loaded'),
+            repositories: signal([{ id: 'repo-1', slug: 'acme/api' }]),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(SuggestionsPageComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const el = fixture.nativeElement as HTMLElement;
+    const list = () => http.expectOne((r) => r.url === '/api/suggestions');
+    return { fixture, http, el, list };
+  }
+
+  const PARTS = [
+    '.audit-strip',
+    '.suggestions-page__filters',
+    '.suggestion-list',
+    'fd-skeleton.suggestions-page__skeletons',
+    '.suggestions-page__load-more-row',
+    '.suggestions-page__load-more-error .load-error',
+  ];
+
+  function box(el: HTMLElement, selector: string): DOMRect {
+    const found = el.querySelector<HTMLElement>(selector);
+    expect(found, selector).not.toBeNull();
+    return found!.getBoundingClientRect();
+  }
+
+  function expectShared(el: HTMLElement, selectors: string[], width: number): void {
+    const header = box(el, '.suggestions-page__header');
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const first = box(el, selectors[0]);
+    for (const selector of selectors) {
+      const r = box(el, selector);
+      expect(Math.abs(r.left - first.left), `${selector} left`).toBeLessThanOrEqual(1);
+      expect(Math.abs(r.right - first.right), `${selector} right`).toBeLessThanOrEqual(1);
+      if (width >= 1440) {
+        expect(Math.abs(r.width - 72 * rem), `${selector} width`).toBeLessThanOrEqual(1);
+      } else {
+        expect(Math.abs(r.left - header.left), `${selector} left`).toBeLessThanOrEqual(1);
+        expect(Math.abs(r.right - header.right), `${selector} right`).toBeLessThanOrEqual(1);
+      }
+    }
+  }
+
+  it.each([1440, 390])('aligns the strip, filters and skeletons at %ipx', async (width) => {
+    // Arrange
+    await page.viewport(width, 900);
+
+    // Act
+    const { el, fixture } = setup();
+    await fixture.whenStable();
+
+    // Assert
+    expectShared(el, PARTS.slice(0, 2).concat(PARTS[3]), width);
+  });
+
+  it.each([1440, 390])(
+    'aligns the strip, filters, list and load-more row at %ipx',
+    async (width) => {
+      // Arrange
+      await page.viewport(width, 900);
+      const { el, fixture, list } = setup();
+
+      // Act
+      list().flush({
+        items: [buildItem({ id: 'a' }), buildItem({ id: 'b' })],
+        nextCursor: 'c',
+        total: 3,
+      });
+      await fixture.whenStable();
+
+      // Assert
+      expectShared(el, PARTS.slice(0, 3).concat(PARTS[4]), width);
+    },
+  );
+
+  it.each([1440, 390])('aligns a failed load-more with the list at %ipx', async (width) => {
+    // Arrange
+    await page.viewport(width, 900);
+    const { el, fixture, list, http } = setup();
+    list().flush({ items: [buildItem({ id: 'a' })], nextCursor: 'c', total: 3 });
+    await fixture.whenStable();
+
+    // Act
+    el.querySelector<HTMLButtonElement>('.suggestions-page__load-more')!.click();
+    http
+      .expectOne((r) => r.url === '/api/suggestions')
+      .flush('boom', { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+
+    // Assert
+    expectShared(el, [PARTS[0], PARTS[2], PARTS[5]], width);
+  });
+
+  it('keeps the header outside the width cap at 1440px', async () => {
+    // Arrange
+    await page.viewport(1440, 900);
+    const { el, fixture } = setup();
+
+    // Act
+    await fixture.whenStable();
+
+    // Assert
+    const header = box(el, '.suggestions-page__header');
+    const content = box(el, '.suggestions-page__content');
+    expect(header.width).toBeGreaterThan(content.width + 1);
+  });
+
+  it.each(['empty', 'error'] as const)(
+    'renders a %s list inside the capped content',
+    async (kind) => {
+      // Arrange
+      await page.viewport(1440, 900);
+      const { el, fixture, list } = setup();
+
+      // Act
+      if (kind === 'empty') {
+        list().flush({ items: [], nextCursor: null, total: 0 });
+      } else {
+        list().flush('boom', { status: 500, statusText: 'Server Error' });
+      }
+      await fixture.whenStable();
+
+      // Assert
+      const content = el.querySelector('.suggestions-page__content')!;
+      const body = content.querySelector(kind === 'empty' ? 'fd-empty-state' : '.load-error');
+      expect(body).not.toBeNull();
+      expect(box(el, '.suggestions-page__content').width).toBeLessThanOrEqual(72 * 16 + 1);
+    },
+  );
 });

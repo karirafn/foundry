@@ -84,3 +84,27 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.needs-group__why--holds {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.needs-group__holds {
+  flex-shrink: 0;
+  color: var(--fd-text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.needs-group__sep {
+  flex-shrink: 0;
+}
+
+.needs-group__explanation {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

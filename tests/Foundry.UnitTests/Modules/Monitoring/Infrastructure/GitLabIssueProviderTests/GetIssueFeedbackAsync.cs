@@ -30,6 +30,8 @@ public sealed class GetIssueFeedbackAsync
 
     private static GitLabIssueProvider BuildSut(FakeHandler handler)
     {
+        // A private repository: every commenter counts, as before the write-access rule.
+        handler.WithExactRoute("/api/v4/projects/group%2Fproject", HttpStatusCode.OK, """{ "visibility": "private" }""");
         GitLabHttpClient gitLabHttpClient = new(
             new HttpClient(handler),
             NullLogger<GitLabHttpClient>.Instance,
@@ -37,7 +39,7 @@ public sealed class GetIssueFeedbackAsync
             new InMemoryProviderRateBudget(),
             TimeProvider.System);
         return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), ValidToken, ValidBaseUrl);
+            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), ValidToken, ValidBaseUrl);
     }
 
     private const string ThreadJson = """

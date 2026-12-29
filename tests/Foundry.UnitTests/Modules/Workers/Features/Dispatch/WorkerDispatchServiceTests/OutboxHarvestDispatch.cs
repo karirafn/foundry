@@ -168,7 +168,7 @@ public sealed class OutboxHarvestDispatch : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WhenTickDispatchesCapacityAvailable_WorkerCapacityAvailableRowPersistedToOutbox()
+    public async Task WhenWorkWaitsAndTickDispatchesCapacityAvailable_WorkerCapacityAvailableRowPersistedToOutbox()
     {
         // Arrange — no active runs; tick reaches capacity-available dispatch, then SaveChangesAsync
         IWorkerOrchestrator orchestrator = new NullOrchestrator();
@@ -300,6 +300,7 @@ public sealed class OutboxHarvestDispatch : IAsyncDisposable
         services.AddScoped<IRunPublishingCommands>(_ => new RecordingRunPublishingCommands());
         services.AddScoped<IIssueContentQueries>(_ => new StubIssueContentQueries());
         services.AddScoped<IIssueQueries>(_ => new StubIssueQueries());
+        services.AddScoped<IDispatchQueueQueries, QueuedIssueWaitsDispatchQueueQueries>();
         services.AddScoped<WorkerRunMonitor>();
         services.AddWorkerVerdicts();
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
@@ -431,7 +432,14 @@ public sealed class OutboxHarvestDispatch : IAsyncDisposable
 
         public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
 
+        public bool HasEntrypointEnd(string? containerOutput) => false;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
+    }
+
+    private sealed class QueuedIssueWaitsDispatchQueueQueries : IDispatchQueueQueries
+    {
+        public Task<bool> HasDispatchCandidateAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     private sealed class AlwaysCanDispatchCredentialGate : ICredentialGate
@@ -477,9 +485,6 @@ public sealed class OutboxHarvestDispatch : IAsyncDisposable
         }
 
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
             => Task.FromResult(containerOutput);
 
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)
@@ -521,9 +526,6 @@ public sealed class OutboxHarvestDispatch : IAsyncDisposable
         }
 
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
 
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)

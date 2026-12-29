@@ -12,6 +12,8 @@ import {
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, skip } from 'rxjs/operators';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { SettingsService } from '../../../core/services/settings.service';
 
 // h1 and h2 are the page's primary heading; h3+ are sub-section headings within the loaded page.
@@ -20,33 +22,27 @@ const HEADING_SELECTOR = 'h1, h2';
 @Component({
   selector: 'fd-settings-layout',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, LoadErrorComponent, SkeletonComponent],
   template: `
     <div class="settings-layout">
       <header class="settings-layout__header">
-        <h1 class="settings-layout__heading">Settings</h1>
+        <div>
+          <h1 class="settings-layout__heading">Settings</h1>
+          <p class="settings-layout__subtitle">How Foundry runs workers and connects to your providers.</p>
+        </div>
       </header>
 
-      @if (settingsService.loadError()) {
-        <div class="settings-layout__load-error" role="alert">
-          <span class="settings-layout__load-error-message">{{ settingsService.loadError() }}</span>
-          <button
-            class="settings-layout__retry-btn"
-            type="button"
-            (click)="settingsService.loadSettings()"
-          >Retry</button>
-        </div>
+      @if (settingsService.loadError(); as loadError) {
+        <fd-load-error [message]="loadError" (retry)="settingsService.loadSettings()" />
       }
 
       @if (settingsService.loading()) {
-        <div class="settings-layout__loading" role="status" aria-label="Loading settings">
-          <span class="settings-layout__loading-spinner" aria-hidden="true"></span>
-        </div>
+        <fd-skeleton label="Loading settings…" [count]="5" />
       }
 
       @if (!settingsService.loading() && !settingsService.loadError()) {
         <div class="settings-layout__body">
-          <nav class="settings-layout__sidebar" aria-label="Settings navigation">
+          <nav #sidebar class="settings-layout__sidebar" aria-label="Settings navigation">
             <a
               class="settings-layout__nav-link"
               routerLink="dispatch"
@@ -54,6 +50,13 @@ const HEADING_SELECTOR = 'h1, h2';
               #dispatchLink="routerLinkActive"
               [attr.aria-current]="dispatchLink.isActive ? 'page' : null"
             >Dispatch</a>
+            <a
+              class="settings-layout__nav-link"
+              routerLink="notifications"
+              routerLinkActive="settings-layout__nav-link--active"
+              #notificationsLink="routerLinkActive"
+              [attr.aria-current]="notificationsLink.isActive ? 'page' : null"
+            >Notifications</a>
             <a
               class="settings-layout__nav-link"
               routerLink="worker-image"
@@ -135,6 +138,15 @@ export class SettingsLayoutComponent implements OnInit {
   private readonly _router = inject(Router);
   private readonly _injector = inject(Injector);
 
+  private _sidebar?: ElementRef<HTMLElement>;
+
+  // The nav exists only after settings load, so the first scroll waits for it to render.
+  @ViewChild('sidebar') private set sidebar(value: ElementRef<HTMLElement> | undefined) {
+    this._sidebar = value;
+    if (value) {
+      afterNextRender(() => this._scrollActiveLinkIntoView(), { injector: this._injector });
+    }
+  }
   @ViewChild('contentSection') private readonly _contentSection?: ElementRef<HTMLElement>;
 
   constructor() {
@@ -148,6 +160,7 @@ export class SettingsLayoutComponent implements OnInit {
         runInInjectionContext(this._injector, () => {
           afterNextRender(() => {
             this._moveFocusToContent();
+            this._scrollActiveLinkIntoView();
           });
         });
       });
@@ -155,6 +168,31 @@ export class SettingsLayoutComponent implements OnInit {
 
   ngOnInit(): void {
     this.settingsService.loadSettings();
+  }
+
+  private _scrollActiveLinkIntoView(): void {
+    const nav = this._sidebar?.nativeElement;
+    if (!nav || typeof nav.scrollTo !== 'function' || nav.scrollWidth <= nav.clientWidth) {
+      return;
+    }
+    // The router's own state is read because routerLinkActive updates after this callback runs.
+    const link = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a[href]')).find((a) =>
+      this._router.isActive(a.getAttribute('href')!, {
+        paths: 'subset',
+        queryParams: 'ignored',
+        fragment: 'ignored',
+        matrixParams: 'ignored',
+      }),
+    );
+    if (!link) {
+      return;
+    }
+    const reduceMotion =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    nav.scrollTo({
+      left: link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2,
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
   }
 
   private _moveFocusToContent(): void {

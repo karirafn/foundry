@@ -29,6 +29,7 @@ public sealed class GetIssueContentAsync
 
     private static GitLabIssueProvider BuildSut(DelegatingHandler handler)
     {
+        WriteAccessCache cache = WriteAccessFilters.Cache();
         GitLabHttpClient gitLabHttpClient = new(
             new HttpClient(handler),
             NullLogger<GitLabHttpClient>.Instance,
@@ -36,8 +37,10 @@ public sealed class GetIssueContentAsync
             new InMemoryProviderRateBudget(),
             TimeProvider.System);
         return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), ValidToken, ValidBaseUrl);
+            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(cache: cache), WriteAccessFilters.CreateTextAcceptance(cache), ValidToken, ValidBaseUrl);
     }
+
+    private const string PrivateRepositoryJson = """{ "visibility": "private" }""";
 
     private const string IssueJson = """
         { "iid": 7, "title": "Add retry", "description": "Retry webhook delivery.", "state": "opened" }
@@ -55,7 +58,10 @@ public sealed class GetIssueContentAsync
     public async Task WhenTheIssueHasNotes_ReturnsTitleDescriptionAndEveryPersonsNoteOldestFirst()
     {
         // Arrange
-        SequentialFakeHandler handler = new([(HttpStatusCode.OK, IssueJson), (HttpStatusCode.OK, NotesJson)]);
+        SequentialFakeHandler handler = new([
+            (HttpStatusCode.OK, IssueJson),
+            (HttpStatusCode.OK, PrivateRepositoryJson),
+            (HttpStatusCode.OK, NotesJson)]);
         GitLabIssueProvider sut = BuildSut(handler);
 
         // Act
@@ -74,10 +80,13 @@ public sealed class GetIssueContentAsync
     }
 
     [Fact]
-    public async Task WhenTheIssueIsRead_RequestsTheIssueThenItsNotes()
+    public async Task WhenTheIssueIsRead_RequestsTheIssueItsVisibilityThenItsNotes()
     {
         // Arrange
-        SequentialFakeHandler handler = new([(HttpStatusCode.OK, IssueJson), (HttpStatusCode.OK, "[]")]);
+        SequentialFakeHandler handler = new([
+            (HttpStatusCode.OK, IssueJson),
+            (HttpStatusCode.OK, PrivateRepositoryJson),
+            (HttpStatusCode.OK, "[]")]);
         GitLabIssueProvider sut = BuildSut(handler);
 
         // Act
@@ -85,7 +94,7 @@ public sealed class GetIssueContentAsync
 
         // Assert
         handler.Requests.Select(request => request.RequestUri!.AbsolutePath).ShouldBe(
-            ["/api/v4/projects/group%2Fproject/issues/7", "/api/v4/projects/group%2Fproject/issues/7/notes"]);
+            ["/api/v4/projects/group%2Fproject/issues/7", "/api/v4/projects/group%2Fproject", "/api/v4/projects/group%2Fproject/issues/7/notes"]);
     }
 
     [Fact]
@@ -94,6 +103,7 @@ public sealed class GetIssueContentAsync
         // Arrange
         SequentialFakeHandler handler = new([
             (HttpStatusCode.OK, """{ "iid": 7, "title": "Add retry", "description": null }"""),
+            (HttpStatusCode.OK, PrivateRepositoryJson),
             (HttpStatusCode.OK, "[]")]);
         GitLabIssueProvider sut = BuildSut(handler);
 
@@ -126,6 +136,7 @@ public sealed class GetIssueContentAsync
         // Arrange
         SequentialFakeHandler handler = new([
             (HttpStatusCode.OK, IssueJson),
+            (HttpStatusCode.OK, PrivateRepositoryJson),
             (HttpStatusCode.InternalServerError, "{}")]);
         GitLabIssueProvider sut = BuildSut(handler);
 

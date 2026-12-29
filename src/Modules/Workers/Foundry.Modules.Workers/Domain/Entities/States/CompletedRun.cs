@@ -144,6 +144,7 @@ public sealed class CompletedRun : WorkerRun
         completed.RecordVerdict(verdict);
         completed.RecordReviewVerdict(reviewVerdict);
         completed.CarryDispatchFactsFrom(publishing);
+        completed.DiscardPipelineExcerpts();
         completed.CarryConfirmationFrom(publishing);
         completed.StorePullRequestBodyHash(publishing.PullRequestBodyHash);
         completed.RecordPublishFacts(
@@ -176,6 +177,7 @@ public sealed class CompletedRun : WorkerRun
 
         completed.RecordReviewVerdict(carriedVerdict);
         completed.CarryDispatchFactsFrom(starting);
+        completed.DiscardPipelineExcerpts();
         return completed;
     }
 
@@ -211,6 +213,7 @@ public sealed class CompletedRun : WorkerRun
         completed.RecordVerdict(verdict);
         completed.RecordReviewVerdict(reviewVerdict);
         completed.CarryDispatchFactsFrom(active);
+        completed.DiscardPipelineExcerpts();
         return completed;
     }
 }

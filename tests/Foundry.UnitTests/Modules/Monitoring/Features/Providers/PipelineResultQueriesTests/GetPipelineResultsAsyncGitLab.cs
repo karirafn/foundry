@@ -79,6 +79,8 @@ public sealed class GetPipelineResultsAsyncGitLab : IAsyncDisposable
         GitLabIssueProvider provider = new(
             httpClient,
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             "glpat_token",
             new Uri("https://gitlab.com/api/v4"));
 

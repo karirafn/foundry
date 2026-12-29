@@ -124,6 +124,12 @@ public sealed class IssueWatch
     }
 
     /// <summary>
+    /// Whether <paramref name="hash"/> would be a change to the body: there is a baseline and the hash is not it. A body
+    /// without a baseline becomes the baseline, so it is no change.
+    /// </summary>
+    public bool DiffersFromBaseline(IssueBodyHash hash) => BaselineBodyHash is not null && hash != BaselineBodyHash;
+
+    /// <summary>
     /// Records the body read in this pass. The first successful read after a failed one becomes the baseline; a hash
     /// other than the baseline becomes the pending change, restarting its first-seen time when it differs from the
     /// pending one; the baseline hash again clears the pending change.

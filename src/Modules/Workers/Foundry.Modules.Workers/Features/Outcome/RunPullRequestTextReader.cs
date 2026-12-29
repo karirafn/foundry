@@ -36,9 +36,22 @@ internal static class RunPullRequestTextReader
         IReadOnlyList<string> verification = ImplementVerdict.ReadStrings(pullRequest[ImplementVerdict.VerificationProperty]) ?? [];
         IReadOnlyList<string> attention = ImplementVerdict.ReadStrings(pullRequest[ImplementVerdict.AttentionProperty]) ?? [];
         string? notes = ReadString(pullRequest[ImplementVerdict.NotesProperty]);
+        string? screenshotsSkipped = ReadString(pullRequest[ImplementVerdict.ScreenshotsSkippedProperty]);
+        IReadOnlyList<RunDescriptionItemAnswer> descriptionItems =
+            ImplementVerdict.ReadDescriptionItems(pullRequest[ImplementVerdict.DescriptionItemsProperty]) ?? [];
+        IReadOnlyList<RunCriterionTests> criterionTests =
+            ImplementVerdict.ReadCriterionTests(pullRequest[ImplementVerdict.CriterionTestsProperty]) ?? [];
 
-        bool empty = cause is null && notes is null && changes.Count == 0 && verification.Count == 0 && attention.Count == 0;
-        return empty ? null : new RunPullRequestDescription(cause, changes, verification, attention, notes);
+        bool empty = cause is null && notes is null && screenshotsSkipped is null
+            && changes.Count == 0 && verification.Count == 0 && attention.Count == 0 && descriptionItems.Count == 0
+            && criterionTests.Count == 0;
+        return empty
+            ? null
+            : new RunPullRequestDescription(cause, changes, verification, attention, notes, screenshotsSkipped)
+            {
+                DescriptionItems = descriptionItems,
+                CriterionTests = criterionTests,
+            };
     }
 
     private static string? ReadString(JsonNode? node) =>

@@ -3,6 +3,7 @@ using System.Text;
 using Docker.DotNet;
 using Docker.DotNet.Models;
 
+using Foundry.IntegrationTests.Shared.Infrastructure.Docker;
 using Foundry.Shared.Infrastructure.Docker;
 
 using Shouldly;
@@ -19,7 +20,7 @@ namespace Foundry.IntegrationTests.Modules.Workers.Infrastructure.DockerWorkerOr
 /// </summary>
 public sealed class WhenContainerEmitsLineSplitIntoPartialLogMessages : IAsyncLifetime
 {
-    private const string Image = "busybox:latest";
+    private string _image = string.Empty;
     private const string StderrLine = "stderr line between partial messages";
     private const int LeadingBytes = 16_383;
     private const int LineBytes = 40_000;
@@ -46,7 +47,7 @@ public sealed class WhenContainerEmitsLineSplitIntoPartialLogMessages : IAsyncLi
             return;
         }
 
-        await PullImageIfAbsentAsync();
+        _image = await TestImages.EnsureAsync(_dockerClient.Images, TestImage.Busybox, TestContext.Current.CancellationToken);
 
         int firstTrailingBytes = FirstWriteBytes - LeadingBytes - 2;
         int secondTrailingBytes = LineBytes - FirstWriteBytes;
@@ -61,7 +62,7 @@ public sealed class WhenContainerEmitsLineSplitIntoPartialLogMessages : IAsyncLi
         CreateContainerResponse response = await _dockerClient.Containers.CreateContainerAsync(
             new CreateContainerParameters
             {
-                Image = Image,
+                Image = _image,
                 Name = $"foundry-integration-test-{Guid.NewGuid():N}",
                 Cmd = ["/bin/sh", "-c", cmd],
                 Tty = false,
@@ -117,20 +118,6 @@ public sealed class WhenContainerEmitsLineSplitIntoPartialLogMessages : IAsyncLi
             _dockerClient.Dispose();
             _config?.Dispose();
         }
-    }
-
-    [Fact]
-    public async Task GetLogsAsync_ReturnsTheStdoutLineByteExactAndTheStderrLine()
-    {
-        // Arrange
-        Assert.SkipUnless(_daemonReachable, "Docker daemon is not reachable.");
-        DockerContainerRuntime sut = _sut.ShouldNotBeNull();
-
-        // Act
-        string? log = await sut.GetLogsAsync(_containerId.ShouldNotBeNull(), 100, TestContext.Current.CancellationToken);
-
-        // Assert
-        AssertLines(log.ShouldNotBeNull().Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact]
@@ -204,18 +191,5 @@ public sealed class WhenContainerEmitsLineSplitIntoPartialLogMessages : IAsyncLi
         {
             return false;
         }
-    }
-
-    private async Task PullImageIfAbsentAsync()
-    {
-        await _dockerClient!.Images.CreateImageAsync(
-            new ImagesCreateParameters
-            {
-                FromImage = "busybox",
-                Tag = "latest",
-            },
-            authConfig: null,
-            progress: new Progress<JSONMessage>(),
-            cancellationToken: TestContext.Current.CancellationToken);
     }
 }

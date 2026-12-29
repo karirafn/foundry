@@ -44,7 +44,8 @@ internal static class TriageVerdictJsonConversion
                 JsonValue.Create(DemandToken(ready.Demand)),
                 ready.DemandReason,
                 JsonValue.Create(ScreenshotsToken(ready.Screenshots)),
-                ready.ScreenshotsReason),
+                ready.ScreenshotsReason,
+                ready.DescriptionItems.Count == 0 ? null : ready.DescriptionItems),
             TriageVerdict.NeedsInput needsInput => new TriageVerdictDto(
                 NeedsInputOutcome,
                 needsInput.Kind.Value,
@@ -97,7 +98,8 @@ internal static class TriageVerdictJsonConversion
                 DemandOf(dto.Demand),
                 dto.DemandReason,
                 ScreenshotsOf(dto.Screenshots),
-                dto.ScreenshotsReason),
+                dto.ScreenshotsReason,
+                dto.DescriptionItems ?? []),
             NeedsInputOutcome => new TriageVerdict.NeedsInput(
                 kind,
                 InputQuestionJson.FromNode(dto.Questions),
@@ -153,7 +155,9 @@ internal static class TriageVerdictJsonConversion
         [property: JsonPropertyName("screenshots"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         JsonNode? Screenshots = null,
         [property: JsonPropertyName("screenshotsReason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? ScreenshotsReason = null);
+        string? ScreenshotsReason = null,
+        [property: JsonPropertyName("descriptionItems"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        IReadOnlyList<string>? DescriptionItems = null);
 
     private sealed record BlockedByDto(
         [property: JsonPropertyName("issue")] int Issue,

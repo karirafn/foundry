@@ -1,14 +1,19 @@
 @use '../../../../styles/breakpoints' as *;
 @use '../../../../styles/controls' as *;
+@use '../../../../styles/settings-form' as *;
 
 :host {
   display: block;
 }
 
 .role-model {
-  display: flex;
-  flex-direction: column;
-  gap: var(--fd-spacing-xs);
+  @include settings-form-save-footer;
+
+  &__fields {
+    display: flex;
+    flex-direction: column;
+    gap: var(--fd-spacing-xs);
+  }
 
   &__title {
     color: var(--fd-text-primary);
@@ -31,15 +36,12 @@
   }
 
   &__select {
-    @include input-control;
+    @include field-control;
     appearance: auto;
     color: var(--fd-text-primary);
     flex: 1 1 18rem;
-    font-size: 0.875rem;
     max-inline-size: 32rem;
-    min-height: 40px;
     min-inline-size: 0;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
 
     &:focus-visible {
       @include focus-ring;
@@ -50,7 +52,7 @@
     }
   }
 
-  // The effort control: its visible label stacks above the select, and the pair sits beside the Save.
+  // The effort control: its visible label stacks above the select, beside the model select.
   &__field {
     display: flex;
     flex: 0 1 10rem;
@@ -59,7 +61,7 @@
     max-inline-size: 12rem;
     min-inline-size: 0;
 
-    // At phone width the field fills its row, so the effort select and the Save each take their own.
+    // At phone width the field fills its row, so the effort select sits below the model select.
     @media (max-width: #{$compact-breakpoint - 1px}) {
       flex-basis: 100%;
       max-inline-size: none;
@@ -77,48 +79,24 @@
     max-inline-size: 12rem;
   }
 
-  &__save,
-  &__retry {
-    background: var(--fd-bg-card-hover);
-    border: 1px solid var(--fd-border-control);
-    border-radius: var(--fd-radius-sm);
-    color: var(--fd-text-primary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    min-height: 40px;
-    padding: var(--fd-spacing-xs) var(--fd-spacing-lg);
-
-    &:focus-visible {
-      @include focus-ring;
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.6;
-    }
+  &__save {
+    @include action-button;
+    @include action-button-primary;
   }
 
   &__retry {
-    min-height: 32px;
+    @include action-button;
     margin-inline-start: auto;
   }
 
   &__error {
     color: var(--fd-text-error);
     font-size: 0.8125rem;
-
-    &:empty {
-      display: none;
-    }
   }
 
   &__status {
     color: var(--fd-text-success);
     font-size: 0.8125rem;
-
-    &:empty {
-      display: none;
-    }
   }
 
   &__refresh-error {

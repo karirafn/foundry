@@ -25,6 +25,15 @@ internal enum PromptSectionCondition
     /// </summary>
     ScreenshotsRequired,
 
+    /// <summary>The claim carries at least one description item from triage. Restricted runs never get it.</summary>
+    DescriptionItemsListed,
+
+    /// <summary>
+    /// The issue body lists acceptance criteria and the run works on the issue: not a revision for failing checks or a
+    /// rebase conflict. Restricted runs never get it.
+    /// </summary>
+    CriteriaListed,
+
     /// <summary>The repository's Checks Source is Foundry: its plan offers no branch rules (ADR 0146).</summary>
     ChecksRunByFoundry,
 

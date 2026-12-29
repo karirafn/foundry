@@ -84,7 +84,7 @@ describe('AccountListComponent', () => {
       // Assert
       const emptyState = el.querySelector('[role="status"]');
       expect(emptyState?.textContent).toContain('No accounts configured');
-      expect(text(el.querySelector('.account-list__empty-description')))
+      expect(text(el.querySelector('.empty-state__detail')))
         .toBe('Add your first provider account to start monitoring repositories.');
     });
 
@@ -93,7 +93,7 @@ describe('AccountListComponent', () => {
       const { el } = setup({ accounts: [] });
 
       // Assert
-      expect(el.querySelector('.account-list__empty button')).toBeNull();
+      expect(el.querySelector('fd-empty-state button')).toBeNull();
     });
 
     it('should render a loading status while loading', () => {
@@ -101,7 +101,7 @@ describe('AccountListComponent', () => {
       const { el } = setup({ loading: true });
 
       // Assert
-      expect(el.querySelector('.account-list__loading[role="status"]')).toBeTruthy();
+      expect(el.querySelector('fd-skeleton [role="status"], fd-skeleton[role="status"]')).toBeTruthy();
       expect(el.querySelector('.account-list__list')).toBeNull();
     });
 
@@ -120,7 +120,7 @@ describe('AccountListComponent', () => {
       component.retry.subscribe(() => { emitted = true; });
 
       // Act
-      (el.querySelector('.account-list__retry-btn') as HTMLButtonElement).click();
+      (el.querySelector('.load-error__retry') as HTMLButtonElement).click();
 
       // Assert
       expect(emitted).toBe(true);

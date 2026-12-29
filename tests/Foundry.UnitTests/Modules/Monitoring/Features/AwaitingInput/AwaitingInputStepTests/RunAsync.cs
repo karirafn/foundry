@@ -80,22 +80,7 @@ public sealed class RunAsync : IAsyncDisposable
 
     private AwaitingInputStep BuildSut() =>
         new(
-            new IssueQueries(
-                _dbContext,
-                new NullRepositorySlugQueries(),
-                new NullRepositoryEligibilityQuery(),
-                new NullWorkerRunQueries(),
-                new InFlightWorkerCountQuery(_dbContext, new NullWorkerRunQueries()),
-                new NullGlobalSettingsQueries(),
-                new NullMergeQueueQueries(),
-                new NullReviewConflictQueries(),
-                new NullRepositoryLifecycleSettingsQueries(),
-                new StubPostmortemStatusQueries(),
-                new StubPendingPostmortemQueries(),
-                new StubRevertedFileRestoreQueries(),
-                new NullChecksRunQueries(),
-                new NullChecksRunQueries(),
-                TimeProvider.System),
+            new IssuePollQueries(_dbContext, new NullGlobalSettingsQueries()),
             new AwaitingInputCommands(_dbContext, NullLogger<AwaitingInputCommands>.Instance),
             _dbContext,
             _dispatcher,
@@ -593,6 +578,105 @@ public sealed class RunAsync : IAsyncDisposable
             () => arrived.Input.ShouldBe(new ClarificationInput(
                 [new InputPart.Comments("See the edited description."), new InputPart.DescriptionEdited()])),
             () => arrived.ArrivedAt.ShouldBe(start));
+    }
+
+    [Fact]
+    public async Task WhenAnUnacceptedEditOutlastsTheQuietPeriod_NoInputArrivesAndTheBaselineStays()
+    {
+        // Arrange
+        Seed(Builder().AwaitingInputPosted(PostedAt, withPullRequest: false));
+        string original = _provider.IssueBody;
+        SeedWatch(issueNumber: 1, baselineBody: original);
+        _provider.IssueBody = "The fixed requirements.";
+        _provider.TextAccepted = false;
+        DateTimeOffset start = Now;
+        await RunStepAtAsync(start);
+
+        // Act
+        await RunStepAtAsync(start.AddMinutes(5));
+
+        // Assert
+        IssueWatch watch = LoadWatch().ShouldNotBeNull();
+        watch.ShouldSatisfyAllConditions(
+            () => watch.BaselineBodyHash.ShouldBe(IssueBodyHash.Of(original)),
+            () => watch.PendingBodyChange.ShouldBeNull(),
+            () => _dispatcher.Events.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task WhenACommentSettlesBesideAnUnacceptedEdit_OnlyTheCommentArrives()
+    {
+        // Arrange
+        Seed(Builder().AwaitingInputPosted(PostedAt, withPullRequest: false));
+        SeedWatch(issueNumber: 1, baselineBody: _provider.IssueBody);
+        DateTimeOffset start = Now;
+        _provider.IssueComments =
+        [
+            new ProviderCommentBuilder().WithId(2002).WithBody("Use Postgres.").WithCreatedAt(start.AddSeconds(-30)).Build(),
+        ];
+        _provider.IssueBody = "The fixed requirements.";
+        _provider.TextAccepted = false;
+        await RunStepAtAsync(start);
+
+        // Act
+        await RunStepAtAsync(start.AddMinutes(2));
+
+        // Assert
+        _dispatcher.Events.OfType<AwaitingInputArrived>().ShouldHaveSingleItem()
+            .Input.ShouldBe(ClarificationInput.FromComments("Use Postgres."));
+    }
+
+    [Fact]
+    public async Task WhenTheAcceptanceReadFails_RecordsNoBodyChange()
+    {
+        // Arrange
+        Seed(Builder().AwaitingInputPosted(PostedAt, withPullRequest: false));
+        SeedWatch(issueNumber: 1, baselineBody: _provider.IssueBody);
+        _provider.IssueBody = "The fixed requirements.";
+        _provider.TextAcceptanceFails = true;
+
+        // Act
+        await RunStepAtAsync(Now);
+
+        // Assert
+        LoadWatch().ShouldNotBeNull().PendingBodyChange.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenAnUnacceptedEditIsThenAccepted_InputArrivesAfterTheQuietPeriod()
+    {
+        // Arrange
+        Seed(Builder().AwaitingInputPosted(PostedAt, withPullRequest: false));
+        SeedWatch(issueNumber: 1, baselineBody: _provider.IssueBody);
+        DateTimeOffset start = Now;
+        _provider.IssueBody = "The fixed requirements.";
+        _provider.TextAccepted = false;
+        await RunStepAtAsync(start);
+        _provider.TextAccepted = true;
+        await RunStepAtAsync(start.AddMinutes(1));
+
+        // Act
+        await RunStepAtAsync(start.AddMinutes(3));
+
+        // Assert
+        AwaitingInputArrived arrived = _dispatcher.Events.OfType<AwaitingInputArrived>().ShouldHaveSingleItem();
+        arrived.ShouldSatisfyAllConditions(
+            () => arrived.Input.ShouldBe(new ClarificationInput([new InputPart.DescriptionEdited()])),
+            () => arrived.ArrivedAt.ShouldBe(start.AddMinutes(1)));
+    }
+
+    [Fact]
+    public async Task WhenTheBodyEqualsTheBaseline_DoesNotAskWhetherTheTextIsAccepted()
+    {
+        // Arrange
+        Seed(Builder().AwaitingInputPosted(PostedAt, withPullRequest: false));
+        SeedWatch(issueNumber: 1, baselineBody: _provider.IssueBody);
+
+        // Act
+        await RunStepAtAsync(Now);
+
+        // Assert
+        _provider.TextAcceptanceReads.ShouldBe(0);
     }
 
     [Fact]
@@ -1200,6 +1284,20 @@ public sealed class RunAsync : IAsyncDisposable
         // The step reads the closed state together with the body; a call here would be an extra request.
         public Task<Result<bool>> IsIssueClosedAsync(RepositorySlug slug, int issueNumber, CancellationToken cancellationToken)
             => throw new NotSupportedException();
+
+        public bool TextAccepted { get; set; } = true;
+
+        public bool TextAcceptanceFails { get; set; }
+
+        public int TextAcceptanceReads { get; private set; }
+
+        public Task<Result<bool>> IsIssueTextAcceptedAsync(RepositorySlug slug, int issueNumber, CancellationToken cancellationToken)
+        {
+            TextAcceptanceReads++;
+            return Task.FromResult(TextAcceptanceFails
+                ? Result<bool>.Fail(new Error("Test.Unavailable", "503"))
+                : Result<bool>.Ok(TextAccepted));
+        }
 
         public Task<Result<IssueStatus>> GetIssueStatusAsync(RepositorySlug slug, int issueNumber, CancellationToken cancellationToken)
         {

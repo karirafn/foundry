@@ -121,6 +121,22 @@ internal sealed class MonitoredRepositoryConfiguration(IDataProtectionProvider d
             .HasSentinel(true)
             .HasColumnName("review_pull_requests");
 
+        ValueConverter<PersonMergedPaths, string> personMergedPathsConverter = new(
+            paths => JsonSerializer.Serialize(paths.Entries, (JsonSerializerOptions?)null),
+            json => ParsePersonMergedPaths(json));
+
+        ValueComparer<PersonMergedPaths> personMergedPathsComparer = new(
+            (left, right) => left!.Entries.SequenceEqual(right!.Entries),
+            paths => paths.Entries.Aggregate(0, (hash, entry) => HashCode.Combine(hash, entry)),
+            paths => paths);
+
+        builder.Property(r => r.PersonMergedPaths)
+            .HasConversion(personMergedPathsConverter, personMergedPathsComparer)
+            .HasColumnType("TEXT")
+            .HasDefaultValue(PersonMergedPaths.Empty)
+            .IsRequired()
+            .HasColumnName("person_merged_paths");
+
         builder.Property(r => r.MaxConcurrentWorkers)
             .HasDefaultValue(MonitoredRepository.DefaultMaxConcurrentWorkers)
             .HasColumnName("max_concurrent_workers");
@@ -274,6 +290,20 @@ internal sealed class MonitoredRepositoryConfiguration(IDataProtectionProvider d
     }
 
     private sealed record PackageSourceRow(string Key, string Url);
+
+    private static PersonMergedPaths ParsePersonMergedPaths(string json)
+    {
+        List<string> entries = JsonSerializer.Deserialize<List<string>>(json) ?? [];
+
+        if (PersonMergedPaths.Create(entries) is Result<PersonMergedPaths>.Success success)
+        {
+            return success.Value;
+        }
+
+        // Dropping an entry would let Foundry merge a path the operator reserved for a person.
+        throw new InvalidOperationException(
+            $"Persisted person-merged paths '{json}' could not be parsed as PersonMergedPaths.");
+    }
 
     private static RepositorySlug ParseSlug(string value)
     {

@@ -299,23 +299,22 @@ describe('PaneStatusComponent', () => {
 
   it('shows a load failure as an alert with a Retry button that asks to reload', () => {
     // Arrange
-    const { el, retries } = setup(null, { error: 'Failed to load issue details' });
+    const { el, retries } = setup(null, { error: "Couldn't load the issue." });
 
     // Act
     (el.querySelector('[role="alert"] button') as HTMLButtonElement).click();
 
     // Assert
-    expect(text(el.querySelector('[role="alert"] span'))).toBe('Failed to load issue details');
+    expect(text(el.querySelector('[role="alert"] span'))).toBe("Couldn't load the issue.");
     expect(retries.length).toBe(1);
   });
 
-  it('leads with the stage, the state badge and the step chip', () => {
+  it('leads with the state badge and the step chip', () => {
     // Act
     const { el } = setup(issue('checks_pending'), { summary: summary({ state: 'checks_pending', lifecycle: currentAt('checks', 'running') }) });
 
     // Assert
     const line = el.querySelector('.pane-status__line');
-    expect(text(line?.querySelector('.pane-status__stage'))).toBe('Implement');
     expect(line?.querySelector('fd-state-badge')).not.toBeNull();
     expect(text(line?.querySelector('fd-step-chip'))).toBe('Checks running…');
   });
@@ -500,7 +499,115 @@ describe('PaneStatusComponent', () => {
     // Assert
     const labels = Array.from(callout().querySelectorAll('a')).map((a) => text(a));
     expect(labels).not.toContain('View PR');
-    expect(callout().querySelector('a[href="https://github.com/acme/api/pull/7"]')).toBeNull();
+    expect(callout().querySelector('.pane-callout__links')).toBeNull();
+  });
+
+  describe('primary link', () => {
+    function awaiting(postStatus: 'posted' | 'failed', commentUrl: string | null): IssueDetail {
+      return issue('awaiting_input', {
+        awaitingInput: {
+          questions: [{ $type: 'legacy', question: 'Which API?', context: '' }],
+          postStatus,
+          postedAt: null,
+          commentUrl,
+          postFailureReason: null,
+          nextPostAttemptAt: null,
+          reminderSentAt: null,
+          reminderDueAt: null,
+          resumeTarget: 'revision',
+        },
+      });
+    }
+    const primary = (el: HTMLElement) => el.querySelector<HTMLAnchorElement>('.pane-status__primary');
+    const buttonsOf = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLButtonElement>('.pane-actions button'));
+
+    it('opens the posted question in a new tab, before a normal Continue without answer', () => {
+      // Act
+      const { callout } = setup(awaiting('posted', 'https://github.com/acme/api/issues/42#c1'), {
+        summary: summary({ state: 'awaiting_input' }),
+      });
+
+      // Assert
+      const link = primary(callout())!;
+      expect(text(link)).toBe('Answer on GitHub ↗');
+      expect(link.getAttribute('href')).toBe('https://github.com/acme/api/issues/42#c1');
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.getAttribute('aria-label')).toBe(
+        'Answer the questions on issue #42 (opens GitHub in a new tab)',
+      );
+      const first = callout().querySelector('a, button');
+      expect(first).toBe(link);
+      const buttons = buttonsOf(callout());
+      expect(buttons.map(text)).toEqual(['Continue without answer']);
+      expect(buttons[0].classList.contains('pane-actions__btn--primary')).toBe(false);
+    });
+
+    it('names GitLab for a GitLab issue', () => {
+      // Act
+      const { callout } = setup(awaiting('posted', 'https://gitlab.com/acme/api/-/issues/42#note_1'), {
+        summary: summary({ state: 'awaiting_input', providerType: 'gitlab' }),
+      });
+
+      // Assert
+      expect(text(primary(callout()))).toBe('Answer on GitLab ↗');
+    });
+
+    it('links the issue when the comment URL is unknown', () => {
+      // Act
+      const { callout } = setup(awaiting('posted', null), { summary: summary({ state: 'awaiting_input' }) });
+
+      // Assert
+      expect(primary(callout())?.getAttribute('href')).toBe('https://github.com/acme/api/issues/42');
+    });
+
+    it('makes Retry post primary and shows no link when the post failed', () => {
+      // Act
+      const { callout } = setup(awaiting('failed', null), { summary: summary({ state: 'awaiting_input' }) });
+
+      // Assert
+      expect(primary(callout())).toBeNull();
+      const retry = buttonsOf(callout()).find((b) => text(b) === 'Retry post');
+      expect(retry?.classList.contains('pane-actions__btn--primary')).toBe(true);
+    });
+
+    it('renders no link and keeps the first action primary when the URL is not https', () => {
+      // Act
+      const { callout } = setup(awaiting('posted', 'http://github.com/acme/api/issues/42#c1'), {
+        summary: summary({ state: 'awaiting_input' }),
+      });
+
+      // Assert
+      expect(primary(callout())).toBeNull();
+      expect(buttonsOf(callout())[0].classList.contains('pane-actions__btn--primary')).toBe(true);
+    });
+
+    it('opens the pull request from a review callout without actions', () => {
+      // Act
+      const { callout } = setup(issue('review'), {
+        summary: summary({ state: 'review', pullRequestUrl: 'https://github.com/acme/api/pull/7' }),
+      });
+
+      // Assert
+      const link = primary(callout())!;
+      expect(text(link)).toBe('Open PR ↗');
+      expect(link.getAttribute('href')).toBe('https://github.com/acme/api/pull/7');
+      expect(link.getAttribute('aria-label')).toBe(
+        'Open the pull request for issue #42 (opens GitHub in a new tab)',
+      );
+    });
+  });
+
+  it('hides the stage text while the lifecycle rail shows', () => {
+    // Act
+    const { el } = setup(issue('checks_pending'), {
+      summary: summary({ state: 'checks_pending', lifecycle: currentAt('checks', 'running') }),
+    });
+
+    // Assert
+    expect(el.querySelector('.pane-status__stage')).toBeNull();
+    expect(el.querySelector('fd-state-badge')).not.toBeNull();
+    expect(el.querySelector('fd-step-chip')).not.toBeNull();
   });
 
   it('links a held publish to the settings page that clears its cause, in the same tab', () => {
@@ -728,7 +835,7 @@ describe('PaneStatusComponent', () => {
 
     it('shows no rail when the detail failed to load', () => {
       // Act
-      const { el } = setup(null, { summary: implementing(), error: 'Failed to load issue details' });
+      const { el } = setup(null, { summary: implementing(), error: "Couldn't load the issue." });
 
       // Assert
       expect(el.querySelector('fd-pane-lifecycle')).toBeNull();

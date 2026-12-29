@@ -11,6 +11,7 @@ import { SettingsService } from '../../../core/services/settings.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { SystemStatusService } from '../../../core/services/system-status.service';
 import { CreditsService } from '../../../core/services/credits.service';
+import { DeadLettersService } from '../../../core/services/dead-letters.service';
 import { PausedHost } from '../../../core/models/settings.model';
 
 const INVALID_MESSAGE = '1 account has an invalid token — enter a new one to resume monitoring.';
@@ -95,6 +96,7 @@ function setup(notifications: SystemNotification[] = []) {
       { provide: ToastService, useValue: mockToast },
       { provide: SystemStatusService, useValue: mockSystemStatus },
       { provide: CreditsService, useValue: mockCredits },
+      { provide: DeadLettersService, useValue: {} },
     ],
   });
 
@@ -151,6 +153,36 @@ describe('SystemBannerComponent', () => {
       const dockerIndex = children.indexOf('fd-docker-banner');
       const imageBuildIndex = children.indexOf('fd-image-build-banner');
       expect(dockerIndex).toBeLessThan(imageBuildIndex);
+    });
+
+    it('should render fd-database-backup-banner after fd-image-build-banner and before fd-credits-banner', () => {
+      // Arrange / Act
+      const { fixture } = setup();
+      const el = fixture.nativeElement as HTMLElement;
+
+      // Assert
+      const children = Array.from(el.children).map((c) => c.tagName.toLowerCase());
+      const imageBuildIndex = children.indexOf('fd-image-build-banner');
+      expect(children.slice(imageBuildIndex, imageBuildIndex + 2)).toEqual([
+        'fd-image-build-banner',
+        'fd-database-backup-banner',
+      ]);
+      expect(children.indexOf('fd-database-backup-banner')).toBeLessThan(children.indexOf('fd-credits-banner'));
+    });
+
+    it('should render fd-dead-letters-banner after fd-database-backup-banner and before fd-credits-banner', () => {
+      // Arrange / Act
+      const { fixture } = setup();
+      const el = fixture.nativeElement as HTMLElement;
+
+      // Assert
+      const children = Array.from(el.children).map((c) => c.tagName.toLowerCase());
+      const databaseBackupIndex = children.indexOf('fd-database-backup-banner');
+      expect(children.slice(databaseBackupIndex, databaseBackupIndex + 3)).toEqual([
+        'fd-database-backup-banner',
+        'fd-dead-letters-banner',
+        'fd-credits-banner',
+      ]);
     });
 
     it('should render fd-credits-banner child component', () => {

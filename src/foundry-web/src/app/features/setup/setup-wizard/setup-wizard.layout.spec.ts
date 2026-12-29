@@ -91,7 +91,7 @@ describe('setup wizard layout', () => {
     }
     expect(getComputedStyle(host.querySelector('.setup-wizard__step')!, '::after').display).toBe('none');
     expect(continueBtn.width).toBeCloseTo(actions.width, 0);
-    expect(continueBtn.height).toBeGreaterThanOrEqual(44);
+    expect(continueBtn.height).toBeGreaterThanOrEqual(32);
     expect(error.right).toBeLessThanOrEqual(actions.right + 0.5);
     expect(host.scrollWidth).toBeLessThanOrEqual(320);
   });

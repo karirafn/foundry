@@ -8,7 +8,7 @@ reaches: external-contract
 
 The worker runs `claude -p --output-format json`, which prints a single result object only when the run exits, so the dashboard cannot show which step, tool, or subagent a running worker is on.
 Claude Code offers three ways to observe a run while it executes: `--output-format stream-json` on stdout, HTTP hooks that POST each event to a URL, and OpenTelemetry export to a collector.
-Worker containers have no network path back to Foundry today, the WebApi is unauthenticated and bound to localhost (#178), and worker egress is due to be restricted (#61).
+Worker containers have no network path back to Foundry today, the WebApi accepts only the operator's session ([ADR 0147](0147-the-operator-signs-in-with-a-host-generated-access-key.md)), which a worker does not hold, and worker egress is due to be restricted (#61).
 
 ## Decision
 
@@ -31,3 +31,6 @@ No new inbound endpoint or trust boundary is introduced; the existing secret red
 Post-exit outcome parsing must select the last `type: "result"` event and must keep the tail, not the head, when truncating the captured output, because stream-json output is far larger than the single result line it replaces and one run can emit more than one `result` event.
 Log views render a readable transcript produced by the same server-side parser rather than raw JSON.
 Docker logs grow with every tool call; re-reading them on restart costs time proportional to the run's length.
+
+## Revisions
+- 2026-12-25 — The WebApi requires the operator session rather than being unauthenticated behind its localhost binding ([ADR 0147](0147-the-operator-signs-in-with-a-host-generated-access-key.md))

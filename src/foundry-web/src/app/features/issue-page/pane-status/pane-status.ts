@@ -17,6 +17,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
 import { RouterLink } from '@angular/router';
 import { StateBadgeComponent } from '../../../shared/components/state-badge/state-badge';
 import { StepChipComponent } from '../../../shared/components/step-chip/step-chip';
@@ -31,6 +32,8 @@ import { PaneActionsComponent } from '../pane-actions/pane-actions';
 import { PaneLifecycleComponent } from './pane-lifecycle/pane-lifecycle';
 import { CalloutLink, PaneAction, PaneCallout, buildCallout } from '../pane-callout.model';
 import { providerTerminology } from '../../../shared/utils/provider.util';
+
+const SAFE_HREF: SafeHrefPipe = new SafeHrefPipe();
 
 let nextId = 0;
 
@@ -47,6 +50,7 @@ interface StatusView {
 @Component({
   selector: 'fd-pane-status',
   imports: [
+    LoadErrorComponent,
     RouterLink,
     StateBadgeComponent,
     StepChipComponent,
@@ -86,6 +90,11 @@ export class PaneStatusComponent {
     const prLabel = `View ${providerTerminology(this.summary()?.providerType ?? '').prAbbrev}`;
     return links.filter((link) => link.label !== prLabel);
   });
+
+  /** The primary link's href when it passes the same rule as `safeHref`; null hides the link. */
+  protected readonly primaryHref: Signal<string | null> = computed(() =>
+    SAFE_HREF.transform(this.view()?.callout.primaryLink?.href),
+  );
 
   protected readonly stageLabel: Signal<string | null> = computed(() => {
     const stage = this.summary()?.stage ?? null;

@@ -4,8 +4,8 @@ namespace Foundry.Shared.Infrastructure.Outbox;
 public interface IOutboxDeadLetterQueries
 {
     /// <summary>
-    /// Counts every dead-lettered message ever recorded, by event type: unprocessed messages whose delivery failed the
-    /// relay's maximum attempts. Dead letters are never pruned, so no window applies.
+    /// Counts the dead-lettered messages that exist at the time of the call, by event type: unprocessed messages whose
+    /// delivery failed the relay's maximum attempts. A replay or discard lowers the count; no window applies.
     /// </summary>
     Task<IReadOnlyList<OutboxDeadLetterCount>> GetDeadLetterCountsAsync(CancellationToken cancellationToken);
 }

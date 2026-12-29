@@ -30,6 +30,8 @@ public sealed class GetIssueFeedbackAsync
 
     private static GitHubIssueProvider BuildSut(FakeHandler handler)
     {
+        // A private repository: every commenter counts, as before the write-access rule.
+        handler.WithExactRoute("/repos/owner/repo", HttpStatusCode.OK, """{ "visibility": "private" }""");
         HttpClient httpClient = new(handler);
         GitHubHttpClient gitHubHttpClient = new(
             httpClient,
@@ -41,6 +43,8 @@ public sealed class GetIssueFeedbackAsync
             gitHubHttpClient,
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             ValidToken,
             ValidBaseUrl);
     }

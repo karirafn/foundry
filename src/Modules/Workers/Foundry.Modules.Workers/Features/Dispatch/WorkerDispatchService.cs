@@ -1,4 +1,5 @@
 using Foundry.Modules.Credentials.Contracts;
+using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Settings.Contracts;
 using Foundry.Modules.Settings.Contracts.Queries;
 using Foundry.Modules.Workers.Contracts;
@@ -22,7 +23,7 @@ namespace Foundry.Modules.Workers.Features.Dispatch;
 /// <summary>
 /// Periodic dispatch loop. Each tick reconciles orphaned runs once (after startup), delegates
 /// per-run monitoring to <see cref="WorkerRunMonitor"/>, auto-resumes an expired usage-limit
-/// pause, and — when every dispatch gate passes — reserves a slot and publishes
+/// pause, and — when every dispatch gate passes and work waits for a slot — reserves a slot and publishes
 /// <see cref="WorkerCapacityAvailable"/>. The role catalog is in-memory and empty until the startup
 /// image build publishes it, so the persisted build status alone cannot tell dispatch it is ready.
 /// </summary>
@@ -140,6 +141,12 @@ internal sealed class WorkerDispatchService(
             return;
         }
 
+        if (!await WorkWaitsForSlotAsync(scope.ServiceProvider, dbContext, settingsQueries, cancellationToken))
+        {
+            logger.LogDebug("Dispatch skipped: no work waits for a slot.");
+            return;
+        }
+
         WorkerRunId workerRunId = WorkerRunId.New();
 
         // Persist the reservation before dispatching so the slot is durably held as soon as
@@ -159,6 +166,30 @@ internal sealed class WorkerDispatchService(
         // collector holds the event but it is never drained and the IssueClaimed downstream
         // transition is silently lost.
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    // A cheap over-estimate of what the claim or ClaimSkippedHandler would start: it may let through work the claim then
+    // skips, but must never hold back work they would start, so every new kind of work that takes a slot belongs here
+    // (ADR 0069). Post-mortems, vettings and audits start only while self-improvement is on.
+    private static async Task<bool> WorkWaitsForSlotAsync(
+        IServiceProvider services,
+        DbContext dbContext,
+        IGlobalSettingsQueries settingsQueries,
+        CancellationToken cancellationToken)
+    {
+        if (await services.GetRequiredService<IDispatchQueueQueries>().HasDispatchCandidateAsync(cancellationToken))
+        {
+            return true;
+        }
+
+        if (!await settingsQueries.GetSelfImprovementEnabledAsync(cancellationToken))
+        {
+            return false;
+        }
+
+        return await dbContext.Set<PendingPostmortem>().AsNoTracking().AnyAsync(cancellationToken)
+            || await dbContext.Set<PendingVetting>().AsNoTracking().AnyAsync(p => p.WorkerRunId == null, cancellationToken)
+            || await dbContext.Set<PendingRetrospective>().AsNoTracking().AnyAsync(cancellationToken);
     }
 
     /// <summary>

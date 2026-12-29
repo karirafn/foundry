@@ -2,14 +2,11 @@
      so an atomic live region around it would replay them. -->
 <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement() }}</span>
 
-@if (error() !== null) {
-  <div class="pane-status__error" role="alert">
-    <span>Failed to load issue details</span>
-    <button type="button" class="pane-status__retry" (click)="retry.emit()">Retry</button>
-  </div>
+@if (error(); as message) {
+  <fd-load-error [message]="message" (retry)="retry.emit()" />
 } @else if (view(); as v) {
   <div class="pane-status__line">
-    @if (stageLabel(); as stage) {
+    @if (lifecycle() === null && stageLabel(); as stage) {
       <span class="pane-status__stage">{{ stage }}</span>
     }
     <fd-state-badge
@@ -139,7 +136,18 @@
       </div>
     }
 
+    @if (primaryHref(); as href) {
+      <a
+        class="pane-status__primary"
+        [href]="href"
+        target="_blank"
+        rel="noopener noreferrer"
+        [attr.aria-label]="c.primaryLink?.ariaLabel"
+      >{{ c.primaryLink?.label }} <span aria-hidden="true">↗</span></a>
+    }
+
     <fd-pane-actions
+      [primaryLinkShown]="primaryHref() !== null"
       [detail]="v.detail"
       [run]="run()"
       [actions]="c.actions"

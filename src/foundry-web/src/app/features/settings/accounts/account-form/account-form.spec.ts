@@ -177,8 +177,8 @@ describe('AccountFormComponent', () => {
     }).compileComponents();
   });
 
-  // Cycle 1: add mode renders heading "Add Account"
-  it('should render "Add Account" heading in add mode', () => {
+  // Cycle 1: add mode renders heading "Add account"
+  it('should render "Add account" heading in add mode', () => {
     // Arrange
     // (TestBed configured in beforeEach)
 
@@ -187,11 +187,11 @@ describe('AccountFormComponent', () => {
 
     // Assert
     const heading = el.querySelector('.account-form__heading');
-    expect(heading?.textContent?.trim()).toBe('Add Account');
+    expect(heading?.textContent?.trim()).toBe('Add account');
   });
 
-  // Cycle 2: edit mode renders heading "Edit Account"
-  it('should render "Edit Account" heading in edit mode', () => {
+  // Cycle 2: edit mode renders heading "Edit account"
+  it('should render "Edit account" heading in edit mode', () => {
     // Arrange
     // (TestBed configured in beforeEach)
 
@@ -200,7 +200,7 @@ describe('AccountFormComponent', () => {
 
     // Assert
     const heading = el.querySelector('.account-form__heading');
-    expect(heading?.textContent?.trim()).toBe('Edit Account');
+    expect(heading?.textContent?.trim()).toBe('Edit account');
   });
 
   // Cycle 3: cancel link is rendered
@@ -2023,9 +2023,9 @@ describe('AccountFormComponent', () => {
 
   // --- Step 5: saving busy state ---
 
-  // S-1: valid form + saving true → label is "Saving...", fd-spinner present, form container has aria-busy="true",
+  // S-1: valid form + saving true → label is "Saving…", fd-spinner present, form container has aria-busy="true",
   //      Save button has aria-disabled="true" and does NOT have native disabled
-  it('should show Saving... label, fd-spinner, aria-busy on form, and aria-disabled on Save button when saving and form is valid', () => {
+  it('should show Saving… label, fd-spinner, aria-busy on form, and aria-disabled on Save button when saving and form is valid', () => {
     // Arrange — resolve a valid token so the form is valid, then set saving=true
     const { el, fixture } = setup({ account: null, validationResult: VALID_RESULT, saving: true });
     const tokenInput = el.querySelector('#account-form-token') as HTMLInputElement;
@@ -2037,7 +2037,7 @@ describe('AccountFormComponent', () => {
 
     // Assert — label
     const btn = el.querySelector('.account-form__save-btn') as HTMLButtonElement;
-    expect(btn.textContent?.trim()).toContain('Saving...');
+    expect(btn.textContent?.trim()).toContain('Saving…');
 
     // Assert — fd-spinner present inside the button
     const spinner = btn.querySelector('fd-spinner');
@@ -2063,18 +2063,18 @@ describe('AccountFormComponent', () => {
     expect(btn.getAttribute('aria-disabled')).toBeNull();
   });
 
-  // S-3: edit mode while saving → label is "Saving..." (busy wins over edit label)
-  it('should show Saving... label in edit mode while saving, not the edit-mode label', () => {
+  // S-3: edit mode while saving → label is "Saving…" (busy wins over edit label)
+  it('should show Saving… label in edit mode while saving, not the edit-mode label', () => {
     // Arrange — edit mode with no new token (form is valid) + saving
     const { el } = setup({ account: MOCK_ACCOUNT, saving: true });
 
     // Assert
     const btn = el.querySelector('.account-form__save-btn') as HTMLButtonElement;
-    expect(btn.textContent?.trim()).toContain('Saving...');
+    expect(btn.textContent?.trim()).toContain('Saving…');
   });
 
-  // S-4: conflict retry state while saving → label is "Saving..." (busy wins over conflict label)
-  it('should show Saving... label when conflicts visible and saving, not the conflict transfer label', () => {
+  // S-4: conflict retry state while saving → label is "Saving…" (busy wins over conflict label)
+  it('should show Saving… label when conflicts visible and saving, not the conflict transfer label', () => {
     // Arrange — conflicts present + saving
     const conflicts: NamespaceConflict[] = [
       { namespace: 'myorg', holderCredentialId: 'cred-1', holderName: 'Old Account' },
@@ -2083,7 +2083,7 @@ describe('AccountFormComponent', () => {
 
     // Assert
     const btn = el.querySelector('.account-form__save-btn') as HTMLButtonElement;
-    expect(btn.textContent?.trim()).toContain('Saving...');
+    expect(btn.textContent?.trim()).toContain('Saving…');
   });
 
   // S-5: double-POST guard — calling onSave twice while saving emits exactly once

@@ -47,6 +47,18 @@ internal sealed class CreateIssueHandler(
             return;
         }
 
+        bool alreadyExists = await db.Set<Issue>().AnyAsync(
+            i => i.MonitoredRepositoryId == @event.MonitoredRepositoryId && i.IssueNumber == @event.IssueNumber,
+            cancellationToken);
+        if (alreadyExists)
+        {
+            logger.LogInformation(
+                "Issue #{IssueNumber} in repository {MonitoredRepositoryId} already exists; ignoring repeated IssueDetected.",
+                @event.IssueNumber,
+                @event.MonitoredRepositoryId);
+            return;
+        }
+
         DetectedIssue detected = DetectedIssue.Detect(
             @event.MonitoredRepositoryId,
             @event.IssueNumber,

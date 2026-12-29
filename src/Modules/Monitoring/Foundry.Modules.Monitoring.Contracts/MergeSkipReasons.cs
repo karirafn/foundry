@@ -32,4 +32,22 @@ public static class MergeSkipReasons
     /// undoes a person's re-draft, so it attempts no merge.
     /// </summary>
     public const string Draft = "draft";
+
+    /// <summary>
+    /// The pull request changes a CI file, or its full changed-file list could not be read; human review is the gate
+    /// for CI/CD files (ADR 0100).
+    /// </summary>
+    public const string CiFiles = "ci_files";
+
+    /// <summary>
+    /// The pull request changes a file Claude Code loads as instructions or configuration; those files steer later
+    /// runs and are the conventions the review role judges against, so a person approves each change (ADR 0105).
+    /// </summary>
+    public const string AgentFiles = "agent_files";
+
+    /// <summary>
+    /// The pull request changes a path on the repository's list of paths a person merges, which the operator sets
+    /// in Foundry's settings (ADR 0105).
+    /// </summary>
+    public const string PersonMergedPaths = "person_merged_paths";
 }

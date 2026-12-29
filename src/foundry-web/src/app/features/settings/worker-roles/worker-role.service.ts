@@ -51,7 +51,7 @@ export interface WorkerRoleModelSaveError {
 
 const API_URL = '/api/worker-roles';
 const MODELS_URL = `${API_URL}/models`;
-const LOAD_CATALOG_ERROR = 'Failed to load worker roles';
+const LOAD_CATALOG_ERROR = "Couldn't load worker roles.";
 const LOAD_MODELS_ERROR = 'The model list could not be loaded.';
 const SAVE_MODEL_ERROR = 'Failed to save the model';
 

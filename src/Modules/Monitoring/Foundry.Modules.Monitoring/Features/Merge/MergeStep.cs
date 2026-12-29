@@ -27,7 +27,8 @@ namespace Foundry.Modules.Monitoring.Features.Merge;
 /// progress is persisted in <see cref="PendingMerge"/>, so a host restart resumes where it left off. Every outcome
 /// other than <c>merged</c> and <c>catch_up</c> sends the issue to review, where a person decides. Before it merges,
 /// the step reads the pull request's review feedback: a person's comment stops the merge and drives a revision
-/// instead (issue #917). A draft pull request is marked ready for review before it merges.
+/// instead (issue #917). A pull request that changes a CI file is left to a person (ADR 0100). A draft pull request
+/// is marked ready for review before it merges.
 /// <para>
 /// A merge refused because the pull request is behind the default branch joins the repository's catch-up queue
 /// (<see cref="MergeQueue"/>, ADR 0111) instead of going to review. A waiting entry attempts no merge; once it heads
@@ -36,7 +37,7 @@ namespace Foundry.Modules.Monitoring.Features.Merge;
 /// </para>
 /// </summary>
 internal sealed class MergeStep(
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     DbContext dbContext,
     PostedCommentRegistry postedCommentRegistry,
     IIntegrationEventDispatcher integrationEventDispatcher,
@@ -61,10 +62,10 @@ internal sealed class MergeStep(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<MergePendingIssueInfo> pendingIssues = await issueQueries.GetMergePendingIssuesAsync(
+        IReadOnlyList<MergePendingIssueInfo> pendingIssues = await issuePollQueries.GetMergePendingIssuesAsync(
             repository.Id,
             cancellationToken);
-        IReadOnlyList<MergeQueueIssueInfo> queueIssues = await issueQueries.GetMergeQueueIssuesAsync(
+        IReadOnlyList<MergeQueueIssueInfo> queueIssues = await issuePollQueries.GetMergeQueueIssuesAsync(
             repository.Id,
             cancellationToken);
 
@@ -368,6 +369,12 @@ internal sealed class MergeStep(
             return await TryStartCatchUpAsync(repository, provider, pending, merge, pass, open, cancellationToken);
         }
 
+        StepResult? changedFiles = await CheckChangedFilesAsync(repository, provider, pending, cancellationToken);
+        if (changedFiles is not null)
+        {
+            return changedFiles;
+        }
+
         StepResult? notReady = await EnsureMarkedReadyAsync(repository, provider, pending, open, markedReady, cancellationToken);
         if (notReady is not null)
         {
@@ -395,6 +402,51 @@ internal sealed class MergeStep(
             MergeRequestOutcome other => throw new UnreachableException(
                 $"Unknown {nameof(MergeRequestOutcome)} variant: {other.GetType().Name}"),
         };
+    }
+
+    /// <summary>
+    /// Leaves a pull request that changes a CI file, an agent instruction file or a path on the repository's list of
+    /// paths a person merges to a person (ADR 0100, ADR 0105): it resolves <c>skipped(ci_files)</c>,
+    /// <c>skipped(agent_files)</c> or <c>skipped(person_merged_paths)</c> before the merge, and before Foundry marks a
+    /// draft ready, which review entry does. A list the provider could not give in full counts as a CI file match,
+    /// and the reasons rank in that order. The list must describe the pinned head, so a head that moved
+    /// resolves <c>skipped(head_moved)</c>, as the pinned merge would. A failed read is transient and counts against
+    /// the merge's budget.
+    /// </summary>
+    private static async Task<StepResult?> CheckChangedFilesAsync(
+        MonitoredRepository repository,
+        IIssueProvider provider,
+        MergePendingIssueInfo pending,
+        CancellationToken cancellationToken)
+    {
+        Result<ChangedPaths> read = await provider.GetChangedPathsAsync(
+            repository.Slug,
+            pending.PullRequestUrl,
+            cancellationToken);
+
+        if (read is Result<ChangedPaths>.Failure failure)
+        {
+            return new StepResult.Transient(failure.Error.Message);
+        }
+
+        ChangedPaths changed = ((Result<ChangedPaths>.Success)read).Value;
+
+        if (!string.Equals(changed.HeadSha, pending.HeadSha, StringComparison.OrdinalIgnoreCase))
+        {
+            return Skipped(MergeSkipReasons.HeadMoved);
+        }
+
+        if (!changed.IsComplete || CiFiles.AnyIn(changed))
+        {
+            return Skipped(MergeSkipReasons.CiFiles);
+        }
+
+        if (AgentFiles.AnyIn(changed))
+        {
+            return Skipped(MergeSkipReasons.AgentFiles);
+        }
+
+        return repository.PersonMergedPaths.AnyIn(changed.Paths) ? Skipped(MergeSkipReasons.PersonMergedPaths) : null;
     }
 
     /// <summary>

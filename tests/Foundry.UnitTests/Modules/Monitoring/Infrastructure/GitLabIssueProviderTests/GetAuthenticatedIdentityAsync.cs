@@ -31,7 +31,7 @@ public sealed class GetAuthenticatedIdentityAsync
             new InMemoryProviderRateBudget(),
             TimeProvider.System);
         return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), ValidToken, new Uri(apiBaseUrl));
+            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), ValidToken, new Uri(apiBaseUrl));
     }
 
     [Fact]

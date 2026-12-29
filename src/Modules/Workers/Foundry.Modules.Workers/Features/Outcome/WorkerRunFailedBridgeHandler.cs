@@ -29,6 +29,7 @@ internal sealed class WorkerRunFailedBridgeHandler(
         FailureCategory.UsageLimitedToken,
         FailureCategory.ProviderUnreachableToken,
         FailureCategory.StartInterruptedToken,
+        FailureCategory.HostInterruptedToken,
     };
 
     public async Task HandleAsync(WorkerRunFailed @event, CancellationToken cancellationToken)

@@ -1154,6 +1154,13 @@ namespace Foundry.WebApi.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("merge_when_checks_pass");
 
+                    b.Property<string>("PersonMergedPaths")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("person_merged_paths");
+
                     b.Property<TimeSpan?>("PollInterval")
                         .HasColumnType("TEXT")
                         .HasColumnName("poll_interval");
@@ -2090,6 +2097,10 @@ namespace Foundry.WebApi.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("dependency_scan_ms");
 
+                    b.Property<string>("DescriptionItems")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("description_items");
+
                     b.Property<string>("DivergedSideBranch")
                         .HasMaxLength(500)
                         .IsUnicode(false)
@@ -2394,6 +2405,10 @@ namespace Foundry.WebApi.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT")
                         .HasColumnName("error");
+
+                    b.Property<string>("NextAttemptAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("next_attempt_at");
 
                     b.Property<string>("OccurredAt")
                         .IsRequired()
@@ -2779,6 +2794,12 @@ namespace Foundry.WebApi.Migrations
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("TEXT")
                         .HasColumnName("feedback_cutoff_at");
+
+                    b.Property<string>("FixChecksRetryHeadSha")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("fix_checks_retry_head_sha");
 
                     b.Property<string>("InfrastructureChecksRetryHeadSha")
                         .HasMaxLength(64)

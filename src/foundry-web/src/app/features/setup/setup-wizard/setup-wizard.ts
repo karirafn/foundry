@@ -40,7 +40,7 @@ const RESUME_NOTES: Partial<Record<WizardStep, string>> = {
   imports: [SetupAuthStepComponent, SetupAccountStepComponent, SetupWebhookStepComponent, SetupReposStepComponent],
   template: `
     <div class="setup-wizard">
-      <h1 class="setup-wizard__title">Foundry Setup</h1>
+      <h1 class="setup-wizard__title">Foundry setup</h1>
 
       <nav class="setup-wizard__progress" aria-label="Setup progress">
         <ol class="setup-wizard__steps">

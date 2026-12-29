@@ -23,7 +23,7 @@ internal static class ReceiveGitHubWebhook
 {
     internal sealed class Handler(
         DbContext dbContext,
-        IIssueQueries issueQueries,
+        IIssuePollQueries issuePollQueries,
         ITriageFailedIssueQueries triageFailedQueries,
         ISpecWatchedIssueQueries specWatchedQueries,
         WebhookNudgeQueue nudgeQueue,
@@ -80,7 +80,7 @@ internal static class ReceiveGitHubWebhook
 
             WebhookTrackingContext tracked = GitHubWebhookEventMapper.NeedsTrackingContext(eventName)
                 ? await WebhookDelivery.LoadTrackingContextAsync(
-                    issueQueries,
+                    issuePollQueries,
                     triageFailedQueries,
                     specWatchedQueries,
                     repository.Id,
@@ -117,6 +117,7 @@ internal static class ReceiveGitHubWebhook
                     HttpRequest request,
                     Handler handler,
                     CancellationToken cancellationToken) => handler.HandleAsync(hookId, request, cancellationToken))
+                .AllowAnonymous()
                 .ExcludeFromDescription();
         }
     }

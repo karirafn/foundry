@@ -50,6 +50,10 @@ ENV CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 # that task list for the dashboard's task progress. workers/tests/task_tools.bats guards this.
 ENV CLAUDE_CODE_ENABLE_TODO_TOOLS=1
 ENV DISABLE_AUTOUPDATER=1
+# Full test suites outlast the CLI's 10-minute Bash cap, so agents rerun projects piecemeal or skip
+# verification. Both values stay below the default run time limit (120 minutes).
+ENV BASH_DEFAULT_TIMEOUT_MS=1200000
+ENV BASH_MAX_TIMEOUT_MS=2700000
 
 # Install the Claude Code CLI from workers/package.json + package-lock.json — the single place the
 # exact version is pinned, tracked by Dependabot. Both the worker image and the login image derive

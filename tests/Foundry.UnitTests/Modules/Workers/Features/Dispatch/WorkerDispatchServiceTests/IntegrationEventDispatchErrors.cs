@@ -86,7 +86,7 @@ public sealed class IntegrationEventDispatchErrors : WorkerDispatchServiceTestBa
     }
 
     [Fact]
-    public async Task WhenDispatchThrowsOnCapacityAvailable_TickCompletesWithoutPropagating()
+    public async Task WhenWorkWaitsAndDispatchThrowsOnCapacityAvailable_TickCompletesWithoutPropagating()
     {
         // Arrange — no active runs so the capacity-available path is reached
         ThrowingAllIntegrationEventDispatcher dispatcher = new();
@@ -127,9 +127,6 @@ public sealed class IntegrationEventDispatchErrors : WorkerDispatchServiceTestBa
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
 
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)

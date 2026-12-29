@@ -179,6 +179,40 @@ describe('PromptAssemblyComponent', () => {
     expect(tag.className).toContain('condition--run');
   });
 
+  it('should tag the pull-request description items section as a run condition', () => {
+    // Act
+    const { el } = render([
+      {
+        key: 'pull-request-description-items',
+        title: 'What the pull request description must record',
+        condition: 'DescriptionItemsListed',
+        content: 'Answer them.',
+      },
+    ]);
+
+    // Assert
+    const tag = el.querySelector('.prompt-assembly__condition')!;
+    expect(text(tag)).toBe('Description items listed by triage');
+    expect(tag.className).toContain('condition--run');
+  });
+
+  it('should tag the criterion tests section as a run condition', () => {
+    // Act
+    const { el } = render([
+      {
+        key: 'criterion-tests',
+        title: 'Which test covers each criterion',
+        condition: 'CriteriaListed',
+        content: 'Name the tests.',
+      },
+    ]);
+
+    // Assert
+    const tag = el.querySelector('.prompt-assembly__condition')!;
+    expect(text(tag)).toBe('Acceptance criteria listed');
+    expect(tag.className).toContain('condition--run');
+  });
+
   it('should tag the checks-script section as a run condition', () => {
     // Act
     const { el } = render([

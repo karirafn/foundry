@@ -110,6 +110,7 @@ internal static class ReviewValueConverters
         PipelineJobLog.Excerpt => "excerpt",
         PipelineJobLog.OmittedByCap => "omitted",
         PipelineJobLog.Unreadable => "unreadable",
+        PipelineJobLog.Discarded => "discarded",
         _ => throw new ArgumentOutOfRangeException(nameof(log), log, "Unknown pipeline job log."),
     };
 
@@ -118,6 +119,7 @@ internal static class ReviewValueConverters
         ("excerpt", { } text) => new PipelineJobLog.Excerpt(text),
         ("omitted", null) => new PipelineJobLog.OmittedByCap(),
         ("unreadable", null) => new PipelineJobLog.Unreadable(),
+        ("discarded", null) => new PipelineJobLog.Discarded(),
         _ => throw new InvalidOperationException($"Unknown stored pipeline job log '{job.Log}'."),
     };
 

@@ -1,0 +1,17 @@
+@use 'page' as *;
+
+.frame {
+  @include page-frame;
+}
+
+.header {
+  @include page-header;
+}
+
+.heading {
+  @include page-heading;
+}
+
+.subtitle {
+  @include page-subtitle;
+}

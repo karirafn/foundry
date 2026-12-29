@@ -36,7 +36,7 @@ public sealed class AddBlockerAsync
             new InMemoryProviderRateBudget(),
             TimeProvider.System);
         return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), ValidToken, ValidBaseUrl);
+            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), ValidToken, ValidBaseUrl);
     }
 
     [Fact]

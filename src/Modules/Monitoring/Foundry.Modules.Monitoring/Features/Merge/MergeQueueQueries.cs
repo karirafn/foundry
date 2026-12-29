@@ -11,11 +11,7 @@ namespace Foundry.Modules.Monitoring.Features.Merge;
 /// Reads catch-up queue entries from the repository's <see cref="PendingMerge"/> rows, ordered and filtered
 /// to held issues as <see cref="MergeQueue"/> picks its head, so the position matches the merge step's view.
 /// </summary>
-/// <remarks>
-/// <see cref="IIssueQueries"/> is resolved on first use, not at construction: the Issues module's queries read this
-/// query for the issue detail and summaries, so a constructor dependency would be a cycle.
-/// </remarks>
-internal sealed class MergeQueueQueries(DbContext dbContext, Func<IIssueQueries> issueQueries) : IMergeQueueQueries
+internal sealed class MergeQueueQueries(DbContext dbContext, IIssuePollQueries issuePollQueries) : IMergeQueueQueries
 {
     public async Task<MergeQueueEntry?> GetQueueEntryAsync(
         MonitoredRepositoryId repositoryId,
@@ -67,11 +63,10 @@ internal sealed class MergeQueueQueries(DbContext dbContext, Func<IIssueQueries>
         MonitoredRepositoryId repositoryId,
         CancellationToken cancellationToken)
     {
-        IIssueQueries issues = issueQueries();
-        IReadOnlyList<MergePendingIssueInfo> pendingIssues = await issues.GetMergePendingIssuesAsync(
+        IReadOnlyList<MergePendingIssueInfo> pendingIssues = await issuePollQueries.GetMergePendingIssuesAsync(
             repositoryId,
             cancellationToken);
-        IReadOnlyList<MergeQueueIssueInfo> queueIssues = await issues.GetMergeQueueIssuesAsync(
+        IReadOnlyList<MergeQueueIssueInfo> queueIssues = await issuePollQueries.GetMergeQueueIssuesAsync(
             repositoryId,
             cancellationToken);
 

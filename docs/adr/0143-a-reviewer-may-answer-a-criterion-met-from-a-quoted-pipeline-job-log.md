@@ -24,7 +24,8 @@ Dispatch reads the pull request's CI pipeline live and supplies it to review and
 - **How it reaches the run** — as files ([ADR 0138](0138-growable-container-input-travels-as-files.md)): `pipeline.json` and one excerpt file per read log under `/handoff/in/review/pipeline/` for a review and `/handoff/in/pipeline/` for a revision.
   The prompt shows the pipeline's page and an XML-encoded table of the jobs.
   Excerpts are plain text: terminal escape sequences are removed and carriage returns become line breaks.
-- **The review facts record it** — `SuppliedReviewFacts` carries the pipeline, excerpts included, so the verdict is checked against what the run was given.
+- **The review facts record it until the run ends** — `SuppliedReviewFacts` carries the pipeline, excerpts included, so the verdict is checked against what the run was given, also after a host restart.
+  When the run completes or fails, the excerpt text is dropped and each such job's log reads `discarded`. The quoted line stays in the recorded verdict's `pipelineEvidence`.
 - **Quoted evidence** — a criterion answer may carry `pipelineEvidence`: a job's name as listed and one line quoted verbatim from its excerpt.
   After the run, code records a `met` answer with `pipelineEvidence` `not_verifiable` when no job of that name has an excerpt containing the quote, and records the rewrite as a Verdict Adjustment.
   An answer of any other status keeps its status.
@@ -39,6 +40,9 @@ Dispatch reads the pull request's CI pipeline live and supplies it to review and
 
 ## Consequences
 
-- A review's stored facts can grow by up to 20 × 256 KiB of excerpts.
+- A running review's stored facts can hold up to 20 × 256 KiB of excerpts. A finished one holds none, so a finished run's quote can no longer be checked again.
 - A string a criterion searches for that sits before a job's last 256 KiB cannot be quoted; such a criterion comes back `not_verifiable`.
 - A worker image whose schema offers `pipelineEvidence` must not run against an API that does not parse it, so the API parses it before any image offers it.
+
+## Revisions
+- 2026-12-29 — Excerpt text is dropped from the stored facts when the run ends (#1888).

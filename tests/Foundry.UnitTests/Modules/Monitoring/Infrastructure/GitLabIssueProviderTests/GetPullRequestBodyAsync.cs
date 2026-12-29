@@ -38,7 +38,7 @@ public sealed class GetPullRequestBodyAsync
             new InMemoryProviderRateBudget(),
             TimeProvider.System);
         return new GitLabIssueProvider(
-            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), "token", ValidBaseUrl);
+            gitLabHttpClient, new ActionableFeedbackPolicy(TimeProvider.System), WriteAccessFilters.Create(), WriteAccessFilters.CreateTextAcceptance(), "token", ValidBaseUrl);
     }
 
     [Fact]

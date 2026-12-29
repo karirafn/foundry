@@ -2,19 +2,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Foundry.Shared.Infrastructure.Outbox;
 
-/// <summary>
-/// A dead letter is the exact complement of the relay's batch filter
-/// (<see cref="OutboxDbContextExtensions.FindUnpublishedBatchAsync"/>), with the same <see cref="OutboxOptions"/>.
-/// </summary>
 internal sealed class OutboxDeadLetterQueries(DbContext dbContext, OutboxOptions options) : IOutboxDeadLetterQueries
 {
     public async Task<IReadOnlyList<OutboxDeadLetterCount>> GetDeadLetterCountsAsync(CancellationToken cancellationToken)
     {
-        int maxAttempts = options.MaxAttempts;
-
-        List<OutboxDeadLetterCount> byStoredType = await dbContext.Set<OutboxMessage>()
+        List<OutboxDeadLetterCount> byStoredType = await dbContext.DeadLetters(options.MaxAttempts)
             .AsNoTracking()
-            .Where(m => m.ProcessedAt == null && m.Attempts >= maxAttempts)
             .GroupBy(m => m.Type)
             .Select(g => new OutboxDeadLetterCount(g.Key, g.Count()))
             .ToListAsync(cancellationToken);

@@ -47,7 +47,7 @@ describe('SettingsWorkerRolesComponent', () => {
       const { el, httpMock } = setup();
 
       // Assert
-      expect(el.querySelector('[role="status"][aria-label="Loading worker roles"]')).toBeTruthy();
+      expect(el.querySelector('fd-skeleton [role="status"]')).toBeTruthy();
       httpMock.expectOne(API_URL).flush(buildWorkerRoleCatalog());
     });
 
@@ -110,7 +110,7 @@ describe('SettingsWorkerRolesComponent', () => {
       fixture.detectChanges();
 
       // Assert
-      expect(text(el.querySelector('[role="alert"]'))).toContain('Failed to load worker roles');
+      expect(text(el.querySelector('[role="alert"]'))).toContain("Couldn't load worker roles.");
       expect(cards(el)).toHaveLength(0);
     });
 
@@ -130,7 +130,7 @@ describe('SettingsWorkerRolesComponent', () => {
       // Assert
       const el = fixture.nativeElement as HTMLElement;
       expect(cards(el)).toHaveLength(1);
-      expect(el.querySelector('[aria-label="Loading worker roles"]')).toBeNull();
+      expect(el.querySelector('fd-skeleton')).toBeNull();
       httpMock.expectOne(API_URL).flush(buildWorkerRoleCatalog());
     });
   });

@@ -76,6 +76,20 @@ public sealed class Resolve
     }
 
     [Fact]
+    public void WhenAVerdictIsFollowedByAVerdictLessSuccessfulResult_ResolvesAsTheVerdict()
+    {
+        // Arrange
+        string output = ResultLine("""{"verdict": "dismiss", "reason": "Already done.", "files": ["src/A.cs"], "friction": []}""") + "\n"
+            + """{"type":"result","subtype":"success","is_error":false,"result":"Background task finished."}""";
+
+        // Act
+        WorkerOutcome outcome = _sut.Resolve(CreateVettingRun([]), Exited(0), output);
+
+        // Assert
+        outcome.ShouldBeOfType<WorkerOutcome.VettingCompleted>().Verdict.Verdict.ShouldBe(SuggestionVettingVerdicts.Dismiss);
+    }
+
+    [Fact]
     public void WhenAReworkCitesOnlySuppliedEvidence_CompletesWithIt()
     {
         // Act
@@ -118,5 +132,18 @@ public sealed class Resolve
 
         // Assert
         outcome.ShouldBeOfType<WorkerOutcome.Failure>().FailureReason.ShouldNotBeOfType<FailureReason.VerdictInvalid>();
+    }
+
+    [Fact]
+    public void WhenTheRunExits255WithNoEntrypointEndLine_FailsAsHostInterrupted()
+    {
+        // Act
+        WorkerOutcome outcome = _sut.Resolve(
+            CreateVettingRun([]),
+            Exited(255),
+            """2026-11-01T10:00:01.000000001Z {"type":"system","subtype":"init"}""" + "\n");
+
+        // Assert
+        outcome.ShouldBeOfType<WorkerOutcome.Failure>().FailureReason.ShouldBe(new FailureReason.HostInterrupted());
     }
 }

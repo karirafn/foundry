@@ -11,6 +11,7 @@ using Foundry.Modules.Workers.Features.Roles;
 using Foundry.Shared;
 using Foundry.UnitTests.Fakes.Workers;
 using Foundry.Shared.Infrastructure.Outbox;
+using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -216,6 +217,8 @@ public sealed class OutboxHarvestProcessRebuildAsync : IAsyncDisposable
         OutboxRelayService relay = new(
             _serviceProvider.GetRequiredService<IServiceScopeFactory>(),
             new OutboxOptions(),
+            TimeProvider.System,
+            new CapturingSystemNotificationBroadcaster(),
             NullLogger<OutboxRelayService>.Instance);
         await relay.TickForTest(cancellationToken);
     }

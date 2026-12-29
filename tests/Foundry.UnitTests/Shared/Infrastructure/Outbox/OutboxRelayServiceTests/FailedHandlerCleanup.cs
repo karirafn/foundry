@@ -1,5 +1,6 @@
 using Foundry.Shared;
 using Foundry.Shared.Infrastructure.Outbox;
+using Foundry.Testing;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -19,6 +20,7 @@ public sealed class FailedHandlerCleanup : IAsyncDisposable
 
     private readonly SqliteConnection _connection;
     private readonly ServiceProvider _serviceProvider;
+    private readonly RelayClock _clock = new(DateTimeOffset.UtcNow);
 
     public FailedHandlerCleanup()
     {
@@ -61,7 +63,7 @@ public sealed class FailedHandlerCleanup : IAsyncDisposable
     private OutboxRelayService CreateSut()
     {
         IServiceScopeFactory scopeFactory = _serviceProvider.GetRequiredService<IServiceScopeFactory>();
-        return new OutboxRelayService(scopeFactory, new OutboxOptions { MaxAttempts = 2 }, NullLogger<OutboxRelayService>.Instance);
+        return new OutboxRelayService(scopeFactory, new OutboxOptions { MaxAttempts = 2 }, _clock, new CapturingSystemNotificationBroadcaster(), NullLogger<OutboxRelayService>.Instance);
     }
 
     private async Task SeedAsync(OutboxMessage message, ProcessedEvent? processedEvent = null)
@@ -138,7 +140,9 @@ public sealed class FailedHandlerCleanup : IAsyncDisposable
 
         // Act
         await sut.TickForTest(TestContext.Current.CancellationToken);
+        _clock.Advance(TimeSpan.FromMinutes(5));
         await sut.TickForTest(TestContext.Current.CancellationToken);
+        _clock.Advance(TimeSpan.FromMinutes(5));
         await sut.TickForTest(TestContext.Current.CancellationToken);
 
         // Assert

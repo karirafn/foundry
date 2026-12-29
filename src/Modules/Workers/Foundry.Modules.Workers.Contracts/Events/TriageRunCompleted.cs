@@ -69,14 +69,25 @@ public abstract record TriageResult
     /// <see cref="ScreenshotRequirement.None"/>.
     /// </param>
     /// <param name="ScreenshotsReason">Triage's one-line reason for <paramref name="Screenshots"/>, or <see langword="null"/>.</param>
+    /// <param name="DescriptionItems">
+    /// What the implement run's pull request description must record, one line each, in triage's order; empty when it
+    /// listed none.
+    /// </param>
     public sealed record Ready(
         TriageKind Kind,
         IReadOnlyList<TriageDecision> Decisions,
         ImplementDemand Demand = ImplementDemand.Demanding,
         string? DemandReason = null,
         ScreenshotRequirement Screenshots = ScreenshotRequirement.None,
-        string? ScreenshotsReason = null) : TriageResult
+        string? ScreenshotsReason = null,
+        IReadOnlyList<string>? DescriptionItems = null) : TriageResult
     {
+        /// <summary>The most description items a ready verdict may carry; producer and consumer read this one value.</summary>
+        public const int MaxDescriptionItems = 8;
+
+        /// <summary>The longest description item a ready verdict may carry; producer and consumer read this one value.</summary>
+        public const int DescriptionItemMaxLength = 200;
+
         /// <summary>The longest demand reason a ready verdict may carry; producer and consumer read this one value.</summary>
         public const int DemandReasonMaxLength = 200;
 
@@ -86,6 +97,9 @@ public abstract record TriageResult
         // An outbox row written before decisions existed carries none.
         public IReadOnlyList<TriageDecision> Decisions { get; init; } = Decisions ?? [];
 
+        // An outbox row written before description items existed carries none.
+        public IReadOnlyList<string> DescriptionItems { get; init; } = DescriptionItems ?? [];
+
         public bool Equals(Ready? other) =>
             other is not null
             && Kind == other.Kind
@@ -93,10 +107,11 @@ public abstract record TriageResult
             && Demand == other.Demand
             && DemandReason == other.DemandReason
             && Screenshots == other.Screenshots
-            && ScreenshotsReason == other.ScreenshotsReason;
+            && ScreenshotsReason == other.ScreenshotsReason
+            && DescriptionItems.SequenceEqual(other.DescriptionItems);
 
         public override int GetHashCode() =>
-            HashCode.Combine(Kind, Decisions.Count, Demand, DemandReason, Screenshots, ScreenshotsReason);
+            HashCode.Combine(Kind, Decisions.Count, Demand, DemandReason, Screenshots, ScreenshotsReason, DescriptionItems.Count);
     }
 
     /// <param name="Decisions">The details triage settled itself beside its questions (ADR 0123); empty when none.</param>

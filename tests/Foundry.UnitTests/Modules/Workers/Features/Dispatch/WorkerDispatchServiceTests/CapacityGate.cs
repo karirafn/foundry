@@ -77,7 +77,7 @@ public sealed class CapacityGate : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenOnlyStartingRunsAndCapacityAvailable_DispatchesWorkerCapacityAvailable()
+    public async Task WhenOnlyStartingRunsAndCapacityAvailableAndWorkWaits_DispatchesWorkerCapacityAvailable()
     {
         // Arrange — one StartingRun; MaxConcurrent = 2 means one slot remains
         SeedStartingRun();
@@ -119,9 +119,6 @@ public sealed class CapacityGate : WorkerDispatchServiceTestBase
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
 
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)

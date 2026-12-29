@@ -104,7 +104,8 @@ internal sealed partial class GitLabHttpClient
                     FilePath: null,
                     Line: null,
                     Origin: CommentOrigin.Conversation,
-                    ThreadResolved: false));
+                    ThreadResolved: false,
+                    AuthorId: note.Author?.Id));
             }
 
             if (notes.Count < IssueNotesPerPage)

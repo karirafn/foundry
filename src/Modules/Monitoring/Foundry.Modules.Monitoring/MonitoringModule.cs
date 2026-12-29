@@ -78,10 +78,13 @@ public static class MonitoringModule
     {
         services.AddMemoryCache();
         services.TryAddSingleton<DefaultBranchCache>();
+        services.TryAddSingleton<WriteAccessCache>();
         services.TryAddSingleton<IHostAddressResolver, SystemHostAddressResolver>();
         services.TryAddSingleton<IProviderRateBudget, InMemoryProviderRateBudget>();
         services.TryAddSingleton<TimeProvider>(_ => TimeProvider.System);
         services.TryAddSingleton<ActionableFeedbackPolicy>();
+        services.TryAddSingleton<WriteAccessCommentFilter>();
+        services.TryAddSingleton<IssueTextAcceptance>();
         services.AddScoped<ProviderHostGuard>();
         services.AddScoped<PostedCommentRegistry>();
 
@@ -171,9 +174,7 @@ public static class MonitoringModule
         services.AddScoped<RebaseStep>();
         services.AddScoped<MergeStep>();
         services.AddScoped<MarkReadyStep>();
-        services.AddScoped<IMergeQueueQueries>(sp => new MergeQueueQueries(
-            sp.GetRequiredService<DbContext>(),
-            () => sp.GetRequiredService<IIssueQueries>()));
+        services.AddScoped<IMergeQueueQueries, MergeQueueQueries>();
         services.AddScoped<AwaitingInputStep>();
         services.AddScoped<TriageFailedEditStep>();
         services.AddScoped<SpecRewriteStep>();

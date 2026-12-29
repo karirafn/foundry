@@ -20,6 +20,13 @@ It never arms the provider's native auto-merge.
   `NoneDetected`, `Unfinished`, `StillFailing`, and `Unreadable` go to `review` as before.
 - **Pinned head** — the checks verdict carries the head commit read from the pull request status for every outcome ([ADR 0106](0106-a-checks-verdict-is-bound-to-the-head-commit-it-was-read-against.md)), and the merge call passes it as the provider's `sha` guard.
   That commit can precede the one the verdict describes, so a race refuses the merge as `head_moved` rather than merging unchecked work; a moved head refuses the merge.
+- **CI files wait for a person** — before merging, code reads the pull request's changed paths from the provider and resolves `Skipped(ci_files)` when one is a CI file: a workflow, a composite action, a GitLab CI file or `.foundry/checks.sh`.
+  An incomplete list counts as a match.
+  This keeps human review as the gate for CI/CD files ([ADR 0100](0100-workers-hold-no-provider-credential-and-foundry-publishes.md)) without a gate at publish time.
+- **Agent instruction files wait for a person** — the same check resolves `Skipped(agent_files)` when a changed path is a file Claude Code loads as instructions or configuration: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, or anything under a `.claude/` directory, at any depth.
+  Those files steer later runs and are the conventions the review role judges against, so a run's change to them takes effect only after a person approves it.
+- **Paths a person merges** — each repository has a list of directories and files, set by the operator and empty by default; the same check resolves `Skipped(person_merged_paths)` when a changed path matches.
+  The list lives in Foundry's settings rather than in the repository, so a run cannot change it, and it only adds to the built-in rules.
 - **Fail open** — a refusal, an authorization failure, or an exhausted transient-retry budget resolves to `review` with a persisted `MergeOutcome` of `Skipped(reason)`.
   A merged pull request completes the issue directly.
 - **Person in the loop** — once a person's review feedback has driven a revision, that issue no longer merges automatically.
@@ -47,3 +54,6 @@ Rejected.
 ## Revisions
 - 2026-11-13 — The pinned head comes from the pull request status read for every outcome rather than from the checks read, so a race refuses the merge as `head_moved` ([ADR 0106](0106-a-checks-verdict-is-bound-to-the-head-commit-it-was-read-against.md)).
 - 2026-11-14 — A merge refused because the pull request is behind joins a serialized catch-up queue instead of going to `review` as `Skipped` ([ADR 0111](0111-foundry-serializes-catch-up-rebases-for-pull-requests-it-merges.md)).
+- 2026-12-28 — A pull request that changes CI files goes to `review` as `Skipped(ci_files)` (#1866).
+- 2026-12-29 — A pull request that changes agent instruction files goes to `review` as `Skipped(agent_files)` (#1886).
+- 2026-12-29 — A repository can list paths whose pull requests a person merges (#1894).

@@ -11,6 +11,11 @@ import { ApplyBranchRulesResponse, AvailableRepositoriesResponse, AvailableRepos
 
 export const LIVE_UPDATE_DEBOUNCE_MS = 300;
 
+const LOAD_REPOSITORIES_ERROR = "Couldn't load repositories.";
+const LOAD_AVAILABLE_REPOSITORIES_ERROR = "Couldn't load the available repositories.";
+const ADD_REPOSITORY_ERROR = "Couldn't add the repository. Try again.";
+const UPDATE_REPOSITORY_ERROR = "Couldn't save the repository. Try again.";
+const LOAD_UNCLAIMED_REPOSITORIES_ERROR = "Couldn't load unclaimed repositories.";
 const UNCLAIMED_REPOSITORIES_URL = '/api/repositories/unclaimed';
 
 /** A live webhook update: one repository's re-fetched info, or every repository may have changed. */
@@ -135,7 +140,7 @@ export class RepositoryService {
       },
       error: (err: HttpErrorResponse) => {
         console.error(err);
-        this._loadErrorSignal.set(extractErrorMessage(err) ?? err.message);
+        this._loadErrorSignal.set(extractErrorMessage(err) ?? LOAD_REPOSITORIES_ERROR);
         this._loadingSignal.set(false);
       },
     });
@@ -167,7 +172,7 @@ export class RepositoryService {
         },
         error: (err: HttpErrorResponse) => {
           console.error(err);
-          this._loadErrorSignal.set(extractErrorMessage(err) ?? err.message);
+          this._loadErrorSignal.set(extractErrorMessage(err) ?? LOAD_REPOSITORIES_ERROR);
           this._loadingSignal.set(false);
           resolve('failed');
         },
@@ -190,7 +195,7 @@ export class RepositoryService {
       error: (err: HttpErrorResponse) => {
         console.error(err);
         this._availableHasClaimsSignal.set(false);
-        this._loadAvailableErrorSignal.set(extractErrorMessage(err) ?? err.message);
+        this._loadAvailableErrorSignal.set(extractErrorMessage(err) ?? LOAD_AVAILABLE_REPOSITORIES_ERROR);
         this._loadingAvailableSignal.set(false);
       },
     });
@@ -210,7 +215,7 @@ export class RepositoryService {
       }),
       catchError((err: HttpErrorResponse) => {
         console.error(err);
-        this._saveErrorSignal.set(extractErrorMessage(err) ?? err.message);
+        this._saveErrorSignal.set(extractErrorMessage(err) ?? ADD_REPOSITORY_ERROR);
         this._savingSignal.set(false);
         this._saveSuccessSignal.set(false);
         throw err;
@@ -234,7 +239,7 @@ export class RepositoryService {
       }),
       catchError((err: HttpErrorResponse) => {
         console.error(err);
-        this._saveErrorSignal.set(extractErrorMessage(err) ?? err.message);
+        this._saveErrorSignal.set(extractErrorMessage(err) ?? UPDATE_REPOSITORY_ERROR);
         this._savingSignal.set(false);
         this._saveSuccessSignal.set(false);
         throw err;
@@ -357,7 +362,7 @@ export class RepositoryService {
         },
         error: (err: HttpErrorResponse) => {
           console.error(err);
-          this._unclaimedLoadErrorSignal.set(extractErrorMessage(err) ?? err.message);
+          this._unclaimedLoadErrorSignal.set(extractErrorMessage(err) ?? LOAD_UNCLAIMED_REPOSITORIES_ERROR);
           this._unclaimedLoadingSignal.set(false);
           resolve('failed');
         },

@@ -42,7 +42,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         ActiveRun seeded = SeedActiveRun("container-transcript-exited");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLog);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: FullLog);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -58,11 +58,11 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenContainerExits_ContainerOutputKeepsTheTail()
+    public async Task WhenContainerExits_ContainerOutputIsTheCapturedFullLog()
     {
         // Arrange
         SeedActiveRun("container-transcript-tail");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLog);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: FullLog);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -70,15 +70,15 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
 
         // Assert
         FailedRun failedRun = (await LoadRunAsync()).ShouldBeOfType<FailedRun>();
-        failedRun.ContainerOutput.ShouldBe("tail output");
+        failedRun.ContainerOutput.ShouldBe(FullLog);
     }
 
     [Fact]
-    public async Task WhenFullLogFetchThrows_StoresNoTranscriptAndStillFailsTheRunWithItsContainerOutput()
+    public async Task WhenFullLogFetchThrows_StoresNoTranscriptAndStillFailsTheRunWithNoContainerOutput()
     {
         // Arrange
         SeedActiveRun("container-transcript-throws");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: null, fullLogThrows: true);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: null, fullLogThrows: true);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -88,7 +88,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
         FailedRun failedRun = (await LoadRunAsync()).ShouldBeOfType<FailedRun>();
         WorkerRunTranscript? transcript = await LoadTranscriptAsync();
         failedRun.ShouldSatisfyAllConditions(
-            () => failedRun.ContainerOutput.ShouldBe("tail output"),
+            () => failedRun.ContainerOutput.ShouldBeNull(),
             () => transcript.ShouldBeNull());
     }
 
@@ -97,7 +97,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-transcript-timeout");
-        TranscriptStub orchestrator = new(Running, tail: "tail output", fullLog: FullLog);
+        TranscriptStub orchestrator = new(Running, fullLog: FullLog);
         DispatchAndPublishTicker sut = BuildService(
             orchestrator,
             settingsQueries: new StubGlobalSettingsQueries(maxConcurrent: 3, timeoutMinutes: 0));
@@ -122,7 +122,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        TranscriptStub orchestrator = new(Running, tail: "tail output", fullLog: FullLog);
+        TranscriptStub orchestrator = new(Running, fullLog: FullLog);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -138,7 +138,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-transcript-gone");
-        TranscriptStub orchestrator = new(status: null, tail: null, fullLog: FullLog);
+        TranscriptStub orchestrator = new(status: null, fullLog: FullLog);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -154,7 +154,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-toolchain-exited");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLogWithToolchain);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: FullLogWithToolchain);
         DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
 
         // Act
@@ -172,7 +172,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-toolchain-publishing");
-        TranscriptStub orchestrator = new(ExitedCleanly, tail: "tail output", fullLog: FullLogWithToolchain);
+        TranscriptStub orchestrator = new(ExitedCleanly, fullLog: FullLogWithToolchain);
         DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
 
         // Act
@@ -189,7 +189,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-toolchain-absent");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLog);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: FullLog);
         DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
 
         // Act
@@ -210,7 +210,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-language-loads-exited");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLogWithLanguageLoads);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: FullLogWithLanguageLoads);
         DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
 
         // Act
@@ -231,7 +231,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-language-loads-publishing");
-        TranscriptStub orchestrator = new(ExitedCleanly, tail: "tail output", fullLog: FullLogWithLanguageLoads);
+        TranscriptStub orchestrator = new(ExitedCleanly, fullLog: FullLogWithLanguageLoads);
         DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
 
         // Act
@@ -248,7 +248,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-language-loads-absent");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLog);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: FullLog);
         DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
 
         // Act
@@ -270,7 +270,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-plan-usage");
-        TranscriptStub orchestrator = new(ExitedCleanly, tail: "tail output", fullLog: FullLogWithPlanUsage);
+        TranscriptStub orchestrator = new(ExitedCleanly, fullLog: FullLogWithPlanUsage);
         DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
 
         // Act
@@ -288,7 +288,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-plan-usage-absent");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLog);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: FullLog);
         DispatchAndPublishTicker sut = BuildService(orchestrator, containerOutputParser: RealParser());
 
         // Act
@@ -309,7 +309,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-tool-errors-exited");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLogWithMissingPython);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: FullLogWithMissingPython);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -329,7 +329,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-tool-errors-publishing");
-        TranscriptStub orchestrator = new(ExitedCleanly, tail: "tail output", fullLog: FullLogWithMissingPython);
+        TranscriptStub orchestrator = new(ExitedCleanly, fullLog: FullLogWithMissingPython);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -347,7 +347,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-tool-errors-none");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: FullLog);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: FullLog);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -365,7 +365,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
         string padding = string.Concat(Enumerable.Repeat("bootstrap: padding line\n", 12_000));
         string fullLog = padding + FullLogWithMissingPython + "\n" + padding;
         SeedActiveRun("container-tool-errors-capped");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: fullLog);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: fullLog);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -384,7 +384,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-tool-errors-throws");
-        TranscriptStub orchestrator = new(ExitedWithFailure, tail: "tail output", fullLog: null, fullLogThrows: true);
+        TranscriptStub orchestrator = new(ExitedWithFailure, fullLog: null, fullLogThrows: true);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -400,7 +400,7 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
     {
         // Arrange
         SeedActiveRun("container-tool-errors-gone");
-        TranscriptStub orchestrator = new(status: null, tail: null, fullLog: FullLogWithMissingPython);
+        TranscriptStub orchestrator = new(status: null, fullLog: FullLogWithMissingPython);
         DispatchAndPublishTicker sut = BuildService(orchestrator);
 
         // Act
@@ -428,7 +428,6 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
 
     private sealed class TranscriptStub(
         WorkerStatus? status,
-        string? tail,
         string? fullLog,
         bool fullLogThrows = false) : IWorkerOrchestrator
     {
@@ -457,9 +456,6 @@ public sealed class RunTranscriptCapture : WorkerDispatchServiceTestBase
         public Task<IReadOnlyList<(ContainerId ContainerId, WorkerRunId WorkerRunId)>> ListByLabelAsync(
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
-
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
-            => Task.FromResult(tail);
 
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
             => fullLogThrows

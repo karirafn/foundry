@@ -268,6 +268,13 @@ public sealed class StartingRun : WorkerRun
         StoreScreenshotRequirement(screenshotRequirement);
     }
 
+    /// <summary>Records the description items the run's prompt asked it to answer; later states carry them.</summary>
+    public void RecordDescriptionItems(IReadOnlyList<string> descriptionItems)
+    {
+        ArgumentNullException.ThrowIfNull(descriptionItems);
+        StoreDescriptionItems(descriptionItems);
+    }
+
     /// <summary>Records the fingerprint of the spec the issue body supplied to the run states; later states carry it.</summary>
     public void RecordSuppliedSpecHash(SpecHash specHash)
     {

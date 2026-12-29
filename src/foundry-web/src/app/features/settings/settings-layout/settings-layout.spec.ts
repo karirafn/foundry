@@ -111,7 +111,7 @@ describe('SettingsLayoutComponent', () => {
     expect(heading?.textContent?.trim()).toBe('Settings');
   });
 
-  it('should render sidebar nav with all 9 links in order', () => {
+  it('should render sidebar nav with all its links in order', () => {
     // Arrange
     const { fixture, httpMock } = setup();
 
@@ -126,6 +126,7 @@ describe('SettingsLayoutComponent', () => {
     const linkTexts = Array.from(navLinks).map(link => link.textContent?.trim());
     expect(linkTexts).toEqual([
       'Dispatch',
+      'Notifications',
       'Worker image',
       'Worker environment',
       'Claude Code',
@@ -194,7 +195,7 @@ describe('SettingsLayoutComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const loadingEl = el.querySelector('.settings-layout__loading');
+    const loadingEl = el.querySelector('fd-skeleton [role="status"]');
     expect(loadingEl).toBeTruthy();
     expect(loadingEl?.getAttribute('role')).toBe('status');
 
@@ -212,7 +213,7 @@ describe('SettingsLayoutComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const loadingEl = el.querySelector('.settings-layout__loading');
+    const loadingEl = el.querySelector('fd-skeleton');
     expect(loadingEl).toBeFalsy();
   });
 
@@ -228,7 +229,7 @@ describe('SettingsLayoutComponent', () => {
 
     // Assert
     const el = fixture.nativeElement as HTMLElement;
-    const errorEl = el.querySelector('.settings-layout__load-error');
+    const errorEl = el.querySelector('fd-load-error [role="alert"]');
     expect(errorEl).toBeTruthy();
     expect(errorEl?.getAttribute('role')).toBe('alert');
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/settings' }));
@@ -244,7 +245,7 @@ describe('SettingsLayoutComponent', () => {
 
     // Act
     const el = fixture.nativeElement as HTMLElement;
-    const retryBtn = el.querySelector('.settings-layout__retry-btn') as HTMLButtonElement;
+    const retryBtn = el.querySelector('.load-error__retry') as HTMLButtonElement;
 
     // Assert
     expect(retryBtn).toBeTruthy();
@@ -262,7 +263,7 @@ describe('SettingsLayoutComponent', () => {
 
     // Act
     const el = fixture.nativeElement as HTMLElement;
-    const retryBtn = el.querySelector('.settings-layout__retry-btn') as HTMLButtonElement;
+    const retryBtn = el.querySelector('.load-error__retry') as HTMLButtonElement;
     retryBtn.click();
 
     // Assert — retry triggers both endpoints again
@@ -537,6 +538,36 @@ describe('SettingsLayoutComponent', () => {
     expect(document.title.endsWith(' — Foundry Settings')).toBe(true);
 
     httpMock.verify();
+  });
+
+  it('opens the Notifications page at /settings/notifications under its own title', async () => {
+    // Arrange
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        SettingsService,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'settings', children: SETTINGS_ROUTES }]),
+        { provide: SystemSignalRService, useValue: mockSystemSignalR },
+        { provide: TitleStrategy, useClass: SettingsTitleStrategy },
+      ],
+    });
+    const httpMock = TestBed.inject(HttpTestingController);
+
+    // Act
+    const harness = await RouterTestingHarness.create('/settings/notifications');
+    httpMock.expectOne('/api/settings').flush(SETTINGS_RESPONSE);
+    httpMock.expectOne('/api/credentials').flush(CREDENTIALS_RESPONSE);
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    // Assert
+    const root = harness.routeNativeElement as HTMLElement;
+    expect(root.querySelector('fd-settings-notifications')).not.toBeNull();
+    expect(root.querySelector('.settings-layout__nav-link--active')?.textContent?.trim()).toBe('Notifications');
+    expect(document.title).toBe('Notifications — Foundry Settings');
   });
 
   describe('route-change focus management (WCAG 2.4.3, 2.4.1)', () => {

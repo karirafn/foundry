@@ -476,4 +476,8 @@ describe('stepStatusText', () => {
     expect(stepStatusText(implement, '4m')).toBe('Queued · 4m');
     expect(stepStatusText(implement, null)).toBe('Queued');
   });
+
+  it('reads the current done step of a finished issue as "Done" with no elapsed time', () => {
+    expect(stepStatusText(only(step('done', 'current')), '3d')).toBe('Done');
+  });
 });

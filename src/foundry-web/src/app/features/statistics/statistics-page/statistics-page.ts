@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { LoadErrorComponent } from '../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { KpiTileComponent } from '../kpi-tile/kpi-tile';
 import { buildKpis } from '../kpi.model';
@@ -37,6 +39,8 @@ interface Loaded {
 @Component({
   selector: 'fd-statistics-page',
   imports: [
+    LoadErrorComponent,
+    SkeletonComponent,
     RangeFilterComponent,
     KpiTileComponent,
     SpendSectionComponent,

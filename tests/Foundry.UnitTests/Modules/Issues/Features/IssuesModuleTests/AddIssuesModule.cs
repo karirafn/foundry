@@ -95,6 +95,17 @@ public sealed class AddIssuesModule : IAsyncDisposable
     }
 
     [Fact]
+    public void WhenServicesRegistered_IIssuePollQueriesResolvable()
+    {
+        // Arrange & Act
+        using IServiceScope scope = _serviceProvider.CreateScope();
+
+        // Assert
+        IIssuePollQueries queries = scope.ServiceProvider.GetRequiredService<IIssuePollQueries>();
+        queries.ShouldBeOfType<IssuePollQueries>();
+    }
+
+    [Fact]
     public void WhenServicesRegistered_IIssueMetricsQueriesResolvable()
     {
         // Arrange & Act
@@ -127,6 +138,18 @@ public sealed class AddIssuesModule : IAsyncDisposable
         IIntegrationEventHandler<ChecksInfrastructureRetried> handler =
             scope.ServiceProvider.GetRequiredService<IIntegrationEventHandler<ChecksInfrastructureRetried>>();
         handler.ShouldBeOfType<ChecksInfrastructureRetriedHandler>();
+    }
+
+    [Fact]
+    public void WhenServicesRegistered_ChecksRetriedBeforeFixHandlerResolvable()
+    {
+        // Arrange & Act
+        using IServiceScope scope = _serviceProvider.CreateScope();
+
+        // Assert
+        IIntegrationEventHandler<ChecksRetriedBeforeFix> handler =
+            scope.ServiceProvider.GetRequiredService<IIntegrationEventHandler<ChecksRetriedBeforeFix>>();
+        handler.ShouldBeOfType<ChecksRetriedBeforeFixHandler>();
     }
 
     [Fact]

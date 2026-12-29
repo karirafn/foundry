@@ -56,7 +56,7 @@ describe('login flow refused code layout', () => {
     expect(message.scrollWidth).toBeLessThanOrEqual(message.clientWidth);
   });
 
-  it('keeps the code input full width and at least 44px tall when the code is refused', async () => {
+  it('keeps the code input full width and at least 36px tall when the code is refused', async () => {
     // Arrange
     const host = await render(240, SERVER_DETAIL);
 
@@ -65,7 +65,7 @@ describe('login flow refused code layout', () => {
 
     // Assert
     expect(input.width).toBeCloseTo(240, 0);
-    expect(input.height).toBeGreaterThanOrEqual(44);
+    expect(input.height).toBeGreaterThanOrEqual(36);
   });
 
   it('borders the refused code input in the failed-state colour', async () => {

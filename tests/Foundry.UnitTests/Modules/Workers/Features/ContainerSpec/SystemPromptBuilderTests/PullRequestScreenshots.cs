@@ -127,6 +127,19 @@ public sealed class PullRequestScreenshots
     }
 
     [Fact]
+    public void WhenIncluded_TellsTheAgentToSayWhyWhenItAttachesNone()
+    {
+        // Act
+        string prompt = BuildPrompt(new DispatchContext.Fresh(Branch), BrowserImage, ScreenshotRequirement.Required);
+
+        // Assert
+        prompt.ShouldSatisfyAllConditions(
+            () => prompt.ShouldContain("When you attach no screenshots, give `pullRequest.screenshotsSkipped`: one line of at most 200 characters."),
+            () => prompt.ShouldContain("Name the step that failed, or say that this run changed no rendered UI."),
+            () => prompt.ShouldContain("Foundry checks your verdict and resumes the run once"));
+    }
+
+    [Fact]
     public void WhenIncluded_FollowsTheRenderingSection()
     {
         // Act

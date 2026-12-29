@@ -99,8 +99,90 @@
               }
             }
           }
+        },
+        "screenshotsSkipped": {
+          "description": "Only when you attach no screenshots: one line of at most 200 characters naming the step that failed, or saying that this run changed no rendered UI.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^\\r\\n]+$"
+        },
+        "descriptionItems": {
+          "description": "Your answer to each item the system prompt lists under what the pull request description must record, by its id. Say plainly what could not be done and why.",
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "text"],
+            "properties": {
+              "id": {
+                "description": "The item's id, such as D1.",
+                "type": "string",
+                "pattern": "^D[1-8]$"
+              },
+              "text": {
+                "description": "The answer, in Markdown, in at most 600 characters.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              }
+            }
+          }
+        },
+        "criterionTests": {
+          "description": "For each acceptance criterion the system prompt lists, by its id: the tests that would fail if it were not met, or why no test covers it.",
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": {
+                "description": "The criterion's id, such as AC1.",
+                "type": "string",
+                "pattern": "^AC([1-9]|[1-3][0-9]|40)$"
+              },
+              "tests": {
+                "description": "Up to 3 tests that would fail if the criterion were not met.",
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file", "name"],
+                  "properties": {
+                    "file": {
+                      "description": "The test's file, relative to the repository root, in at most 200 characters.",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^\\r\\n]+$"
+                    },
+                    "name": {
+                      "description": "The test's name, on one line, in at most 160 characters.",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160,
+                      "pattern": "^[^\\r\\n]+$"
+                    }
+                  }
+                }
+              },
+              "noTest": {
+                "description": "Only when no test covers the criterion: why, on one line, in at most 160 characters.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160,
+                "pattern": "^[^\\r\\n]+$"
+              }
+            }
+          }
         }
-
       }
     }
   },

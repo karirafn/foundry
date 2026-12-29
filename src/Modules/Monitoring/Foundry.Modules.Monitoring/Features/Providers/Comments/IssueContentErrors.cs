@@ -9,4 +9,12 @@ internal static class IssueContentErrors
 
     public static Error NotSupported() =>
         new(NotSupportedCode, "This provider does not support reading an issue's content.");
+
+    public const string TextNotAcceptedCode = "IssueContent.TextNotAccepted";
+
+    /// <summary>The issue's title and description were not written or accepted by someone with write access.</summary>
+    public static Error TextNotAccepted() =>
+        new(
+            TextNotAcceptedCode,
+            "The issue text was last written by someone without write access. Edit the issue as someone with write access, then retry.");
 }

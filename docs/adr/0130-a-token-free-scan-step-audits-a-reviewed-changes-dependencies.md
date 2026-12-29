@@ -13,8 +13,8 @@ A .NET audit that reaches transitive packages needs a restore, which evaluates r
 ## Decision
 
 When a review's changed paths include a dependency manifest, Foundry runs a **scan step** after Prepare and before the review container: a container from the worker image with worker hardening, the Hand-off volume read-only, the run's Run Source Token and proxy `nuget.config`, and no provider token or Claude.
-It checks out the merge base and the reviewed commit from the base bundle and, for each, runs `dotnet list package --vulnerable --include-transitive --format json` after a restore.
-For each of the two commits it also runs `npm audit --package-lock-only --json` in the directory of every tracked `package-lock.json`, outside `node_modules`; npm posts only the lockfile's package names and versions to the npm registry, and the scan reads the findings from the audit JSON whatever npm's exit code.
+It checks out the reviewed commit from the base bundle first and audits it with each tool: `dotnet list package --vulnerable --include-transitive --format json` after a restore, and `npm audit --package-lock-only --json` in the directory of every tracked `package-lock.json`, outside `node_modules`; npm posts only the lockfile's package names and versions to the npm registry, and the scan reads the findings from the audit JSON whatever npm's exit code.
+It then checks out the merge base and audits it only with each tool whose head did not scan clean (it has findings, failed or was not applicable); base findings only mark head findings as pre-existing, so a tool scanned at head with no findings prints no base status and counts as scanned with no introduced findings.
 It prints raw findings and a per-tool status on stdout; C# computes the findings the change introduced, keyed by ecosystem, package and advisory, and supplies them to the reviewer with the review facts.
 The host owns the scan's time limit and passes it in as a deadline; the script bounds every tool step by its own cap or the time left, so a stalled tool reports its own failure and the remaining tools and commits still report.
 A scan failure never blocks the review; it routes an otherwise approved review to a person.
@@ -38,3 +38,4 @@ A scan failure never blocks the review; it routes an otherwise approved review t
 ## Revisions
 - 2026-11-30 — The scan also runs npm audit --package-lock-only on every tracked package-lock.json (#1398)
 - 2026-12-04 — The host passes the scan a deadline that bounds every tool step (#1513)
+- 2026-12-25 — The base commit is scanned only for a tool whose head scan has findings or did not scan (#1815)

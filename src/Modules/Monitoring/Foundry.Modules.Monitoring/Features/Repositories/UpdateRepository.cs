@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Monitoring.Features.Eligibility;
 using Foundry.Modules.Monitoring.Domain.Entities;
+using Foundry.Modules.Monitoring.Domain.ValueObjects;
 using Foundry.Modules.Monitoring.Features.Accounts;
 using Foundry.Modules.Monitoring.Features.Webhooks.Ingress;
 using Foundry.Modules.Settings.Contracts.Queries;
@@ -27,7 +28,8 @@ internal static class UpdateRepository
         int MaxConcurrentWorkers,
         bool? RebaseAfterRun = null,
         bool? MergeWhenChecksPass = null,
-        bool? ReviewPullRequests = null) : ICommand<RepositorySummary>;
+        bool? ReviewPullRequests = null,
+        IReadOnlyList<string>? PersonMergedPaths = null) : ICommand<RepositorySummary>;
 
     internal sealed class Handler(
         DbContext dbContext,
@@ -60,6 +62,18 @@ internal static class UpdateRepository
                 return Result<RepositorySummary>.Fail(RepositoryErrors.AccountNotFound(credentialId));
             }
 
+            PersonMergedPaths? personMergedPaths = null;
+            if (command.PersonMergedPaths is { } requestedPaths)
+            {
+                Result<PersonMergedPaths> pathsResult = PersonMergedPaths.Create(requestedPaths);
+                if (pathsResult is Result<PersonMergedPaths>.Failure pathsFailure)
+                {
+                    return Result<RepositorySummary>.Fail(pathsFailure.Error);
+                }
+
+                personMergedPaths = ((Result<PersonMergedPaths>.Success)pathsResult).Value;
+            }
+
             TimeSpan? pollInterval = command.PollIntervalSeconds.HasValue
                 ? TimeSpan.FromSeconds(command.PollIntervalSeconds.Value)
                 : null;
@@ -84,6 +98,11 @@ internal static class UpdateRepository
             if (command.ReviewPullRequests is { } reviewPullRequests)
             {
                 repository.SetReviewPullRequests(reviewPullRequests);
+            }
+
+            if (personMergedPaths is not null)
+            {
+                repository.SetPersonMergedPaths(personMergedPaths);
             }
 
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -124,7 +143,8 @@ internal static class UpdateRepository
             int MaxConcurrentWorkers,
             bool? RebaseAfterRun = null,
             bool? MergeWhenChecksPass = null,
-            bool? ReviewPullRequests = null);
+            bool? ReviewPullRequests = null,
+            string[]? PersonMergedPaths = null);
 
         public static void Map(RouteGroupBuilder group)
         {
@@ -143,7 +163,8 @@ internal static class UpdateRepository
                         body.MaxConcurrentWorkers,
                         body.RebaseAfterRun,
                         body.MergeWhenChecksPass,
-                        body.ReviewPullRequests);
+                        body.ReviewPullRequests,
+                        body.PersonMergedPaths);
                     Result<RepositorySummary> result = await handler.HandleAsync(command, cancellationToken);
 
                     return result.Match<Results<Ok<RepositorySummary>, ProblemHttpResult>>(

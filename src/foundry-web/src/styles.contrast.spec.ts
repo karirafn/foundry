@@ -104,6 +104,17 @@ describe('WCAG contrast — every --fd-text-* and --fd-graphic-* token', () => {
   }
 });
 
+describe('WCAG 1.4.11 Non-text Contrast — started bar segments against --fd-progress-track', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles.scss'), 'utf-8');
+  const track = parseHex(css, '--fd-progress-track');
+
+  for (const token of ['--fd-text-warning', '--fd-text-secondary']) {
+    it(`${token} meets 3:1 against --fd-progress-track`, () => {
+      expect(contrastRatio(parseHex(css, token), track)).toBeGreaterThanOrEqual(3);
+    });
+  }
+});
+
 // Machado, Oliveira & Fernandes (2009) simulation matrices at severity 1.0, applied to linear RGB.
 const CVD_SIMULATIONS: Record<string, number[][]> = {
   protanopia: [
@@ -223,5 +234,23 @@ describe('Statistics categorical series --fd-series-*', () => {
         expect(deltaE2000(simulatedA, simulatedB)).toBeGreaterThanOrEqual(10);
       });
     }
+  }
+});
+
+describe('Statistics outcome colours --fd-series-2 (Merged) and --fd-graphic-muted (Closed)', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles.scss'), 'utf-8');
+  const merged = parseHex(css, '--fd-series-2');
+  const closed = parseHex(css, '--fd-graphic-muted');
+
+  it('differ by ΔE00 >= 20 with normal vision', () => {
+    expect(deltaE2000(toLab(linearRgb(merged)), toLab(linearRgb(closed)))).toBeGreaterThanOrEqual(20);
+  });
+
+  for (const [deficiency, matrix] of Object.entries(CVD_SIMULATIONS)) {
+    it(`differ by ΔE00 >= 10 under ${deficiency}`, () => {
+      const simulatedMerged = toLab(simulate(linearRgb(merged), matrix));
+      const simulatedClosed = toLab(simulate(linearRgb(closed), matrix));
+      expect(deltaE2000(simulatedMerged, simulatedClosed)).toBeGreaterThanOrEqual(10);
+    });
   }
 });

@@ -11,6 +11,25 @@ internal static class SqliteDataDirectory
 {
     public static void EnsureExists(string connectionString)
     {
+        string? databaseFile = ResolveDatabaseFile(connectionString);
+        if (databaseFile is null)
+        {
+            return;
+        }
+
+        string? directory = Path.GetDirectoryName(databaseFile);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+    }
+
+    /// <summary>
+    /// The full path of the file a connection string opens, or <see langword="null"/> when it opens an in-memory
+    /// database or a <c>file:</c> URI, whose path this does not parse.
+    /// </summary>
+    public static string? ResolveDatabaseFile(string connectionString)
+    {
         SqliteConnectionStringBuilder builder = new(connectionString);
         string dataSource = builder.DataSource;
 
@@ -19,13 +38,9 @@ internal static class SqliteDataDirectory
             || dataSource == ":memory:"
             || dataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
         {
-            return;
+            return null;
         }
 
-        string? directory = Path.GetDirectoryName(Path.GetFullPath(dataSource));
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
+        return Path.GetFullPath(dataSource);
     }
 }

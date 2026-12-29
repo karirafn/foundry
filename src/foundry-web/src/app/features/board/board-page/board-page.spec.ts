@@ -263,16 +263,20 @@ describe('BoardPageComponent', () => {
     expect(el.querySelector('h1#board-heading')?.textContent).toBe('Board');
   });
 
-  it('holds only the heading and the dispatch toggle in its header', async () => {
+  it('holds only the title block and the dispatch toggle in its header', async () => {
     // Act
     const { el } = await setup();
 
     // Assert
     const header = el.querySelector('.board-page__header')!;
     expect([...header.children].map((c) => c.tagName.toLowerCase())).toEqual([
-      'h1',
+      'div',
       'fd-dispatch-controls',
     ]);
+    expect(text(header.querySelector('h1'))).toBe('Board');
+    expect(text(header.querySelector('.board-page__lead'))).toBe(
+      'What Foundry is working on, and what needs you.',
+    );
     expect(text(header.querySelector('fd-dispatch-controls'))).toBe('Pause all');
   });
 
@@ -281,10 +285,10 @@ describe('BoardPageComponent', () => {
     const { el } = await setup();
 
     // Assert
-    const board = el.querySelector('.board')!;
-    expect(board.getAttribute('role')).toBe('status');
-    expect(board.getAttribute('aria-busy')).toBe('true');
-    expect(board.textContent).toContain('Loading the board…');
+    const skeleton = el.querySelector('fd-skeleton [role="status"]')!;
+    expect(skeleton.getAttribute('aria-busy')).toBe('true');
+    expect(skeleton.textContent).toContain('Loading the board…');
+    expect(skeleton.querySelectorAll('.skeleton__item').length).toBe(5);
   });
 
   it('shows the groups in priority order', async () => {
@@ -584,7 +588,7 @@ describe('BoardPageComponent', () => {
       expect(text(row.querySelector('fd-issue-ref .issue-ref__number'))).toBe('#3');
       expect(text(row.querySelector('.board-row__marker'))).toBe('Implementing · 12m');
       expect(row.querySelector('fd-lifecycle-bar')).not.toBeNull();
-      expect(row.querySelectorAll('a')).toHaveLength(1);
+      expect(row.querySelectorAll('a:not([aria-hidden="true"])')).toHaveLength(1);
     });
 
     it('reads In progress in the marker of a row with no lifecycle', async () => {
@@ -1000,7 +1004,7 @@ describe('BoardPageComponent', () => {
       const { el } = await loaded([], '/', REQUESTED_AUDIT);
 
       // Assert
-      expect(el.querySelector('.board-page__empty')).toBeNull();
+      expect(el.querySelector('fd-empty-state')).toBeNull();
       const rows = el.querySelectorAll('ol[aria-label="Queue in dispatch order"] > li');
       expect(rows).toHaveLength(1);
       expect(text(rows[0].querySelector('button'))).toBe('Audit');
@@ -1039,7 +1043,7 @@ describe('BoardPageComponent', () => {
 
       // Assert
       expect(el.querySelector('fd-queue-group')).toBeNull();
-      expect(el.querySelector('.board-page__empty')).toBeNull();
+      expect(el.querySelector('fd-empty-state')).toBeNull();
       const rows = el.querySelectorAll('fd-started-group fd-audit-row');
       expect(rows).toHaveLength(1);
       expect(text(rows[0].querySelector('.board-row__marker'))).toMatch(/^Preparing source · \d+s$/);
@@ -1057,7 +1061,7 @@ describe('BoardPageComponent', () => {
       });
 
       // Assert
-      expect(el.querySelector('.board-page__empty')).not.toBeNull();
+      expect(el.querySelector('fd-empty-state')).not.toBeNull();
     });
   });
 
@@ -1067,10 +1071,11 @@ describe('BoardPageComponent', () => {
 
     // Assert
     expect(el.querySelector('.board')).toBeNull();
-    expect(text(el.querySelector('.board-page__empty'))).toBe(
-      'Nothing is in flight. Add the foundry label to an issue to start work.',
+    expect(el.querySelector('fd-empty-state h2')?.textContent).toBe('Nothing in flight');
+    expect(text(el.querySelector('.board-page__empty-detail'))).toBe(
+      'Add the foundry label to an issue to start work.',
     );
-    expect(el.querySelector('.board-page__empty code')?.textContent).toBe('foundry');
+    expect(el.querySelector('.board-page__empty-detail code')?.textContent).toBe('foundry');
   });
 
   it('mirrors the empty state into a status region', async () => {
@@ -1100,7 +1105,7 @@ describe('BoardPageComponent', () => {
     await h.render();
 
     // Act
-    (h.el.querySelector('.board-page__retry') as HTMLButtonElement).click();
+    (h.el.querySelector('fd-load-error button') as HTMLButtonElement).click();
 
     // Assert
     h.httpMock.expectOne('/api/issues');
@@ -1217,6 +1222,39 @@ describe('BoardPageComponent', () => {
 
       // Assert
       expect(h.el.querySelector('fd-side-sheet, [role="dialog"]')).toBeNull();
+    });
+  });
+  describe('the started bar', () => {
+    it('counts Needs you and Started as started and Queue in the total', async () => {
+      const { el } = await loaded([
+        item('a', 1, { state: 'review', needsAction: true, stage: 'review' }),
+        item('b', 2),
+        item('c', 3),
+        item('d', 4, { awaitsDispatch: true, state: 'queued' }),
+      ]);
+
+      expect(text(el.querySelector('fd-started-bar .started-bar__text'))).toBe(
+        '3 of 4 started, 1 needs you',
+      );
+      expect(el.querySelector('.board-page__header fd-started-bar')).toBeNull();
+    });
+
+    it('is not shown for an audit row alone', async () => {
+      const { el } = await loaded([], '/', REQUESTED_AUDIT);
+
+      expect(el.querySelector('fd-started-bar')).toBeNull();
+    });
+
+    it('is not shown while the board holds no issues', async () => {
+      const { el } = await loaded([]);
+
+      expect(el.querySelector('fd-started-bar')).toBeNull();
+    });
+
+    it('does not count a requested audit', async () => {
+      const { el } = await loaded([item('a', 1)], '/', REQUESTED_AUDIT);
+
+      expect(text(el.querySelector('fd-started-bar .started-bar__text'))).toBe('1 of 1 started');
     });
   });
 });

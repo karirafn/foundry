@@ -11,6 +11,10 @@ namespace Foundry.Modules.Monitoring.Features.Providers.Feedback;
 /// The GitHub review the comment belongs to (a review summary's own ID); <see langword="null"/> on GitLab and for
 /// conversation comments.
 /// </param>
+/// <param name="AuthorId">
+/// The provider's numeric user ID of the author, which GitLab looks members up by; <see langword="null"/> on GitHub
+/// and when the author was deleted.
+/// </param>
 internal sealed record ProviderComment(
     ProviderCommentId? Id,
     string Body,
@@ -22,4 +26,5 @@ internal sealed record ProviderComment(
     int? Line,
     CommentOrigin Origin,
     bool ThreadResolved,
-    ProviderCommentId? ReviewId = null);
+    ProviderCommentId? ReviewId = null,
+    long? AuthorId = null);

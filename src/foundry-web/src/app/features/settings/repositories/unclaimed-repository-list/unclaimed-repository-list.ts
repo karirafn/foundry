@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, InputSignal, OutputEmitterRef, WritableSignal, effect, inject, input, output, signal } from '@angular/core';
+import { LoadErrorComponent } from '../../../../shared/components/load-error/load-error';
 import { RepositoryService } from '../repository.service';
 import { RecheckClaimsResponse, UnclaimedRepository } from '../repository.model';
 
@@ -12,16 +13,10 @@ export interface ClaimsRechecked {
 @Component({
   selector: 'fd-unclaimed-repository-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [LoadErrorComponent],
   template: `
     @if (loadError(); as error) {
-      <div class="unclaimed-repository-list__error" role="alert">
-        <span class="unclaimed-repository-list__error-message">{{ error }}</span>
-        <button
-          class="unclaimed-repository-list__retry-btn"
-          type="button"
-          (click)="retry.emit()"
-        >Retry</button>
-      </div>
+      <fd-load-error [message]="error" (retry)="retry.emit()" />
     }
 
     @if (repositories().length > 0) {

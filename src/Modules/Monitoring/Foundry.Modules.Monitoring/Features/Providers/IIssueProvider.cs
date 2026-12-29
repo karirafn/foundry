@@ -148,6 +148,19 @@ internal interface IIssueProvider
         => Task.FromResult(Result<ProviderIssueContent>.Fail(IssueContentErrors.NotSupported()));
 
     /// <summary>
+    /// Whether a run may use the issue's current title and description (<see cref="IssueTextAcceptance"/>): always in a
+    /// private repository; in a public or internal one when the latest change to them was made by someone with write
+    /// access, or someone with write access added the trigger label later. A failed read is a failure, never an answer.
+    /// </summary>
+    /// <remarks>Providers without a text history read keep this default, which fails with
+    /// <see cref="TrackerReadErrors.NotSupportedCode"/> without any provider call.</remarks>
+    Task<Result<bool>> IsIssueTextAcceptedAsync(
+        RepositorySlug slug,
+        int issueNumber,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<bool>.Fail(TrackerReadErrors.NotSupported()));
+
+    /// <summary>
     /// Reads the same-project issues linked to <paramref name="issueNumber"/>, in any state, with each link's
     /// relation from the requested issue's side.
     /// </summary>
@@ -539,6 +552,18 @@ internal interface IIssueProvider
         long jobId,
         CancellationToken cancellationToken)
         => Task.FromResult(Result.Fail(CiJobRetryErrors.NotSupported()));
+
+    /// <summary>
+    /// Reads the files the pull/merge request at <paramref name="pullRequestUrl"/> changes, every page, with the head
+    /// the list describes. A list the provider truncated, or one without a plain expected count, is not complete.
+    /// </summary>
+    /// <remarks>Providers without a changed-paths read keep this default, which fails with
+    /// <see cref="TrackerReadErrors.NotSupportedCode"/> without any provider call.</remarks>
+    Task<Result<ChangedPaths>> GetChangedPathsAsync(
+        RepositorySlug slug,
+        string pullRequestUrl,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Result<ChangedPaths>.Fail(TrackerReadErrors.NotSupported()));
 
     /// <summary>
     /// Merges the pull request Foundry opened, pinned to <paramref name="expectedHeadSha"/>, the head its checks

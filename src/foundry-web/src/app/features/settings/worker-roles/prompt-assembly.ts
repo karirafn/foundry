@@ -28,6 +28,8 @@ const CONDITION_TAGS: Readonly<Record<PromptSectionCondition, ConditionTag>> = {
   DockerImage: { label: 'Docker image', kind: 'image' },
   BrowserRenderingImage: { label: 'Chromium + Playwright image', kind: 'image' },
   ScreenshotsRequired: { label: 'Screenshots required (Chromium + Playwright image)', kind: 'run' },
+  DescriptionItemsListed: { label: 'Description items listed by triage', kind: 'run' },
+  CriteriaListed: { label: 'Acceptance criteria listed', kind: 'run' },
   ChecksRunByFoundry: { label: 'Checks run by Foundry', kind: 'run' },
   Fresh: { label: 'Fresh run', kind: 'run' },
   Continuation: { label: 'Continuation run', kind: 'run' },

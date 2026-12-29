@@ -146,6 +146,10 @@ internal static partial class SystemPromptBuilder
     /// run and never shed; ignored for any other run.</param>
     /// <param name="checksRunByFoundry">Whether the repository's Checks Source is Foundry, so the run is told to add,
     /// keep and run its Checks Script.</param>
+    /// <param name="descriptionItems">What triage listed that the pull request description must record, item <c>Dn</c>
+    /// at index n - 1; the run is told to answer each one.</param>
+    /// <param name="criteria">The issue's acceptance criteria; a run that works on the issue is told to name the test
+    /// covering each of the first <see cref="CriterionId.MaxNumber"/> (<see cref="OwedCriterionTests"/>).</param>
     public static Result<string> Build(
         string principles,
         int issueNumber,
@@ -165,7 +169,9 @@ internal static partial class SystemPromptBuilder
         PipelineInput? pipeline = null,
         PullRequestDescription? previousDescription = null,
         IReadOnlyList<RevertedFile>? revertedFiles = null,
-        bool checksRunByFoundry = false)
+        bool checksRunByFoundry = false,
+        IReadOnlyList<string>? descriptionItems = null,
+        IReadOnlyList<AcceptanceCriterion>? criteria = null)
     {
         ArgumentNullException.ThrowIfNull(principles);
         ArgumentNullException.ThrowIfNull(decisionRule);
@@ -180,6 +186,13 @@ internal static partial class SystemPromptBuilder
             : string.Empty;
         string pullRequestScreenshotsSection = OwesScreenshots(toolchain, context, screenshots)
             ? "\n\n" + BuildPullRequestScreenshotsSection()
+            : string.Empty;
+        string descriptionItemsSection = descriptionItems is { Count: > 0 }
+            ? "\n\n" + BuildDescriptionItemsSection(descriptionItems)
+            : string.Empty;
+        IReadOnlyList<AcceptanceCriterion> owedCriteria = OwedCriterionTests(context, criteria ?? []);
+        string criterionTestsSection = owedCriteria.Count > 0
+            ? "\n\n" + BuildCriterionTestsSection(owedCriteria)
             : string.Empty;
         string checksScriptSection = checksRunByFoundry ? "\n\n" + BuildChecksScriptSection() : string.Empty;
         IssueImages images = commentImages ?? IssueImages.None;
@@ -216,7 +229,7 @@ internal static partial class SystemPromptBuilder
 
             string prompt = SafetyPreamble + "\n\n" + PrinciplesBlock(principles) + DecisionRuleBlock(decisionRule) + basePrompt
                 + "\n\n" + TaskListInstruction
-                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + checksScriptSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value)
+                + csharpLspSection + renderingUiChangesSection + pullRequestScreenshotsSection + descriptionItemsSection + criterionTestsSection + checksScriptSection + prePrSection + "\n\n" + BuildPublishingSection(timeoutMinutes, defaultBranchHead.Value)
                 + gateRevertedFilesSection + pipelineSection
                 + previousDescriptionSection
                 + clarificationSection;
@@ -741,6 +754,16 @@ internal static partial class SystemPromptBuilder
                 "Screenshots for the pull request",
                 PromptSectionCondition.ScreenshotsRequired,
                 BuildPullRequestScreenshotsSection()),
+            new(
+                "pull-request-description-items",
+                "What the pull request description must record",
+                PromptSectionCondition.DescriptionItemsListed,
+                BuildDescriptionItemsSection(["{descriptionItem}"])),
+            new(
+                "criterion-tests",
+                "Which test covers each criterion",
+                PromptSectionCondition.CriteriaListed,
+                BuildCriterionTestsSection([new AcceptanceCriterion(1, "{acceptanceCriterion}")])),
             new("checks-script", "Foundry runs your checks", PromptSectionCondition.ChecksRunByFoundry, BuildChecksScriptSection()),
             new("pre-pr", "Before you exit", PromptSectionCondition.DockerImage, BuildPrePrSection()),
             new(
@@ -915,10 +938,11 @@ internal static partial class SystemPromptBuilder
         ArgumentNullException.ThrowIfNull(toolchain);
         ArgumentNullException.ThrowIfNull(context);
 
-        return screenshots == ScreenshotRequirement.Required && RendersUi(toolchain) && CanChangeRenderedUi(context);
+        return screenshots == ScreenshotRequirement.Required && RendersUi(toolchain) && WorksOnTheIssue(context);
     }
 
-    private static bool CanChangeRenderedUi(DispatchContext context) => context switch
+    // A run that only fixes failing checks or a rebase conflict changes no rendered UI and answers no criterion.
+    private static bool WorksOnTheIssue(DispatchContext context) => context switch
     {
         DispatchContext.Fresh or DispatchContext.Continuation => true,
         DispatchContext.Revision { Trigger: RevisionTrigger.FailedChecks or RevisionTrigger.RebaseConflict } => false,
@@ -956,6 +980,8 @@ internal static partial class SystemPromptBuilder
             - Render the before images from the default branch (`origin/HEAD`) built in a `git worktree` outside the repository, and remove the worktree afterwards.
             - Render only the locally built app. Use fixture, seed or mock data, never real credentials or personal data. Do not capture error overlays that show configuration.
             - When a page cannot be captured (for example it needs a sign-in or a back-end the container lacks), attach what you could capture and explain the gap in `attention`.
+            - When you attach no screenshots, give `pullRequest.screenshotsSkipped`: one line of at most {{PullRequestDescription.ScreenshotsSkippedMaxLength.ToString(CultureInfo.InvariantCulture)}} characters. Name the step that failed, or say that this run changed no rendered UI.
+            - Before the run ends, Foundry checks your verdict and resumes the run once when it lists no screenshots and gives no `screenshotsSkipped`.
             """;
     }
 
@@ -971,7 +997,7 @@ internal static partial class SystemPromptBuilder
             - Keep it current when your change adds or changes a build, test or lint step.
             - It runs with `bash` from the repository root in this worker image, with no provider token and no Claude credential.
             - A tool it needs that is missing must make it exit 127; never skip a step.
-            - Run `bash {ChecksScript.Path}` before you finish and fix the failures it reports.
+            - Foundry's run of this script counts as the CI that runs the whole test suite. Run `bash {ChecksScript.Path}` yourself only when this run adds or changes it, and fix the failures it reports.
             """;
     }
 
@@ -984,10 +1010,18 @@ internal static partial class SystemPromptBuilder
 
             If the branch still has no commits beyond the default branch after that commit, there is nothing to publish: report that and exit.
 
+            Then run the tests that exercise the code this branch changes, directly or through its callers, integration tests included, and every failed test this prompt names. Select them with the test runner's filters, such as project, folder, namespace or name. When no test exercises the change, as for most documentation, run none.
+
+            Leave the rest of the test suite to CI when the repository's CI configuration runs the whole suite before a merge. Path filters that skip unaffected tests still count as the whole suite. When the change reaches most of the suite, such as a dependency bump, build everything, run the unit tests and leave the rest to that CI.
+
+            Run the whole suite yourself when the repository has no such CI configuration, or when its files do not show what CI runs. When CI runs only part of the suite, run the part it leaves out yourself.
+
+            State in your verdict's description which tests you ran and which you left to CI.
+
             Check whether a Docker daemon is available by inspecting the DOCKER_HOST environment variable.
 
-            - If DOCKER_HOST is not set: state in your verdict's description that integration tests were not run locally and are verified by CI.
-            - If DOCKER_HOST is set: run the repository's full test suite, including integration tests. Fix failures you can within your time budget and commit the fixes. Keep your work committed even when integration tests still fail. When integration tests still fail:
+            - If DOCKER_HOST is not set: state in your verdict's description that integration tests were not run locally and are verified by CI. When no CI runs them, say that nothing has run them.
+            - If DOCKER_HOST is set: include the integration tests selected above. Fix failures you can within your time budget and commit the fixes. Keep your work committed even when integration tests still fail. When integration tests still fail:
               - List each still-failing test in your verdict's description by name with a one-line failure reason only. Summarise the failure (for example its assertion or error category) rather than copying exception text. Exclude raw logs, stack traces, environment variable values, credentials, and URLs, tokens or connection strings.
               - Compare only while enough budget remains to finish before the timeout. Otherwise skip it and mark remaining failures as not compared. Run each failing test in a separate `git worktree` of the default branch. Create it outside the repository directory (for example under the temp directory) so the feature working tree stays on the feature branch. Remove it with `git worktree remove` afterwards. Then group the failures in the description as:
                 - new (passes on the default branch)
@@ -1530,7 +1564,7 @@ internal static partial class SystemPromptBuilder
         sb.AppendLine("1. Rebase the branch onto the default branch with `git rebase origin/HEAD`.");
         sb.AppendLine(RenderNoFetchFact(defaultBranchHead));
         sb.AppendLine("2. At each stop, resolve every conflict and preserve both the branch's intent and the default branch's changes. Stage the resolved files and continue with `git rebase --continue` until the rebase completes.");
-        sb.Append("3. Run the tests, fix anything the rebase broke, and commit the fixes.");
+        sb.Append("3. Run the tests that exercise the files you resolved and the code this branch changes, fix anything the rebase broke, and commit the fixes.");
 
         return sb.ToString();
     }
@@ -1759,7 +1793,7 @@ internal static partial class SystemPromptBuilder
         sb.AppendLine();
         sb.AppendLine("Before continuing, verify the branch state:");
         sb.AppendLine("- Review the code that was written");
-        sb.AppendLine("- Run the tests to confirm they pass");
+        sb.AppendLine("- Run the tests that exercise the code this branch changes, to confirm they pass");
         sb.AppendLine("- Then continue from where the previous session left off");
         sb.AppendLine();
         sb.Append(RevisionCommitInstruction);

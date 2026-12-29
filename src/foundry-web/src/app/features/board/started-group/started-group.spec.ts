@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AgentActivity } from '../../../core/models/agent-activity.model';
@@ -78,12 +78,18 @@ function started(n: number, holdsSlot: boolean): ItemView<StartedItem> {
   };
 }
 
+let liveActivity: AgentActivity | null = null;
+let lastFixture: ComponentFixture<StartedGroupComponent>;
+
 function setup(
   items: readonly ItemView<StartedItem>[],
   roleRuns: readonly AgentActivity[] = [],
   audit: AuditView<AuditStartedItem> | null = null,
   occupiedSlots = 0,
+  issueActivity: AgentActivity | null = null,
+  now: number = NOW,
 ): HTMLElement {
+  liveActivity = issueActivity;
   TestBed.configureTestingModule({
     imports: [StartedGroupComponent],
     providers: [
@@ -102,7 +108,7 @@ function setup(
           roleRuns: signal(roleRuns),
           activeAgentCount: signal(roleRuns.length),
           agentActivityForRun: (id: string) => roleRuns.find((a) => a.workerRunId === id) ?? null,
-          agentActivityForIssue: () => null,
+          agentActivityForIssue: () => liveActivity,
         },
       },
       { provide: SettingsService, useValue: { settings: signal(null) } },
@@ -125,9 +131,10 @@ function setup(
     ],
   });
   const fixture = TestBed.createComponent(StartedGroupComponent);
+  lastFixture = fixture;
   fixture.componentRef.setInput('items', items);
   fixture.componentRef.setInput('audit', audit);
-  fixture.componentRef.setInput('now', NOW);
+  fixture.componentRef.setInput('now', now);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
@@ -276,5 +283,102 @@ describe('StartedGroupComponent', () => {
 
     // Assert
     expect(el.querySelector('fd-audit-row .fd-board-moved')).not.toBeNull();
+  });
+
+  describe('a row that holds a slot', () => {
+    const EVENT_AT = Date.parse(CLAIMED_AT);
+    const SILENT_NOW = EVENT_AT + 11 * 60_000;
+    const CLAUDE_STEPS: readonly LifecycleStep[] = [
+      { step: 'implement', actor: 'claude', status: 'current', phase: 'running' },
+    ];
+
+    function active(overrides: Partial<AgentActivity>): AgentActivity {
+      return {
+        ...preparingPostmortem(),
+        issueId: 's1',
+        role: 'implement',
+        lastEventAt: CLAIMED_AT,
+        inFlightTool: { name: 'Bash', target: null },
+        ...overrides,
+      };
+    }
+
+    function claudeRow(): ItemView<StartedItem> {
+      const base = started(1, true);
+      return { ...base, issue: { ...base.issue, lifecycle: CLAUDE_STEPS } };
+    }
+
+    function markerOf(el: HTMLElement): HTMLElement {
+      return el.querySelector<HTMLElement>('.board-row__marker > *, .board-row__marker')!;
+    }
+
+    it('names the silence in the marker, with the normal marker in the title, and warns the rule', () => {
+      // Act
+      const el = setup([claudeRow()], [], null, 0, active({}), SILENT_NOW);
+
+      // Assert
+      const marker = el.querySelector<HTMLElement>('.started-group__marker--silent')!;
+      expect(marker.textContent?.trim()).toBe('silent 11m · Bash running');
+      expect(marker.title).toMatch(/^silent 11m · Bash running · .+/);
+      expect(marker.title).not.toBe(marker.textContent?.trim());
+      expect(el.querySelector<HTMLElement>('.started-group__rows > li')?.dataset['tone']).toBe('warning');
+    });
+
+    it('keeps the normal marker while the run waits on background tasks', () => {
+      // Act
+      const el = setup(
+        [claudeRow()],
+        [],
+        null,
+        0,
+        active({ backgroundTasks: [{ taskType: 'local_bash', description: 'sleep 900' }] }),
+        SILENT_NOW,
+      );
+
+      // Assert
+      expect(el.querySelector('.started-group__marker--silent')).toBeNull();
+      expect(markerOf(el).textContent).not.toContain('silent');
+    });
+
+    it('keeps the normal marker when the last event is recent', () => {
+      // Act
+      const el = setup([claudeRow()], [], null, 0, active({}), EVENT_AT + 30_000);
+
+      // Assert
+      expect(el.querySelector('.started-group__marker--silent')).toBeNull();
+      expect(el.querySelector<HTMLElement>('.started-group__rows > li')?.dataset['tone']).toBe('working');
+    });
+
+    it('keeps the normal marker when there is no activity yet', () => {
+      // Act
+      const el = setup([claudeRow()], [], null, 0, null, SILENT_NOW);
+
+      // Assert
+      expect(el.querySelector('.started-group__marker--silent')).toBeNull();
+    });
+
+    it('keeps the marker of a step that is Foundry\'s own code', () => {
+      // Act
+      const el = setup([started(1, true)], [], null, 0, active({}), SILENT_NOW);
+
+      // Assert
+      expect(el.querySelector('.started-group__marker--silent')).toBeNull();
+      expect(markerOf(el).textContent?.trim()).toMatch(/^Queued for review/);
+    });
+
+    it('returns to the normal marker once the run emits an event', () => {
+      // Arrange
+      const el = setup([claudeRow()], [], null, 0, active({}), SILENT_NOW);
+      expect(el.querySelector('.started-group__marker--silent')).not.toBeNull();
+
+      // Act
+      liveActivity = active({ lastEventAt: new Date(SILENT_NOW + 1_000).toISOString() });
+      lastFixture.componentRef.setInput('now', SILENT_NOW + 2_000);
+      lastFixture.detectChanges();
+
+      // Assert
+      expect(el.querySelector('.started-group__marker--silent')).toBeNull();
+      expect(el.querySelector<HTMLElement>('.started-group__rows > li')?.dataset['tone']).toBe('working');
+    });
   });
 });

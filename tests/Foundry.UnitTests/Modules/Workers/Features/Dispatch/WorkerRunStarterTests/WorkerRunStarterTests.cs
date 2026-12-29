@@ -95,7 +95,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         IPostmortemSuggestionQueries? postmortemSuggestionQueries = null,
         IIssueImageQueries? reviewImageQueries = null,
         IPipelineResultQueries? pipelineResultQueries = null,
-        IVettingInputQueries? vettingInputQueries = null)
+        IVettingInputQueries? vettingInputQueries = null,
+        ILogger<RunEvidenceReader>? evidenceLogger = null)
     {
         return new ClaimedRunPipeline(
             _dbContext,
@@ -119,7 +120,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             postmortemSuggestionQueries,
             reviewImageQueries,
             pipelineResultQueries,
-            vettingInputQueries);
+            vettingInputQueries,
+            evidenceLogger);
     }
 
     private static IssueClaimed BuildEvent(
@@ -136,7 +138,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         bool withoutBranch = false,
         ImplementDemand? demand = null,
         ScreenshotRequirement? screenshots = null,
-        IReadOnlyList<string>? gateRevertedPaths = null)
+        IReadOnlyList<string>? gateRevertedPaths = null,
+        IReadOnlyList<string>? descriptionItems = null)
     {
         ClaimedIssueDispatch dispatch = new(
             issueId ?? IssueId.New(),
@@ -152,7 +155,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
             $"https://api.github.com/repos/{repositorySlug}/issues/{issueNumber}",
             Demand: demand,
             Screenshots: screenshots,
-            GateRevertedPaths: gateRevertedPaths);
+            GateRevertedPaths: gateRevertedPaths,
+            DescriptionItems: descriptionItems);
         return new IssueClaimed(dispatch);
     }
 
@@ -2775,9 +2779,6 @@ public sealed partial class HandleAsync : IAsyncDisposable
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
 
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)
             => Task.CompletedTask;
 
@@ -2831,7 +2832,8 @@ public sealed partial class HandleAsync : IAsyncDisposable
         bool nestedDockerEnabled = false,
         string imageTag = "stub-image:v1",
         WorkerResourceLimitsSnapshot? limits = null,
-        FoundryRepositorySetting? foundryRepository = null) : IGlobalSettingsQueries
+        FoundryRepositorySetting? foundryRepository = null,
+        int timeoutMinutes = 120) : IGlobalSettingsQueries
     {
         public ClaudeCodeSettingsSnapshot ClaudeCodeSettings { get; set; } = new([]);
 
@@ -2842,7 +2844,7 @@ public sealed partial class HandleAsync : IAsyncDisposable
             => Task.FromResult(3);
 
         public Task<int> GetTimeoutMinutesAsync(CancellationToken cancellationToken)
-            => Task.FromResult(120);
+            => Task.FromResult(timeoutMinutes);
 
         public Task<int> GetProbeIntervalMinutesAsync(CancellationToken cancellationToken)
             => Task.FromResult(60);

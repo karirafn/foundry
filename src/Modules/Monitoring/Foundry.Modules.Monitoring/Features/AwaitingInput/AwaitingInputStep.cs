@@ -25,7 +25,7 @@ namespace Foundry.Modules.Monitoring.Features.AwaitingInput;
 /// <see cref="NudgePass.AwaitingInput"/> nudges.
 /// </summary>
 internal sealed class AwaitingInputStep(
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     IAwaitingInputCommands awaitingInputCommands,
     DbContext dbContext,
     IIntegrationEventDispatcher integrationEventDispatcher,
@@ -45,7 +45,7 @@ internal sealed class AwaitingInputStep(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        List<AwaitingInputIssueInfo> waiting = [.. (await issueQueries.GetAwaitingInputIssuesAsync(repository.Id, cancellationToken))
+        List<AwaitingInputIssueInfo> waiting = [.. (await issuePollQueries.GetAwaitingInputIssuesAsync(repository.Id, cancellationToken))
             .Where(info => issueNumber is null || info.IssueNumber == issueNumber)];
 
         Dictionary<int, IssueWatch> watches = await dbContext.Set<IssueWatch>()
@@ -400,17 +400,14 @@ internal sealed class AwaitingInputStep(
     {
         if (WatchesBody(info))
         {
-            if (status is null)
+            if (await ReadAcceptedBodyAsync(repository, provider, info, watch, status, cancellationToken) is { } body)
+            {
+                watch.ObserveBody(body, now);
+            }
+            else if (watch.PendingBodyChange is not null)
             {
                 // Without this pass's body a pending change can't be confirmed, nor a revert seen; read again next pass.
-                if (watch.PendingBodyChange is not null)
-                {
-                    return null;
-                }
-            }
-            else
-            {
-                watch.ObserveBody(IssueBodyHash.Of(status.Body), now);
+                return null;
             }
         }
 
@@ -444,5 +441,34 @@ internal sealed class AwaitingInputStep(
         }
 
         return watch.Settle(feedback, now);
+    }
+
+    /// <summary>
+    /// This pass's body hash, or <see langword="null"/> when the body was not read: its read failed, or it differs from
+    /// the baseline and nobody with write access made or accepted it (or that could not be told).
+    /// </summary>
+    private static async Task<IssueBodyHash?> ReadAcceptedBodyAsync(
+        MonitoredRepository repository,
+        IIssueProvider provider,
+        AwaitingInputIssueInfo info,
+        IssueWatch watch,
+        IssueStatus? status,
+        CancellationToken cancellationToken)
+    {
+        if (status is null)
+        {
+            return null;
+        }
+
+        IssueBodyHash body = IssueBodyHash.Of(status.Body);
+
+        if (watch.DiffersFromBaseline(body)
+            && await provider.IsIssueTextAcceptedAsync(repository.Slug, info.IssueNumber, cancellationToken)
+                is not Result<bool>.Success { Value: true })
+        {
+            return null;
+        }
+
+        return body;
     }
 }

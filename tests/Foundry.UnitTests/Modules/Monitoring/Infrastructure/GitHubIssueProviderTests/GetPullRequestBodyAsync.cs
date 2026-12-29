@@ -41,6 +41,8 @@ public sealed class GetPullRequestBodyAsync
             gitHubHttpClient,
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             "token",
             ValidBaseUrl);
     }

@@ -45,8 +45,6 @@ internal interface IWorkerOrchestrator
 
     Task<IReadOnlyList<(ContainerId ContainerId, WorkerRunId WorkerRunId)>> ListByLabelAsync(CancellationToken cancellationToken);
 
-    Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken);
-
     /// <summary>The container's whole redacted log, not limited to a tail; <c>null</c> when the container is gone.</summary>
     Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken);
 

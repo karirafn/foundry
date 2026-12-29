@@ -20,7 +20,7 @@ namespace Foundry.Modules.Monitoring.Features.ReviewConflict;
 /// scheduled poll (the backstop). <see cref="ReviewConflictCheckCompletedHandler"/> records each result.
 /// </summary>
 internal sealed class ReviewConflictCheckStep(
-    IIssueQueries issueQueries,
+    IIssuePollQueries issuePollQueries,
     ReviewConflictQueueStore store,
     IBranchRebaser branchRebaser,
     IIntegrationEventDispatcher integrationEventDispatcher,
@@ -37,7 +37,7 @@ internal sealed class ReviewConflictCheckStep(
         }
 
         LoadedReviewConflictQueue loaded = await store.LoadAsync(repository.Id, cancellationToken);
-        IReadOnlyList<ReviewIssueInfo> reviewIssues = await issueQueries.GetReviewIssuesAsync(
+        IReadOnlyList<ReviewIssueInfo> reviewIssues = await issuePollQueries.GetReviewIssuesAsync(
             repository.Id,
             cancellationToken);
 

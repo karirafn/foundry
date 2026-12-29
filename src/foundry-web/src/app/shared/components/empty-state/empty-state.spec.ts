@@ -1,74 +1,57 @@
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { EmptyStateComponent } from './empty-state';
 
-function createComponent() {
-  TestBed.configureTestingModule({
-    imports: [EmptyStateComponent],
-  });
-  const fixture = TestBed.createComponent(EmptyStateComponent);
+@Component({
+  imports: [EmptyStateComponent],
+  template: `
+    <fd-empty-state [title]="title" [detail]="detail()">
+      <button type="button">Show all</button>
+    </fd-empty-state>
+  `,
+})
+class HostComponent {
+  title = 'Nothing in flight';
+  readonly detail = signal<string | undefined>('Add the label.');
+}
+
+function render() {
+  TestBed.configureTestingModule({ imports: [HostComponent] });
+  const fixture = TestBed.createComponent(HostComponent);
   fixture.detectChanges();
   return fixture;
 }
 
 describe('EmptyStateComponent', () => {
-  // Cycle 1: component creates with correct ARIA attributes
-  it('should create the component', () => {
-    // Arrange / Act
-    const fixture = createComponent();
+  it('renders the title as a heading', () => {
+    const el = render().nativeElement as HTMLElement;
 
-    // Assert
-    expect(fixture.componentInstance).toBeTruthy();
+    expect(el.querySelector('h2')?.textContent).toBe('Nothing in flight');
   });
 
-  it('should have role="status" and aria-label="No tracked issues"', () => {
-    // Arrange / Act
-    const fixture = createComponent();
-    const el = fixture.nativeElement as HTMLElement;
-    const container = el.querySelector('.empty-state') as HTMLElement;
+  it('renders the detail line', () => {
+    const el = render().nativeElement as HTMLElement;
 
-    // Assert
-    expect(container?.getAttribute('role')).toBe('status');
-    expect(container?.getAttribute('aria-label')).toBe('No tracked issues');
+    expect(el.querySelector('.empty-state__detail')?.textContent).toBe('Add the label.');
   });
 
-  // Cycle 2: renders heading and subtext
-  it('should render "No tracked issues" heading', () => {
-    // Arrange / Act
-    const fixture = createComponent();
-    const el = fixture.nativeElement as HTMLElement;
+  it('omits the detail line when there is none', () => {
+    const fixture = render();
+    fixture.componentInstance.detail.set(undefined);
+    fixture.detectChanges();
 
-    // Assert
-    expect(el.querySelector('.empty-state__heading')?.textContent?.trim()).toBe('No tracked issues');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.empty-state__detail')).toBeNull();
   });
 
-  it('should render descriptive subtext', () => {
-    // Arrange / Act
-    const fixture = createComponent();
-    const el = fixture.nativeElement as HTMLElement;
+  it('projects the action', () => {
+    const el = render().nativeElement as HTMLElement;
 
-    // Assert
-    const subtext = el.querySelector('.empty-state__subtext')?.textContent?.trim();
-    expect(subtext).toBe('Issues tagged with the trigger label will appear here automatically.');
+    expect(el.querySelector('.empty-state button')?.textContent).toBe('Show all');
   });
 
-  // Cycle 3: renders SVG icon
-  it('should render an SVG icon', () => {
-    // Arrange / Act
-    const fixture = createComponent();
-    const el = fixture.nativeElement as HTMLElement;
+  it('renders no icon', () => {
+    const el = render().nativeElement as HTMLElement;
 
-    // Assert
-    const svg = el.querySelector('.empty-state__icon svg');
-    expect(svg).toBeTruthy();
-  });
-
-  it('should set aria-hidden on the SVG icon', () => {
-    // Arrange / Act
-    const fixture = createComponent();
-    const el = fixture.nativeElement as HTMLElement;
-
-    // Assert
-    const svg = el.querySelector('.empty-state__icon svg');
-    expect(svg?.getAttribute('aria-hidden')).toBe('true');
+    expect(el.querySelector('svg')).toBeNull();
   });
 });

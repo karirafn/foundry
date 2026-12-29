@@ -70,6 +70,7 @@ public sealed class NeedsJudgment
     [InlineData("cancelled")]
     [InlineData("pr_closed")]
     [InlineData("auth_invalid")]
+    [InlineData("host_interrupted")]
     public void WhenARunFailedWithACategoryCodeAlreadyNames_NeedsNoJudgment(string category)
     {
         // Act / Assert

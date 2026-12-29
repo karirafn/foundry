@@ -134,6 +134,8 @@ public sealed class GetPipelineResultsAsyncGitHub : IAsyncDisposable
             gitHubHttpClient,
             new GitHubJobLogClient(httpClient),
             new ActionableFeedbackPolicy(TimeProvider.System),
+            WriteAccessFilters.Create(),
+            WriteAccessFilters.CreateTextAcceptance(),
             token,
             new Uri("https://api.github.com"));
 

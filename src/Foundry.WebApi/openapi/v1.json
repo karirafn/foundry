@@ -5,6 +5,98 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/session": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "summary": "Exchanges the access key for an operator session cookie",
+        "operationId": "StartOperatorSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StartOperatorSessionRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/dead-letters/replay": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Makes every undelivered internal event due again, so the outbox relay delivers it on its next tick, and returns how many",
+        "operationId": "ReplayDeadLetters",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "pattern": "^-?(?:0|[1-9]\\d*)$",
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "format": "int32"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/dead-letters": {
+      "delete": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Deletes every undelivered internal event, logging each without its payload, and returns how many",
+        "operationId": "DiscardDeadLetters",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "pattern": "^-?(?:0|[1-9]\\d*)$",
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "format": "int32"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/issues/{issueId}/diagnosis": {
       "get": {
         "tags": [
@@ -3310,7 +3402,7 @@
         "tags": [
           "System"
         ],
-        "summary": "Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token",
+        "summary": "Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token, the database backup banner, and the undelivered internal events",
         "operationId": "GetSystemStatus",
         "responses": {
           "200": {
@@ -4999,6 +5091,15 @@
               "null",
               "boolean"
             ]
+          },
+          "personMergedPaths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -6328,6 +6429,38 @@
             "type": "string"
           },
           "state": {
+            "enum": [
+              "awaiting_input",
+              "blocked",
+              "branch_diverged",
+              "checks_pending",
+              "completed",
+              "continuable_failed",
+              "continuation_blocked",
+              "continuation_queued",
+              "detected",
+              "failed",
+              "in_progress",
+              "mark_ready_pending",
+              "merge_pending",
+              "publish_blocked",
+              "publish_failed",
+              "queued",
+              "rebase_pending",
+              "review",
+              "review_failed",
+              "review_in_progress",
+              "review_queued",
+              "revision_blocked",
+              "revision_failed",
+              "revision_in_progress",
+              "revision_queued",
+              "triage_blocked",
+              "triage_failed",
+              "triage_in_progress",
+              "triage_queued",
+              "unchanged"
+            ],
             "type": "string"
           },
           "repositorySlug": {
@@ -6820,6 +6953,38 @@
             "type": "string"
           },
           "state": {
+            "enum": [
+              "awaiting_input",
+              "blocked",
+              "branch_diverged",
+              "checks_pending",
+              "completed",
+              "continuable_failed",
+              "continuation_blocked",
+              "continuation_queued",
+              "detected",
+              "failed",
+              "in_progress",
+              "mark_ready_pending",
+              "merge_pending",
+              "publish_blocked",
+              "publish_failed",
+              "queued",
+              "rebase_pending",
+              "review",
+              "review_failed",
+              "review_in_progress",
+              "review_queued",
+              "revision_blocked",
+              "revision_failed",
+              "revision_in_progress",
+              "revision_queued",
+              "triage_blocked",
+              "triage_failed",
+              "triage_in_progress",
+              "triage_queued",
+              "unchanged"
+            ],
             "type": "string"
           },
           "repositorySlug": {
@@ -7035,6 +7200,15 @@
           "pullRequestMarkedReady": {
             "type": "boolean",
             "default": false
+          },
+          "failingCheckNames": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -7661,6 +7835,8 @@
           "DockerImage",
           "BrowserRenderingImage",
           "ScreenshotsRequired",
+          "DescriptionItemsListed",
+          "CriteriaListed",
           "ChecksRunByFoundry",
           "Fresh",
           "Continuation",
@@ -8049,6 +8225,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "personMergedPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -8782,6 +8964,20 @@
           }
         }
       },
+      "StartOperatorSessionRequest": {
+        "required": [
+          "accessKey"
+        ],
+        "type": "object",
+        "properties": {
+          "accessKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SubmitLoginCodeRequest": {
         "required": [
           "code"
@@ -8988,7 +9184,10 @@
           "accountTokenMessage",
           "expiringTokenAccountCount",
           "expiredTokenAccountCount",
-          "accountTokenExpiryMessage"
+          "accountTokenExpiryMessage",
+          "databaseBackupMessage",
+          "deadLetterCount",
+          "deadLetterMessage"
         ],
         "type": "object",
         "properties": {
@@ -9026,6 +9225,26 @@
             "format": "int32"
           },
           "accountTokenExpiryMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "databaseBackupMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deadLetterCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "deadLetterMessage": {
             "type": [
               "null",
               "string"
@@ -9977,6 +10196,15 @@
               "null",
               "boolean"
             ]
+          },
+          "personMergedPaths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -11349,6 +11577,12 @@
   },
   "tags": [
     {
+      "name": "Session"
+    },
+    {
+      "name": "System"
+    },
+    {
       "name": "Issues"
     },
     {
@@ -11383,9 +11617,6 @@
     },
     {
       "name": "Workers"
-    },
-    {
-      "name": "System"
     },
     {
       "name": "Worker Roles"

@@ -584,7 +584,7 @@ internal static class IssueTimelineComposer
         new(at, action, actor, state, cause, question, feedback, decisions ?? []);
 
     private static List<ClarificationDecisionDetails> Decisions(IReadOnlyList<TriageDecision> decisions) =>
-        IssueQueries.BuildDecisionDetails(decisions);
+        ClarificationMapping.BuildDecisionDetails(decisions);
 
     private sealed record RoundGroup(int Number, int FirstIndex, int LastIndex);
 

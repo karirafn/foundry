@@ -15,6 +15,13 @@ function cards(wire: ReturnType<typeof series>[]) {
 }
 
 describe('buildFlowCards', () => {
+  it('colours Merged green-teal and Closed grey, and counts whole numbers', () => {
+    const { finished } = cards([series('issues.completed.by_outcome.merged', [{ start: first, value: 3 }])]);
+
+    expect(finished.series.map((s) => s.color)).toEqual(['var(--fd-series-2)', 'var(--fd-graphic-muted)']);
+    expect(finished.wholeNumbers).toBe(true);
+  });
+
   it('stacks finished issues by outcome with a gap for no data', () => {
     const { finished, finishedTable } = cards([
       series('issues.completed.by_outcome.merged', [{ start: first, value: 3 }]),

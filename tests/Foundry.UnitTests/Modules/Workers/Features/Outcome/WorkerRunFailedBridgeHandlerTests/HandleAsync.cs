@@ -44,6 +44,7 @@ public sealed class HandleAsync : IAsyncDisposable
     [InlineData("usage_limited", true)]
     [InlineData("provider_unreachable", true)]
     [InlineData("start_interrupted", true)]
+    [InlineData("host_interrupted", true)]
     [InlineData("verdict_invalid", false)]
     [InlineData("container_error", false)]
     public async Task WhenAVettingRunFails_PublishesTheVettingFailureWithWhetherItIsAHold(string category, bool isHold)

@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/api/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchanges the access key for an operator session cookie */
+        post: operations["StartOperatorSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/dead-letters/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes every undelivered internal event due again, so the outbox relay delivers it on its next tick, and returns how many */
+        post: operations["ReplayDeadLetters"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/dead-letters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes every undelivered internal event, logging each without its payload, and returns how many */
+        delete: operations["DiscardDeadLetters"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/{issueId}/diagnosis": {
         parameters: {
             query?: never;
@@ -1037,7 +1088,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token */
+        /** Returns system availability state: whether the Docker daemon is reachable and how many accounts have an invalid, expiring or expired token, the database backup banner, and the undelivered internal events */
         get: operations["GetSystemStatus"];
         put?: never;
         post?: never;
@@ -1544,6 +1595,7 @@ export interface components {
             rebaseAfterRun?: null | boolean;
             mergeWhenChecksPass?: null | boolean;
             reviewPullRequests?: null | boolean;
+            personMergedPaths?: null | string[];
         };
         CreateRepositoryResponse: {
             repository: components["schemas"]["RepositorySummary"];
@@ -1852,7 +1904,8 @@ export interface components {
             /** Format: int32 */
             issueNumber: number | string;
             title: string;
-            state: string;
+            /** @enum {string} */
+            state: "awaiting_input" | "blocked" | "branch_diverged" | "checks_pending" | "completed" | "continuable_failed" | "continuation_blocked" | "continuation_queued" | "detected" | "failed" | "in_progress" | "mark_ready_pending" | "merge_pending" | "publish_blocked" | "publish_failed" | "queued" | "rebase_pending" | "review" | "review_failed" | "review_in_progress" | "review_queued" | "revision_blocked" | "revision_failed" | "revision_in_progress" | "revision_queued" | "triage_blocked" | "triage_failed" | "triage_in_progress" | "triage_queued" | "unchanged";
             repositorySlug: string;
             /** Format: date-time */
             detectedAt: string;
@@ -1944,7 +1997,8 @@ export interface components {
             /** Format: int32 */
             issueNumber: number | string;
             title: string;
-            state: string;
+            /** @enum {string} */
+            state: "awaiting_input" | "blocked" | "branch_diverged" | "checks_pending" | "completed" | "continuable_failed" | "continuation_blocked" | "continuation_queued" | "detected" | "failed" | "in_progress" | "mark_ready_pending" | "merge_pending" | "publish_blocked" | "publish_failed" | "queued" | "rebase_pending" | "review" | "review_failed" | "review_in_progress" | "review_queued" | "revision_blocked" | "revision_failed" | "revision_in_progress" | "revision_queued" | "triage_blocked" | "triage_failed" | "triage_in_progress" | "triage_queued" | "unchanged";
             repositorySlug: string;
             /** Format: date-time */
             detectedAt: string;
@@ -1994,6 +2048,7 @@ export interface components {
             conflictWaitsFor?: null | number | string;
             /** @default false */
             pullRequestMarkedReady: boolean;
+            failingCheckNames?: null | string[];
         };
         IssueTimeline: {
             rounds: components["schemas"]["TimelineRound"][];
@@ -2141,7 +2196,7 @@ export interface components {
             instance?: null | string;
         };
         /** @enum {unknown} */
-        PromptSectionCondition: "Always" | "DotnetImage" | "DockerImage" | "BrowserRenderingImage" | "ScreenshotsRequired" | "ChecksRunByFoundry" | "Fresh" | "Continuation" | "Revision" | "RebaseConflict" | "Clarifications";
+        PromptSectionCondition: "Always" | "DotnetImage" | "DockerImage" | "BrowserRenderingImage" | "ScreenshotsRequired" | "DescriptionItemsListed" | "CriteriaListed" | "ChecksRunByFoundry" | "Fresh" | "Continuation" | "Revision" | "RebaseConflict" | "Clarifications";
         PromptSectionDescriptor: {
             key: string;
             title: string;
@@ -2231,6 +2286,7 @@ export interface components {
             branchRulesUnavailableOnPlan: boolean;
             /** Format: date-time */
             branchRulesWriteRefusedAt?: null | string;
+            personMergedPaths?: string[];
         };
         RepositoryWebhookInfo: {
             status: string;
@@ -2406,6 +2462,9 @@ export interface components {
             /** Format: uuid */
             sessionId: string;
         };
+        StartOperatorSessionRequest: {
+            accessKey: null | string;
+        };
         SubmitLoginCodeRequest: {
             code: string;
         };
@@ -2467,6 +2526,10 @@ export interface components {
             /** Format: int32 */
             expiredTokenAccountCount: number | string;
             accountTokenExpiryMessage: null | string;
+            databaseBackupMessage: null | string;
+            /** Format: int32 */
+            deadLetterCount: number | string;
+            deadLetterMessage: null | string;
         };
         TakeoverValidationResponse: {
             invalidNamespaces: string[];
@@ -2677,6 +2740,7 @@ export interface components {
             rebaseAfterRun?: null | boolean;
             mergeWhenChecksPass?: null | boolean;
             reviewPullRequests?: null | boolean;
+            personMergedPaths?: null | string[];
         };
         UpdateSelfImprovementRequestBody: {
             enabled: boolean;
@@ -2976,6 +3040,77 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    StartOperatorSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["StartOperatorSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReplayDeadLetters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number | string;
+                };
+            };
+        };
+    };
+    DiscardDeadLetters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number | string;
+                };
+            };
+        };
+    };
     GetIssueDiagnosis: {
         parameters: {
             query?: never;

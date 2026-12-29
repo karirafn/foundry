@@ -27,6 +27,9 @@ import { RouterLink } from '@angular/router';
 import { TokenExpiryComponent } from '../token-expiry/token-expiry';
 import { resolveHost, sortNamespaces } from '../../account-label.util';
 import { ProviderIconComponent } from '../../../../shared/components/provider-icon/provider-icon';
+import { EmptyStateComponent } from '../../../../shared/components/empty-state/empty-state';
+import { LoadErrorComponent } from '../../../../shared/components/load-error/load-error';
+import { SkeletonComponent } from '../../../../shared/components/skeleton/skeleton';
 import { SpinnerComponent } from '../../../../shared/components/spinner/spinner';
 
 const VISIBLE_NAMESPACE_COUNT = 3;
@@ -48,31 +51,22 @@ interface AccountRowView {
 @Component({
   selector: 'fd-account-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ProviderIconComponent, RouterLink, SpinnerComponent, TokenExpiryComponent],
+  imports: [EmptyStateComponent, LoadErrorComponent, SkeletonComponent, ProviderIconComponent, RouterLink, SpinnerComponent, TokenExpiryComponent],
   template: `
-    @if (error()) {
-      <div class="account-list__error" role="alert">
-        <span class="account-list__error-message">{{ error() }}</span>
-        <button
-          class="account-list__retry-btn"
-          type="button"
-          (click)="retry.emit()"
-        >Retry</button>
-      </div>
+    @if (error(); as errorMessage) {
+      <fd-load-error [message]="errorMessage" (retry)="retry.emit()" />
     }
 
     @if (loading()) {
-      <div class="account-list__loading" role="status" aria-label="Loading accounts">
-        <span class="sr-only">Loading accounts</span>
-      </div>
+      <fd-skeleton label="Loading accounts…" [count]="3" />
     }
 
     @if (!loading() && !error() && accounts().length === 0) {
-      <div class="account-list__empty" role="status">
-        <p class="account-list__empty-heading">No accounts configured</p>
-        <p class="account-list__empty-description">
-          Add your first provider account to start monitoring repositories.
-        </p>
+      <div role="status">
+        <fd-empty-state
+          title="No accounts configured"
+          detail="Add your first provider account to start monitoring repositories."
+        />
       </div>
     }
 

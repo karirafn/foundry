@@ -68,6 +68,32 @@ public sealed class RunResultSummaryCapture : WorkerDispatchServiceTestBase
     }
 
     [Fact]
+    public async Task WhenALongLogHoldsAnEarlierResultEvent_DurationAndTurnsSumTheKeptEventAndTheTail()
+    {
+        // Arrange
+        SeedActiveRun("container-summary-long");
+        WorkerStatus exitedStatus = new(IsRunning: false, ExitCode: 1, FinishedAt: DateTimeOffset.UtcNow);
+        string early = """2026-06-29T21:24:05.123456789Z {"type":"result","uuid":"u1","duration_ms":1000,"num_turns":4,"result":"First"}""" + "\n";
+        string last = """{"type":"result","uuid":"u2","duration_ms":200,"num_turns":1,"result":"Last"}""";
+        string log = early + string.Concat(Enumerable.Repeat(new string('x', 99) + "\n", 800)) + last;
+        ExitedWorkerOrchestrator orchestrator = new(exitedStatus, logs: log);
+        ContainerOutputParser parser = new(NullLogger<ContainerOutputParser>.Instance, new PlanUsageWindowReader(), TimeProvider.System);
+        DispatchAndPublishTicker sut = BuildService(orchestrator, parser);
+
+        // Act
+        await sut.ExecuteTickAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        await using FoundryDbContext assertDb = CreateDbContext();
+        WorkerRun? run = await assertDb.Set<WorkerRun>().SingleOrDefaultAsync(TestContext.Current.CancellationToken);
+        RunResultSummary summary = run.ShouldBeOfType<FailedRun>().ResultSummary.ShouldNotBeNull();
+        summary.ShouldSatisfyAllConditions(
+            () => summary.DurationMs.ShouldBe(1200),
+            () => summary.NumTurns.ShouldBe(5),
+            () => summary.ResultText.ShouldBe("Last"));
+    }
+
+    [Fact]
     public async Task WhenNonZeroExit_ResultSummarySetOnFailedRun()
     {
         // Arrange
@@ -252,6 +278,8 @@ public sealed class RunResultSummaryCapture : WorkerDispatchServiceTestBase
 
         public ClaudeSignaled? ParseClaudeSignaled(string? log) => null;
 
+        public bool HasEntrypointEnd(string? containerOutput) => false;
+
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 
@@ -284,9 +312,6 @@ public sealed class RunResultSummaryCapture : WorkerDispatchServiceTestBase
             => Task.FromResult<IReadOnlyList<(ContainerId, WorkerRunId)>>([]);
 
         public Task<string?> GetFullLogAsync(string containerId, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(null);
-
-        public Task<string?> GetLogsAsync(string containerId, int tailLines, CancellationToken cancellationToken)
             => Task.FromResult(logs);
 
         public Task StopContainerAsync(string containerId, CancellationToken cancellationToken)

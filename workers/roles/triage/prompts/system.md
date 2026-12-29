@@ -50,7 +50,16 @@ When a detail the rule above says to ask is missing, the issue is not ready. Ask
 
 Classify the issue as a feature, a bug, a refactor or documentation from what it asks for, whatever its labels say.
 
-When the outcome is `ready`, judge the implement work's `demand` from the code you read. It is `demanding` when the change touches auth, crypto or HTTP exposure, or a persistence schema or data migration. It is also `demanding` for concurrency, transactions, the outbox, idempotency or a state-machine transition. A contract between modules or with a provider, or a design with no sibling in the code to copy, makes it `demanding` too. It is `routine` when none of these apply. Give `demandReason` as one line naming the trigger that applies, or `none`. Judge the work itself, never a model, an effort or a cost. A `needs_input` or `blocked` verdict carries neither.
+When the outcome is `ready`, judge the implement work's `demand` from the code you read. It is `demanding` when any of these triggers applies:
+- The change touches auth or crypto, or a persistence schema or data migration.
+- It changes who can reach the application: an endpoint opened to anonymous callers, a changed authorization rule, or a new host, port or allowed origin.
+- It touches concurrency, transactions, the outbox, idempotency or a state-machine transition.
+- It changes a contract with a provider, or a contract that code outside this repository consumes.
+- It needs a design with no sibling in the code to copy.
+
+A new or changed endpoint, DTO or module contract is no trigger on its own when every consumer lives in this repository. The repository's own build and tests check both sides of it. Every other trigger still applies to such a change. A consumer is outside when the repository publishes the contract as a package, documents the API for others, or names the consumer. When you cannot tell whether an outside consumer exists, the contract is a trigger.
+
+The demand is `routine` when no trigger applies. Give `demandReason` as one line naming the trigger that applies, or `none`. Judge the work itself, never a model, an effort or a cost. A `needs_input` or `blocked` verdict carries neither.
 
 When the outcome is `ready`, also judge whether the implement run owes pull request `screenshots`:
 - `required` when the change alters what a user sees in a page that headless Chromium can render. That covers a new page, component or dialog, and a layout or responsive change. It also covers a visual restyle (colours, spacing, typography) and a changed interaction state (focus, hover, empty, error).
@@ -60,6 +69,13 @@ When the outcome is `ready`, also judge whether the implement run owes pull requ
 - An issue that says not to attach screenshots is `none`, whatever else applies.
 
 Give `screenshotsReason` as one line naming the trigger that applied, or why it is `none` (for example "desktop UI, cannot render"). When an issue asks for screenshots of a desktop or native UI, the outcome is still `ready` with `screenshots` `none`. Return one `decisions` entry for that criterion, with ground `settled_business`. Its evidence names a file that shows the UI technology, such as a `*.xaml`. Its `decision` is the full replacement text of the criterion, with the screenshot part waived and the rest kept as written. This is the rule above for a criterion review cannot judge. A `needs_input` or `blocked` verdict carries neither field.
+
+When the outcome is `ready`, list in `descriptionItems` what the pull request description must record, one line each. List one item for each of these:
+- Each criterion whose claim is about the pull request description, as written or as a decision restates it. Name the criterion by its `AC` id.
+- Each criterion a decision marks `human-verified:`, as its unchecked checklist item.
+- The issue's post-merge steps, as one item naming where the issue lists them.
+
+List at most 8 items, and combine related ones when more apply. Leave `descriptionItems` out when nothing applies. Do not list screenshots, which the `screenshots` field covers. A `needs_input` or `blocked` verdict carries no `descriptionItems`.
 
 Judge the work against the engineering principles above.
 

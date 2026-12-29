@@ -8,7 +8,7 @@ import {
 import { WorkerRunDetail } from '../../workers/worker-run.model';
 import { MAX_CHECKS_FIX_ATTEMPTS, MAX_REBASE_CONFLICT_ATTEMPTS } from '../../../shared/utils/issue-state';
 import { rebaseOutcomeLabel } from '../../issues/rebase-outcome.format';
-import { formatDuration, formatTokenTotal } from '../../issues/run-stats.format';
+import { describeTokenTotal, formatCompactTokenTotal, formatDuration, formatTokenTotal } from '../../issues/run-stats.format';
 import { siblingIssueUrl } from '../../../shared/utils/provider.util';
 import { IssueTimeline, SpineTone, TimelineTimeBuckets } from '../timeline/timeline.model';
 
@@ -256,6 +256,10 @@ export function relationRows(
 export interface SpendFigure {
   readonly value: string;
   readonly caption: string;
+  /** Exact values shown on hover; null when the value is already exact. */
+  readonly title: string | null;
+  /** What screen readers read instead of `value`; null when `value` reads fine. */
+  readonly srText: string | null;
 }
 
 export interface TimeSegment {
@@ -312,13 +316,17 @@ function runFigures(stats: RunStats | null): SpendFigure[] {
   if (stats === null || stats.runCount === 0) {
     return [];
   }
-  const figures: SpendFigure[] = [{ value: String(stats.runCount), caption: stats.runCount === 1 ? 'run' : 'runs' }];
+  const figures: SpendFigure[] = [
+    { value: String(stats.runCount), caption: stats.runCount === 1 ? 'run' : 'runs', title: null, srText: null },
+  ];
   if (stats.totalCostUsd !== null) {
-    figures.push({ value: `$${stats.totalCostUsd.toFixed(2)}`, caption: 'cost' });
+    figures.push({ value: `$${stats.totalCostUsd.toFixed(2)}`, caption: 'cost', title: null, srText: null });
   }
   figures.push({
-    value: `${formatTokenTotal(stats.inputTokens)} / ${formatTokenTotal(stats.outputTokens)}`,
+    value: `${formatCompactTokenTotal(stats.inputTokens)} / ${formatCompactTokenTotal(stats.outputTokens)}`,
     caption: 'tokens in / out',
+    title: `${formatTokenTotal(stats.inputTokens)} in / ${formatTokenTotal(stats.outputTokens)} out`,
+    srText: `${describeTokenTotal(stats.inputTokens, 'input tokens')}, ${describeTokenTotal(stats.outputTokens, 'output tokens')}`,
   });
   return figures;
 }
@@ -336,7 +344,7 @@ export function spendView(
   const buckets = timeline?.timeBuckets ?? null;
   const wallMs = buckets !== null ? bucketTotal(buckets) : timeline === null ? null : roundsWallMs(timeline, now);
   if (wallMs !== null && wallMs > 0) {
-    figures.push({ value: formatDuration(wallMs), caption: 'wall time' });
+    figures.push({ value: formatDuration(wallMs), caption: 'wall time', title: null, srText: null });
   }
   const segments = buckets === null ? [] : timeSegments(buckets);
   const barShown = segments.length > 0;

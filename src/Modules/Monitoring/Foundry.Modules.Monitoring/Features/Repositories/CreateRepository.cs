@@ -31,7 +31,8 @@ internal static class CreateRepository
         bool ApplyBranchRules = true,
         bool RebaseAfterRun = true,
         bool MergeWhenChecksPass = false,
-        bool ReviewPullRequests = true) : ICommand<CreateRepositoryResponse>;
+        bool ReviewPullRequests = true,
+        IReadOnlyList<string>? PersonMergedPaths = null) : ICommand<CreateRepositoryResponse>;
 
     internal sealed class Validator : ICommandValidator<Command>
     {
@@ -66,6 +67,7 @@ internal static class CreateRepository
             TimeSpan? pollInterval,
             int position,
             int maxConcurrentWorkers,
+            PersonMergedPaths personMergedPaths,
             Command command) =>
             removed.Restore(
                     pollInterval,
@@ -74,7 +76,8 @@ internal static class CreateRepository
                     command.ApplyBranchRules,
                     command.RebaseAfterRun,
                     command.MergeWhenChecksPass,
-                    command.ReviewPullRequests)
+                    command.ReviewPullRequests,
+                    personMergedPaths)
                 .Match(
                     () => Result<MonitoredRepository>.Ok(removed),
                     Result<MonitoredRepository>.Fail);
@@ -116,6 +119,14 @@ internal static class CreateRepository
 
             RepositorySlug repositorySlug = slugSuccess.Value;
 
+            Result<PersonMergedPaths> pathsResult = PersonMergedPaths.Create(command.PersonMergedPaths ?? []);
+            if (pathsResult is Result<PersonMergedPaths>.Failure pathsFailure)
+            {
+                return Result<CreateRepositoryResponse>.Fail(pathsFailure.Error);
+            }
+
+            PersonMergedPaths personMergedPaths = ((Result<PersonMergedPaths>.Success)pathsResult).Value;
+
             TimeSpan? pollInterval = command.PollIntervalSeconds.HasValue
                 ? TimeSpan.FromSeconds(command.PollIntervalSeconds.Value)
                 : null;
@@ -143,8 +154,9 @@ internal static class CreateRepository
                     command.ApplyBranchRules,
                     command.RebaseAfterRun,
                     command.MergeWhenChecksPass,
-                    command.ReviewPullRequests)
-                : RestoreRemoved(removed, pollInterval, position, maxConcurrentWorkers, command);
+                    command.ReviewPullRequests,
+                    personMergedPaths)
+                : RestoreRemoved(removed, pollInterval, position, maxConcurrentWorkers, personMergedPaths, command);
 
             if (createResult is Result<MonitoredRepository>.Failure createFailure)
             {
@@ -227,7 +239,8 @@ internal static class CreateRepository
             bool? ApplyBranchRules = null,
             bool? RebaseAfterRun = null,
             bool? MergeWhenChecksPass = null,
-            bool? ReviewPullRequests = null);
+            bool? ReviewPullRequests = null,
+            string[]? PersonMergedPaths = null);
 
         public static void Map(RouteGroupBuilder group)
         {
@@ -245,7 +258,8 @@ internal static class CreateRepository
                         body.ApplyBranchRules ?? true,
                         body.RebaseAfterRun ?? true,
                         body.MergeWhenChecksPass ?? false,
-                        body.ReviewPullRequests ?? true);
+                        body.ReviewPullRequests ?? true,
+                        body.PersonMergedPaths);
                     Result<CreateRepositoryResponse> result = await handler.HandleAsync(command, cancellationToken);
 
                     return result.Match<Results<Created<CreateRepositoryResponse>, ProblemHttpResult>>(

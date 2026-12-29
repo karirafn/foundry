@@ -95,7 +95,7 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<FoundryDbContext>());
 
         services.AddLogging();
-        services.AddScoped<IIssueQueries, StubIssueQueries>();
+        services.AddScoped<IIssuePollQueries, StubIssueQueries>();
         if (domainEventDispatcher is not null)
         {
             services.AddScoped(_ => domainEventDispatcher);
@@ -597,7 +597,7 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
             => Task.FromResult<Credential?>(credential);
     }
 
-    private sealed class StubIssueQueries : IIssueQueries
+    private sealed class StubIssueQueries : IIssuePollQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -665,23 +665,6 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<ChecksPendingIssueInfo>>([]);
 
-        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-        {
-            return Task.FromResult<IReadOnlyList<IssueSummary>>([]);
-        }
-
-        public Task<IssueSummary?> GetIssueSummaryAsync(IssueId issueId, CancellationToken cancellationToken)
-        {
-            return Task.FromResult<IssueSummary?>(null);
-        }
-
-        public Task<Result<IssueDetail>> GetIssueDetailAsync(IssueId issueId, CancellationToken cancellationToken)
-        {
-            return Task.FromResult(Result<IssueDetail>.Fail(IssueErrors.NotFound(issueId)));
-        }
-
         public Task<IReadOnlySet<int>> GetUnpublishedRunIssueNumbersAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
 
@@ -698,25 +681,6 @@ public sealed class ExecuteTickAsync : IAsyncDisposable
         {
             return Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
         }
-
-        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string>? states,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string> states,
-            string? cursor,
-            int limit,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<IssueStateCounts> GetIssueStateCountsAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
     }
 
     private sealed class NullDomainEventDispatcher : IDomainEventDispatcher

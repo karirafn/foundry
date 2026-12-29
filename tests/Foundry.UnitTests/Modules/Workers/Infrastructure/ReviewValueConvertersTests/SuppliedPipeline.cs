@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Infrastructure.Configurations;
 using Foundry.Shared;
@@ -39,6 +41,42 @@ public sealed class SuppliedPipeline
 
         // Assert
         read.Pipeline.ShouldBe(pipeline);
+    }
+
+    [Fact]
+    public void WhenADiscardedLogIsStored_WritesTheDiscardedTokenWithNoExcerpt()
+    {
+        // Arrange
+        PipelineFacts.Read pipeline = new(
+            "https://gitlab.example.com/acme/app/-/pipelines/41",
+            Commit,
+            [new PipelineJob("build", "success", null, new PipelineJobLog.Discarded())]);
+
+        // Act
+        string stored = ReviewValueConverters.SerializeFacts(Facts().WithPipeline(pipeline));
+
+        // Assert
+        using JsonDocument document = JsonDocument.Parse(stored);
+        JsonElement job = document.RootElement.GetProperty("pipeline").GetProperty("jobs")[0];
+        job.GetProperty("log").GetString().ShouldBe("discarded");
+        job.GetProperty("excerpt").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void WhenADiscardedLogIsStoredAndRead_ReadsItAsDiscarded()
+    {
+        // Arrange
+        PipelineFacts.Read pipeline = new(
+            "https://gitlab.example.com/acme/app/-/pipelines/41",
+            Commit,
+            [new PipelineJob("build", "success", null, new PipelineJobLog.Discarded())]);
+
+        // Act
+        SuppliedReviewFacts read = ReviewValueConverters.DeserializeFacts(
+            ReviewValueConverters.SerializeFacts(Facts().WithPipeline(pipeline)));
+
+        // Assert
+        read.Pipeline.ShouldBeOfType<PipelineFacts.Read>().Jobs.ShouldHaveSingleItem().Log.ShouldBeOfType<PipelineJobLog.Discarded>();
     }
 
     [Fact]

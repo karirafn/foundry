@@ -34,6 +34,7 @@ public static class IssuesModule
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IIssueQueries, IssueQueries>();
+        services.AddScoped<IIssuePollQueries, IssuePollQueries>();
         services.AddScoped<IFinishedIssueQueries, FinishedIssueQueries>();
         services.AddScoped<IIssueIdQueries, IssueIdQueries>();
         services.AddScoped<IssueStepTransitionQueries>();
@@ -92,6 +93,7 @@ public static class IssuesModule
         services.AddIntegrationEventHandler<ChecksVerdictResolved, ChecksVerdictResolvedHandler>();
         services.AddIntegrationEventHandler<ChecksRetried, ChecksRetriedHandler>();
         services.AddIntegrationEventHandler<ChecksInfrastructureRetried, ChecksInfrastructureRetriedHandler>();
+        services.AddIntegrationEventHandler<ChecksRetriedBeforeFix, ChecksRetriedBeforeFixHandler>();
         services.AddIntegrationEventHandler<ChecksRetryRestarted, ChecksRetryRestartedHandler>();
         services.AddIntegrationEventHandler<RebaseResolved, RebaseResolvedHandler>();
         services.AddIntegrationEventHandler<MarkReadyResolved, MarkReadyResolvedHandler>();

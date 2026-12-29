@@ -81,7 +81,9 @@ describe('RoleDetailComponent', () => {
       const { el, httpMock } = await open();
 
       // Assert
-      expect(el().querySelector('.role-detail__loading fd-spinner')).not.toBeNull();
+      expect(el().querySelector('fd-skeleton [role="status"]')).not.toBeNull();
+      expect(el().querySelectorAll('fd-skeleton .skeleton__item').length).toBe(5);
+      expect(el().querySelector('fd-spinner')).toBeNull();
       expect(announcer(el())).toBe('Loading worker role');
       httpMock.expectOne(API_URL).flush(buildWorkerRoleCatalog());
     });
@@ -160,7 +162,7 @@ describe('RoleDetailComponent', () => {
       harness.detectChanges();
 
       // Assert
-      expect(el().querySelector('.role-detail__loading')).not.toBeNull();
+      expect(el().querySelector('fd-skeleton')).not.toBeNull();
       httpMock.expectOne(API_URL).flush(buildWorkerRoleCatalog());
       harness.detectChanges();
       expect(text(el().querySelector('h2'))).toBe('implement');
@@ -177,12 +179,12 @@ describe('RoleDetailComponent', () => {
       await harness.fixture.whenStable();
 
       // Assert
-      const message = el().querySelector<HTMLElement>('[role="alert"] .role-detail__load-error-message')!;
-      expect(text(message)).toBe('Failed to load worker roles');
+      const message = el().querySelector<HTMLElement>('[role="alert"] .load-error__message')!;
+      expect(text(message)).toBe("Couldn't load worker roles.");
       expect(document.activeElement).toBe(message);
-      expect(el().querySelector('[role="alert"] .role-detail__retry-btn')).not.toBeNull();
-      expect(el().querySelector('a.role-detail__back-link')).not.toBeNull();
-      expect(announcer(el())).toBe('Could not load worker roles');
+      expect(el().querySelector('[role="alert"] .load-error__retry')).not.toBeNull();
+      expect(el().querySelector('[role="alert"] a.role-detail__back-link')).not.toBeNull();
+      expect(announcer(el())).toBe("Couldn't load worker roles.");
     });
 
     it('should show "Role not found" for an unknown name and focus its heading', async () => {

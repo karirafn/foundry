@@ -9,7 +9,7 @@ namespace Foundry.Modules.Workers.Features.Runs;
 
 /// <summary>
 /// Deletes Run Transcripts older than <see cref="RetentionPeriod"/>, measured from capture, in
-/// batches of <see cref="DeleteBatchSize"/>. The run row, its Container Output and its summary stay.
+/// batches of <see cref="DeleteBatchSize"/>. The run row and its summary stay.
 /// </summary>
 internal sealed class RunTranscriptRetentionService : PeriodicBackgroundService
 {

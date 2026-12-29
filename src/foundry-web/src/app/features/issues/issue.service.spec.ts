@@ -7,6 +7,7 @@ import { IssueSummary, IssueDetail, RevisionTriggerKind } from './issue.model';
 import { vi } from 'vitest';
 import { Observable, firstValueFrom } from 'rxjs';
 import type { components } from '../../api/schema';
+import { buildBoardGroups, needsReason } from '../board/board.model';
 
 type SchemaTokenTotal = components['schemas']['TokenTotal'];
 
@@ -670,7 +671,7 @@ describe('IssueService', () => {
     });
 
     // Assert — must not contain server-influenced text such as err.message
-    expect(service.loadError()).toBe('Failed to load issues');
+    expect(service.loadError()).toBe("Couldn't load the board.");
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/issues' }));
   });
 
@@ -686,7 +687,7 @@ describe('IssueService', () => {
     });
 
     // Assert — must not contain server-influenced text such as err.message
-    expect(service.detailError()).toBe('Failed to load issue details');
+    expect(service.detailError()).toBe("Couldn't load the issue.");
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 404, url: '/api/issues/abc123' }));
   });
 
@@ -1581,7 +1582,7 @@ describe('IssueService (resolved paging)', () => {
     });
 
     // Assert
-    expect(service.resolvedError()).toBe('Failed to load resolved issues');
+    expect(service.resolvedError()).toBe("Couldn't load history.");
     expect(service.resolvedLoading()).toBe(false);
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: '/api/issues?states=completed' }));
   });
@@ -1687,7 +1688,7 @@ describe('IssueService (resolved paging)', () => {
     ).flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
 
     // Assert
-    expect(service.resolvedLoadMoreError()).toBe('Failed to load more resolved issues');
+    expect(service.resolvedLoadMoreError()).toBe("Couldn't load more issues.");
     expect(service.resolvedIssues().length).toBe(1);
     expect(service.resolvedIssues()[0].id).toBe('res-1');
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ status: 500, url: expect.stringContaining('cursor=cursor-1') }));
@@ -2235,6 +2236,67 @@ describe('IssueService (queue-order reconcile)', () => {
     expect(svc.issues()[0].id).toBe('revision-high');
 
     http.verify({ ignoreCancelled: true });
+  });
+
+  describe('a Checks red row', () => {
+    const checksRed: IssueSummary = {
+      ...low,
+      state: 'review',
+      stage: 'review',
+      needsAction: true,
+      awaitsDispatch: false,
+      checksOutcome: 'still_failing',
+      failingCheckNames: ['lint', 'build', 'test'],
+    };
+
+    function checksRedExplanation(svc: IssueService): string {
+      return buildBoardGroups(svc.issues(), [], []).needs[0].explanation;
+    }
+
+    it('names the failing checks when they arrive by initial load', () => {
+      // Arrange
+      const { svc, http } = setup();
+
+      // Act
+      svc.loadIssues();
+      http.expectOne('/api/issues').flush({ items: [checksRed], nextCursor: null });
+
+      // Assert
+      expect(checksRedExplanation(svc)).toBe('lint, build +1 more failed');
+    });
+
+    it('names the failing checks when they arrive by a hub push', () => {
+      // Arrange
+      const { svc, http } = setup();
+      svc.loadIssues();
+      http.expectOne('/api/issues').flush({ items: [low], nextCursor: null });
+
+      // Act
+      vi.useFakeTimers();
+      callbacks['IssueUpdated'](checksRed);
+
+      // Assert
+      expect(checksRedExplanation(svc)).toBe('lint, build +1 more failed');
+      http.verify({ ignoreCancelled: true });
+    });
+
+    it('names the failing checks when they arrive by the queue reconcile', () => {
+      // Arrange
+      vi.useFakeTimers();
+      const { svc, http } = setup();
+      svc.loadIssues();
+      http.expectOne('/api/issues').flush({ items: [low], nextCursor: null });
+
+      // Act
+      vi.advanceTimersByTime(30_100);
+      http
+        .expectOne((r) => r.url === '/api/issues' && !r.params.has('states'))
+        .flush({ items: [checksRed], nextCursor: null });
+
+      // Assert
+      expect(checksRedExplanation(svc)).toBe('lint, build +1 more failed');
+      http.verify({ ignoreCancelled: true });
+    });
   });
 
   // Step 4 — Destroy cleanup: no reconcile fires after destroy
@@ -3183,6 +3245,23 @@ describe('IssueService board placement (#851)', () => {
   });
 
   it.each([
+    [['lint', 'build'], ['lint', 'build']],
+    [[], []],
+    [null, null],
+    [undefined, null],
+  ])('maps served failingCheckNames of %j to %j', (served, expected) => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [{ ...placedItem, failingCheckNames: served }], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0].failingCheckNames).toEqual(expected);
+  });
+
+  it.each([
     [1688, 1688],
     ['1688', 1688],
     [null, null],
@@ -3340,6 +3419,147 @@ describe('IssueService board placement (#851)', () => {
     // Assert
     expect(svc.issues()[0]).toEqual(
       expect.objectContaining({ reviewOutcome: 'skipped', reviewSkippedReason: 'verdict_invalid' }),
+    );
+  });
+
+  const skippedMerge = {
+    ...placedItem,
+    state: 'review',
+    stage: 'review',
+    needsAction: true,
+    mergeOutcome: 'skipped',
+    mergeSkippedReason: 'ci_files',
+    rebaseOutcome: 'skipped',
+    rebaseSkippedReason: 'conflict_files',
+    revisionTriggerKind: 'rebase_conflict',
+  };
+
+  it('maps the merge outcome so the board labels the row Merge skipped', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [skippedMerge], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0]).toEqual(
+      expect.objectContaining({ mergeOutcome: 'skipped', mergeSkippedReason: 'ci_files' }),
+    );
+    expect(needsReason(svc.issues()[0])?.label).toBe('Merge skipped');
+  });
+
+  it('maps the rebase outcome and revision trigger kind', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [skippedMerge], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0]).toEqual(
+      expect.objectContaining({
+        rebaseOutcome: 'skipped',
+        rebaseSkippedReason: 'conflict_files',
+        revisionTriggerKind: 'rebase_conflict',
+      }),
+    );
+  });
+
+  it.each([['absent', undefined], ['null', null]])('reads the five outcome fields as null when %s', (_name, value) => {
+    // Arrange
+    const { svc, http } = setup();
+    const item = {
+      ...placedItem,
+      mergeOutcome: value,
+      mergeSkippedReason: value,
+      rebaseOutcome: value,
+      rebaseSkippedReason: value,
+      revisionTriggerKind: value,
+    };
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [item], nextCursor: null });
+
+    // Assert
+    expect(svc.issues()[0]).toEqual(
+      expect.objectContaining({
+        mergeOutcome: null,
+        mergeSkippedReason: null,
+        rebaseOutcome: null,
+        rebaseSkippedReason: null,
+        revisionTriggerKind: null,
+      }),
+    );
+  });
+
+  it('reads an unknown revision trigger kind as null', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({
+      items: [{ ...placedItem, revisionTriggerKind: 'from_the_future' }],
+      nextCursor: null,
+    });
+
+    // Assert
+    expect(svc.issues()[0].revisionTriggerKind).toBeNull();
+  });
+
+  it('keeps the merge outcome when the debounced reconcile replaces a pushed issue', () => {
+    // Arrange
+    const { svc, http, callbacks } = setup();
+    svc.loadIssues();
+    http.expectOne('/api/issues').flush({ items: [placedItem], nextCursor: null });
+
+    // Act
+    vi.useFakeTimers();
+    callbacks['IssueUpdated'](skippedMerge as unknown as IssueSummary);
+    vi.advanceTimersByTime(400);
+    http.expectOne((r) => r.url === '/api/issues' && !r.params.has('states')).flush({
+      items: [skippedMerge],
+      nextCursor: null,
+    });
+    vi.useRealTimers();
+
+    // Assert
+    expect(svc.issues()[0]).toEqual(
+      expect.objectContaining({ mergeOutcome: 'skipped', mergeSkippedReason: 'ci_files' }),
+    );
+  });
+
+  it('maps the merge outcome of the summary a detail carries', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadDetail('p1');
+    http.expectOne('/api/issues/p1').flush({ ...skippedMerge, summary: skippedMerge });
+
+    // Assert
+    expect(svc.issueDetail()?.summary).toEqual(
+      expect.objectContaining({ mergeOutcome: 'skipped', mergeSkippedReason: 'ci_files', revisionTriggerKind: 'rebase_conflict' }),
+    );
+  });
+
+  it('maps the merge outcome on a resolved page', () => {
+    // Arrange
+    const { svc, http } = setup();
+
+    // Act
+    svc.loadResolved();
+    http.expectOne((r) => r.url === '/api/issues' && r.params.has('states')).flush({
+      items: [{ ...placedItem, state: 'completed', mergeOutcome: 'skipped', mergeSkippedReason: 'ci_files' }],
+      nextCursor: null,
+    });
+
+    // Assert
+    expect(svc.resolvedIssues()[0]).toEqual(
+      expect.objectContaining({ mergeOutcome: 'skipped', mergeSkippedReason: 'ci_files' }),
     );
   });
 

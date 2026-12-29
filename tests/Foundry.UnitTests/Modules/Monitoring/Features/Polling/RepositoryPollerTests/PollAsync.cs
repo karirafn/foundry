@@ -2773,7 +2773,7 @@ public sealed class PollAsync : IAsyncDisposable
             => Task.FromResult(Result<Checks>.Fail(error));
     }
 
-    private sealed class StubIssueQueries : IIssueQueries
+    private sealed class StubIssueQueries : IIssuePollQueries
     {
         public Task<IReadOnlyList<AwaitingInputIssueInfo>> GetAwaitingInputIssuesAsync(MonitoredRepositoryId repositoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AwaitingInputIssueInfo>>([]);
@@ -2897,42 +2897,6 @@ public sealed class PollAsync : IAsyncDisposable
         {
             return Task.FromResult(_dispatchCandidateNumbers);
         }
-
-        public Task<IReadOnlyList<IssueSummary>> GetIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-        {
-            return Task.FromResult<IReadOnlyList<IssueSummary>>([]);
-        }
-
-        public Task<IssueSummary?> GetIssueSummaryAsync(IssueId issueId, CancellationToken cancellationToken)
-        {
-            return Task.FromResult<IssueSummary?>(null);
-        }
-
-        public Task<Result<IssueDetail>> GetIssueDetailAsync(IssueId issueId, CancellationToken cancellationToken)
-        {
-            return Task.FromResult(Result<IssueDetail>.Fail(IssueErrors.NotFound(issueId)));
-        }
-
-        public Task<IReadOnlyList<IssueSummary>> GetActiveIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string>? states,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<PagedIssues> GetResolvedIssueSummariesAsync(
-            MonitoredRepositoryId? repositoryId,
-            IReadOnlyCollection<string> states,
-            string? cursor,
-            int limit,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
-
-        public Task<IssueStateCounts> GetIssueStateCountsAsync(
-            MonitoredRepositoryId? repositoryId,
-            CancellationToken cancellationToken)
-            => throw new NotImplementedException();
     }
 
     private sealed class CapturingIntegrationEventDispatcher : IIntegrationEventDispatcher

@@ -1,0 +1,50 @@
+@use 'breakpoints' as *;
+@use 'controls' as *;
+
+/// The frame every main page sits in: same width, centring and padding, so a title keeps its place between pages.
+@mixin page-frame {
+  margin-inline: auto;
+  max-width: 1440px;
+  padding: var(--fd-spacing-xl);
+
+  @media (max-width: $compact-breakpoint - 1px) {
+    padding: var(--fd-spacing-lg);
+  }
+}
+
+/// Title and subtitle on the left, actions on the right aligned with the top.
+/// The title block shrinks and wraps its text, so the actions keep their size beside it on a phone.
+@mixin page-header {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--fd-spacing-md);
+  justify-content: space-between;
+  margin-block-end: var(--fd-spacing-xl);
+
+  > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  > :not(:first-child) {
+    flex-shrink: 0;
+  }
+}
+
+@mixin page-heading {
+  color: var(--fd-text-primary);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 24px;
+  margin: 0;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+@mixin page-subtitle {
+  color: var(--fd-text-secondary);
+  font-size: 0.875rem;
+  margin: var(--fd-spacing-xs) 0 0;
+}
