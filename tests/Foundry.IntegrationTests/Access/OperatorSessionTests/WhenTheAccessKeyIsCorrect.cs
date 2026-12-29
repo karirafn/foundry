@@ -8,25 +8,18 @@ using Xunit;
 
 namespace Foundry.IntegrationTests.Access.OperatorSessionTests;
 
-public sealed class WhenTheAccessKeyIsCorrect : IAsyncDisposable
+public sealed class WhenTheAccessKeyIsCorrect(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
-    private readonly FoundryWebAppFactory _factory = new();
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        await _factory.DisposeAsync();
-    }
-
     [Fact]
     public async Task Returns204AndSetsAnHttpOnlyStrictSecureSessionCookie()
     {
         // Arrange
-        using HttpClient client = _factory.CreateClient();
+        using HttpClient client = factory.CreateClient();
 
         // Act
         using HttpResponseMessage response = await OperatorSessionRequests.SignInAsync(
             client,
-            OperatorSessionRequests.ReadAccessKey(_factory));
+            OperatorSessionRequests.ReadAccessKey(factory));
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -40,13 +33,13 @@ public sealed class WhenTheAccessKeyIsCorrect : IAsyncDisposable
     public async Task TheCookieIsPersistentForThirtyDays()
     {
         // Arrange
-        using HttpClient client = _factory.CreateClient();
+        using HttpClient client = factory.CreateClient();
         DateTimeOffset before = DateTimeOffset.UtcNow;
 
         // Act
         using HttpResponseMessage response = await OperatorSessionRequests.SignInAsync(
             client,
-            OperatorSessionRequests.ReadAccessKey(_factory));
+            OperatorSessionRequests.ReadAccessKey(factory));
 
         // Assert
         string expires = Attributes(response).Single(attribute => attribute.StartsWith("expires=", StringComparison.Ordinal));
@@ -58,12 +51,12 @@ public sealed class WhenTheAccessKeyIsCorrect : IAsyncDisposable
     public async Task OverHttp_TheCookieIsNotSecure()
     {
         // Arrange
-        using HttpClient client = _factory.CreateClient(new() { BaseAddress = new Uri("http://localhost") });
+        using HttpClient client = factory.CreateClient(new() { BaseAddress = new Uri("http://localhost") });
 
         // Act
         using HttpResponseMessage response = await OperatorSessionRequests.SignInAsync(
             client,
-            OperatorSessionRequests.ReadAccessKey(_factory));
+            OperatorSessionRequests.ReadAccessKey(factory));
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -74,10 +67,10 @@ public sealed class WhenTheAccessKeyIsCorrect : IAsyncDisposable
     public async Task TheCookieAuthenticatesTheOperator()
     {
         // Arrange
-        string cookie = await OperatorSessionRequests.SignInForCookieAsync(_factory);
+        string cookie = await OperatorSessionRequests.SignInForCookieAsync(factory);
 
         // Act
-        AuthenticateResult result = await OperatorSessionRequests.AuthenticateAsync(_factory, cookie);
+        AuthenticateResult result = await OperatorSessionRequests.AuthenticateAsync(factory, cookie);
 
         // Assert
         result.Succeeded.ShouldBeTrue();
@@ -87,10 +80,10 @@ public sealed class WhenTheAccessKeyIsCorrect : IAsyncDisposable
     public async Task TheCookieDoesNotContainTheKey()
     {
         // Act
-        string cookie = await OperatorSessionRequests.SignInForCookieAsync(_factory);
+        string cookie = await OperatorSessionRequests.SignInForCookieAsync(factory);
 
         // Assert
-        cookie.ShouldNotContain(OperatorSessionRequests.ReadAccessKey(_factory));
+        cookie.ShouldNotContain(OperatorSessionRequests.ReadAccessKey(factory));
     }
 
     private static string[] Attributes(HttpResponseMessage response)

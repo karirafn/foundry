@@ -9,25 +9,12 @@ using Xunit;
 
 namespace Foundry.IntegrationTests.Modules.Issues.Endpoints.GetIssuesTests;
 
-public sealed class WhenMalformedCursorProvided : IAsyncDisposable
+public sealed class WhenMalformedCursorProvided(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
     private const int BadRequestStatus = 400;
     private const string MalformedCursor = "not-a-valid-cursor!!";
 
-    private readonly FoundryWebAppFactory _factory;
-    private readonly HttpClient _client;
-
-    public WhenMalformedCursorProvided()
-    {
-        _factory = new FoundryWebAppFactory();
-        _client = _factory.CreateClient();
-    }
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        _client.Dispose();
-        await _factory.DisposeAsync();
-    }
+    private readonly HttpClient _client = factory.CreateClient();
 
     [Fact]
     public async Task WhenResolvedStates_ReturnsBadRequestAsProblemDetails()

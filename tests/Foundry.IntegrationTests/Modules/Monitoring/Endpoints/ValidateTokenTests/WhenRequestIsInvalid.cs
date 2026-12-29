@@ -9,24 +9,11 @@ using Xunit;
 
 namespace Foundry.IntegrationTests.Modules.Monitoring.Endpoints.ValidateTokenTests;
 
-public sealed class WhenRequestIsInvalid : IAsyncDisposable
+public sealed class WhenRequestIsInvalid(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
     private const int BadRequestStatus = 400;
 
-    private readonly FoundryWebAppFactory _factory;
-    private readonly HttpClient _client;
-
-    public WhenRequestIsInvalid()
-    {
-        _factory = new FoundryWebAppFactory();
-        _client = _factory.CreateClient();
-    }
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        _client.Dispose();
-        await _factory.DisposeAsync();
-    }
+    private readonly HttpClient _client = factory.CreateClient();
 
     [Fact]
     public async Task WhenBaseUrlIsNotAbsolute_ReturnsBadRequestAsProblemDetails()

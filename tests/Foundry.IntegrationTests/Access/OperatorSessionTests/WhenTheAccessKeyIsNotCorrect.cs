@@ -7,15 +7,8 @@ using Xunit;
 
 namespace Foundry.IntegrationTests.Access.OperatorSessionTests;
 
-public sealed class WhenTheAccessKeyIsNotCorrect : IAsyncDisposable
+public sealed class WhenTheAccessKeyIsNotCorrect(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
-    private readonly FoundryWebAppFactory _factory = new();
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        await _factory.DisposeAsync();
-    }
-
     [Theory]
     [InlineData("{\"accessKey\":\"not-the-key-but-long-enough-to-look-like-one\"}")]
     [InlineData("{\"accessKey\":\"\"}")]
@@ -24,7 +17,7 @@ public sealed class WhenTheAccessKeyIsNotCorrect : IAsyncDisposable
     public async Task Returns401ProblemAndSetsNoCookie(string body)
     {
         // Arrange
-        using HttpClient client = _factory.CreateClient();
+        using HttpClient client = factory.CreateClient();
         using StringContent content = new(body, Encoding.UTF8, "application/json");
 
         // Act
@@ -40,12 +33,12 @@ public sealed class WhenTheAccessKeyIsNotCorrect : IAsyncDisposable
     public async Task WithTheKeyAndTrailingCharacters_Returns401()
     {
         // Arrange
-        using HttpClient client = _factory.CreateClient();
+        using HttpClient client = factory.CreateClient();
 
         // Act
         using HttpResponseMessage response = await OperatorSessionRequests.SignInAsync(
             client,
-            OperatorSessionRequests.ReadAccessKey(_factory) + "x");
+            OperatorSessionRequests.ReadAccessKey(factory) + "x");
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);

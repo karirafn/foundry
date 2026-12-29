@@ -9,24 +9,11 @@ using Xunit;
 
 namespace Foundry.IntegrationTests.Modules.Issues.Endpoints.GetIssuesTests;
 
-public sealed class WhenUnknownStateRequested : IAsyncDisposable
+public sealed class WhenUnknownStateRequested(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
     private const int BadRequestStatus = 400;
 
-    private readonly FoundryWebAppFactory _factory;
-    private readonly HttpClient _client;
-
-    public WhenUnknownStateRequested()
-    {
-        _factory = new FoundryWebAppFactory();
-        _client = _factory.CreateClient();
-    }
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        _client.Dispose();
-        await _factory.DisposeAsync();
-    }
+    private readonly HttpClient _client = factory.CreateClient();
 
     [Fact]
     public async Task ReturnsBadRequestAsProblemDetails()

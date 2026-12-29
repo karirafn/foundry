@@ -6,15 +6,8 @@ using Xunit;
 
 namespace Foundry.IntegrationTests.Access.DashboardAccessGuardTests;
 
-public sealed class WhenHostIsForeign : IAsyncDisposable
+public sealed class WhenHostIsForeign(FoundryWebAppFactory factory) : IClassFixture<FoundryWebAppFactory>
 {
-    private readonly FoundryWebAppFactory _factory = new();
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        await _factory.DisposeAsync();
-    }
-
     [Theory]
     [InlineData("attacker.example")]
     [InlineData("attacker.example:5000")]
@@ -23,7 +16,7 @@ public sealed class WhenHostIsForeign : IAsyncDisposable
     public async Task OnTheMainPort_Returns400NamingTheKey(string host)
     {
         // Act
-        HttpContext response = await DashboardAccessRequests.GetAsync(_factory, host);
+        HttpContext response = await DashboardAccessRequests.GetAsync(factory, host);
 
         // Assert
         response.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
@@ -36,7 +29,7 @@ public sealed class WhenHostIsForeign : IAsyncDisposable
     {
         // Act
         InvalidOperationException refusal = await Should.ThrowAsync<InvalidOperationException>(
-            DashboardAccessRequests.ConnectHubAsync(_factory, "attacker.example", origin: null));
+            DashboardAccessRequests.ConnectHubAsync(factory, "attacker.example", origin: null));
 
         // Assert
         refusal.Message.ShouldContain("400");
@@ -47,7 +40,7 @@ public sealed class WhenHostIsForeign : IAsyncDisposable
     {
         // Act
         HttpContext response = await DashboardAccessRequests.GetAsync(
-            _factory,
+            factory,
             "hooks.example.com",
             origin: "https://attacker.example",
             localPort: Foundry.Modules.Monitoring.Features.Webhooks.Ingress.WebhookIngressOptions.DefaultPort,
@@ -63,7 +56,7 @@ public sealed class WhenHostIsForeign : IAsyncDisposable
     {
         // Act
         HttpContext response = await DashboardAccessRequests.GetAsync(
-            _factory,
+            factory,
             "host.docker.internal:" + Foundry.Modules.Monitoring.Features.PackageSourceProxy.PackageSourceProxyOptions.DefaultProxyPort,
             origin: "null",
             localPort: Foundry.Modules.Monitoring.Features.PackageSourceProxy.PackageSourceProxyOptions.DefaultProxyPort,
