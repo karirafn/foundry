@@ -1,3 +1,5 @@
+using System.Reflection;
+
 using Foundry.Shared.Infrastructure;
 
 using Microsoft.Extensions.Logging;
@@ -12,6 +14,8 @@ namespace Foundry.Modules.Credentials.Features.SessionCheck;
 /// </summary>
 internal sealed class OAuthSessionCheckService : PeriodicBackgroundService
 {
+    private const string DocGenerationEntryAssemblyName = "GetDocument.Insider";
+
     internal static readonly TimeSpan DefaultTickInterval = TimeSpan.FromMinutes(5);
 
     private readonly IOAuthSessionCheckCoordinator _coordinator;
@@ -29,6 +33,12 @@ internal sealed class OAuthSessionCheckService : PeriodicBackgroundService
     protected override string ServiceName => nameof(OAuthSessionCheckService);
 
     protected override bool RunTickOnStartup => true;
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        // The build-time OpenAPI doc generation tool runs the app with no database to read from.
+        Assembly.GetEntryAssembly()?.GetName().Name == DocGenerationEntryAssemblyName
+            ? Task.CompletedTask
+            : base.ExecuteAsync(stoppingToken);
 
     internal Task TickForTest(CancellationToken cancellationToken) => TickAsync(cancellationToken);
 

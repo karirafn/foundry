@@ -1,3 +1,5 @@
+using System.Reflection;
+
 using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Shared.Infrastructure;
@@ -15,6 +17,8 @@ namespace Foundry.Modules.Workers.Features.HostSessions;
 /// </summary>
 internal sealed class HostSessionHeartbeatService : PeriodicBackgroundService
 {
+    private const string DocGenerationEntryAssemblyName = "GetDocument.Insider";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
     private readonly IServiceScopeFactory _scopeFactory;
@@ -39,6 +43,12 @@ internal sealed class HostSessionHeartbeatService : PeriodicBackgroundService
     // Opening the session in a guarded tick rather than before the loop means a failed open is logged and retried on
     // the next tick instead of stopping the host.
     protected override bool RunTickOnStartup => true;
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        // The build-time OpenAPI doc generation tool runs the app with no database to read from.
+        Assembly.GetEntryAssembly()?.GetName().Name == DocGenerationEntryAssemblyName
+            ? Task.CompletedTask
+            : base.ExecuteAsync(stoppingToken);
 
     protected override string ServiceName => nameof(HostSessionHeartbeatService);
 
