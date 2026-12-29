@@ -102,7 +102,8 @@ public abstract class WorkerDispatchServiceTestBase : IAsyncDisposable
         IWorkerRoleCatalogStore? roleCatalog = null,
         FakePublisher? publisher = null,
         RecordingRunPublishingCommands? runPublishingCommands = null,
-        IRepositoryDispatchQueries? repositoryDispatchQueries = null)
+        IRepositoryDispatchQueries? repositoryDispatchQueries = null,
+        IDispatchQueueQueries? dispatchQueueQueries = null)
     {
         TimeProvider resolvedTimeProvider = timeProvider ?? TimeProvider.System;
         SqliteConnection connection = _connection;
@@ -165,6 +166,7 @@ public abstract class WorkerDispatchServiceTestBase : IAsyncDisposable
         services.AddScoped<IRunPublishingCommands>(_ => runPublishingCommands ?? new RecordingRunPublishingCommands());
         services.AddScoped<IIssueContentQueries>(_ => new StubIssueContentQueries());
         services.AddScoped<IIssueQueries>(_ => new StubIssueQueries());
+        services.AddScoped<IDispatchQueueQueries>(_ => dispatchQueueQueries ?? new StubDispatchQueueQueries(hasCandidate: true));
         services.AddWorkerVerdicts();
         services.AddSingleton<ILogger<WorkerOutcomeApplier>>(CreateLogger<WorkerOutcomeApplier>(logger));
         services.AddSingleton<ILogger<WorkerRunMonitor>>(CreateLogger<WorkerRunMonitor>(logger));
@@ -334,7 +336,21 @@ public abstract class WorkerDispatchServiceTestBase : IAsyncDisposable
         public RunPlanUsage? ParsePlanUsage(string? fullLog) => null;
     }
 
-    protected sealed class StubGlobalSettingsQueries(int maxConcurrent = 3, int timeoutMinutes = 120)
+    protected sealed class StubDispatchQueueQueries(bool hasCandidate) : IDispatchQueueQueries
+    {
+        public int CallCount { get; private set; }
+
+        public Task<bool> HasDispatchCandidateAsync(CancellationToken cancellationToken)
+        {
+            CallCount++;
+            return Task.FromResult(hasCandidate);
+        }
+    }
+
+    protected sealed class StubGlobalSettingsQueries(
+        int maxConcurrent = 3,
+        int timeoutMinutes = 120,
+        bool selfImprovementEnabled = true)
         : IGlobalSettingsQueries
     {
         public Task<GlobalSettingsSummary?> GetSettingsAsync(CancellationToken cancellationToken)
@@ -371,7 +387,7 @@ public abstract class WorkerDispatchServiceTestBase : IAsyncDisposable
             => Task.FromResult(false);
 
         public Task<bool> GetSelfImprovementEnabledAsync(CancellationToken cancellationToken)
-            => Task.FromResult(true);
+            => Task.FromResult(selfImprovementEnabled);
 
         public Task<FoundryRepositorySetting> GetFoundryRepositoryIdAsync(CancellationToken cancellationToken)
             => Task.FromResult<FoundryRepositorySetting>(new FoundryRepositorySetting.Unset());

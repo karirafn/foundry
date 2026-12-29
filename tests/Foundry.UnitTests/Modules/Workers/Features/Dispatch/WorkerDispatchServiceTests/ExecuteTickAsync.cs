@@ -33,7 +33,7 @@ public sealed class ExecuteTickAsync : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenCapacityAvailable_DispatchesWorkerCapacityAvailable()
+    public async Task WhenCapacityAvailableAndWorkWaits_DispatchesWorkerCapacityAvailable()
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
@@ -47,7 +47,7 @@ public sealed class ExecuteTickAsync : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenCapacityAvailable_DispatchedEventCarriesNonEmptyWorkerRunId()
+    public async Task WhenCapacityAvailableAndWorkWaits_DispatchedEventCarriesNonEmptyWorkerRunId()
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
@@ -103,7 +103,7 @@ public sealed class ExecuteTickAsync : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenBelowMaxConcurrent_DispatchesExactlyOneEvent()
+    public async Task WhenBelowMaxConcurrentAndWorkWaits_DispatchesExactlyOneEvent()
     {
         // Arrange — seed one active run, max is 3
         await using (FoundryDbContext db = CreateDbContext())

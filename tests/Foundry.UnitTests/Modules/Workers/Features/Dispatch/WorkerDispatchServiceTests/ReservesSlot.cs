@@ -31,7 +31,7 @@ public sealed class ReservesSlot : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenCapacityAvailable_PersistsExactlyOneReservation()
+    public async Task WhenCapacityAvailableAndWorkWaits_PersistsExactlyOneReservation()
     {
         // Arrange
         DispatchAndPublishTicker sut = BuildService(maxConcurrent: 3);
@@ -47,7 +47,7 @@ public sealed class ReservesSlot : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenCapacityAvailable_ReservationIdMatchesDispatchedWorkerRunId()
+    public async Task WhenCapacityAvailableAndWorkWaits_ReservationIdMatchesDispatchedWorkerRunId()
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();
@@ -153,7 +153,7 @@ public sealed class ReservesSlot : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenOrphanedReservationIsSweptAsStale_DispatchResumesOnNextTick()
+    public async Task WhenOrphanedReservationIsSweptAsStaleAndWorkWaits_DispatchResumesOnNextTick()
     {
         // Arrange
         WorkerRunId orphanedRunId = WorkerRunId.New();

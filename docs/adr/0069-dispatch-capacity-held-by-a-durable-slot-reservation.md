@@ -27,6 +27,9 @@ created inside the dispatch tick's existing capacity-check transaction and count
 `GetSlotOccupancyCountAsync` alongside `starting` and `active` runs. The authorization event still carries
 only the `WorkerRunId`; the reservation is what the id now refers to.
 
+The tick reserves only when something waits for a slot: `IDispatchQueueQueries.HasDispatchCandidateAsync` reports a queued issue, or, while self-improvement is on, a post-mortem, vetting or audit is pending.
+The check is a cheap over-estimate. It may let through work the claim then skips, and it must never hold back work the claim or `ClaimSkippedHandler` would start, so any new kind of work that takes a slot has to be added to it.
+
 `IssueClaimedHandler` consumes the reservation by deleting it and adding the `StartingRun` under the same id
 in one transaction, so occupancy never dips between the two. A stale authorization is therefore one whose
 reservation no longer exists, and needs no timestamp comparison to detect.
@@ -81,3 +84,6 @@ dispatch the way the ten-minute stale-starting-run threshold would.
 Costs: one table and one migration; a third `PeriodicBackgroundService` in the Workers module; and a
 release-path invariant that any new selection outcome in the Issues module must publish `ClaimSkipped`,
 since an outcome added without it leaks a slot until the sweep.
+
+## Revisions
+- 2026-12-29 — The dispatch tick reserves a slot only when work waits for one (#1913).
