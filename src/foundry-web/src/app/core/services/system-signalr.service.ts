@@ -5,6 +5,7 @@ import {
   ACCOUNT_TOKEN_NOTIFICATION_CATEGORY,
   CREDITS_NOTIFICATION_CATEGORY,
   DATABASE_BACKUP_NOTIFICATION_CATEGORY,
+  DEAD_LETTERS_NOTIFICATION_CATEGORY,
   DISPATCH_NOTIFICATION_CATEGORY,
   DOCKER_NOTIFICATION_CATEGORY,
   IMAGE_BUILD_NOTIFICATION_CATEGORY,
@@ -139,6 +140,16 @@ export class SystemSignalRService {
   applyDatabaseBackupStatus(message: string | null): void {
     const notification: SystemNotification = {
       category: DATABASE_BACKUP_NOTIFICATION_CATEGORY,
+      isActive: message !== null,
+      message: message ?? '',
+    };
+    this._applyNotification(notification);
+  }
+
+  /** Seeds the undelivered-events banner with the server-built message; null removes it. */
+  applyDeadLetterStatus(message: string | null): void {
+    const notification: SystemNotification = {
+      category: DEAD_LETTERS_NOTIFICATION_CATEGORY,
       isActive: message !== null,
       message: message ?? '',
     };

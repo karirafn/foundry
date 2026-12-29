@@ -9,11 +9,12 @@ import { PackageProxyPauseBannerComponent } from './components/package-proxy-pau
 import { AccountTokenBannerComponent } from './components/account-token-banner/account-token-banner';
 import { AccountTokenExpiryBannerComponent } from './components/account-token-expiry-banner/account-token-expiry-banner';
 import { DatabaseBackupBannerComponent } from './components/database-backup-banner/database-backup-banner';
+import { DeadLettersBannerComponent } from './components/dead-letters-banner/dead-letters-banner';
 
 @Component({
   selector: 'fd-system-banner',
   standalone: true,
-  imports: [SystemNotificationsComponent, DockerBannerComponent, ImageBuildBannerComponent, CreditsBannerComponent, DispatchBannerComponent, AccountTokenBannerComponent, HostPauseBannerComponent, PackageProxyPauseBannerComponent, AccountTokenExpiryBannerComponent, DatabaseBackupBannerComponent],
+  imports: [SystemNotificationsComponent, DockerBannerComponent, ImageBuildBannerComponent, CreditsBannerComponent, DispatchBannerComponent, AccountTokenBannerComponent, HostPauseBannerComponent, PackageProxyPauseBannerComponent, AccountTokenExpiryBannerComponent, DatabaseBackupBannerComponent, DeadLettersBannerComponent],
   templateUrl: './system-banner.html',
   styleUrl: './system-banner.scss',
 })

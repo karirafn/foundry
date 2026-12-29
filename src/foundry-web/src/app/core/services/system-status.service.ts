@@ -24,14 +24,23 @@ export class SystemStatusService {
       .subscribe();
   }
 
-  private _reseed(): Observable<SystemStatusResponse | null> {
+  /**
+   * Reads the status and seeds every banner from it; errors reach the caller, which needs the response itself.
+   */
+  refresh(): Observable<SystemStatusResponse> {
     return this._http.get<SystemStatusResponse>('/api/system/status').pipe(
       tap((response) => {
         this._signalR.applyDockerAvailability(response.dockerAvailable);
         this._signalR.applyAccountTokenStatus(response.accountTokenMessage ?? null);
         this._signalR.applyAccountTokenExpiryStatus(response.accountTokenExpiryMessage ?? null);
         this._signalR.applyDatabaseBackupStatus(response.databaseBackupMessage ?? null);
-      }),
+        this._signalR.applyDeadLetterStatus(response.deadLetterMessage ?? null);
+      })
+    );
+  }
+
+  private _reseed(): Observable<SystemStatusResponse | null> {
+    return this.refresh().pipe(
       catchError((err: HttpErrorResponse) => {
         console.error('[SystemStatusService] Failed to fetch system status', err);
         return of(null);

@@ -9,7 +9,7 @@ import { SystemSignalRService } from './system-signalr.service';
 import { SystemStatusResponse } from '../models/system-status.model';
 
 const NO_EXPIRY = { expiringTokenAccountCount: 0, expiredTokenAccountCount: 0, accountTokenExpiryMessage: null };
-const NO_BACKUP_WARNING = { databaseBackupMessage: null };
+const NO_BACKUP_WARNING = { databaseBackupMessage: null, deadLetterCount: 0, deadLetterMessage: null };
 
 function createMockSignalRService() {
   const reconnected$ = new Subject<void>();
@@ -19,6 +19,7 @@ function createMockSignalRService() {
     applyAccountTokenStatus: vi.fn(),
     applyAccountTokenExpiryStatus: vi.fn(),
     applyDatabaseBackupStatus: vi.fn(),
+    applyDeadLetterStatus: vi.fn(),
     notifications: signal([]).asReadonly(),
     _reconnected$: reconnected$,
   };
@@ -189,6 +190,8 @@ describe('SystemStatusService', () => {
       expiredTokenAccountCount: 0,
       accountTokenExpiryMessage: EXPIRING,
       databaseBackupMessage: null,
+      deadLetterCount: 0,
+      deadLetterMessage: null,
     };
 
     it('should seed the expiry banner from accountTokenExpiryMessage on page load', () => {
@@ -259,6 +262,77 @@ describe('SystemStatusService', () => {
 
       // Assert
       expect(mockSignalR.applyDatabaseBackupStatus).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe('dead-letters banner', () => {
+    const THREE = '3 internal events could not be delivered: IssueDetected (3).';
+
+    it('should seed the dead-letters banner from deadLetterMessage on page load', () => {
+      // Arrange
+      const { http, mockSignalR } = setup();
+
+      // Act
+      http.expectOne('/api/system/status').flush({
+        dockerAvailable: true,
+        invalidTokenAccountCount: 0,
+        accountTokenMessage: null,
+        ...NO_EXPIRY,
+        databaseBackupMessage: null,
+        deadLetterCount: 3,
+        deadLetterMessage: THREE,
+      });
+
+      // Assert
+      expect(mockSignalR.applyDeadLetterStatus).toHaveBeenCalledWith(THREE);
+    });
+
+    it('should treat a missing deadLetterMessage as null', () => {
+      // Arrange
+      const { http, mockSignalR } = setup();
+
+      // Act
+      http.expectOne('/api/system/status').flush({ dockerAvailable: true });
+
+      // Assert
+      expect(mockSignalR.applyDeadLetterStatus).toHaveBeenCalledWith(null);
+    });
+
+    it('should answer refresh with the status and seed the banners from it', () => {
+      // Arrange
+      const { svc, http, mockSignalR } = setup();
+      http.expectOne('/api/system/status').flush({ dockerAvailable: true, ...NO_EXPIRY, ...NO_BACKUP_WARNING });
+      let count: number | undefined;
+
+      // Act
+      svc.refresh().subscribe((response) => (count = response.deadLetterCount));
+      http.expectOne('/api/system/status').flush({
+        dockerAvailable: true,
+        invalidTokenAccountCount: 0,
+        accountTokenMessage: null,
+        ...NO_EXPIRY,
+        databaseBackupMessage: null,
+        deadLetterCount: 3,
+        deadLetterMessage: THREE,
+      });
+
+      // Assert
+      expect(count).toBe(3);
+      expect(mockSignalR.applyDeadLetterStatus).toHaveBeenLastCalledWith(THREE);
+    });
+
+    it('should pass a failed refresh to its caller', () => {
+      // Arrange
+      const { svc, http } = setup();
+      http.expectOne('/api/system/status').flush({ dockerAvailable: true, ...NO_EXPIRY, ...NO_BACKUP_WARNING });
+      let failed = false;
+
+      // Act
+      svc.refresh().subscribe({ error: () => (failed = true) });
+      http.expectOne('/api/system/status').flush('boom', { status: 500, statusText: 'Server Error' });
+
+      // Assert
+      expect(failed).toBe(true);
     });
   });
 });

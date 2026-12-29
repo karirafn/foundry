@@ -1,0 +1,30 @@
+@use '../../../../../../styles/system-banner' as *;
+
+@include system-banner-host;
+
+.system-banner {
+  @include system-banner-container;
+}
+
+.system-banner__bar {
+  @include system-banner-bar($wrap: true);
+}
+
+.system-banner__icon {
+  @include system-banner-icon;
+}
+
+.system-banner__message {
+  @include system-banner-message(1 1 16rem);
+  min-width: 0;
+}
+
+.system-banner__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--fd-spacing-sm);
+}
+
+.system-banner__action-btn {
+  @include system-banner-action-btn;
+}
