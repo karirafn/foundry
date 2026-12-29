@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
@@ -78,6 +78,25 @@ describe('Mock mode', () => {
 
     // Assert
     expect(text(host.querySelector('fd-history-page'))).toContain('Paginate the audit log');
+  });
+
+  it.each([
+    { query: 'merged=false', titles: ['Drop the retired export endpoint'] },
+    { query: 'merged=true&search=RETRY', titles: ['Document the webhook retry policy'] },
+    { query: 'merged=false&search=retry', titles: [] },
+  ])('filters resolved issues by $query', async ({ query, titles }) => {
+    // Arrange
+    TestBed.configureTestingModule({
+      providers: [...appConfig.providers, ...MOCK_PROVIDERS, provideFakeBrowserLocation(new FakeBrowserLocation('/sign-in'))],
+    });
+
+    // Act
+    const page = await firstValueFrom(
+      TestBed.inject(HttpClient).get<{ items: { title: string }[] }>('/api/issues', { params: new HttpParams({ fromString: `states=completed&${query}` }) }),
+    );
+
+    // Assert
+    expect(page.items.map((i) => i.title)).toEqual(titles);
   });
 
   it('shows the empty board for the empty scenario', async () => {
