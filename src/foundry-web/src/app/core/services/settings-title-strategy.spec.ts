@@ -103,4 +103,85 @@ describe('SettingsTitleStrategy', () => {
     // Assert
     expect(titleService.setTitle).toHaveBeenCalledWith('Settings — Foundry Settings');
   });
+
+  describe('needs-you count', () => {
+    it('prefixes the page title with a positive count', () => {
+      // Arrange
+      vi.spyOn(strategy, 'buildTitle').mockReturnValue('Board');
+      strategy.updateTitle(buildSnapshot('/'));
+      vi.spyOn(titleService, 'setTitle');
+
+      // Act
+      strategy.setNeedsYouCount(6);
+
+      // Assert
+      expect(titleService.setTitle).toHaveBeenCalledWith('(6) Board — Foundry');
+    });
+
+    it('prefixes a settings title', () => {
+      // Arrange
+      vi.spyOn(strategy, 'buildTitle').mockReturnValue('Dispatch');
+      strategy.setNeedsYouCount(6);
+      vi.spyOn(titleService, 'setTitle');
+
+      // Act
+      strategy.updateTitle(buildSnapshot());
+
+      // Assert
+      expect(titleService.setTitle).toHaveBeenCalledWith('(6) Dispatch — Foundry Settings');
+    });
+
+    it('shows a count above 99 in full', () => {
+      // Arrange
+      vi.spyOn(strategy, 'buildTitle').mockReturnValue('Board');
+      strategy.updateTitle(buildSnapshot('/'));
+      vi.spyOn(titleService, 'setTitle');
+
+      // Act
+      strategy.setNeedsYouCount(120);
+
+      // Assert
+      expect(titleService.setTitle).toHaveBeenCalledWith('(120) Board — Foundry');
+    });
+
+    it.each([0, null])('shows no prefix for %s', (count) => {
+      // Arrange
+      vi.spyOn(strategy, 'buildTitle').mockReturnValue('Board');
+      strategy.updateTitle(buildSnapshot('/'));
+      strategy.setNeedsYouCount(3);
+      vi.spyOn(titleService, 'setTitle');
+
+      // Act
+      strategy.setNeedsYouCount(count);
+
+      // Assert
+      expect(titleService.setTitle).toHaveBeenCalledWith('Board — Foundry');
+    });
+
+    it('keeps the last title with the current prefix when a page has no title', () => {
+      // Arrange
+      const build = vi.spyOn(strategy, 'buildTitle').mockReturnValue('Board');
+      strategy.updateTitle(buildSnapshot('/'));
+      build.mockReturnValue(undefined);
+      strategy.updateTitle(buildSnapshot('/other'));
+      vi.spyOn(titleService, 'setTitle');
+
+      // Act
+      strategy.setNeedsYouCount(2);
+
+      // Assert
+      expect(titleService.setTitle).toHaveBeenCalledWith('(2) Board — Foundry');
+    });
+
+    it('does not touch the document title before any page title exists', () => {
+      // Arrange
+      vi.spyOn(titleService, 'setTitle');
+
+      // Act
+      strategy.setNeedsYouCount(4);
+
+      // Assert
+      expect(titleService.setTitle).not.toHaveBeenCalled();
+    });
+  });
 });
