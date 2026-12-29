@@ -45,10 +45,16 @@ internal abstract record Checks
     /// <summary>
     /// Maps a GitHub <c>statusCheckRollup.state</c> value to a <see cref="Checks"/> verdict.
     /// An unrecognized state maps to <see cref="Pending"/> so the gate waits rather than falsely resolving.
+    /// The rollup covers only check runs that exist, and a workflow run has none until its jobs are created, so
+    /// <paramref name="hasUnfinishedWorkflowRun"/> turns a passing or absent rollup into <see cref="Pending"/>.
     /// </summary>
-    internal static Checks FromGitHub(string? rollupState, IReadOnlyList<FailingCheck> failing) =>
+    internal static Checks FromGitHub(
+        string? rollupState,
+        IReadOnlyList<FailingCheck> failing,
+        bool hasUnfinishedWorkflowRun = false) =>
         rollupState?.ToUpperInvariant() switch
         {
+            null or "SUCCESS" when hasUnfinishedWorkflowRun => new Pending(),
             null => new NoneDetected(),
             "SUCCESS" => new Green(),
             "FAILURE" or "ERROR" => new Red(failing),
@@ -56,6 +62,14 @@ internal abstract record Checks
             // Unknown state: wait conservatively rather than falsely resolving.
             _ => new Pending(),
         };
+
+    /// <summary>
+    /// Whether the check suite of a GitHub workflow run shows that the run has not finished. A run that waits for a
+    /// person's approval before it starts reports <c>COMPLETED</c> with the conclusion <c>ACTION_REQUIRED</c>.
+    /// </summary>
+    internal static bool IsGitHubWorkflowRunUnfinished(string? status, string? conclusion) =>
+        !string.Equals(status, "COMPLETED", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(conclusion, "ACTION_REQUIRED", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Whether a GitHub <c>CheckRun.conclusion</c> (<c>CheckConclusionState</c>) names a failed check run.

@@ -18,13 +18,18 @@ namespace Foundry.Modules.Monitoring.Infrastructure.GitHub;
 
 internal sealed partial class GitHubHttpClient
 {
+    internal const int MaxCheckSuitePages = 10;
+
+    private const string CheckSuitesField = "checkSuites";
+
     // statusCheckRollup.state is the canonical verdict; contexts is fetched only to build the
     // failing-check list for Red. The two fields are in one query to avoid a second round-trip
     // for the common case. GitHub may occasionally perturb `state` when many context nodes are
     // fetched at once, but the spec says `state` is the rollup truth — classification is taken
     // from state, and contexts is enumerated only to populate FailingCheck names/urls.
+    // checkSuites shows what the rollup cannot: a workflow run that has no check runs yet.
     private const string PrChecksQuery = $$"""
-        query PrChecks($owner: String!, $name: String!, $pr: Int!) {
+        query PrChecks($owner: String!, $name: String!, $pr: Int!, $suitesAfter: String) {
           {{RateLimitSelection}}
           repository(owner: $owner, name: $name) {
             pullRequest(number: $pr) {
@@ -47,6 +52,14 @@ internal sealed partial class GitHubHttpClient
                             targetUrl
                           }
                         }
+                      }
+                    }
+                    {{CheckSuitesField}}(first: 100, after: $suitesAfter) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes {
+                        status
+                        conclusion
+                        workflowRun { databaseId }
                       }
                     }
                   }
@@ -74,39 +87,63 @@ internal sealed partial class GitHubHttpClient
             return Result<Checks>.Fail(GitHubErrors.InvalidPullRequestUrl);
         }
 
-        object variables = new { owner = slug.Owner, name = slug.Name, pr = prNumber };
-        Result<PrChecksData> dataResult = await ExecuteGraphQlAsync<PrChecksData>(
-            apiBaseUrl, PrChecksQuery, variables, token, cancellationToken, ClassifyUnreadable);
-
-        if (dataResult is not Result<PrChecksData>.Success dataSuccess)
+        string? suitesAfter = null;
+        for (int page = 0; page < MaxCheckSuitePages; page++)
         {
-            Error error = ((Result<PrChecksData>.Failure)dataResult).Error;
-            if (string.Equals(error.Code, "GitHub.Unreadable", StringComparison.Ordinal))
+            object variables = new { owner = slug.Owner, name = slug.Name, pr = prNumber, suitesAfter };
+
+            // A token that may not read the suites still gets the rollup's verdict rather than none.
+            Result<PrChecksData> dataResult = await ExecuteGraphQlAsync<PrChecksData>(
+                apiBaseUrl,
+                PrChecksQuery,
+                variables,
+                token,
+                cancellationToken,
+                ClassifyUnreadable,
+                optionalField: CheckSuitesField);
+
+            if (dataResult is not Result<PrChecksData>.Success dataSuccess)
             {
-                return Result<Checks>.Ok(new Checks.Unreadable());
+                Error error = ((Result<PrChecksData>.Failure)dataResult).Error;
+                if (string.Equals(error.Code, "GitHub.Unreadable", StringComparison.Ordinal))
+                {
+                    return Result<Checks>.Ok(new Checks.Unreadable());
+                }
+
+                return Result<Checks>.Fail(error);
             }
 
-            return Result<Checks>.Fail(error);
+            PrChecksCommit? commit = dataSuccess.Value.Repository?.PullRequest?.Commits?.Nodes is [{ } edge, ..]
+                ? edge.Commit
+                : null;
+            Checks verdict = ToVerdict(commit);
+
+            // Only these two verdicts can change with a suite on a later page.
+            if (verdict is not (Checks.Green or Checks.NoneDetected)
+                || commit?.CheckSuites?.PageInfo is not { HasNextPage: true, EndCursor: { } endCursor })
+            {
+                return Result<Checks>.Ok(verdict);
+            }
+
+            suitesAfter = endCursor;
         }
 
-        IReadOnlyList<PrChecksCommitEdge>? commitNodes = dataSuccess
-            .Value
-            .Repository?
-            .PullRequest?
-            .Commits?
-            .Nodes;
+        // Suites are left unread, so an unfinished run among them cannot be ruled out.
+        return Result<Checks>.Ok(new Checks.Pending());
+    }
 
-        PrChecksStatusCheckRollup? rollup = commitNodes is { Count: > 0 }
-            ? commitNodes[0].Commit?.StatusCheckRollup
-            : null;
+    private static Checks ToVerdict(PrChecksCommit? commit)
+    {
+        PrChecksStatusCheckRollup? rollup = commit?.StatusCheckRollup;
+        bool hasUnfinishedWorkflowRun = (commit?.CheckSuites?.Nodes ?? [])
+            .OfType<PrChecksSuite>()
+            .Where(suite => suite.WorkflowRun is not null)
+            .Any(suite => Checks.IsGitHubWorkflowRunUnfinished(suite.Status, suite.Conclusion));
 
-        if (rollup is null)
-        {
-            return Result<Checks>.Ok(new Checks.NoneDetected());
-        }
-
-        IReadOnlyList<FailingCheck> failing = BuildFailingChecks(rollup.Contexts?.Nodes ?? (IReadOnlyList<PrChecksContextUnionNode>)[]);
-        return Result<Checks>.Ok(Checks.FromGitHub(rollup.State, failing));
+        return Checks.FromGitHub(
+            rollup?.State,
+            BuildFailingChecks(rollup?.Contexts?.Nodes ?? []),
+            hasUnfinishedWorkflowRun);
     }
 
     private static List<FailingCheck> BuildFailingChecks(
@@ -157,7 +194,20 @@ internal sealed partial class GitHubHttpClient
 
     private sealed record PrChecksCommitEdge(PrChecksCommit? Commit);
 
-    private sealed record PrChecksCommit(PrChecksStatusCheckRollup? StatusCheckRollup);
+    private sealed record PrChecksCommit(
+        PrChecksStatusCheckRollup? StatusCheckRollup,
+        PrChecksSuiteConnection? CheckSuites);
+
+    private sealed record PrChecksSuiteConnection(
+        PrChecksPageInfo? PageInfo,
+        IReadOnlyList<PrChecksSuite?>? Nodes);
+
+    private sealed record PrChecksPageInfo(bool HasNextPage, string? EndCursor);
+
+    // WorkflowRun is null for a suite of any app other than GitHub Actions.
+    private sealed record PrChecksSuite(string? Status, string? Conclusion, PrChecksWorkflowRun? WorkflowRun);
+
+    private sealed record PrChecksWorkflowRun(long? DatabaseId);
 
     private sealed record PrChecksStatusCheckRollup(
         string? State,
