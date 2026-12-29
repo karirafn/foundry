@@ -38,3 +38,4 @@ Foundry verifies the provider's checks itself, as an issue-lifecycle gate after 
 - 2026-11-13 — A checks verdict records the head commit it was read against, and a moved head returns a `review` issue to `checks_pending` ([ADR 0106](0106-a-checks-verdict-is-bound-to-the-head-commit-it-was-read-against.md))
 - 2026-12-22 — On a GitHub repository whose plan offers no branch rules, the gate reads Foundry's own checks run of the head commit instead of the provider's checks ([ADR 0146](0146-foundry-runs-a-repositorys-checks-itself-where-githubs-plan-offers-no-branch-rules.md))
 - 2026-12-28 — A red verdict reruns the failing CI jobs once per head commit before it starts a fix run (#1869)
+- 2026-12-29 — On GitHub, an unfinished workflow run holds a passing or absent rollup, because the rollup leaves out a run without check runs (#1963)
