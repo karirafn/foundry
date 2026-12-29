@@ -34,7 +34,7 @@ No worker container spec contains a provider credential, for any role. A model-f
 ## Consequences
 
 - A changed workflow file runs with repository secrets on the first push, before review, because Foundry pushes same-repository branches (GitHub runs `pull_request` workflows from the merge commit and withholds secrets only from forks). Provider-side protected variables or environments are the mitigation.
-- A hard kill (OOM, `SIGKILL` after the stop grace period) produces no Run bundle; that run's unpushed work is lost.
+- While Claude runs, the entrypoint writes a checkpoint Run bundle every 10 minutes from a snapshot that leaves the agent's index and branch alone. A hard kill (OOM, `SIGKILL`, a host crash) therefore loses the work since the last checkpoint, and Publish pushes that checkpoint like any other Run bundle.
 - Each red CI check costs a container round-trip; the issue-level cap stays at two fix revisions.
 - The live per-tick branch commit count is removed; the count is set from the publish facts.
 - A crash between posting a summary comment and recording its ID leaves one unregistered comment, causing at most one spurious revision.
@@ -49,3 +49,4 @@ No worker container spec contains a provider credential, for any role. A model-f
 - 2026-12-04 — Publish copies attached screenshots to a per-issue volume the review run mounts read-only (#1496)
 - 2026-12-17 — A person can allow a reverted file, restored from branch history by the Publisher ([ADR 0145](0145-a-person-can-allow-a-file-the-diff-gate-reverted.md))
 - 2026-12-28 — The merge step enforces human review of CI/CD files (#1866).
+- 2026-12-29 — The entrypoint checkpoints the Run bundle, so a hard kill no longer loses the whole run (#1896).
