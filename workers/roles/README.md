@@ -154,7 +154,11 @@ is still decided from facts (merge request, commits, exit code).
 naming the step that failed, or saying that the run changed no rendered UI, for a run that attaches
 no screenshots. `pullRequest.descriptionItems` is optional: at most 8 `{id, text}` objects, `id`
 matching `^D[1-8]$` and `text` 1 to 600 characters of Markdown, each answering one of the
-description items triage listed.
+description items triage listed. `pullRequest.criterionTests` is optional: at most 40 `{id, tests,
+noTest}` objects, only `id` required, `id` matching `^AC([1-9]|[1-3][0-9]|40)$`, `tests` at most 3
+`{file, name}` objects (`file` one line of 1 to 200 characters, `name` one line of 1 to 160) and
+`noTest` one line of 1 to 160 characters, each naming the tests that cover one acceptance criterion
+or saying why none does.
 
 ### Description items
 
@@ -166,6 +170,20 @@ plainly what could not be done and why. Foundry stores the item texts on the run
 (`worker_runs.description_items`), shows each answer to a listed id under **Required by the issue**
 after **Verified**, and adds "Not recorded: <item text>" to the alert for each item left unanswered.
 A restricted run, or a claim without items, gets none of this.
+
+### Tests by criterion
+
+An implement run in the `Fresh`, `Continuation` or `Revision` context whose issue body yields
+acceptance criteria (`AcceptanceCriteria.Extract`, which numbers them as the review facts do) gets
+the "Which test covers each criterion" prompt section, listing the first 40 as `AC<n>: <text>`,
+XML-encoded inside an `<acceptance-criteria>` tag, and its container gets `WORKER_CRITERIA=<count>`.
+A revision for failing checks or a rebase conflict, a restricted run, and an issue without criteria
+get neither. The run answers each criterion in `pullRequest.criterionTests` with up to 3 tests that
+would fail if it were not met, or a one-line `noTest` reason. Foundry keeps the entries in the run's
+description draft (an entry with an unknown id, or with neither a test nor a reason once scrubbed,
+is dropped; a repeated id keeps its first entry) and shows them in a collapsed **Tests by criterion
+(<n>)** block before the implementation notes. Whether a named test covers its criterion is for
+review to judge.
 
 ### End-of-run description check
 
@@ -184,15 +202,19 @@ last `claude` call's output, and lists these gaps, in this order:
 | `no_screenshots` | `WORKER_OWES_SCREENSHOTS=1`, outcome `done`, no listed screenshot and no `screenshotsSkipped` |
 | `unusable_screenshot` | Outcome `done`, and a listed file under `/handoff/out/screenshots/` is missing, not a regular file (a symlink included), lacks the PNG signature or is over 10 MiB |
 | `missing_description_item` | `WORKER_DESCRIPTION_ITEMS` is 1 to 8, outcome `done`, and an id from `D1` to `D<count>` has no `pullRequest.descriptionItems` entry with a non-empty `text` |
+| `missing_criterion_test` | `WORKER_CRITERIA` is 1 to 40, outcome `done`, and an id from `AC1` to `AC<count>` has no `pullRequest.criterionTests` entry holding a test with a non-empty `file` and `name`, or a non-blank `noTest` |
+| `unusable_test_file` | Outcome `done`, and a `file` listed in `pullRequest.criterionTests` is absolute, has a `..` segment, is not a regular file under the checkout, or resolves outside it |
 
 A `needs_input` verdict has no gaps. Foundry sets `WORKER_OWES_SCREENSHOTS=1` exactly for a run whose
 prompt carried the "Screenshots for the pull request" section, `WORKER_DESCRIPTION_ITEMS=<count>`
-exactly for a run whose prompt listed description items, and `WORKER_TIMEOUT_MINUTES` for every run
+exactly for a run whose prompt listed description items, `WORKER_CRITERIA=<count>` exactly for a run
+whose prompt listed acceptance criteria, and `WORKER_TIMEOUT_MINUTES` for every run
 with a branch.
 
 On a gap the entrypoint writes one stderr line, `FOUNDRY_DESCRIPTION_CHECK gaps=<names> resumed=<yes|no>`,
 and runs `claude -c -p` once with the transient-error resume's flags and a prompt naming each gap (each
-unusable file with why, and each unanswered description item by its id). The prompt tells the agent to fix only those and to give its complete verdict
+unusable file with why, each unanswered description item and criterion by its id, and each unusable
+test file with why). The prompt tells the agent to fix only those and to give its complete verdict
 again. No resume starts when less than 20 minutes of `WORKER_TIMEOUT_MINUTES` remain, or when that
 variable is missing or not a positive integer. A watchdog stops the resume through `stop_claude_group`
 after `FOUNDRY_DESCRIPTION_RESUME_SECONDS` (default 900); the post-result idle stop stays armed.

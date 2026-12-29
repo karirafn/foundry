@@ -33,6 +33,9 @@ public sealed record RunPullRequestDescription(
     /// <summary>The answers to the description items triage listed, as written; a draft stored before them reads as none.</summary>
     public IReadOnlyList<RunDescriptionItemAnswer> DescriptionItems { get; init; } = [];
 
+    /// <summary>The tests named for each acceptance criterion, as written; a draft stored before them reads as none.</summary>
+    public IReadOnlyList<RunCriterionTests> CriterionTests { get; init; } = [];
+
     public bool Equals(RunPullRequestDescription? other) =>
         other is not null
         && Cause == other.Cause
@@ -41,11 +44,25 @@ public sealed record RunPullRequestDescription(
         && Changes.SequenceEqual(other.Changes)
         && Verification.SequenceEqual(other.Verification)
         && Attention.SequenceEqual(other.Attention)
-        && DescriptionItems.SequenceEqual(other.DescriptionItems);
+        && DescriptionItems.SequenceEqual(other.DescriptionItems)
+        && CriterionTests.SequenceEqual(other.CriterionTests);
 
     public override int GetHashCode() =>
-        HashCode.Combine(Cause, Notes, ScreenshotsSkipped, Changes.Count, Verification.Count, Attention.Count, DescriptionItems.Count);
+        HashCode.Combine(
+            Cause, Notes, ScreenshotsSkipped, Changes.Count, Verification.Count, Attention.Count, DescriptionItems.Count, CriterionTests.Count);
 }
 
 /// <summary>An implement verdict's answer to one description item (<c>pullRequest.descriptionItems</c>), as the run wrote it.</summary>
 public sealed record RunDescriptionItemAnswer(string Id, string Text);
+
+/// <summary>An implement verdict's entry for one acceptance criterion (<c>pullRequest.criterionTests</c>), as the run wrote it.</summary>
+public sealed record RunCriterionTests(string Id, IReadOnlyList<RunCriterionTest> Tests, string? NoTest)
+{
+    public bool Equals(RunCriterionTests? other) =>
+        other is not null && Id == other.Id && NoTest == other.NoTest && Tests.SequenceEqual(other.Tests);
+
+    public override int GetHashCode() => HashCode.Combine(Id, NoTest, Tests.Count);
+}
+
+/// <summary>One test an implement verdict names for a criterion, as the run wrote it.</summary>
+public sealed record RunCriterionTest(string File, string Name);

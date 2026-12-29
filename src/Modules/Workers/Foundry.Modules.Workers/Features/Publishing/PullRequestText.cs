@@ -155,6 +155,13 @@ internal sealed partial record PullRequestText(string Title, string Body)
             AddRequiredByTheIssue(blocks, description, descriptionItems);
             AddScreenshots(blocks, shownImages);
 
+            if (description.CriterionTests.Count > 0)
+            {
+                blocks.Add(Details(
+                    $"Tests by criterion ({description.CriterionTests.Count.ToString(CultureInfo.InvariantCulture)})",
+                    string.Join('\n', description.CriterionTests.Select(CriterionTestsItem))));
+            }
+
             if (description.Notes is { } notes)
             {
                 blocks.Add(Details(ImplementationNotesSummary, ModelMarkdown.Block(notes)));
@@ -293,6 +300,12 @@ internal sealed partial record PullRequestText(string Title, string Body)
 
     private static string BulletList(string label, IEnumerable<string> items) =>
         label + "\n" + string.Join('\n', items.Select(item => "- " + ModelMarkdown.Inline(item)));
+
+    // File, name and reason are model text: the first two go through CodeSpan, the reason through Inline.
+    private static string CriterionTestsItem(CriterionTestAnswer answer) =>
+        answer.Tests.Count > 0
+            ? $"- {answer.Id}: " + string.Join("; ", answer.Tests.Select(test => $"{ModelMarkdown.CodeSpan(test.Name)} in {ModelMarkdown.CodeSpan(test.File)}"))
+            : $"- {answer.Id}: no test — {ModelMarkdown.Inline(answer.NoTest!)}";
 
     private static string Details(string summary, string body) =>
         $"<details><summary>{summary}</summary>\n\n{body}\n\n</details>";

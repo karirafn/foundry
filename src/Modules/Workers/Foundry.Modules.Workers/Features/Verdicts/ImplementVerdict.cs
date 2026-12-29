@@ -46,6 +46,12 @@ internal sealed record ImplementVerdict(
     internal const string DescriptionItemsProperty = "descriptionItems";
     internal const string DescriptionItemIdProperty = "id";
     internal const string DescriptionItemTextProperty = "text";
+    internal const string CriterionTestsProperty = "criterionTests";
+    internal const string CriterionIdProperty = "id";
+    internal const string CriterionTestListProperty = "tests";
+    internal const string CriterionNoTestProperty = "noTest";
+    internal const string TestFileProperty = "file";
+    internal const string TestNameProperty = "name";
     internal const string ScreenshotFileProperty = "file";
     internal const string ScreenshotCaptionProperty = "caption";
     internal const string DoneToken = "done";
@@ -53,7 +59,7 @@ internal sealed record ImplementVerdict(
 
     private static readonly HashSet<string> PullRequestProperties =
         [SummaryProperty, ChangesProperty, VerificationProperty, CauseProperty, AttentionProperty, NotesProperty, ScreenshotsProperty,
-        ScreenshotsSkippedProperty, DescriptionItemsProperty];
+        ScreenshotsSkippedProperty, DescriptionItemsProperty, CriterionTestsProperty];
 
     /// <summary>Returns the verdict, or <see langword="null"/> when <paramref name="output"/> breaks the schema.</summary>
     public static ImplementVerdict? TryParse(JsonObject output)
@@ -122,7 +128,8 @@ internal sealed record ImplementVerdict(
             || !TryReadOptional(pullRequest, NotesProperty, VerdictQuestionsReader.ReadString, out string? notes)
             || !TryReadOptional(pullRequest, ScreenshotsProperty, ReadScreenshots, out IReadOnlyList<ListedScreenshot>? screenshots)
             || !TryReadOptional(pullRequest, ScreenshotsSkippedProperty, VerdictQuestionsReader.ReadString, out string? screenshotsSkipped)
-            || !TryReadOptional(pullRequest, DescriptionItemsProperty, ReadDescriptionItems, out IReadOnlyList<RunDescriptionItemAnswer>? descriptionItems))
+            || !TryReadOptional(pullRequest, DescriptionItemsProperty, ReadDescriptionItems, out IReadOnlyList<RunDescriptionItemAnswer>? descriptionItems)
+            || !TryReadOptional(pullRequest, CriterionTestsProperty, ReadCriterionTests, out IReadOnlyList<RunCriterionTests>? criterionTests))
         {
             return null;
         }
@@ -130,6 +137,7 @@ internal sealed record ImplementVerdict(
         RunPullRequestDescription draft = new(cause, changes, verification, attention ?? [], notes, screenshotsSkipped)
         {
             DescriptionItems = descriptionItems ?? [],
+            CriterionTests = criterionTests ?? [],
         };
         return new ImplementPullRequest(
             PullRequestSummary.TryCreate(summary),
@@ -218,6 +226,63 @@ internal sealed record ImplementVerdict(
         }
 
         return answers;
+    }
+
+    /// <summary>
+    /// Returns the entries as written, or <see langword="null"/> when <paramref name="node"/> is not an array of objects
+    /// holding a string <c>id</c>, and optionally a <c>tests</c> array of objects holding exactly a string <c>file</c> and
+    /// <c>name</c> and a string <c>noTest</c>, and nothing else. <see cref="PullRequestDescription"/> applies the id, count
+    /// and length rules.
+    /// </summary>
+    internal static IReadOnlyList<RunCriterionTests>? ReadCriterionTests(JsonNode? node)
+    {
+        if (node is not JsonArray array)
+        {
+            return null;
+        }
+
+        List<RunCriterionTests> entries = [];
+
+        foreach (JsonNode? item in array)
+        {
+            if (item is not JsonObject entry
+                || entry.Any(property => property.Key is not (CriterionIdProperty or CriterionTestListProperty or CriterionNoTestProperty))
+                || VerdictQuestionsReader.ReadString(entry[CriterionIdProperty]) is not { } id
+                || !TryReadOptional(entry, CriterionTestListProperty, ReadTests, out IReadOnlyList<RunCriterionTest>? tests)
+                || !TryReadOptional(entry, CriterionNoTestProperty, VerdictQuestionsReader.ReadString, out string? noTest))
+            {
+                return null;
+            }
+
+            entries.Add(new RunCriterionTests(id, tests ?? [], noTest));
+        }
+
+        return entries;
+    }
+
+    private static IReadOnlyList<RunCriterionTest>? ReadTests(JsonNode? node)
+    {
+        if (node is not JsonArray array)
+        {
+            return null;
+        }
+
+        List<RunCriterionTest> tests = [];
+
+        foreach (JsonNode? item in array)
+        {
+            if (item is not JsonObject test
+                || test.Any(property => property.Key is not (TestFileProperty or TestNameProperty))
+                || VerdictQuestionsReader.ReadString(test[TestFileProperty]) is not { } file
+                || VerdictQuestionsReader.ReadString(test[TestNameProperty]) is not { } name)
+            {
+                return null;
+            }
+
+            tests.Add(new RunCriterionTest(file, name));
+        }
+
+        return tests;
     }
 
     private static bool TryReadOptional<T>(JsonObject owner, string property, Func<JsonNode?, T?> read, out T? value)

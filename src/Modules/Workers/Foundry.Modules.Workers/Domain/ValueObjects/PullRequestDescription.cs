@@ -22,6 +22,11 @@ public sealed partial record PullRequestDescription
     public const int ScreenshotsSkippedMaxLength = 200;
     public const int MaxDescriptionItems = DescriptionItemId.MaxNumber;
     public const int DescriptionItemMaxLength = 600;
+    public const int MaxCriterionTests = CriterionId.MaxNumber;
+    public const int MaxTestsPerCriterion = 3;
+    public const int TestFileMaxLength = 200;
+    public const int TestNameMaxLength = 160;
+    public const int NoTestMaxLength = 160;
 
     private PullRequestDescription(
         string? cause,
@@ -30,7 +35,8 @@ public sealed partial record PullRequestDescription
         IReadOnlyList<string> attention,
         string? notes,
         string? screenshotsSkipped,
-        IReadOnlyList<DescriptionItemAnswer> descriptionItems)
+        IReadOnlyList<DescriptionItemAnswer> descriptionItems,
+        IReadOnlyList<CriterionTestAnswer> criterionTests)
     {
         Cause = cause;
         Changes = changes;
@@ -39,6 +45,7 @@ public sealed partial record PullRequestDescription
         Notes = notes;
         ScreenshotsSkipped = screenshotsSkipped;
         DescriptionItems = descriptionItems;
+        CriterionTests = criterionTests;
     }
 
     /// <summary>For a run that fixes something: what failed and why.</summary>
@@ -62,6 +69,9 @@ public sealed partial record PullRequestDescription
     /// <summary>The answers to the description items triage listed, one per id, in id order; often empty.</summary>
     public IReadOnlyList<DescriptionItemAnswer> DescriptionItems { get; }
 
+    /// <summary>The tests named for each acceptance criterion, or why none covers it, one per id, in id order; often empty.</summary>
+    public IReadOnlyList<CriterionTestAnswer> CriterionTests { get; }
+
     /// <summary>
     /// Returns the scrubbed description, or <see langword="null"/> when <paramref name="draft"/> is missing or breaks a
     /// limit, or when no change or no verification is left once attribution is removed, so the caller falls back to a
@@ -76,12 +86,69 @@ public sealed partial record PullRequestDescription
             || !TryScrubText(draft.Cause, CauseMaxLength, out string? cause)
             || !TryScrubText(draft.Notes, NotesMaxLength, out string? notes)
             || !TryScrubLine(draft.ScreenshotsSkipped, ScreenshotsSkippedMaxLength, out string? screenshotsSkipped)
-            || ScrubDescriptionItems(draft.DescriptionItems) is not { } descriptionItems)
+            || ScrubDescriptionItems(draft.DescriptionItems) is not { } descriptionItems
+            || ScrubCriterionTests(draft.CriterionTests) is not { } criterionTests)
         {
             return null;
         }
 
-        return new PullRequestDescription(cause, changes, verification, attention, notes, screenshotsSkipped, descriptionItems);
+        return new PullRequestDescription(
+            cause, changes, verification, attention, notes, screenshotsSkipped, descriptionItems, criterionTests);
+    }
+
+    // Returns null when the entries break a limit. An entry with an unknown id, or left with neither a test nor a reason
+    // once scrubbed, is dropped, and a repeated id keeps its first entry. A test whose file or name is blank once scrubbed
+    // is dropped.
+    private static List<CriterionTestAnswer>? ScrubCriterionTests(IReadOnlyList<RunCriterionTests> entries)
+    {
+        if (entries.Count > MaxCriterionTests)
+        {
+            return null;
+        }
+
+        List<CriterionTestAnswer> kept = [];
+
+        foreach (RunCriterionTests entry in entries)
+        {
+            if (ScrubTests(entry.Tests) is not { } tests || !TryScrubLine(entry.NoTest, NoTestMaxLength, out string? noTest))
+            {
+                return null;
+            }
+
+            if (CriterionId.TryParse(entry.Id) is { } id
+                && (tests.Count > 0 || noTest is not null)
+                && kept.TrueForAll(answer => answer.Id != id))
+            {
+                kept.Add(new CriterionTestAnswer(id, tests, noTest?.Trim()));
+            }
+        }
+
+        return [.. kept.OrderBy(answer => answer.Id.Number)];
+    }
+
+    private static List<CriterionTest>? ScrubTests(IReadOnlyList<RunCriterionTest>? tests)
+    {
+        if (tests is null || tests.Count > MaxTestsPerCriterion)
+        {
+            return null;
+        }
+
+        List<CriterionTest> kept = [];
+
+        foreach (RunCriterionTest test in tests)
+        {
+            if (!TryScrubLine(test.File, TestFileMaxLength, out string? file) || !TryScrubLine(test.Name, TestNameMaxLength, out string? name))
+            {
+                return null;
+            }
+
+            if (file is not null && name is not null)
+            {
+                kept.Add(new CriterionTest(file.Trim(), name.Trim()));
+            }
+        }
+
+        return kept;
     }
 
     // Returns null when the answers break a limit. An answer with an unknown id, or blank once scrubbed, is dropped, and a

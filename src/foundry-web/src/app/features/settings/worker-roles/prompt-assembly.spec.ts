@@ -196,6 +196,23 @@ describe('PromptAssemblyComponent', () => {
     expect(tag.className).toContain('condition--run');
   });
 
+  it('should tag the criterion tests section as a run condition', () => {
+    // Act
+    const { el } = render([
+      {
+        key: 'criterion-tests',
+        title: 'Which test covers each criterion',
+        condition: 'CriteriaListed',
+        content: 'Name the tests.',
+      },
+    ]);
+
+    // Assert
+    const tag = el.querySelector('.prompt-assembly__condition')!;
+    expect(text(tag)).toBe('Acceptance criteria listed');
+    expect(tag.className).toContain('condition--run');
+  });
+
   it('should tag the checks-script section as a run condition', () => {
     // Act
     const { el } = render([

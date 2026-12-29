@@ -5053,7 +5053,7 @@ prepare_description_check_test() {
     make_fake_claude_calls
     export BRANCH_NAME="feat/1-fresh"
     export WORKER_TIMEOUT_MINUTES=60
-    unset WORKER_OWES_SCREENSHOTS WORKER_DESCRIPTION_ITEMS FOUNDRY_DESCRIPTION_RESUME_SECONDS
+    unset WORKER_OWES_SCREENSHOTS WORKER_DESCRIPTION_ITEMS WORKER_CRITERIA FOUNDRY_DESCRIPTION_RESUME_SECONDS
     /bin/mkdir -p "$FOUNDRY_HANDOFF_DIR/out/screenshots"
 }
 
@@ -5199,6 +5199,124 @@ last_stdout_result() {
         [ "$(claude_call_count)" -eq 1 ]
         [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
     done
+}
+
+# write_test_file <path> — a file in the checkout a criterion test can name.
+write_test_file() {
+    /bin/mkdir -p "$(dirname "$FOUNDRY_WORKSPACE_DIR/$1")"
+    printf 'test\n' > "$FOUNDRY_WORKSPACE_DIR/$1"
+}
+
+@test "description check: a run that answers every listed criterion has no gap" {
+    prepare_description_check_test
+    write_test_file tests/a.bats
+    export WORKER_CRITERIA=2
+    claude_call 1 "verdict_result '$(done_verdict '"criterionTests":[{"id":"AC2","noTest":"A person checks it."},{"id":"AC1","tests":[{"file":"tests/a.bats","name":"retries"}]}]')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+}
+
+@test "description check: each criterion without a test or a reason is named, under one gap" {
+    prepare_description_check_test
+    write_test_file tests/a.bats
+    export WORKER_CRITERIA=4
+    claude_call 1 "verdict_result '$(done_verdict '"criterionTests":[{"id":"AC1","tests":[{"file":"tests/a.bats","name":"retries"}]},{"id":"AC2","tests":[]},{"id":"AC3","noTest":" "},{"id":"AC9","noTest":"Unlisted."}]')'"
+    claude_call 2 "verdict_result '$(done_verdict '"criterionTests":[{"id":"AC1","noTest":"r"},{"id":"AC2","noTest":"r"},{"id":"AC3","noTest":"r"},{"id":"AC4","noTest":"r"}]')'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 2 ]
+    ! grep -q '^- Missing test for criterion AC1:' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -qx -- '- Missing test for criterion AC2: name the tests that cover it in pullRequest.criterionTests, or say in noTest why no test does.' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -q '^- Missing test for criterion AC3: ' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -q '^- Missing test for criterion AC4: ' "$BATS_TEST_TMPDIR/claude_args_2"
+    ! grep -q '^- Missing test for criterion AC9:' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=missing_criterion_test resumed=yes' <<< "$output"
+    [ "$(grep -c '^FOUNDRY_DESCRIPTION_CHECK ' <<< "$output")" -eq 1 ]
+    [[ "$(last_stdout_result)" == *'"uuid":"u-2"'* ]]
+}
+
+@test "description check: each unusable criterion test file is named with why, under one gap" {
+    prepare_description_check_test
+    write_test_file tests/a.bats
+    /bin/mkdir -p "$FOUNDRY_WORKSPACE_DIR/tests/dir" "$BATS_TEST_TMPDIR/elsewhere"
+    printf 'x\n' > "$BATS_TEST_TMPDIR/elsewhere/b.bats"
+    ln -s "$BATS_TEST_TMPDIR/elsewhere/b.bats" "$FOUNDRY_WORKSPACE_DIR/tests/link.bats"
+    local tests='{"file":"tests/a.bats","name":"ok"},{"file":"tests/missing.bats","name":"m"},{"file":"tests/dir","name":"d"}'
+    local more='{"file":"/etc/passwd","name":"abs"},{"file":"tests/../tests/a.bats","name":"dots"},{"file":"tests/link.bats","name":"link"}'
+    claude_call 1 "verdict_result '$(done_verdict "\"criterionTests\":[{\"id\":\"AC1\",\"tests\":[$tests]},{\"id\":\"AC2\",\"tests\":[$more]}]")'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 2 ]
+    local args="$BATS_TEST_TMPDIR/claude_args_2"
+    ! grep -q '^- Unusable test file tests/a.bats:' "$args"
+    grep -qx -- '- Unusable test file tests/missing.bats: not a regular file in the checkout. Give the test'"'"'s file relative to the repository root, or remove it from pullRequest.criterionTests.' "$args"
+    grep -q '^- Unusable test file tests/dir: not a regular file in the checkout\.' "$args"
+    grep -q '^- Unusable test file /etc/passwd: an absolute path\.' "$args"
+    grep -q '^- Unusable test file tests/\.\./tests/a\.bats: a path with a \.\. segment\.' "$args"
+    grep -q '^- Unusable test file tests/link.bats: outside the checkout\.' "$args"
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=unusable_test_file resumed=yes' <<< "$output"
+}
+
+@test "description check: a criterion count outside 1 to 40 is ignored" {
+    prepare_description_check_test
+    claude_call 1 "verdict_result '$(done_verdict)'"
+
+    for count in 0 41 x 01; do
+        rm -f "$BATS_TEST_TMPDIR/claude_calls"
+        export WORKER_CRITERIA="$count"
+        run bash "$ENTRYPOINT"
+
+        [ "$status" -eq 0 ]
+        [ "$(claude_call_count)" -eq 1 ]
+        [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
+    done
+}
+
+@test "description check: forty criteria are each checked" {
+    prepare_description_check_test
+    export WORKER_CRITERIA=40
+    claude_call 1 "verdict_result '$(done_verdict)'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    grep -q '^- Missing test for criterion AC1: ' "$BATS_TEST_TMPDIR/claude_args_2"
+    grep -q '^- Missing test for criterion AC40: ' "$BATS_TEST_TMPDIR/claude_args_2"
+    [ "$(grep -c '^- Missing test for criterion ' "$BATS_TEST_TMPDIR/claude_args_2")" -eq 40 ]
+}
+
+@test "description check: criterion gaps follow a missing description item and the run is resumed once" {
+    prepare_description_check_test
+    export WORKER_DESCRIPTION_ITEMS=1 WORKER_CRITERIA=1
+    claude_call 1 "verdict_result '$(done_verdict '"criterionTests":[{"id":"AC2","tests":[{"file":"tests/none.bats","name":"n"}]}]')'"
+    claude_call 2 "verdict_result '$(done_verdict)'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 2 ]
+    grep -qx 'FOUNDRY_DESCRIPTION_CHECK gaps=missing_description_item,missing_criterion_test,unusable_test_file resumed=yes' <<< "$output"
+    [ "$(grep -c '^FOUNDRY_DESCRIPTION_CHECK ' <<< "$output")" -eq 1 ]
+}
+
+@test "description check: a needs_input verdict owes no criterion test" {
+    prepare_description_check_test
+    export WORKER_CRITERIA=2
+    claude_call 1 "verdict_result '{\"outcome\":\"needs_input\",\"friction\":[],\"questions\":[]}'"
+
+    run bash "$ENTRYPOINT"
+
+    [ "$status" -eq 0 ]
+    [ "$(claude_call_count)" -eq 1 ]
+    [[ "$output" != *"FOUNDRY_DESCRIPTION_CHECK"* ]]
 }
 
 @test "description check: a needs_input verdict owes no description item" {
