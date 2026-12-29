@@ -25,6 +25,8 @@ export interface TimeChartData {
   readonly points: readonly TimePoint[];
   readonly format: (value: number) => string;
   readonly axisFormat: (value: number) => string;
+  /** Set for counts: the axis maximum is then chosen so every axis label is a whole number. */
+  readonly wholeNumbers?: boolean;
 }
 
 export interface RankedBar {
@@ -72,4 +74,14 @@ export function niceMax(max: number): number {
   const power = Math.pow(10, Math.floor(Math.log10(max)));
   const step = [1, 2, 2.5, 5, 10].find((m) => m * power >= max) ?? 10;
   return step * power;
+}
+
+/** Rounds `max` up to 2, 4, 6 or 10 times a power of ten (a power of ten from 10 up counts as 10 times the one below), so the midpoint of a count axis is a whole number. */
+export function niceCountMax(max: number): number {
+  if (max <= 0) {
+    return 2;
+  }
+  const power = Math.pow(10, Math.floor(Math.log10(max)));
+  const steps = power >= 10 ? [1, 2, 4, 6, 10] : [2, 4, 6, 10];
+  return steps.map((m) => m * power).find((candidate) => candidate >= max) ?? 20 * power;
 }

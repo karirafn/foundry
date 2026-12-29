@@ -1,4 +1,4 @@
-import { ChartSeries, RankedBar, RankedChartData, SERIES_COLORS, TableData, TimeChartData } from './chart.model';
+import { ChartSeries, RankedBar, RankedChartData, OTHER_COLOR, SERIES_COLORS, TableData, TimeChartData } from './chart.model';
 import { ROLES, kindLabel } from './spend.model';
 import {
   NO_DATA_TEXT,
@@ -42,8 +42,8 @@ export interface FlowCards {
 }
 
 const OUTCOMES: readonly ChartSeries[] = [
-  { key: 'merged', label: 'Merged', color: SERIES_COLORS[0] },
-  { key: 'closed', label: 'Closed', color: SERIES_COLORS[1] },
+  { key: 'merged', label: 'Merged', color: SERIES_COLORS[1] },
+  { key: 'closed', label: 'Closed', color: OTHER_COLOR },
 ];
 
 function rowHeader(bucket: BucketKind): string {
@@ -73,6 +73,7 @@ function finished(set: SeriesSet, range: readonly number[], bucket: BucketKind):
     })),
     format: (v) => formatCount(v),
     axisFormat: (v) => formatCount(v),
+    wholeNumbers: true,
   };
   const table: TableData = {
     rowHeader: rowHeader(bucket),

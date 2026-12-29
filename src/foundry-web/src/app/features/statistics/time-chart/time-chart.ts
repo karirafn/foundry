@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { ChartTooltipComponent } from '../chart-tooltip/chart-tooltip';
-import { TimeChartData, TooltipLine, niceMax } from '../chart.model';
+import { TimeChartData, TooltipLine, niceCountMax, niceMax } from '../chart.model';
 import { NO_DATA_TEXT, formatBucket, formatBucketShort } from '../statistics.format';
 
 export type TimeChartKind = 'stacked-bar' | 'line';
@@ -47,9 +47,11 @@ interface Segment {
       >
         @for (tick of ticks(); track tick.y) {
           <line class="time-chart__grid" [attr.x1]="left" [attr.x2]="right" [attr.y1]="tick.y" [attr.y2]="tick.y" />
-          <text class="time-chart__axis" [attr.x]="left - 6" [attr.y]="tick.y" text-anchor="end" dominant-baseline="middle">
-            {{ tick.label }}
-          </text>
+          @if (!empty()) {
+            <text class="time-chart__axis" [attr.x]="left - 6" [attr.y]="tick.y" text-anchor="end" dominant-baseline="middle">
+              {{ tick.label }}
+            </text>
+          }
         }
         @for (label of xLabels(); track label.x) {
           <text class="time-chart__axis" [attr.x]="label.x" [attr.y]="height - 6" [attr.text-anchor]="label.anchor">
@@ -199,7 +201,8 @@ export class TimeChartComponent {
         ? p.values.reduce<number>((sum, v) => sum + Math.max(0, v ?? 0), 0)
         : Math.max(0, ...p.values.map((v) => v ?? 0)),
     );
-    return niceMax(Math.max(0, ...totals));
+    const largest = Math.max(0, ...totals);
+    return this.data().wholeNumbers ? niceCountMax(largest) : niceMax(largest);
   });
 
   protected readonly ticks = computed(() => {

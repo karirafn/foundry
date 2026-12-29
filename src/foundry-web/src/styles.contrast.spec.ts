@@ -236,3 +236,21 @@ describe('Statistics categorical series --fd-series-*', () => {
     }
   }
 });
+
+describe('Statistics outcome colours --fd-series-2 (Merged) and --fd-graphic-muted (Closed)', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles.scss'), 'utf-8');
+  const merged = parseHex(css, '--fd-series-2');
+  const closed = parseHex(css, '--fd-graphic-muted');
+
+  it('differ by ΔE00 >= 20 with normal vision', () => {
+    expect(deltaE2000(toLab(linearRgb(merged)), toLab(linearRgb(closed)))).toBeGreaterThanOrEqual(20);
+  });
+
+  for (const [deficiency, matrix] of Object.entries(CVD_SIMULATIONS)) {
+    it(`differ by ΔE00 >= 10 under ${deficiency}`, () => {
+      const simulatedMerged = toLab(simulate(linearRgb(merged), matrix));
+      const simulatedClosed = toLab(simulate(linearRgb(closed), matrix));
+      expect(deltaE2000(simulatedMerged, simulatedClosed)).toBeGreaterThanOrEqual(10);
+    });
+  }
+});
