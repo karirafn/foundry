@@ -1085,6 +1085,7 @@ The act of assigning a queued issue to a specific worker run — the transition 
 
 A claim is authorized by exactly one `WorkerCapacityAvailable` event, which carries only a `WorkerRunId`.
 Each event is backed by a durable [Dispatch Reservation](#dispatch-reservation) created atomically with the event; the reservation counts against slot occupancy from the moment it is written, preventing additional events from being published until the slot is consumed or released.
+The dispatch tick publishes the event only when something waits for a slot: a queued issue on an eligible repository no paused host holds, or, while self-improvement is on, a waiting post-mortem, vetting or audit.
 Before selecting a candidate, the handler checks whether any issue already carries the event's `WorkerRunId` — if so, the claim is skipped without selecting, preventing double-claims on redelivery (the at-least-once outbox guarantee means the same event may arrive more than once after a crash between claim and inbox commit).
 An event that finds no candidate publishes `Claim Skipped`, which releases the reservation.
 
@@ -1103,10 +1104,11 @@ Claiming is the only path from a queued state to an in-progress one; nothing els
 A durable record that holds a dispatch slot from the moment `WorkerCapacityAvailable` is published until the slot is consumed by a successful claim or released by a skip or sweep.
 Stored in `dispatch_reservations` as an aggregate with `Id = WorkerRunId` and `ReservedAt`.
 Created atomically with the `WorkerCapacityAvailable` outbox row inside `WorkerDispatchService`; the two writes share one transaction so the reservation can never exist without its corresponding event, and vice versa.
+The tick reserves only when a queued issue, or, while self-improvement is on, a post-mortem, vetting or audit, waits for a slot; an idle tick writes nothing ([ADR 0069](docs/adr/0069-dispatch-capacity-held-by-a-durable-slot-reservation.md)).
 
 **Lifecycle:**
 
-- **Reserve** — `WorkerDispatchService` creates one `DispatchReservation` per `WorkerCapacityAvailable` event it publishes.
+- **Reserve** — `WorkerDispatchService` creates one `DispatchReservation` per `WorkerCapacityAvailable` event it publishes. It reserves only after every dispatch gate passes, no reservation is outstanding, and work waits for a slot.
 - **Consume** — `IssueClaimedHandler` deletes the reservation for the claimed `WorkerRunId` in the same save as the new `StartingRun` row — one atomic transaction.
 - **Release on skip** — `ClaimSkippedHandler` deletes the reservation when the Issues module publishes `Claim Skipped` (no eligible candidate found), unless a waiting audit takes the slot.
 - **Grant to a post-mortem** — `PostmortemSlotGrantedHandler` deletes the reservation when the Issues module publishes `PostmortemSlotGranted`, in the same save as the post-mortem's `StartingRun` row, or alone when the post-mortem cannot start ([ADR 0141](docs/adr/0141-started-work-takes-slots-first-post-mortems-included.md)).

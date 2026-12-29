@@ -55,7 +55,7 @@ public sealed class ImageBuildGate : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenImageBuildStatusIsIdle_DispatchesWorkerCapacityAvailable()
+    public async Task WhenImageBuildStatusIsIdleAndWorkWaits_DispatchesWorkerCapacityAvailable()
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();

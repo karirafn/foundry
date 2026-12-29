@@ -86,7 +86,7 @@ public sealed class IntegrationEventDispatchErrors : WorkerDispatchServiceTestBa
     }
 
     [Fact]
-    public async Task WhenDispatchThrowsOnCapacityAvailable_TickCompletesWithoutPropagating()
+    public async Task WhenWorkWaitsAndDispatchThrowsOnCapacityAvailable_TickCompletesWithoutPropagating()
     {
         // Arrange — no active runs so the capacity-available path is reached
         ThrowingAllIntegrationEventDispatcher dispatcher = new();

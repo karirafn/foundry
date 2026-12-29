@@ -109,6 +109,8 @@ public sealed class WhenRelayedBacklogExceedsMaxConcurrent : IAsyncDisposable
         services.AddScoped<IRepositoryDispatchQueries, StubRepositoryDispatchQueries>();
         services.AddScoped<IDispatchPauseQueries, NullDispatchPauseQueries>();
         services.AddIntegrationEventHandler<WorkerCapacityAvailable, WorkerCapacityAvailableHandler>();
+        services.AddScoped<DispatchableRepositories>();
+        services.AddScoped<IDispatchQueueQueries, DispatchQueueQueries>();
 
         // ─── Workers module — dispatch service ───────────────────────────────────
         services.AddScoped<IGlobalSettingsQueries>(_ => new StubGlobalSettingsQueries(MaxConcurrent));
@@ -161,7 +163,7 @@ public sealed class WhenRelayedBacklogExceedsMaxConcurrent : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WhenDispatchTicksMultipleTimes_ReservationCapsWorkerCapacityAvailableToMaxConcurrent()
+    public async Task WhenWorkWaitsAndDispatchTicksMultipleTimes_ReservationCapsWorkerCapacityAvailableToMaxConcurrent()
     {
         // Arrange — seed BacklogSize eligible queued issues so the dispatch service has work to do.
         for (int i = 1; i <= BacklogSize; i++)

@@ -56,7 +56,7 @@ public sealed class LoginGate : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenCredentialGateReturnsTrue_DispatchesWorkerCapacityAvailable()
+    public async Task WhenCredentialGateReturnsTrueAndWorkWaits_DispatchesWorkerCapacityAvailable()
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();

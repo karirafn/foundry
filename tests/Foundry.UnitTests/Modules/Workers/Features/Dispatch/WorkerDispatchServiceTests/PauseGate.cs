@@ -119,7 +119,7 @@ public sealed class PauseGate : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenUsageLimitResetsAtHasPassedAndAutoResumeEnabled_DispatchesWorkerCapacityAvailable()
+    public async Task WhenUsageLimitResetsAtHasPassedAndAutoResumeEnabledAndWorkWaits_DispatchesWorkerCapacityAvailable()
     {
         // Arrange
         SeedDispatchPause();

@@ -121,7 +121,7 @@ public sealed class RoleCatalogGate : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenTheRoleCatalogIsPublishedAfterAnEarlierSkippedTick_DispatchesWorkerCapacityAvailable()
+    public async Task WhenTheRoleCatalogIsPublishedAfterAnEarlierSkippedTickAndWorkWaits_DispatchesWorkerCapacityAvailable()
     {
         // Arrange
         CapturingIntegrationEventDispatcher dispatcher = new();

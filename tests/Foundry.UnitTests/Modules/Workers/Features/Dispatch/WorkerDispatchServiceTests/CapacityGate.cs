@@ -77,7 +77,7 @@ public sealed class CapacityGate : WorkerDispatchServiceTestBase
     }
 
     [Fact]
-    public async Task WhenOnlyStartingRunsAndCapacityAvailable_DispatchesWorkerCapacityAvailable()
+    public async Task WhenOnlyStartingRunsAndCapacityAvailableAndWorkWaits_DispatchesWorkerCapacityAvailable()
     {
         // Arrange — one StartingRun; MaxConcurrent = 2 means one slot remains
         SeedStartingRun();
