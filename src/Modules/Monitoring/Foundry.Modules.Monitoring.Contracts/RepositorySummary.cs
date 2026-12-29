@@ -23,4 +23,11 @@ public sealed record RepositorySummary(
     DateTimeOffset? BranchRulesWriteRefusedAt = null)
 {
     public const string WebhookNotConfigured = "not-configured";
+
+    /// <summary>
+    /// The paths whose pull requests a person merges even when every check passes (ADR 0105). Declared here rather
+    /// than as a parameter because every parameter after <see cref="ReviewPullRequests"/> has a default, and the list
+    /// must never be null on the wire.
+    /// </summary>
+    public IReadOnlyList<string> PersonMergedPaths { get; init; } = [];
 }

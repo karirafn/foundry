@@ -40,6 +40,7 @@ public sealed class Restore
         repository.RecordRootListing(new RootNuGetConfig.Invalid("sha", "<config", "not xml"), "etag");
         repository.Update(TimeSpan.FromSeconds(60), isActive: false, maxConcurrentWorkers: 2);
         repository.SetReviewPullRequests(false);
+        repository.SetPersonMergedPaths(PersonMergedPaths.Create(["old/"]).ValueOrThrow());
         repository.Remove(Now);
         return repository;
     }
@@ -52,7 +53,8 @@ public sealed class Restore
             applyBranchRules: true,
             rebaseAfterRun: false,
             mergeWhenChecksPass: true,
-            reviewPullRequests: true);
+            reviewPullRequests: true,
+            personMergedPaths: PersonMergedPaths.Create(["workers/roles/"]).ValueOrThrow());
 
     [Fact]
     public void ClearsRemovedAt()
@@ -85,7 +87,28 @@ public sealed class Restore
         repository.RebaseAfterRun.ShouldBeFalse();
         repository.MergeWhenChecksPass.ShouldBeTrue();
         repository.ReviewPullRequests.ShouldBeTrue();
+        repository.PersonMergedPaths.Entries.ShouldBe(["workers/roles/"]);
         repository.IsActive.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WhenTheAddRequestGivesNoPersonMergedPaths_ClearsTheRemovedRepositorysList()
+    {
+        // Arrange
+        MonitoredRepository repository = CreateRemovedRepositoryWithOperationalState();
+
+        // Act
+        repository.Restore(
+            TimeSpan.FromSeconds(300),
+            position: 7,
+            maxConcurrentWorkers: 4,
+            applyBranchRules: true,
+            rebaseAfterRun: false,
+            mergeWhenChecksPass: true,
+            reviewPullRequests: true);
+
+        // Assert
+        repository.PersonMergedPaths.Entries.ShouldBeEmpty();
     }
 
     [Fact]

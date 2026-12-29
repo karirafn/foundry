@@ -44,4 +44,10 @@ public static class MergeSkipReasons
     /// runs and are the conventions the review role judges against, so a person approves each change (ADR 0105).
     /// </summary>
     public const string AgentFiles = "agent_files";
+
+    /// <summary>
+    /// The pull request changes a path on the repository's list of paths a person merges, which the operator sets
+    /// in Foundry's settings (ADR 0105).
+    /// </summary>
+    public const string PersonMergedPaths = "person_merged_paths";
 }

@@ -82,6 +82,28 @@
     }
   }
 
+  &__textarea {
+    @include input-control;
+    color: var(--fd-text-primary);
+    font-family: var(--fd-font-mono);
+    font-size: 0.875rem;
+    padding: var(--fd-spacing-xs) var(--fd-spacing-md);
+    resize: vertical;
+    width: 100%;
+
+    &::placeholder {
+      color: var(--fd-text-secondary);
+    }
+
+    &:focus {
+      border-color: var(--fd-text-link);
+    }
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+  }
+
   &__picker-wrapper {
     position: relative;
   }

@@ -2036,6 +2036,12 @@ describe('buildCallout', () => {
             + 'Review it on GitHub and merge it yourself.',
         ],
         [
+          'person_merged_paths',
+          null,
+          'Checks passed, but the pull request changes a path that only you merge in this repository. '
+            + 'Review it on GitHub and merge it yourself.',
+        ],
+        [
           'fell_behind',
           null,
           'Checks passed, but the pull request kept falling behind the default branch as other merges landed, so '

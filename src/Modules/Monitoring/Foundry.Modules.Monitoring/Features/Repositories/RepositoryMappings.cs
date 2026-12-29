@@ -40,7 +40,10 @@ internal static class RepositoryMappings
             repo.MergeWhenChecksPass,
             repo.ReviewPullRequests,
             repo.BranchRulesUnavailableOnPlan,
-            repo.BranchRulesWriteRefusedAt);
+            repo.BranchRulesWriteRefusedAt)
+        {
+            PersonMergedPaths = repo.PersonMergedPaths.Entries,
+        };
 
     internal static string ToWebhookStatusToken(WebhookStatus status) =>
         status switch

@@ -78,6 +78,12 @@ public sealed class RunAsync : IAsyncDisposable
         return repository;
     }
 
+    private void SetPersonMergedPaths(MonitoredRepository repository, params string[] entries)
+    {
+        repository.SetPersonMergedPaths(PersonMergedPaths.Create(entries).ValueOrThrow());
+        _dbContext.SaveChanges();
+    }
+
     private MergeStep BuildSut(params MergePendingIssueInfo[] pending) =>
         BuildQueueSut([], pending.Length == 0 ? [Pending()] : pending);
 
@@ -1444,6 +1450,111 @@ public sealed class RunAsync : IAsyncDisposable
         // Assert
         SingleResolved().Reason.ShouldBe("ci_files");
         _provider.MergeCalls.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("workers/roles/review.md")]
+    [InlineData("WORKERS/ENTRYPOINT.SH")]
+    public async Task WhenPullRequestChangesAPersonMergedPath_ResolvesSkippedPersonMergedPathsWithoutMerging(string changedPath)
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        SetPersonMergedPaths(repository, "workers/roles/", "workers/entrypoint.sh");
+        ReadChangedPaths(paths: ["src/Program.cs", changedPath]);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        MergeResolved resolved = SingleResolved();
+        resolved.ShouldSatisfyAllConditions(
+            () => resolved.Outcome.ShouldBe("skipped"),
+            () => resolved.Reason.ShouldBe("person_merged_paths"),
+            () => _provider.MergeCalls.ShouldBeEmpty(),
+            () => _provider.ChangedPathsReads.ShouldBe([PrUrl]));
+    }
+
+    [Fact]
+    public async Task WhenAnUnmarkedDraftChangesAPersonMergedPath_DoesNotMarkItReadyItself()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        SetPersonMergedPaths(repository, "LICENSE");
+        ReadDraft(isDraft: true);
+        ReadChangedPaths(paths: ["LICENSE"]);
+
+        // Act
+        await BuildSut(Pending(isMarkedReady: false))
+            .RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        _provider.MarkReadyCalls.ShouldBeEmpty();
+        _dispatcher.DispatchedEvents.OfType<PullRequestMarkedReady>().ShouldBeEmpty();
+        SingleResolved().Reason.ShouldBe("person_merged_paths");
+    }
+
+    [Fact]
+    public async Task WhenPullRequestChangesACiFileAndAPersonMergedPath_ResolvesSkippedCiFiles()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        SetPersonMergedPaths(repository, "LICENSE");
+        ReadChangedPaths(paths: ["LICENSE", ".github/workflows/ci.yml"]);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        SingleResolved().Reason.ShouldBe("ci_files");
+    }
+
+    [Fact]
+    public async Task WhenPullRequestChangesAnAgentFileAndAPersonMergedPath_ResolvesSkippedAgentFiles()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        SetPersonMergedPaths(repository, "LICENSE");
+        ReadChangedPaths(paths: ["LICENSE", "CLAUDE.md"]);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        SingleResolved().Reason.ShouldBe("agent_files");
+    }
+
+    [Fact]
+    public async Task WhenTheListChangesWhileTheIssueWaits_AppliesTheListStoredWhenTheStepRuns()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        _provider.ChangedPaths = Result<ChangedPaths>.Fail(new Error("GitHub.ServerError", "502 Bad Gateway"));
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+        SetPersonMergedPaths(repository, "src/");
+        ReadChangedPaths(paths: ["src/Program.cs"]);
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now.AddHours(1), TestContext.Current.CancellationToken);
+
+        // Assert
+        SingleResolved().Reason.ShouldBe("person_merged_paths");
+        _provider.MergeCalls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenNoChangedPathMatchesTheList_Merges()
+    {
+        // Arrange
+        MonitoredRepository repository = SeedRepository();
+        SetPersonMergedPaths(repository, "workers/roles/");
+        ReadChangedPaths(paths: ["workers/roles-old/review.md", "src/Program.cs"]);
+        _provider.Merges.Enqueue(Result<MergeRequestOutcome>.Ok(new MergeRequestOutcome.Merged()));
+
+        // Act
+        await BuildSut().RunAsync(repository, _provider, null, Now, TestContext.Current.CancellationToken);
+
+        // Assert
+        SingleResolved().Outcome.ShouldBe("merged");
     }
 
     [Fact]

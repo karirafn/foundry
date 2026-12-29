@@ -1154,6 +1154,13 @@ namespace Foundry.WebApi.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("merge_when_checks_pass");
 
+                    b.Property<string>("PersonMergedPaths")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("person_merged_paths");
+
                     b.Property<TimeSpan?>("PollInterval")
                         .HasColumnType("TEXT")
                         .HasColumnName("poll_interval");

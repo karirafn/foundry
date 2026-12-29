@@ -50,6 +50,8 @@ export interface RepositorySummary {
   mergeWhenChecksPass: boolean;
   /** Whether the review role reviews a green pull request before Foundry merges it or hands it to a person (ADR 0113). */
   reviewPullRequests: boolean;
+  /** Paths whose pull requests a person merges even when every check passes (ADR 0105). Absent on responses from older servers. */
+  personMergedPaths?: string[];
   /** Whether the repository's plan offers no branch rules, so it is accepted without them. */
   branchRulesUnavailableOnPlan: boolean;
   /** When the provider refused, for permission, the branch-rules write Foundry owed once the plan started offering them. */
@@ -188,6 +190,8 @@ export interface CreateRepositoryRequest {
   mergeWhenChecksPass?: boolean;
   /** Whether the review role reviews a green pull request first. Server default: true. */
   reviewPullRequests?: boolean;
+  /** Paths whose pull requests a person merges. Server default: empty. */
+  personMergedPaths?: string[];
 }
 
 export type BranchRulesOutcomeKind = 'applied' | 'already-present' | 'not-requested' | 'skipped' | 'failed';
@@ -243,6 +247,8 @@ export interface UpdateRepositoryRequest {
   mergeWhenChecksPass?: boolean;
   /** Whether the review role reviews a green pull request first. Omitted leaves the setting unchanged. */
   reviewPullRequests?: boolean;
+  /** Paths whose pull requests a person merges. Omitted leaves the list unchanged; an empty list clears it. */
+  personMergedPaths?: string[];
 }
 
 export type RepositoryStatusTone = 'ineligible' | 'warning' | 'neutral';

@@ -811,6 +811,9 @@ function mergeSkippedLine(src: CalloutSource): string {
     case 'agent_files':
       return `Checks passed, but the ${pr} changes files that instruct Claude. `
         + `Review it on ${provider} and merge it yourself.`;
+    case 'person_merged_paths':
+      return `Checks passed, but the ${pr} changes a path that only you merge in this repository. `
+        + `Review it on ${provider} and merge it yourself.`;
     default:
       return `Checks passed, but Foundry didn't merge the ${pr}. Review it on ${provider}.`;
   }
