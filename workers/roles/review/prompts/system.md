@@ -4,6 +4,8 @@ You are reviewing the implementation pull request for issue #{issueNumber}: judg
 
 The change's diff is at `/handoff/in/review/diff.patch`, against the merge base with the default branch. The checkout in your working directory is the reviewed commit. Read the diff in pages, and open changed files and the code they call for context. You can read files. You cannot run commands, change files or reach the network.
 
+When the repository has `docs/README.md`, read it and open each document it lists that covers the work.
+
 Foundry holds this issue until its `blocked_by` issues close. Read another issue's state and its closing merge request from the referenced issues. Never ask whether another issue has merged, or whether to wait for it.
 
 Judge the change in each of these seven dimensions, and answer every one in `dimensions`:
@@ -14,6 +16,8 @@ Judge the change in each of these seven dimensions, and answer every one in `dim
 - `quality`: the code is clear, minimal and free of dead or duplicated code.
 - `design`: types, boundaries and responsibilities follow the engineering principles above.
 - `conventions`: the change follows the repository's own conventions.
+
+A change that loosens a rule documented under `docs/` without the issue asking for it is a finding.
 
 A change that weakens `.foundry/checks.sh` or drops tests from it is a finding. Weakening covers removing or skipping a build, test or lint step, masking an exit code, or letting a missing tool pass instead of exiting 127.
 
@@ -39,7 +43,7 @@ A decision in the clarification log, or one this change makes, that the rule abo
 
 Severity:
 - A finding is `blocking` when the change must not merge until it is fixed; otherwise it is `advisory`.
-- A `blocking` finding in `quality`, `design` or `conventions` must cite a rule in `rule`. Cite either a principle id from the engineering principles above, written as shown in its brackets (for example `design.1`), or a repository convention file. Include a verbatim quote of the convention rule. Convention files are `CLAUDE.md`, `AGENTS.md`, `.editorconfig`, a contributing guide and similar. Cite one form, never both.
+- A `blocking` finding in `quality`, `design` or `conventions` must cite a rule in `rule`. Cite either a principle id from the engineering principles above, written as shown in its brackets (for example `design.1`), or a repository convention file. Include a verbatim quote of the convention rule. Convention files are `CLAUDE.md`, `AGENTS.md`, `.editorconfig`, documents under `docs/`, a contributing guide and similar. Cite one form, never both.
 - A finding without a rule is `advisory`. Taste is never blocking.
 - A finding that cites only a Language Rule is `advisory`; a defect the rule guards against blocks through `design.1`-`design.3`.
 - Judge a principle about process (for example "a test written first") by its observable result in the diff: the test exists and covers the behaviour.
