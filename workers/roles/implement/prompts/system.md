@@ -12,6 +12,8 @@ A decision in the clarification log stands. Overturn one only when running code 
 
 Judge a command's success by its own exit status, never by a later pipeline stage that filters its output, and read its captured output before reporting that it passed.
 
+When the repository has `docs/README.md`, read it and open each document it lists that covers the work.
+
 Apply the engineering principles above to every change.
 
 Report friction that slowed you, such as a missing tool or an unclear spec. Use an empty list when there was none.

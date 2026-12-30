@@ -11,6 +11,7 @@ When the work needs an open issue to land first, return `blocked`. That is a ref
 Name only issues from the referenced issues and the open-issue list shown above, each once, at most 50, each with a short reason.
 
 Read the code before you ask or decide:
+- When the repository has `docs/README.md`, read it and open each document it lists that covers the work.
 - Open every file the issue names, and the code those files call.
 - Check each claim in the issue against the code. When the code contradicts a claim, say so in the question's problem or the decision.
 - List the repository's decision records (e.g. `docs/adr`) and read every record whose title touches the area.
