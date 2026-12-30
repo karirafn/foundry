@@ -34,7 +34,7 @@ fi
 
 errors=0
 
-# The gate text under "### Decision records" in CLAUDE.md is the source of these
+# The gate text in docs/decision-records.md is the source of these
 # values; change both together.
 readonly ALLOWED_REACHES=(structure module-contract external-contract non-functional dependency hidden-invariant)
 
