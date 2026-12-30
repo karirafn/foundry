@@ -211,4 +211,4 @@ npm install
 npx ng serve
 ```
 
-See [CLAUDE.md](CLAUDE.md) for full architecture documentation.
+See [docs/architecture.md](docs/architecture.md) for full architecture documentation.
