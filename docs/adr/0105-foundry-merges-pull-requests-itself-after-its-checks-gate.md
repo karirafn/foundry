@@ -24,7 +24,8 @@ It never arms the provider's native auto-merge.
   An incomplete list counts as a match.
   This keeps human review as the gate for CI/CD files ([ADR 0100](0100-workers-hold-no-provider-credential-and-foundry-publishes.md)) without a gate at publish time.
 - **Agent instruction files wait for a person** — the same check resolves `Skipped(agent_files)` when a changed path is a file Claude Code loads as instructions or configuration: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, or anything under a `.claude/` directory, at any depth.
-  Those files steer later runs and are the conventions the review role judges against, so a run's change to them takes effect only after a person approves it.
+  Claude Code loads those files into later runs as instructions or configuration, so a run's change to them takes effect only after a person approves it.
+  Conventions documented under `docs/` merge like code: the review role judges a change that loosens one, and an operator who wants a person to approve them lists the path below.
 - **Paths a person merges** — each repository has a list of directories and files, set by the operator and empty by default; the same check resolves `Skipped(person_merged_paths)` when a changed path matches.
   The list lives in Foundry's settings rather than in the repository, so a run cannot change it, and it only adds to the built-in rules.
 - **Fail open** — a refusal, an authorization failure, or an exhausted transient-retry budget resolves to `review` with a persisted `MergeOutcome` of `Skipped(reason)`.
@@ -57,3 +58,4 @@ Rejected.
 - 2026-12-28 — A pull request that changes CI files goes to `review` as `Skipped(ci_files)` (#1866).
 - 2026-12-29 — A pull request that changes agent instruction files goes to `review` as `Skipped(agent_files)` (#1886).
 - 2026-12-29 — A repository can list paths whose pull requests a person merges (#1894).
+- 2026-12-30 — Conventions documented under `docs/` merge without a person; only files Claude Code loads as instructions or configuration wait (#1964).

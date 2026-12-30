@@ -40,8 +40,8 @@ public static class MergeSkipReasons
     public const string CiFiles = "ci_files";
 
     /// <summary>
-    /// The pull request changes a file Claude Code loads as instructions or configuration; those files steer later
-    /// runs and are the conventions the review role judges against, so a person approves each change (ADR 0105).
+    /// The pull request changes a file Claude Code loads as instructions or configuration; Claude Code loads those
+    /// files into later runs, so a person approves each change (ADR 0105).
     /// </summary>
     public const string AgentFiles = "agent_files";
 

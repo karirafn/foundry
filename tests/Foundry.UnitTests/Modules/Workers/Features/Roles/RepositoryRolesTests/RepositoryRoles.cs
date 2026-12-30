@@ -871,6 +871,57 @@ public sealed class RepositoryRoles
             () => prompt.ShouldContain("letting a missing tool pass instead of exiting 127"));
     }
 
+    public static TheoryData<string> RolesReadingTheDocsIndex => ["implement", "triage", "review"];
+
+    [Theory]
+    [MemberData(nameof(RolesReadingTheDocsIndex))]
+    public void RoleSystemPrompt_TellsTheRunToOpenTheIndexedDocumentsThatCoverTheWork(string roleName)
+    {
+        // Act
+        string prompt = ReadSystemPrompt(roleName);
+
+        // Assert
+        prompt.ShouldContain(
+            "When the repository has `docs/README.md`, read it and open each document it lists that covers the work.");
+    }
+
+    [Fact]
+    public void TheReviewSystemPrompt_RaisesALoosenedDocsRuleTheIssueDidNotAskForAsAFinding()
+    {
+        // Act
+        string prompt = ReadSystemPrompt(WorkerRole.Review.Name);
+
+        // Assert
+        prompt.ShouldContain(
+            "A change that loosens a rule documented under `docs/` without the issue asking for it is a finding.");
+    }
+
+    [Fact]
+    public void TheReviewSystemPrompt_CountsDocumentsUnderDocsAsConventionFiles()
+    {
+        // Act
+        string prompt = ReadSystemPrompt(WorkerRole.Review.Name);
+
+        // Assert
+        prompt.ShouldContain(
+            "Convention files are `CLAUDE.md`, `AGENTS.md`, `.editorconfig`, documents under `docs/`, a contributing guide");
+    }
+
+    [Fact]
+    public void TheCodePrinciples_EndByPlacingConventionsUnderDocs()
+    {
+        // Arrange
+        string path = Path.Combine(RolesDirectory, WorkerRole.SharedFolder, "prompts", "principles", "code.md");
+
+        // Act
+        string lastBullet = File.ReadAllLines(path).Last(line => line.StartsWith("- ", StringComparison.Ordinal));
+
+        // Assert
+        lastBullet.ShouldBe(
+            "- A convention, recipe or reference text goes in a document under `docs/` that `docs/README.md` lists with when to read it. "
+            + "`CLAUDE.md` changes only when the issue asks for it or the change makes one of its lines false.");
+    }
+
     [Fact]
     public void TheReviewSystemPrompt_JudgesEachCriterionAsTheClarificationLogLeavesItOnce()
     {
