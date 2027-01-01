@@ -15,6 +15,7 @@ public interface IIssueRunFactQueries
 /// <c>done</c>, <c>needs_input</c>, <c>missing</c> or <c>invalid</c>, or <see langword="null"/> when none was read.
 /// <paramref name="Friction"/> holds <c>category: note</c> lines. <paramref name="FailedToolLines"/> are the transcript's
 /// failed tool lines, or <see langword="null"/> when the transcript no longer exists.
+/// <paramref name="ReviewReasons"/> is empty unless the run is a review that requested changes.
 /// </summary>
 public sealed record IssueRunFact(
     Guid WorkerRunId,
@@ -26,7 +27,8 @@ public sealed record IssueRunFact(
     int? ToolErrorCount,
     decimal? CostUsd,
     DateTimeOffset EndedAt,
-    IReadOnlyList<string>? FailedToolLines)
+    IReadOnlyList<string>? FailedToolLines,
+    IReadOnlyList<ReviewReason> ReviewReasons)
 {
     public const string CompletedOutcome = "completed";
     public const string FailedOutcome = "failed";

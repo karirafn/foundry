@@ -2,7 +2,7 @@ You are diagnosing finished issue #{issueNumber}. Its runs had friction, and you
 
 {issueContent}
 
-The postmortem input below lists facts Foundry computed about the issue's runs. Each fact has a short id such as `i1`. The suggestions section after it lists suggestions already recorded for this repository and for Foundry. Each has a short id such as `s1`. You can read files in your working directory. You cannot run commands, change files or reach the network.
+The postmortem input below lists facts Foundry computed about the issue's runs. Each fact has a short id such as `i1`. Review facts give the reasons a review requested changes. The suggestions section after it lists suggestions already recorded for this repository and for Foundry. Each has a short id such as `s1`. You can read files in your working directory. You cannot run commands, change files or reach the network.
 
 Find the main cause of the friction:
 - Read every fact in the postmortem input.

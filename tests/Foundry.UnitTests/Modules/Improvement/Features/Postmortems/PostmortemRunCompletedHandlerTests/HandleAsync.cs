@@ -3,7 +3,11 @@ using Foundry.Modules.Improvement.Domain.Postmortems;
 using Foundry.Modules.Improvement.Domain.ValueObjects;
 using Foundry.Modules.Improvement.Features.Intake;
 using Foundry.Modules.Improvement.Features.Postmortems;
+using Foundry.Modules.Issues.Contracts;
+using Foundry.Modules.Monitoring.Contracts;
 using Foundry.Modules.Workers.Contracts;
+using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Modules.Workers.Features.Postmortems;
 using Foundry.Testing;
 using Foundry.UnitTests.Modules.Improvement.Features.Suggestions;
 using Foundry.WebApi.Persistence;
@@ -95,6 +99,48 @@ public sealed class HandleAsync : IAsyncDisposable
             () => diagnosis.Friction.ShouldBe(["missing_tool: no linter"]),
             () => snapshot.Definition.ShouldBe("Run timed out"),
             () => snapshot.RunIds.ShouldBe([runBehindFact]));
+    }
+
+    [Fact]
+    public async Task WhenTheVerdictCitesAReviewReasonFact_StoresASnapshotOfThatFact()
+    {
+        // Arrange
+        Guid reviewRun = Guid.NewGuid();
+        FinishedIssueDispatch issue = new(
+            IssueId.From(Guid.NewGuid()),
+            7,
+            "Title",
+            "owner/repo",
+            new Uri("https://example.test/owner/repo.git"),
+            MonitoredRepositoryId.New(),
+            new WorkerProvider.GitHub(),
+            "https://example.test/api/issues/7",
+            [],
+            [],
+            false);
+        IssueRunFact review = new(
+            reviewRun,
+            "review",
+            IssueRunFact.CompletedOutcome,
+            null,
+            "done",
+            [],
+            0,
+            0.5m,
+            Now,
+            [],
+            [new ReviewReason.MissingTests("The error path is untested.")]);
+        IReadOnlyList<PostmortemFact> facts = PostmortemInput.Build(issue, [review], []).Facts;
+        string reasonId = facts.Single(fact => fact.Definition.StartsWith("Missing tests", StringComparison.Ordinal)).Id;
+
+        // Act
+        await TakeInAsync(Completed(evidence: [reasonId], facts: facts));
+
+        // Assert
+        EvidenceSnapshot snapshot = (await ReadDiagnosesAsync()).ShouldHaveSingleItem().Evidence.ShouldHaveSingleItem();
+        snapshot.ShouldSatisfyAllConditions(
+            () => snapshot.Definition.ShouldBe($"Missing tests of run {reviewRun}: The error path is untested."),
+            () => snapshot.RunIds.ShouldBe([reviewRun]));
     }
 
     [Fact]
