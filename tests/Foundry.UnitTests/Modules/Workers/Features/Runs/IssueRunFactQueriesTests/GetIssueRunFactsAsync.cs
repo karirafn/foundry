@@ -6,6 +6,7 @@ using Foundry.Modules.Workers.Domain.Entities;
 using Foundry.Modules.Workers.Domain.Entities.States;
 using Foundry.Modules.Workers.Domain.ValueObjects;
 using Foundry.Modules.Workers.Features.Runs;
+using Foundry.Shared;
 using Foundry.WebApi.Persistence;
 
 using Microsoft.Data.Sqlite;
@@ -149,5 +150,125 @@ public sealed class GetIssueRunFactsAsync : IAsyncDisposable
 
         // Assert
         facts.ShouldHaveSingleItem().FailedToolLines.ShouldBeNull();
+    }
+
+    private static RecordedReviewVerdict Verdict(
+        ReviewVerdictOutcome outcome,
+        IReadOnlyList<ReviewFinding>? findings = null,
+        IReadOnlyList<ReviewCriterionAnswer>? criteria = null,
+        ReviewTests? tests = null,
+        IReadOnlyList<ReviewScanFindingAnswer>? scanFindings = null) =>
+        new(
+            "Summary",
+            findings ?? [],
+            [],
+            criteria ?? [],
+            tests ?? new ReviewTests(ReviewTestsAssessment.Adequate, "Covered.", []),
+            outcome,
+            "abc123",
+            "patch",
+            ScanFindings: scanFindings);
+
+    private static ReviewFinding Finding(ReviewSeverity severity, string path) =>
+        new(path, 3, severity, ReviewCategory.Correctness, null, $"Problem in {path}");
+
+    private async Task<IssueRunFact> ReviewFactAsync(RecordedReviewVerdict? verdict)
+    {
+        IssueId issueId = IssueId.New();
+        CompletedRun review = Activate(StartingRun.Begin(issueId, WorkerRunId.New(), WorkerRole.Review))
+            .Complete(exitCode: 0, branchName: null, pullRequestUrl: null, reviewVerdict: verdict);
+        await SaveAsync(review);
+        IssueRunFactQueries sut = new(_dbContext);
+
+        IReadOnlyList<IssueRunFact> facts = await sut.GetIssueRunFactsAsync(issueId.Value, TestContext.Current.CancellationToken);
+
+        return facts.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task WhenAReviewRequestedChanges_ReturnsOnlyWhatRequestedThemInOrder()
+    {
+        // Arrange
+        RecordedReviewVerdict verdict = Verdict(
+            ReviewVerdictOutcome.ChangesRequested,
+            findings:
+            [
+                Finding(ReviewSeverity.Blocking, "src/a.cs"),
+                Finding(ReviewSeverity.Advisory, "src/b.cs"),
+                Finding(ReviewSeverity.Blocking, "src/c.cs"),
+            ],
+            criteria:
+            [
+                new ReviewCriterionAnswer("AC1", ReviewCriterionStatus.Met, "Done."),
+                new ReviewCriterionAnswer("AC2", ReviewCriterionStatus.Unmet, "Not sent."),
+                new ReviewCriterionAnswer("AC3", ReviewCriterionStatus.NotVerifiable, "Unknown."),
+            ],
+            tests: new ReviewTests(ReviewTestsAssessment.Missing, "No error test.", []),
+            scanFindings:
+            [
+                new ReviewScanFindingAnswer("SF1", ScanFindingDisposition.Advisory, "Maybe."),
+                new ReviewScanFindingAnswer("SF2", ScanFindingDisposition.Blocking, "Reached."),
+                new ReviewScanFindingAnswer("SF3", ScanFindingDisposition.NotExploitable, "Unused."),
+            ]);
+
+        // Act
+        IssueRunFact fact = await ReviewFactAsync(verdict);
+
+        // Assert
+        fact.ReviewReasons.ShouldBe(
+        [
+            new ReviewReason.Finding(ReviewCategory.Correctness, "src/a.cs", "Problem in src/a.cs"),
+            new ReviewReason.Finding(ReviewCategory.Correctness, "src/c.cs", "Problem in src/c.cs"),
+            new ReviewReason.UnmetCriterion("AC2", "Not sent."),
+            new ReviewReason.MissingTests("No error test."),
+            new ReviewReason.ScanFinding("SF2", "Reached."),
+        ]);
+    }
+
+    [Theory]
+    [InlineData(ReviewVerdictOutcome.Approved)]
+    [InlineData(ReviewVerdictOutcome.ApprovedForPerson)]
+    public async Task WhenAReviewApprovedWithAdvisoryFindings_ReturnsNoReviewReasons(ReviewVerdictOutcome outcome)
+    {
+        // Act
+        IssueRunFact fact = await ReviewFactAsync(Verdict(outcome, findings: [Finding(ReviewSeverity.Advisory, "src/a.cs")]));
+
+        // Assert
+        fact.ReviewReasons.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenAReviewRunRecordedNoVerdict_ReturnsNoReviewReasons()
+    {
+        // Act
+        IssueRunFact fact = await ReviewFactAsync(verdict: null);
+
+        // Assert
+        fact.ReviewReasons.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenAReviewCarriedAnApproval_ReturnsNoReviewReasons()
+    {
+        // Arrange
+        IssueId issueId = IssueId.New();
+        RecordedReviewVerdict carried = Verdict(ReviewVerdictOutcome.Approved, findings: [Finding(ReviewSeverity.Advisory, "src/a.cs")])
+            .CarryTo("def456", WorkerRunId.New());
+        StartingRun starting = StartingRun.Begin(issueId, WorkerRunId.New(), WorkerRole.Review);
+        starting.RecordSuppliedReviewFacts(new SuppliedReviewFacts(
+            PullRequestUrl.From("https://github.com/owner/repo/pull/7"),
+            CommitSha.From("0123456789abcdef0123456789abcdef01234567"),
+            PatchId.From("abcdef0123456789abcdef0123456789abcdef01"),
+            [ClassifiedPath.Of(new ChangedPath(ChangeStatus.Modified, "src/a.cs"))],
+            []));
+        CompletedRun review = starting.CompleteCarried(carried);
+        await SaveAsync(review);
+        IssueRunFactQueries sut = new(_dbContext);
+
+        // Act
+        IReadOnlyList<IssueRunFact> facts = await sut.GetIssueRunFactsAsync(issueId.Value, TestContext.Current.CancellationToken);
+
+        // Assert
+        facts.ShouldHaveSingleItem().ReviewReasons.ShouldBeEmpty();
     }
 }

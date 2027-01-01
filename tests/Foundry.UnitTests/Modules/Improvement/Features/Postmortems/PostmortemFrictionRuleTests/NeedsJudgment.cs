@@ -40,6 +40,7 @@ public sealed class NeedsJudgment
             0,
             0.5m,
             DateTimeOffset.UnixEpoch,
+            [],
             []);
 
     [Fact]

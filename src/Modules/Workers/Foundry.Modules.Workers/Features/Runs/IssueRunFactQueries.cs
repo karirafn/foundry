@@ -42,14 +42,16 @@ internal sealed class IssueRunFactQueries(DbContext db) : IIssueRunFactQueries
             failureCategory: null,
             run.ResultSummary?.TotalCostUsd,
             run.CompletedAt,
-            transcripts));
+            transcripts,
+            ReviewReasons(run.ReviewVerdict)));
         IEnumerable<IssueRunFact> failedFacts = failed.Select(run => Fact(
             run,
             IssueRunFact.FailedOutcome,
             run.Reason.CategoryToken,
             run.ResultSummary?.TotalCostUsd,
             run.FailedAt,
-            transcripts));
+            transcripts,
+            []));
 
         return [.. completedFacts.Concat(failedFacts).OrderBy(fact => fact.EndedAt)];
     }
@@ -60,7 +62,8 @@ internal sealed class IssueRunFactQueries(DbContext db) : IIssueRunFactQueries
         string? failureCategory,
         decimal? costUsd,
         DateTimeOffset endedAt,
-        Dictionary<WorkerRunId, string> transcripts) =>
+        Dictionary<WorkerRunId, string> transcripts,
+        IReadOnlyList<ReviewReason> reviewReasons) =>
         new(
             run.Id.Value,
             run.Role.Name,
@@ -71,7 +74,37 @@ internal sealed class IssueRunFactQueries(DbContext db) : IIssueRunFactQueries
             run.ToolErrors is { } errors ? errors.FailedToolCalls.Values.Sum() + errors.MissingBinaries.Values.Sum() : null,
             costUsd,
             endedAt,
-            transcripts.TryGetValue(run.Id, out string? transcript) ? FailedToolLines(transcript) : null);
+            transcripts.TryGetValue(run.Id, out string? transcript) ? FailedToolLines(transcript) : null,
+            reviewReasons);
+
+    private static List<ReviewReason> ReviewReasons(RecordedReviewVerdict? verdict)
+    {
+        if (verdict is not { Outcome: ReviewVerdictOutcome.ChangesRequested })
+        {
+            return [];
+        }
+
+        List<ReviewReason> reasons =
+        [
+            .. verdict.Findings
+                .Where(finding => finding.Severity == ReviewSeverity.Blocking)
+                .Select(finding => new ReviewReason.Finding(finding.Category, finding.Path, finding.Body)),
+            .. verdict.Criteria
+                .Where(criterion => criterion.Status == ReviewCriterionStatus.Unmet)
+                .Select(criterion => new ReviewReason.UnmetCriterion(criterion.Id, criterion.Evidence)),
+        ];
+
+        if (verdict.Tests.Assessment == ReviewTestsAssessment.Missing)
+        {
+            reasons.Add(new ReviewReason.MissingTests(verdict.Tests.Reason));
+        }
+
+        reasons.AddRange(verdict.ScanFindings
+            .Where(answer => answer.Disposition == ScanFindingDisposition.Blocking)
+            .Select(answer => new ReviewReason.ScanFinding(answer.Id, answer.Evidence)));
+
+        return reasons;
+    }
 
     private static List<string> FailedToolLines(string transcript) =>
         [.. transcript.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith(FailedToolLinePrefix, StringComparison.Ordinal))];

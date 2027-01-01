@@ -178,6 +178,7 @@ public sealed class HandleAsync : PostmortemDatabase
             0,
             0.5m,
             DateTimeOffset.UnixEpoch,
+            [],
             []);
 
     private sealed class StubFinishedIssueQueries(FinishedIssueDispatch? finished) : IFinishedIssueQueries

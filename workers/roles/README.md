@@ -259,8 +259,9 @@ its working directories.
 `postmortem` diagnoses why the runs behind one finished issue had friction (ADR 0133). Its run never claims the issue,
 so the issue keeps its state; each role declares this in code (`WorkerRole.ClaimsIssue`). It carries no principle
 sections and no decision rule. Foundry appends its input after the role prompt: the issue's transition log, each run's
-row and at most 3 failed tool lines of each run's transcript, XML-encoded as untrusted data and capped at 60 KB
-(excerpts are shed first). Each fact carries a short id (`i1`, `i2`, ...), and the verdict cites only those ids. Its
+row, the reasons each review requested changes (blocking findings, unmet criteria, missing tests and blocking scan
+findings, never advisory ones) and at most 3 failed tool lines of each run's transcript, XML-encoded as untrusted data
+and capped at 60 KB (failed tool lines are shed first, then review reasons, then the oldest rows). Each fact carries a short id (`i1`, `i2`, ...), and the verdict cites only those ids. Its
 verdict holds a `diagnosis`, the shared `friction`, and at most one `suggestion` that goes through the Improvement
 intake rules.
 

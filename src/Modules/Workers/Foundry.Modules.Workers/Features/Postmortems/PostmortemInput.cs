@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
@@ -5,11 +6,12 @@ using Foundry.Modules.Improvement.Contracts.Queries;
 using Foundry.Modules.Issues.Contracts;
 using Foundry.Modules.Workers.Contracts;
 using Foundry.Modules.Workers.Contracts.Queries;
+using Foundry.Modules.Workers.Features.Verdicts;
 
 namespace Foundry.Modules.Workers.Features.Postmortems;
 
 /// <summary>
-/// The postmortem's input: structured rows and short excerpts, never whole logs, each as a fact with a short id the
+/// The postmortem's input: structured rows, review reasons and short excerpts, never whole logs, each as a fact with a short id the
 /// verdict may cite, then the suggestions for its target, each with a short id (<c>s1</c>, <c>s2</c>, ...) a sighting may cite.
 /// <see cref="Text"/> renders both XML-encoded as untrusted data.
 /// </summary>
@@ -19,8 +21,8 @@ internal sealed record PostmortemInput(
     IReadOnlyList<PostmortemSuggestionRef> Suggestions)
 {
     /// <summary>
-    /// The largest facts section, in UTF-8 bytes; excerpts are shed first, then the oldest rows. The suggestions arrive
-    /// already trimmed to their own budget.
+    /// The largest facts section, in UTF-8 bytes; excerpts are shed first, then review reasons, then the oldest rows. The
+    /// suggestions arrive already trimmed to their own budget.
     /// </summary>
     public const int MaxBytes = 60 * 1024;
 
@@ -42,25 +44,30 @@ internal sealed record PostmortemInput(
         rows.AddRange(runs.Select(RunRow));
         rows.Add(ClarificationRow(issue.Clarifications, issue.DemandEscalated));
 
+        List<Draft> reasons = [.. runs.SelectMany(Reasons)];
         List<Draft> excerpts = [.. runs.SelectMany(Excerpts)];
         List<string> notes = [.. runs
             .Where(run => run.FailedToolLines is null)
             .Select(run => $"The transcript of run {run.WorkerRunId} no longer exists; its rows only are given.")];
 
-        FactsSection facts = RenderFacts(issue.IssueNumber, rows, excerpts, notes);
+        FactsSection facts = RenderFacts(issue.IssueNumber, rows, reasons, excerpts, notes);
 
-        while (Encoding.UTF8.GetByteCount(facts.Text) > MaxBytes && (excerpts.Count > 0 || rows.Count > 1))
+        while (Encoding.UTF8.GetByteCount(facts.Text) > MaxBytes && (excerpts.Count > 0 || reasons.Count > 0 || rows.Count > 1))
         {
             if (excerpts.Count > 0)
             {
                 excerpts.RemoveAt(excerpts.Count - 1);
+            }
+            else if (reasons.Count > 0)
+            {
+                reasons.RemoveAt(reasons.Count - 1);
             }
             else
             {
                 rows.RemoveAt(0);
             }
 
-            facts = RenderFacts(issue.IssueNumber, rows, excerpts, notes);
+            facts = RenderFacts(issue.IssueNumber, rows, reasons, excerpts, notes);
         }
 
         StringBuilder text = new(facts.Text);
@@ -93,7 +100,12 @@ internal sealed record PostmortemInput(
         return refs;
     }
 
-    private static FactsSection RenderFacts(int issueNumber, List<Draft> rows, List<Draft> excerpts, List<string> notes)
+    private static FactsSection RenderFacts(
+        int issueNumber,
+        List<Draft> rows,
+        List<Draft> reasons,
+        List<Draft> excerpts,
+        List<string> notes)
     {
         List<PostmortemFact> facts = [];
         StringBuilder text = new();
@@ -105,7 +117,7 @@ internal sealed record PostmortemInput(
             text.Append("<note>").Append(Encode(note)).Append("</note>\n");
         }
 
-        foreach (Draft draft in rows.Concat(excerpts))
+        foreach (Draft draft in rows.Concat(reasons).Concat(excerpts))
         {
             string id = "i" + (facts.Count + 1).ToString(CultureInfo.InvariantCulture);
             facts.Add(new PostmortemFact(id, draft.Definition, draft.Value, draft.RunIds));
@@ -146,6 +158,25 @@ internal sealed record PostmortemInput(
             asked,
             []);
     }
+
+    private static IEnumerable<Draft> Reasons(IssueRunFact run) =>
+        run.ReviewReasons.Select(reason => new Draft(
+            reason switch
+            {
+                ReviewReason.Finding finding =>
+                    $"Review finding of run {run.WorkerRunId}: category {CategoryToken(finding.Category)}, path {finding.Path}: {finding.Body}",
+                ReviewReason.UnmetCriterion criterion =>
+                    $"Unmet criterion of run {run.WorkerRunId}: {criterion.Id}: {criterion.Evidence}",
+                ReviewReason.MissingTests tests => $"Missing tests of run {run.WorkerRunId}: {tests.Reason}",
+                ReviewReason.ScanFinding scan =>
+                    $"Blocking scan finding of run {run.WorkerRunId}: {scan.Id}: {scan.Evidence}",
+                _ => throw new UnreachableException($"Unknown review reason {reason.GetType().Name}."),
+            },
+            null,
+            [run.WorkerRunId]));
+
+    private static string CategoryToken(ReviewCategory category) =>
+        ReviewVerdict.CategoryTokens.Single(token => token.Value == category).Key;
 
     private static IEnumerable<Draft> Excerpts(IssueRunFact run) =>
         (run.FailedToolLines ?? [])
